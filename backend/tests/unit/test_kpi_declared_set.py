@@ -1,4 +1,4 @@
-"""THE KPI TABLE SHOWS THE KPIs THE TENANT DECLARED (index §COMMCALC-135).
+"""THE KPI TABLE SHOWS THE KPIs THE TENANT DECLARED (index §COMMCALC-136).
 
 THE REPORTED DEFECT, owner 2026-12-17: *"the kpi metrics dont show the total store trade in from the
 imported report ... and also does not include in teh kpi metrics the category is also missing and so
@@ -178,7 +178,7 @@ def test_canonical_metric_key_never_raises():
 # directive. Spelling is now irrelevant: the tenant names the COLUMN, in config, never in code.
 #
 # RULE TWO holds. The house maps remain the default for every org; a declaration is a per-org CONFIG
-# ROW (`carrier_kpi_metric.feed_column`, migration 1170), not a branch in code.
+# ROW (`carrier_kpi_metric.feed_column`, migration 1171), not a branch in code.
 def test_with_nothing_declared_the_maps_are_the_house_maps():
     """Byte-identical for every tenant that declares nothing — which is every tenant today."""
     eff = cat.effective_column_maps(None)

@@ -42,7 +42,7 @@ const shortPeriod = (p: string) => {
 // find in the same change. It is measured at rep grain (rep_commissions.kpi_values), which is all
 // this widget reads, so it renders like any other; a rep with no value still shows as "no data".
 // THE REP'S OWN KPI BARS USED TO BE A LIST HERE — seven metrics with the house targets written out
-// (`{ k: 'atu', label: 'ATU', t: 55 }`). Deleted 2026-12-17, §COMMCALC-135, and it is the SIBLING of
+// (`{ k: 'atu', label: 'ATU', t: 55 }`). Deleted 2026-12-17, §COMMCALC-136, and it is the SIBLING of
 // the same defect on the KPI Metrics page: a tenant's eighth KPI was missing from a rep's own bars,
 // and a tenant who had moved a target was shown the platform's number rather than their own.
 //
@@ -116,7 +116,7 @@ type ReturnRow = {
 export default function EmployeeWidgets({ data, coach, repTargets, tierStanding, kpiMetrics }:
   { data: any; coach: any; repTargets: any; tierStanding?: RepTierStanding | null
     // The tenant's declared KPI set, from the SAME rep-scoped read `tierStanding` comes from
-    // (§COMMCALC-135). Absent → no bars rather than another tenant's seven: nothing declared means
+    // (§COMMCALC-136). Absent → no bars rather than another tenant's seven: nothing declared means
     // nothing identified, and a surface must say so rather than fall back to house words.
     kpiMetrics?: KpiDefinitionSets }) {
   // The tenant's target axis for this period, so "My Targets" shows every category the rep is

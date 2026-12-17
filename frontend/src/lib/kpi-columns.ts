@@ -1,4 +1,4 @@
-// WHICH KPIs A REP SCREEN SHOWS — THE TENANT'S OWN DECLARATION, DEREFERENCED (index §COMMCALC-135).
+// WHICH KPIs A REP SCREEN SHOWS — THE TENANT'S OWN DECLARATION, DEREFERENCED (index §COMMCALC-136).
 //
 // THE REPORTED DEFECT, owner 2026-12-17: *"the kpi metrics dont show the total store trade in from
 // the imported report ... the category is also missing and so is the data"*. Measured in production

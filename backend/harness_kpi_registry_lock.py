@@ -186,7 +186,7 @@ def fe_keys(src, var):
     return keys, tgts
 
 
-# RE-PINNED 2026-12-17 (§COMMCALC-135), AND THE CLAIM IS NOW THE OPPOSITE ONE. These two checks used
+# RE-PINNED 2026-12-17 (§COMMCALC-136), AND THE CLAIM IS NOW THE OPPOSITE ONE. These two checks used
 # to assert that each surface's own array scored EXACTLY the built-in seven with the house targets —
 # correct while a surface was ALLOWED to carry such an array, and it kept the copies honest. It also
 # locked in the real defect: a surface naming the seven cannot show an eighth, so a tenant that

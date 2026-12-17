@@ -28,6 +28,7 @@ employee's salary. So the pay path asks the ladder with `seed_from_placement=Fal
   §E  THE LADDER's two callers, and the assignment-only posture of the pay path
   §F  THE INTERLOCK — the two paths that spread a salary are disjoint
   §G  CROSS-TENANT (owner 2026-10-30) — one org's assignments never reach another's read
+  §H  RUNG 0 — a DECLARED allocation (§STOREOPS-22) is above every rung that infers one
 
 DB-free, pure-stdlib. Run: python3 backend/harness_manager_coverage_allocation.py (exit 0 = holds)
 """
@@ -258,6 +259,60 @@ check("no tenant word reaches the CODE of either module (RULE TWO)",
       "luxelink" not in _CODE and "cellfonz" not in _CODE and "vzone" not in _CODE)
 check("no live store or market name is a code literal in the pay rule",
       all(w not in PS_CODE.lower() for w in ("diversey", "narragansett", "cermark", "chicago")))
+
+# ── §H  RUNG 0 — THE DECLARATION (§STOREOPS-22, OWNER DIRECTIVE 2026-12-17) ─────────────────────
+# Owner, on a decision card asking where a market manager's pay should land instead of the single
+# store carrying all of it: "Company overhead, no store". THE CLASS this extends §A-§G with: the
+# three rungs below all answer "which store" from an INPUT — an assignment, hours, a pin — so the
+# answer moved whenever an input did. Measured live, the same $8,000 salary in two months: November
+# ALL on one store that logged none of his hours; October split over two others off 23 SCHEDULED
+# hours. Rung 0 is the org answering the question itself, and it sits above all three.
+print("§H  a declared allocation is above every rung that infers one")
+
+DECLARED = {"pay_basis": "monthly", "pay_amount": 8000.0, "home_store": "Grand",
+            ps.ALLOCATION_FIELD: ps.ALLOCATION_COMPANY}
+check("the declaration has exactly one reader, and it is pure",
+      ps.allocation_is_company(DECLARED) is True
+      and ps.allocation_is_company({ps.ALLOCATION_FIELD: ps.ALLOCATION_STORES}) is False)
+check("★ ABSENCE IS NEVER A DECLARATION ★ — a missing column, a NULL, a blank and an unknown word "
+      "all keep today's ladder",
+      not any(ps.allocation_is_company(r) for r in
+              ({}, {ps.ALLOCATION_FIELD: None}, {ps.ALLOCATION_FIELD: ""},
+               {ps.ALLOCATION_FIELD: "  "}, {ps.ALLOCATION_FIELD: "elsewhere"})))
+check("the two words are DECLARED as a set, so a third cannot appear unnoticed",
+      ps.ALLOCATIONS == (ps.ALLOCATION_STORES, ps.ALLOCATION_COMPANY), ps.ALLOCATIONS)
+_co = ps.allocate_across_stores(HRS, 3832.42, "Diversey", covered=TEN, company_wide=True)
+check("rung 0 beats the covered set, the hours AND the home store",
+      _co == {ps.UNASSIGNED_STORE: 3832.42}, _co)
+check("...and it lands in the SAME sentinel the books already carry company-wide, never a new one",
+      list(_co) == [ps.UNASSIGNED_STORE])
+check("a company-wide allocation foots to the cent like every other rung",
+      all(round(sum(ps.allocate_across_stores({"A": 3.0}, amt, "A", company_wide=True).values()), 2)
+          == round(amt, 2) for amt in (8000.0, 7912.09, 0.01, 1234.567)))
+check("the rung is OFF by default — every §A/§B answer is byte-identical without it",
+      ps.allocate_across_stores(HRS, 3832.42, "Diversey", covered=TEN)
+      == ps.allocate_across_stores(HRS, 3832.42, "Diversey", covered=TEN, company_wide=False))
+# ONE HOME, DEREFERENCED: the override must ASK the roster row, never take the answer from a
+# caller — a fact a caller can forget to pass is a fact that will be forgotten (§19.18, three times).
+_APPLY = ast.get_source_segment(PS_SRC, next(
+    n for n in ast.walk(ast.parse(PS_SRC))
+    if isinstance(n, ast.FunctionDef) and n.name == "apply_to_by_store")) or ""
+check("`apply_to_by_store` reads the declaration from the employee row itself",
+      "allocation_is_company(emp)" in py_code_only(_APPLY), "not dereferenced")
+check("...and takes no company-wide ARGUMENT a caller could contradict it with",
+      "company_wide" not in [a.arg for a in ast.parse(_APPLY).body[0].args.args
+                             + ast.parse(_APPLY).body[0].args.kwonlyargs])
+# THE WRITE PATH is the other half: an unknown word must be refused, not stored, or the pay path
+# cannot tell a mistyped instruction from no instruction at all.
+ROUTER_CODE = py_code_only(src("app/modules/storeops/router.py"))
+check("the declaration's writer refuses a word this platform cannot read",
+      "payroll_salary.ALLOCATIONS" in ROUTER_CODE and "pay-allocation" in ROUTER_CODE)
+check("...and audits the change through the one payroll log",
+      "ALLOCATION_ENTRY_POINT" in ROUTER_CODE)
+check("...and the roster read asks for the column in its OWN any-subset rung, so a pre-1168 "
+      "database keeps exactly the money it has",
+      "payroll_salary.ALLOCATION_FIELD" in ROUTER_CODE
+      and f"{{payroll_salary.PAY_FIELDS}},{{_hours_basis.CHANGE_FIELD}}" in ROUTER_CODE)
 
 print()
 print(f"checks run: {RAN}   failures: {FAIL}")

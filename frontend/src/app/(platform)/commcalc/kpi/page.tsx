@@ -5,6 +5,8 @@ import { usePeriod } from '@/lib/period-context'
 import { ExportButtons, ExportPayload, ExportColumn } from '@/lib/export'
 import { formatKpiValue, kpiTargetLabel, repKpiColumns, type KpiDefinition } from '@/lib/kpi-columns'
 import { SendReportButton } from '@/lib/send-report'
+import { useReportKinds } from '@/lib/report-kinds'
+import type { ReportKindRow } from '@/lib/carrier-scope'
 
 // THE REP-GRAIN KPI ARRAY USED TO BE HERE, and it was the copy that decided what a person could
 // see. Seven entries, each naming a label, its `kpi_values` key and its target config column
@@ -49,6 +51,17 @@ const GROUP_LABELS: Record<string, string> = {
   attach: 'Attach & quality', loyalty: 'Loyalty', target: 'Target & projection', trend: 'Trend',
 }
 
+// WHICH TENANTS THE MTD EMAIL IMPORT IS FOR IS NOT THIS PAGE'S DECISION (owner 2026-12-17, index
+// §COMMCALC-135). It is the registry row's own `applies_to_carrier`, read through the ONE visibility
+// function (`useReportKinds().feedFor`) exactly as every upload surface reads it — and the import
+// route asks the SAME question server-side, so the panel below can never be drawn on a tenant whose
+// paste the server would refuse. The key is a registry key, the scope is data on the row; no carrier,
+// master agent or tenant is named here or in the panel's copy, which is the row's own label.
+//
+// THE DEFECT: the panel was rendered unconditionally, so a tenant on another carrier was invited to
+// import a report that is not theirs — "it shoudl not say import paramount email in cellfonz ru s".
+const MTD_EMAIL_KIND = 'ma_kpi_mtd_email'
+
 const cellBase = { textAlign: 'right' as const, padding: '8px 10px', borderBottom: '1px solid var(--border)' }
 
 export default function KPIPage() {
@@ -58,6 +71,8 @@ export default function KPIPage() {
   const [cfg, setCfg] = useState<any>({})
   const [loading, setLoading] = useState(true)
   const [view, setView] = useState<'rep' | 'store'>('rep')
+  // Step 1 of the applies?/loaded? two-step: is the MTD email report a kind THIS tenant is offered?
+  const mtdEmail = useReportKinds().feedFor(MTD_EMAIL_KIND)
   const [storeFilter, setStoreFilter] = useState('')
   const [repFilter, setRepFilter] = useState('')
   // STANDARD FILTERS (project report rule 2026-10-30) + the metric picker the owner asked for on
@@ -79,7 +94,7 @@ export default function KPIPage() {
   const [repCatalog, setRepCatalog] = useState<{ metrics: StoreMetric[]; groups: string[]; has_rows: boolean; note: string | null }>(
     { metrics: [], groups: [], has_rows: true, note: null })
   // WHICH KPIs THIS TENANT IS SCORED ON THIS MONTH, and which it has declared for a later one
-  // (§COMMCALC-135). The backend's own resolution, never a list in this file — see the note at the
+  // (§COMMCALC-136). The backend's own resolution, never a list in this file — see the note at the
   // top of this module for the defect that cost.
   const [kpiDefs, setKpiDefs] = useState<{ scored: KpiDefinition[]; pending: KpiDefinition[] }>(
     { scored: [], pending: [] })
@@ -154,7 +169,7 @@ export default function KPIPage() {
     }).length
   }
 
-  // ONE CELL, THE DECLARED UNIT, AND NO COLOUR IT CANNOT JUSTIFY (§COMMCALC-135).
+  // ONE CELL, THE DECLARED UNIT, AND NO COLOUR IT CANNOT JUSTIFY (§COMMCALC-136).
   //  · the value is formatted in the unit the backend declared — '70.6%' for a rate, '3' for a count.
   //    Printing every KPI as a percentage is what made the eighth metric unshowable and what renders
   //    other tenants' declared counts wrong today.
@@ -421,7 +436,7 @@ export default function KPIPage() {
             </tbody>
           </table>
         </div>
-          {/* A DECLARED METRIC NOTHING FILLS SAYS SO (§COMMCALC-135). MEASURED on the house org
+          {/* A DECLARED METRIC NOTHING FILLS SAYS SO (§COMMCALC-136). MEASURED on the house org
               2026-12-17: a Trade-Ins category was declared with a key no feed map carries, so every
               rep resolved no_data — and no_data is left out of the met-count rather than failing, so
               the category looked like a working KPI while nothing could ever fill it. A column of
@@ -564,13 +579,25 @@ export default function KPIPage() {
         </>
       )}
 
-      <ParamountImport period={period} />
+      {/* OFFERED, OR NOT DRAWN. 'checking' renders nothing (honest before it loads);
+          'unknown' — the registry could not be read — says so rather than offering a door
+          whose tenant nobody has confirmed. */}
+      {mtdEmail.applies === 'defined' && mtdEmail.kind && (
+        <MtdEmailImport period={period} kind={mtdEmail.kind} />
+      )}
+      {mtdEmail.applies === 'unknown' && (
+        <p style={{ fontSize: 12, color: 'var(--text3)', marginTop: 16 }}>
+          Could not check which reports this company is offered, so the email import is not shown.
+        </p>
+      )}
       <ManualKpiSection period={period} stores={storeData} />
     </div>
   )
 }
 
-function ParamountImport({ period }: { period: string }) {
+// THE PASTE DOOR FOR ONE REGISTRY ROW. Its words are the ROW'S words (`label` / `what_in_it`),
+// so a tenant reads the name the registry gives this report and the page spells no vendor.
+function MtdEmailImport({ period, kind }: { period: string; kind: ReportKindRow }) {
   const [html, setHtml] = useState('')
   const [preview, setPreview] = useState<any[] | null>(null)
   const [busy, setBusy] = useState(false)
@@ -590,9 +617,10 @@ function ParamountImport({ period }: { period: string }) {
 
   return (
     <div className="card" style={{ marginTop: 24, padding: 16 }}>
-      <h2 style={{ fontSize: 16, fontWeight: 700, margin: '0 0 4px' }}>Import Paramount MTD report (email body)</h2>
+      <h2 style={{ fontSize: 16, fontWeight: 700, margin: '0 0 4px' }}>Import {kind.label}</h2>
       <p style={{ fontSize: 12.5, color: 'var(--text2)', margin: '0 0 10px' }}>
-        Paste the report’s HTML (the email body). Pulls <b>Zulu</b>, <b>3MR</b>, and <b>TWP%</b> per door (Door TSP = store) into the KPI store as <b>email</b> values for <b>{period}</b>. Component counts stay on the rep-pay basis.
+        {kind.what_in_it ? kind.what_in_it + ' ' : ''}Paste the email body below; its figures are stored
+        per door as <b>email</b> values for <b>{period}</b>. Component counts stay on the rep-pay basis.
       </p>
       <textarea value={html} onChange={e => setHtml(e.target.value)} placeholder="<table>…Door TSP…</table>"
         style={{ width: '100%', minHeight: 90, fontFamily: 'monospace', fontSize: 12 }} />

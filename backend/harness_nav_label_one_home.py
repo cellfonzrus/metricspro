@@ -111,7 +111,8 @@ print("§A the registry parses, and only the label moved")
 # fails here and names itself.
 GROUPS_DECLARED = {
     "Store Operations", "Point of Sale", "CRM", "Marketing", "Supply Ordering", "Referral", "Vision",
-    "Management Overview", "Flags & Compliance", "Incentives", "Incentive Payout Plans",
+    "Management Overview", "Flags & Compliance", "Sales & Performance", "Incentives",
+    "Incentive Payout Plans",
     "Targets & Coaching", "Finance", "Assets", "Distributors", "Approvals", "Chat", "Workforce",
     "Payroll & HR", "Daily Closing", "Integrations & Imports", "Mapping", "Notify", "Helpdesk",
     "Support", "Super Admin Toolbox", "Configuration", "Reports",

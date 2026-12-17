@@ -1220,7 +1220,7 @@ FACTS: dict[str, dict] = {
         # first two and the other two now dereference it; the frontend reads it over
         # `GET /dlar-store-catalog` instead of carrying its own copy.
         "callers": {
-            # §COMMCALC-135 (2026-12-17): the calculator reads the tenant's EFFECTIVE column maps
+            # §COMMCALC-136 (2026-12-17): the calculator reads the tenant's EFFECTIVE column maps
             # (house maps plus each org's declared `feed_column`) so a declared KPI scores on the
             # column the tenant mapped it to.
             'app/modules/commcalc/calculator.py': ('_cat',),
@@ -2632,7 +2632,7 @@ FACTS: dict[str, dict] = {
         "locks": ('harness_paramount_kpi_lock.py',),
         # SNAPSHOT — regenerate with `python3 harness_module_graph_guard.py --bless`.
         "callers": {
-            'app/modules/commcalc/router.py': ('parse_paramount_mtd_kpis',),
+            'app/modules/commcalc/router.py': ('REPORT_KIND_KEY', 'parse_paramount_mtd_kpis'),
         },
     },
     'column_tolerance': {

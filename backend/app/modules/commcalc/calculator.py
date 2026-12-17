@@ -220,8 +220,8 @@ def calc_rep_commissions(
     # is BYTE-IDENTICAL (`harness_kpi_vintage.py` §B/§D).
     _KPI_DEFS = _kpi_failing.resolve_defs(cfg.get('kpi_defs'))
     # WHICH COLUMN FILLS EACH KPI, WITH THIS ORG'S OWN DECLARATIONS ON TOP (owner 2026-12-17,
-    # §COMMCALC-135). `cfg['kpi_feed_columns']` is `{metric_key: column}` from
-    # `carrier_kpi_metric.feed_column` (migration 1170), threaded exactly the way `kpi_defs` is.
+    # §COMMCALC-136). `cfg['kpi_feed_columns']` is `{metric_key: column}` from
+    # `carrier_kpi_metric.feed_column` (migration 1171), threaded exactly the way `kpi_defs` is.
     # NULL everywhere — which is every tenant until one maps a KPI — gives back the house maps
     # byte-identical, so no existing payout moves. A column the feed does not carry is reported in
     # `ignored` and NOT obeyed: a mapping that cannot be read must leave the metric at `no_data`

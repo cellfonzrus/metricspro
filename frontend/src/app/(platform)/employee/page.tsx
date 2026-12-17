@@ -31,7 +31,7 @@ export default function EmployeeDashboardPage() {
   const [repTargets, setRepTargets] = useState<any>(null)
   // this rep's own row from /rep-tier-targets (§COMMCALC-116)
   const [tierStanding, setTierStanding] = useState<RepTierStanding | null>(null)
-  // ...and the tenant's declared KPI set from the SAME read (§COMMCALC-135), so the rep's KPI bars
+  // ...and the tenant's declared KPI set from the SAME read (§COMMCALC-136), so the rep's KPI bars
   // are the KPIs this company measures rather than seven written into the widget.
   const [kpiMetrics, setKpiMetrics] = useState<KpiDefinitionSets>(null)
   const [loading, setLoading] = useState(false)

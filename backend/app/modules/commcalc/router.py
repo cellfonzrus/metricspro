@@ -17532,7 +17532,7 @@ def _calc_inputs(client, org_id, period):
            # October next time anything recalculated them. `period` is the month being calculated.
            'kpi_defs': _kpi_defs(org_id, _kpi_carrier_id(client, org_id), period),
            # WHICH COLUMN OF THE PULLED REPORT FILLS EACH KPI, as THIS ORG declared it (owner
-           # 2026-12-17; index §COMMCALC-135). Empty until a tenant maps one, which leaves the house
+           # 2026-12-17; index §COMMCALC-136). Empty until a tenant maps one, which leaves the house
            # maps and every payout byte-identical.
            'kpi_feed_columns': _kpi_feed_columns(client, org_id),
            # Measured values for registry metrics no carrier feed fills (commcalc.kpi_actual, store
@@ -36583,7 +36583,7 @@ def _kpi_defs(org_id=ORG_ID, carrier_id=None, period=None):
 def _kpi_defs_split(org_id=ORG_ID, carrier_id=None, period=None):
     """(scored this period, DECLARED BUT NOT YET STARTED) — both halves from ONE read of the registry.
 
-    WHY BOTH HALVES (owner 2026-12-17, index §COMMCALC-135). `_kpi_defs` answers "what is scored", and
+    WHY BOTH HALVES (owner 2026-12-17, index §COMMCALC-136). `_kpi_defs` answers "what is scored", and
     a surface that only ever hears that cannot name a metric the tenant has declared for a later month
     while its feed is already delivering figures — which is precisely how the trade-in KPI came to be
     invisible in December after the owner dated it to January. The split is `kpi_failing.defs_split`'s
@@ -36630,7 +36630,7 @@ def _kpi_defs_split(org_id=ORG_ID, carrier_id=None, period=None):
 
 def _kpi_feed_columns(client, org_id):
     """{metric_key: feed_column} this org has declared — the column of the pulled report that fills
-    each KPI (`carrier_kpi_metric.feed_column`, migration 1170, §COMMCALC-135). `{}` when nothing is
+    each KPI (`carrier_kpi_metric.feed_column`, migration 1171, §COMMCALC-136). `{}` when nothing is
     mapped, which is every tenant until one is, so the house maps answer unchanged.
 
     PROBED, never assumed (§4b.1). `feed_column` arrives by a hand-applied migration, and selecting a
@@ -36660,7 +36660,7 @@ def _kpi_feed_columns(client, org_id):
 def _kpi_definition_sets(org_id=ORG_ID, carrier_id=None, period=None):
     """{"scored": [...], "pending": [...]} — the KPI definitions a SURFACE needs, for one month.
 
-    ONE BUILDER FOR EVERY SURFACE THAT SHOWS KPIs (§COMMCALC-135). The KPI Metrics page and the rep's
+    ONE BUILDER FOR EVERY SURFACE THAT SHOWS KPIs (§COMMCALC-136). The KPI Metrics page and the rep's
     own dashboard widget both have to answer "which KPIs am I measured on, what are they called, in
     what unit, and against what bar" — and both carried their own hardcoded answer: a seven-entry
     array each, with the labels AND the house targets written out. So a tenant's eighth KPI was
@@ -36784,7 +36784,7 @@ def list_carrier_kpi_metrics(carrier_id: str = "", org_id: str = ORG_ID, period:
     # exactly the set the manual-entry grid should offer — per ORG, so one tenant is never shown
     # another tenant's metrics. Derived from the feed maps' one home, never from `source_mode`
     # (that column defaults to 'manual' and reads wrong for the built-ins).
-    # THIS ORG'S OWN COLUMN MAPPINGS, layered over the house maps (§COMMCALC-135). A metric the
+    # THIS ORG'S OWN COLUMN MAPPINGS, layered over the house maps (§COMMCALC-136). A metric the
     # tenant has pointed at a column of the pulled report is auto-fed exactly as a house one is, so
     # the hand-entry grid stops offering a box for a figure the feed now carries — two numbers for one
     # fact is how they come to disagree.
@@ -36808,7 +36808,7 @@ def list_carrier_kpi_metrics(carrier_id: str = "", org_id: str = ORG_ID, period:
     # KPI-definitions editor still sees a metric that has not started yet; a caller editing ONE month
     # (the gate's picker) passes it and is offered only what that month actually scores — never a
     # metric the engine would not count for the month being declared.
-    # ...AND THE ONES DECLARED FOR A LATER MONTH (§COMMCALC-135). `scored` alone cannot name a metric
+    # ...AND THE ONES DECLARED FOR A LATER MONTH (§COMMCALC-136). `scored` alone cannot name a metric
     # the tenant has declared and the feed is already filling but whose month has not come — the owner
     # dated trade-ins to January while December's figures were landing, and the KPI surface had no way
     # to show the figure without scoring it. `pending` is that set, reported-only by construction: it
@@ -36820,13 +36820,13 @@ def list_carrier_kpi_metrics(carrier_id: str = "", org_id: str = ORG_ID, period:
     _kpi_tbl = lambda: sb().schema('commcalc').table('carrier_kpi_metric')
     dated = 'effective_from' in _ct.present_columns(
         _kpi_tbl, lambda q: q.eq('org_id', org_id), ('effective_from',))
-    # CAN A MAPPING BE STORED YET (migration 1170, §COMMCALC-135)? Probed for the same reason: a
+    # CAN A MAPPING BE STORED YET (migration 1171, §COMMCALC-136)? Probed for the same reason: a
     # picker whose choice cannot be saved is worse than no picker — the screen says what is missing
     # instead of swallowing what the user chose.
     feed_ready = 'feed_column' in _ct.present_columns(
         _kpi_tbl, lambda q: q.eq('org_id', org_id), ('feed_column',))
     # THE DEFINITIONS A SURFACE NEEDS, from the one builder the rep's own dashboard reads too
-    # (§COMMCALC-135) — label, unit, grain, whether anything fills it, and the month it starts. Two
+    # (§COMMCALC-136) — label, unit, grain, whether anything fills it, and the month it starts. Two
     # surfaces working that out separately is how one of them came to show the house targets.
     _sets = _kpi_definition_sets(org_id, carrier_id or _kpi_carrier_id(sb(), org_id), period or None)
     return {"metrics": rows, "ready": True, "dated_ready": dated,
@@ -36856,7 +36856,7 @@ class SaveCarrierKpiMetricIn(LaxModel):
 def save_carrier_kpi_metric(body: SaveCarrierKpiMetricIn, org_id: str = ORG_ID):
     """Create/edit one KPI metric definition. carrier_id omitted/blank → the org default (nil) set."""
     from app.modules.commcalc import dlar_metric_catalog as _cat
-    # THE KEY THE PERSON MEANT, not the one they typed (§COMMCALC-135). MEASURED: the owner declared
+    # THE KEY THE PERSON MEANT, not the one they typed (§COMMCALC-136). MEASURED: the owner declared
     # the eighth KPI as `trade_in` on 2026-12-17; the feed map spells it `tradein`, so the metric
     # matched no column and every rep read `no_data` — a category on the screen that nothing could
     # ever fill, and silent, because no_data is excluded from the met-count rather than failing.
@@ -36882,9 +36882,9 @@ def save_carrier_kpi_metric(body: SaveCarrierKpiMetricIn, org_id: str = ORG_ID):
     if "effective_from" in body.model_fields_set:
         _eff = str(body.effective_from or "").strip()
         row["effective_from"] = _period_or_400(_eff, "effective_from") if _eff else None
-    # WHICH COLUMN OF THE PULLED REPORT FILLS THIS KPI (owner 2026-12-17, §COMMCALC-135). Same
+    # WHICH COLUMN OF THE PULLED REPORT FILLS THIS KPI (owner 2026-12-17, §COMMCALC-136). Same
     # precedent as the two fields above: written only when sent, so a save still works before
-    # migration 1170 is applied. REFUSED when the feed does not carry that column — storing it would
+    # migration 1171 is applied. REFUSED when the feed does not carry that column — storing it would
     # leave the metric reading no_data for ever while the screen showed a mapping, which is the exact
     # silence this change came out of. Blank clears it = the platform's house map decides again.
     if "feed_column" in body.model_fields_set:
@@ -37038,8 +37038,18 @@ def import_paramount_mtd(body: ImportParamountMtdIn, org_id: str = ORG_ID):
     This writes EVERY key the parser returns — adding a column is a one-line change in
     paramount_kpi.QUALIFIER_COLUMNS and nothing here. A whitelist re-introduced below fails
     harness_paramount_kpi_lock. Feeds KPI display and the qualifier gates; component counts stay on
-    the rep-pay basis (owner decision 2026-08-15)."""
-    from app.modules.commcalc.paramount_kpi import parse_paramount_mtd_kpis
+    the rep-pay basis (owner decision 2026-08-15).
+
+    THIS DOOR BELONGS TO ONE CARRIER'S TENANTS (owner 2026-12-17, index §COMMCALC-135). Which ones is
+    the registry row's own `applies_to_carrier`, asked through `report_kinds.offer_for_org` — the same
+    answer the page reads, so a door can never be drawn that this route will not open. The server is
+    the gate: a hidden panel is a courtesy, not a control."""
+    from app.modules.commcalc.paramount_kpi import parse_paramount_mtd_kpis, REPORT_KIND_KEY
+    require_org(org_id)
+    client = sb()
+    _offer = _report_kinds.offer_for_org(client, org_id, REPORT_KIND_KEY, _intake_caps(client, org_id))
+    if not _offer["offered"]:
+        raise HTTPException(403, f"This report is not offered to this tenant — {_offer['why']}.")
     period = (body.period or "").strip()
     html = body.html or ""
     if not period or not str(html).strip():
@@ -58448,7 +58458,7 @@ def rep_tier_targets(period: str, org_id: str = ORG_ID, plan_id: str = None, rep
         # name against the rows it was handed, which is a second identity derivation in the browser
         # — and a browser cannot be the authority on whose row it may read anyway.
         "viewer": viewer,
-        # WHICH KPIs THIS REP IS MEASURED ON, from the tenant's own registry (§COMMCALC-135). Served
+        # WHICH KPIs THIS REP IS MEASURED ON, from the tenant's own registry (§COMMCALC-136). Served
         # HERE, on the read that is already scoped to the caller, so the rep's dashboard never has to
         # ask an admin registry endpoint — and never has to carry its own list, which is what it did:
         # seven metrics and seven house targets written into `EmployeeWidgets.impl.tsx`, so a

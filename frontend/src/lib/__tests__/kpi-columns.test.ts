@@ -1,4 +1,4 @@
-// THE KPI TABLE SHOWS THE KPIs THE TENANT DECLARED (index §COMMCALC-135).
+// THE KPI TABLE SHOWS THE KPIs THE TENANT DECLARED (index §COMMCALC-136).
 //
 // THE REPORTED DEFECT, owner 2026-12-17: the KPI Metrics "By Rep" table did not show trade-ins, and
 // could not have, whatever the tenant declared — its columns came from a seven-entry array typed into

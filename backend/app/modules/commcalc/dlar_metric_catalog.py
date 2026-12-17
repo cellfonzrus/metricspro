@@ -342,14 +342,14 @@ def present_catalog(present_columns, grain=GRAIN_DEFAULT):
     return tuple(out)
 
 
-# ── IS A SCORED KPI A COUNT OR A RATE — ONE HOME (owner 2026-12-17, index §COMMCALC-135) ────────
+# ── IS A SCORED KPI A COUNT OR A RATE — ONE HOME (owner 2026-12-17, index §COMMCALC-136) ────────
 #: Re-exported so a caller comparing a kind never has to reach past this module for the words, and
 #: so there is one spelling of them rather than a literal 'count' in every surface.
 COUNT = _ds.COUNT
 RATE = _ds.RATE
 
 
-# ── A KPI CAN BE POINTED AT A COLUMN OF THE PULLED REPORT (owner 2026-12-17, index §COMMCALC-135) ─
+# ── A KPI CAN BE POINTED AT A COLUMN OF THE PULLED REPORT (owner 2026-12-17, index §COMMCALC-136) ─
 #
 # OWNER DIRECTIVE, verbatim: *"if the system pull the trade in report then it shoudl ask teh user to
 # map the new kpi added to data being pulled for the kpi so it is easy and we dont land in to the
@@ -364,7 +364,7 @@ RATE = _ds.RATE
 # could ever fill it. Spelling now decides nothing: the tenant names the COLUMN.
 #
 # RULE TWO IS KEPT. The house maps stay the default for every org; a declaration is a per-org CONFIG
-# ROW (`carrier_kpi_metric.feed_column`, migration 1170), never a branch in code and never a second
+# ROW (`carrier_kpi_metric.feed_column`, migration 1171), never a branch in code and never a second
 # map. And the override flows into the scorer through `rep_kpi_values`'s own `rep_columns` /
 # `store_columns` arguments, which already exist — no money path changes shape to honour it.
 

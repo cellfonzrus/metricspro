@@ -45,7 +45,7 @@ type Metric = {
   is_active?: boolean
   source_mode?: string | null
   effective_from?: string | null
-  /** The column of the pulled report that fills this KPI (migration 1170, §COMMCALC-135). */
+  /** The column of the pulled report that fills this KPI (migration 1171, §COMMCALC-136). */
   feed_column?: string | null
   /** The server's answer to "does anything fill this", house map and mapping together. */
   auto_fed?: boolean
@@ -96,12 +96,12 @@ export default function KpiMetricsAdminPage() {
   // and answers; an older server that does not send the flag is treated as unable, so the field is
   // hidden rather than typed into and lost.
   const [datedReady, setDatedReady] = useState(false)
-  // CAN A MAPPING BE STORED YET (mig 1170)? Same reason as `datedReady`: a picker whose choice cannot
+  // CAN A MAPPING BE STORED YET (mig 1171)? Same reason as `datedReady`: a picker whose choice cannot
   // be saved is worse than no picker. An older server that does not send the flag is treated as
   // unable, so the column still SAYS what is missing — it just cannot offer the fix inline.
   const [feedReady, setFeedReady] = useState(false)
   // The figures the imported report publishes, from the backend's own catalog, so this screen can
-  // never offer a column the report does not carry (§COMMCALC-60's property, §COMMCALC-135's use).
+  // never offer a column the report does not carry (§COMMCALC-60's property, §COMMCALC-136's use).
   const [mappable, setMappable] = useState<MappableColumn[]>([])
 
   // The fetch runs in the effect and sets state only in its callbacks; `load()` (Reload / after a save)
@@ -231,7 +231,7 @@ export default function KpiMetricsAdminPage() {
               <tr>
                 <th>Key</th><th>Label (what people read)</th>
                 {/* WHERE THE NUMBER COMES FROM, and what is still missing (owner 2026-12-17,
-                    §COMMCALC-135). Declaring a KPI used to end here, so a category could exist that
+                    §COMMCALC-136). Declaring a KPI used to end here, so a category could exist that
                     nothing could ever fill — silently, because a metric with no value reads no_data
                     and no_data is left out of the met-count rather than failing. */}
                 <th>Where the figure comes from</th>
@@ -347,7 +347,7 @@ export default function KpiMetricsAdminPage() {
 }
 
 
-// ── WHERE THIS KPI'S FIGURE COMES FROM, AND WHAT IS STILL MISSING (owner 2026-12-17, §COMMCALC-135)
+// ── WHERE THIS KPI'S FIGURE COMES FROM, AND WHAT IS STILL MISSING (owner 2026-12-17, §COMMCALC-136)
 //
 // OWNER DIRECTIVE, verbatim: *"if the system pull the trade in report then it shoudl ask teh user to
 // map the new kpi added to data being pulled for the kpi so it is easy and we dont land in to the

@@ -141,7 +141,7 @@ check("D2 the page carries no hand-typed store-column map (the fourth home)",
 check("D3 the page reads the catalog endpoint instead",
       "dlar-store-catalog" in _PSRC)
 
-# ── D4-D8. THE REP-GRAIN KPI ARRAY IS GONE TOO (owner 2026-12-17, index §COMMCALC-135) ───────────
+# ── D4-D8. THE REP-GRAIN KPI ARRAY IS GONE TOO (owner 2026-12-17, index §COMMCALC-136) ───────────
 # The SIBLING of D2, and it survived D2 by five weeks. `storeKey` was one property of a seven-entry
 # array in this page; the REST of that array — the KPI keys, their labels, their target config
 # columns — went on deciding which KPIs a person could see, so trade-ins could be declared, landed on

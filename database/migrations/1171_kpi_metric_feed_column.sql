@@ -1,4 +1,4 @@
--- 1170 — A KPI CAN NAME THE COLUMN OF THE PULLED REPORT THAT FILLS IT (index §COMMCALC-135)
+-- 1171 — A KPI CAN NAME THE COLUMN OF THE PULLED REPORT THAT FILLS IT (index §COMMCALC-136)
 --
 -- OWNER DIRECTIVE 2026-12-17: "if the system pull the trade in report then it shoudl ask teh user to
 -- map the new kpi added to data being pulled for the kpi so it is easy and we dont land in to the
@@ -27,4 +27,4 @@ alter table commcalc.carrier_kpi_metric
 comment on column commcalc.carrier_kpi_metric.feed_column is
   'The commcalc.raw_dlar_rep or raw_dlar_store column that fills this KPI for this org. NULL = the '
   'platform house map decides. Validated against dlar_metric_catalog.mappable_columns() on write; a '
-  'column the feed does not carry is refused rather than stored (index §COMMCALC-135).';
+  'column the feed does not carry is refused rather than stored (index §COMMCALC-136).';

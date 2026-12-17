@@ -252,7 +252,7 @@ def defs_split(defs=None, starts=None, period=None):
     `in_force` is what this month is scored on. `pending` is DECLARED BUT NOT YET STARTED — a metric
     whose `effective_from` is later than the month being asked about.
 
-    WHY `pending` EXISTS AT ALL (owner 2026-12-17, index §COMMCALC-135). `defs_in_force` dropped a
+    WHY `pending` EXISTS AT ALL (owner 2026-12-17, index §COMMCALC-136). `defs_in_force` dropped a
     future-dated metric, which is right for SCORING and wrong for SHOWING: the owner ruled on
     2026-12-11 that trade-ins are scored "effective January", the carrier was already delivering
     December's figures, and the KPI surface therefore had no way to name a metric the tenant had
@@ -392,7 +392,7 @@ def low_port_in(store_row, threshold=LOW_PORT_IN_PCT):
     return rate, bool(rate < t)
 
 
-# ── WHICH METRIC KEY DID THE PERSON MEAN — ONE HOME (owner 2026-12-17, index §COMMCALC-135) ─────
+# ── WHICH METRIC KEY DID THE PERSON MEAN — ONE HOME (owner 2026-12-17, index §COMMCALC-136) ─────
 #: Every metric key the platform can FILL BY ITSELF, from the feed maps themselves. Derived, never
 #: listed: a key added to either map is a key a declaration can reach, with no second list to update.
 FEED_METRIC_KEYS = tuple(sorted(set(REP_DLAR_COLUMNS) | set(STORE_KPI_COLUMNS) | set(REP_KPI_KEYS)))
@@ -456,7 +456,7 @@ def auto_fed(metric_key, maps=None):
     # carries, and two numbers for one fact is how they disagree. REP_KPI_KEYS stays in the test
     # because the three store-only built-ins (familyplan / tmr3 / aal) are auto-fed through it.
     # `maps` is `dlar_metric_catalog.effective_column_maps`'s answer when the caller holds this org's
-    # own declarations (§COMMCALC-135). A metric the TENANT has pointed at a column of the pulled
+    # own declarations (§COMMCALC-136). A metric the TENANT has pointed at a column of the pulled
     # report is auto-fed exactly as a house one is — and without that argument the house maps answer,
     # so every caller written before a KPI could be mapped is unmoved.
     rep = (maps or {}).get("rep") or REP_DLAR_COLUMNS

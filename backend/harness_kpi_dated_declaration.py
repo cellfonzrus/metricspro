@@ -110,7 +110,7 @@ def call_sites(src, name):
 
 ROUTER = read("modules/commcalc/router.py")
 KPIF = read("modules/commcalc/kpi_failing.py")
-# THE BODY THAT DECIDES THIS, re-pointed 2026-12-17 (§COMMCALC-135). `_kpi_defs` kept its NAME and
+# THE BODY THAT DECIDES THIS, re-pointed 2026-12-17 (§COMMCALC-136). `_kpi_defs` kept its NAME and
 # every caller, and its body moved to `_kpi_defs_split`, which answers the same registry read as two
 # sets — scored this month, and declared for a later one. The facts below (tolerant read, fallback
 # before the filter, period=None means no filter) are properties of THAT body, so they are checked
@@ -181,7 +181,7 @@ ok("b7 the fallback still stands in when the tenant has declared nothing",
 ok("b8 no period asked → the list comes back whole, by construction",
    re.search(r"if period is None:\s*\n\s*return out, \[\]", DEFS) is not None)
 # ...AND NOTHING IS PENDING WHEN NO MONTH WAS NAMED. "Declared for later" is a claim ABOUT a month,
-# so a caller that named none must not be handed one (§COMMCALC-135).
+# so a caller that named none must not be handed one (§COMMCALC-136).
 ok("b9 no period asked → nothing is reported as declared-for-later",
    kf.defs_split((("k", "K", "c", 1.0),), {"k": "January 2027"}, None)[1] == ())
 
@@ -193,7 +193,7 @@ ok("c1 _calc_inputs passes the period being calculated",
    len(_MONEY) == 1 and _MONEY[0].rstrip().endswith("period"), _MONEY)
 # EVERY OTHER CALLER, by name. A caller with a period in scope that does not pass it shows a set the
 # pay engine did not score — the divergence §19.28 closed, in its dated form.
-# BOTH SPELLINGS OF THE READER (§COMMCALC-135). `_kpi_defs` is the dereference every older caller
+# BOTH SPELLINGS OF THE READER (§COMMCALC-136). `_kpi_defs` is the dereference every older caller
 # uses and `_kpi_defs_split` is the body; a caller of either is a reader of the registry and owes the
 # same answer to "does it know its month", so both are gathered here rather than one being a blind
 # spot the other's name hides.
@@ -213,12 +213,12 @@ KPI_DEFS_READERS = {
     # metrics the engine scores, not the registry as stored (which is empty for a tenant that has
     # declared none and is still scored on the built-in set). Its `period` is optional: the KPI
     # definitions editor asks for the whole set, the gate's picker asks for one month's.
-    # RE-POINTED 2026-12-17 (§COMMCALC-135): the KPI-definitions endpoint no longer reads the
+    # RE-POINTED 2026-12-17 (§COMMCALC-136): the KPI-definitions endpoint no longer reads the
     # resolver itself. `_kpi_definition_sets` does, once, and BOTH KPI surfaces read that — the
     # admin screen and the rep's own dashboard, which until today each carried their own list of
     # seven metrics and the house targets. One builder is why they cannot name different sets.
     "_kpi_definition_sets":      "every KPI surface — the month being shown",
-    # The named dereference itself (§COMMCALC-135). `_kpi_defs` is one line — it calls the split and
+    # The named dereference itself (§COMMCALC-136). `_kpi_defs` is one line — it calls the split and
     # returns its first half — and it is listed because it IS a call site: leaving it out would mean
     # the lock could not tell this dereference from a reader that had grown a filter of its own.
     "_kpi_defs":                 "the named reader — passes the month straight through",
@@ -357,7 +357,7 @@ fires("the reader answering a dated declaration with the house set",
                     DEFS.replace("    in_force, pending = _kpi_failing.defs_split(out, starts, period)",
                                  "    in_force, pending = _kpi_failing.defs_split(out, starts, period) or ACTION_KPI_DEFS")))
 # ...AND THE NAMED READER GROWING A FILTER OF ITS OWN, which is how two answers to "is this metric
-# scored this month" come back (§COMMCALC-135).
+# scored this month" come back (§COMMCALC-136).
 fires("the named reader filtering instead of dereferencing the split",
       "_kpi_defs_split(" in NAMED.replace("_kpi_defs_split(", "_mine("))
 fires("the money path dropping the period",
