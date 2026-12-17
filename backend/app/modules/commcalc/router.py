@@ -36672,9 +36672,9 @@ def _kpi_definition_sets(org_id=ORG_ID, carrier_id=None, period=None):
     `pending` is DECLARED BUT NOT YET SCORED, which is why a surface can show a figure for a metric
     the tenant dated to a later month without that month's pay moving. PURE of presentation: no
     sentence, no colour, no unit suffix is decided here."""
-    from app.modules.commcalc import dlar_metric_catalog as _dcat
+    from app.modules.commcalc import dlar_metric_catalog as _cat
     scored, pending = _kpi_defs_split(org_id, carrier_id, period)
-    maps = _dcat.effective_column_maps(_kpi_feed_columns(sb(), org_id))
+    maps = _cat.effective_column_maps(_kpi_feed_columns(sb(), org_id))
     try:
         rows = (sb().schema('commcalc').table('carrier_kpi_metric').select('metric_key,effective_from')
                 .eq('org_id', org_id).execute().data) or []
@@ -36685,7 +36685,7 @@ def _kpi_definition_sets(org_id=ORG_ID, carrier_id=None, period=None):
     def row(d):
         k, l, c, dflt = d
         return {"metric_key": k, "label": l, "payout_config_col": c, "target_default": dflt,
-                "kind": _dcat.metric_kind(k, maps=maps), "grain": _kpi_failing.grain_of(k),
+                "kind": _cat.metric_kind(k, maps=maps), "grain": _kpi_failing.grain_of(k),
                 "auto_fed": _kpi_failing.auto_fed(k, maps=maps),
                 "effective_from": starts.get(k)}
     return {"scored": [row(d) for d in scored], "pending": [row(d) for d in pending],
@@ -36763,7 +36763,7 @@ def _kpi_actuals_by_rep(client, org_id, period):
 def list_carrier_kpi_metrics(carrier_id: str = "", org_id: str = ORG_ID, period: str = ""):
     """KPI metric definitions for the org (optionally a carrier). Falls back to the built-in defaults as
     rows if migration 060 isn't applied yet, so the UI always has something to show."""
-    from app.modules.commcalc import dlar_metric_catalog as _dlar_catalog
+    from app.modules.commcalc import dlar_metric_catalog as _cat
     try:
         rows = (sb().schema('commcalc').table('carrier_kpi_metric').select('*')
                 .eq('org_id', org_id).order('sort').execute().data) or []
@@ -36782,7 +36782,7 @@ def list_carrier_kpi_metrics(carrier_id: str = "", org_id: str = ORG_ID, period:
     # tenant has pointed at a column of the pulled report is auto-fed exactly as a house one is, so
     # the hand-entry grid stops offering a box for a figure the feed now carries — two numbers for one
     # fact is how they come to disagree.
-    _maps = _dlar_catalog.effective_column_maps(_kpi_feed_columns(sb(), org_id))
+    _maps = _cat.effective_column_maps(_kpi_feed_columns(sb(), org_id))
     for r in rows:
         k = r.get('metric_key')
         r["auto_fed"] = _kpi_failing.auto_fed(k, maps=_maps)
@@ -36825,7 +36825,7 @@ def list_carrier_kpi_metrics(carrier_id: str = "", org_id: str = ORG_ID, period:
     _sets = _kpi_definition_sets(org_id, carrier_id or _kpi_carrier_id(sb(), org_id), period or None)
     return {"metrics": rows, "ready": True, "dated_ready": dated,
             "feed_ready": feed_ready,
-            "mappable": list(_dlar_catalog.mappable_columns()),
+            "mappable": list(_cat.mappable_columns()),
             "mapping_ignored": _sets["mapping_ignored"],
             "default_carrier": _KPI_DEFAULT_CARRIER,
             "scored": _sets["scored"],
@@ -36849,7 +36849,7 @@ class SaveCarrierKpiMetricIn(LaxModel):
 @router.post("/carrier-kpi-metrics")
 def save_carrier_kpi_metric(body: SaveCarrierKpiMetricIn, org_id: str = ORG_ID):
     """Create/edit one KPI metric definition. carrier_id omitted/blank → the org default (nil) set."""
-    from app.modules.commcalc import dlar_metric_catalog as _dlar_catalog_post
+    from app.modules.commcalc import dlar_metric_catalog as _cat
     # THE KEY THE PERSON MEANT, not the one they typed (§COMMCALC-135). MEASURED: the owner declared
     # the eighth KPI as `trade_in` on 2026-12-17; the feed map spells it `tradein`, so the metric
     # matched no column and every rep read `no_data` — a category on the screen that nothing could
@@ -36883,7 +36883,7 @@ def save_carrier_kpi_metric(body: SaveCarrierKpiMetricIn, org_id: str = ORG_ID):
     # silence this change came out of. Blank clears it = the platform's house map decides again.
     if "feed_column" in body.model_fields_set:
         _fc = str(body.feed_column or "").strip()
-        if _fc and _fc not in {m["key"] for m in _dlar_catalog_post.mappable_columns()}:
+        if _fc and _fc not in {m["key"] for m in _cat.mappable_columns()}:
             raise HTTPException(400, f"'{_fc}' is not a figure on the imported report. Pick one of "
                                      "the columns the report publishes.")
         row["feed_column"] = _fc or None

@@ -1220,6 +1220,10 @@ FACTS: dict[str, dict] = {
         # first two and the other two now dereference it; the frontend reads it over
         # `GET /dlar-store-catalog` instead of carrying its own copy.
         "callers": {
+            # §COMMCALC-135 (2026-12-17): the calculator reads the tenant's EFFECTIVE column maps
+            # (house maps plus each org's declared `feed_column`) so a declared KPI scores on the
+            # column the tenant mapped it to.
+            'app/modules/commcalc/calculator.py': ('_cat',),
             'app/modules/commcalc/router.py': ('_cat',),
         },
     },

@@ -226,8 +226,8 @@ def calc_rep_commissions(
     # byte-identical, so no existing payout moves. A column the feed does not carry is reported in
     # `ignored` and NOT obeyed: a mapping that cannot be read must leave the metric at `no_data`
     # rather than quietly scoring nothing while a screen shows a mapping.
-    from app.modules.commcalc import dlar_metric_catalog as _dlar_cat
-    _KPI_MAPS = _dlar_cat.effective_column_maps(cfg.get('kpi_feed_columns'))
+    from app.modules.commcalc import dlar_metric_catalog as _cat
+    _KPI_MAPS = _cat.effective_column_maps(cfg.get('kpi_feed_columns'))
     # Targets: the per-period payout_config column wins over the definition's default. The `or dflt`
     # fallback is preserved verbatim, including its known quirk that a stored 0 falls back to the
     # default. A metric with NEITHER a stored target nor a default is left OUT of this map on purpose —
