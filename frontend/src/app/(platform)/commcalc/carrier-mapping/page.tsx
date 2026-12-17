@@ -4,6 +4,7 @@ import { api, fmt } from '@/lib/client'
 import { apiCached, LOOKUP, invalidateApiCache } from '@/lib/cache'
 import { usePeriod } from '@/lib/period-context'
 import EntityPicker, { type EntityOption } from '@/components/EntityPicker'
+import SetupNextSteps from '@/components/SetupNextSteps'
 
 // Build the pick-don't-type option list (RULE THREE): the org's REAL distinct values plus the row's
 // CURRENT value (so an existing pattern/subtype that isn't in the fresh list still shows + stays
@@ -35,6 +36,10 @@ export default function CarrierMappingPage() {
   const [add, setAdd] = useState({ raw_category: '', match_type: 'contains', component: 'COMMISSION', subtype: '', priority: '100' })
   const [cAdd, setCAdd] = useState({ name: '', code: '', is_default: false })
   const [msg, setMsg] = useState('')
+  // What was just added, so the ONE setup panel (§CORE-100) can say what this carrier still needs.
+  // A carrier with no category rule classifies none of its statement lines, and until 2026-12-17
+  // the only thing that said so was nothing at all.
+  const [addedCarrier, setAddedCarrier] = useState('')
   // pick-don't-type option lists (org-scoped, from the org's REAL comp data + existing rules)
   const [catOpts, setCatOpts] = useState<string[]>([])
   const [subOpts, setSubOpts] = useState<string[]>([])
@@ -63,6 +68,7 @@ export default function CarrierMappingPage() {
       const r: any = await api('/api/v1/commcalc/carriers', { method: 'POST', body: JSON.stringify({ name, code: cAdd.code.trim() || undefined, is_default: cAdd.is_default }) })
       invalidateApiCache('/api/v1/commcalc/carriers')   // cached read must self-heal after this write
       setMsg('✅ Carrier added.'); setCAdd({ name: '', code: '', is_default: false }); loadCarriers(r?.id)
+      setAddedCarrier(String(r?.id || ''))
     } catch (e: any) { setMsg('❌ ' + (e?.message || e)) }
   }
   async function saveCarrier(c: any) {
@@ -192,6 +198,11 @@ export default function CarrierMappingPage() {
         </select>
         {msg && <span style={{ fontSize: 13 }}>{msg}</span>}
       </div>
+
+      {/* §CORE-100: a carrier that was just added, and what it still needs before its money can be
+          classified, paid or reported. The panel declares nothing — the registry does. */}
+      {addedCarrier ? <SetupNextSteps kind="carrier" itemId={addedCarrier}
+        onDismiss={() => setAddedCarrier('')} /> : null}
 
       {/* Component totals (the payoff) */}
       {comp && (

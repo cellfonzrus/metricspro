@@ -7,6 +7,7 @@ import { WhereAreMyRowsButton } from '../_lib/UploadTracePanel'
 import { SweepStatusCell, summarizeSweepRun } from '../_lib/sweepOutcome'
 import EntityPicker from '@/components/EntityPicker'
 import { WorkflowNext } from '@/components/WorkflowNext'
+import SetupNextSteps from '@/components/SetupNextSteps'
 import { useReportKinds, suggestRuleFrom } from '@/lib/report-kinds'
 import ShowsIn from '@/components/ShowsIn'
 import { useReportLabels } from '@/lib/report-labels'
@@ -149,6 +150,10 @@ export default function EmailImportsPage() {
   const [srcReady, setSrcReady] = useState(true)
   const [srcDraft, setSrcDraft] = useState<any>(null)   // add/edit form for a data-source login
   const [srcMsg, setSrcMsg] = useState('')
+  // A login just CREATED here (never one edited), so the ONE setup panel (§CORE-100) can hand the
+  // operator the guided 'getting a report emailed in' flow for it — the owner's "give a link to set
+  // up the email import path". The steps are the flow's own, read through the registry.
+  const [addedSource, setAddedSource] = useState('')
   // PASTE-ONCE LOGIN IMPORT (§COMMCALC-83). A per-store portal credential may not travel through a
   // file, a commit or a chat message, so a tenant with 29 stores pastes its block HERE, once, and
   // the backend seals each password as it stores it. The paste never leaves this component.
@@ -556,8 +561,10 @@ export default function EmailImportsPage() {
       // A setting whose migration has not been applied yet is reported by the save, not dropped in
       // silence: showing '✅ Saved.' over a declaration that never landed is how a store code reads
       // as one nobody typed in.
-      const sv = (await api('/api/v1/commcalc/data-sources', { method: 'PUT', body: JSON.stringify(srcDraft) })) as { note?: string } | null
+      const wasNew = !(srcDraft as { id?: string }).id
+      const sv = (await api('/api/v1/commcalc/data-sources', { method: 'PUT', body: JSON.stringify(srcDraft) })) as { note?: string; id?: string } | null
       setSrcDraft(null); setSrcMsg(sv?.note ? '⚠️ ' + sv.note : '✅ Saved.')
+      if (wasNew && sv?.id) setAddedSource(String(sv.id))
       const r: any = await api('/api/v1/commcalc/data-sources'); setSources(r.sources || [])
     } catch (e: any) { setSrcMsg('❌ ' + (e?.message || e)) }
   }
@@ -1462,6 +1469,8 @@ export default function EmailImportsPage() {
           )}
         </div>
         {srcMsg && <div style={{ fontSize: 13, marginBottom: 8 }}>{srcMsg}</div>}
+        {addedSource ? <SetupNextSteps kind="email_import" itemId={addedSource}
+          onDismiss={() => setAddedSource('')} /> : null}
 
         {sources.length > 0 && (
           <table style={{ width: '100%', borderCollapse: 'collapse', marginBottom: 10 }}>

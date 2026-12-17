@@ -8,6 +8,7 @@ import ScreenLink from '@/components/ScreenLink'
 // here is how the pin became unreachable in the first place — see the note above StorePinField.
 import { StorePinField } from '../setup/lib'
 import { INACTIVE_LABEL, inactiveCount, visibleRoster } from '@/lib/roster-visibility'
+import SetupNextSteps from '@/components/SetupNextSteps'
 
 const sel: React.CSSProperties = { padding: '5px 8px', borderRadius: 7, border: '1px solid var(--border)', fontSize: 13, background: 'var(--surface)' }
 const cell: React.CSSProperties = { padding: '6px 8px', borderBottom: '1px solid var(--border)' }
@@ -84,6 +85,8 @@ export default function StoreOpsAdminPage() {
   const [bulkBusy, setBulkBusy] = useState(false)
   const [loading, setLoading] = useState(true)
   const [msg, setMsg] = useState('')
+  // The thing this screen just added, so the ONE setup panel can say what it still needs.
+  const [added, setAdded] = useState<{ kind: string; id: string }>({ kind: '', id: '' })
   const [search, setSearch] = useState('')
   const [showInactive, setShowInactive] = useState(false)
   const [upBusy, setUpBusy] = useState(false)
@@ -200,6 +203,10 @@ export default function StoreOpsAdminPage() {
       // here). Pay is set on HR → Employees & Pay; the reply still says if a field was not written (§19.44).
       const res = await api('/api/v1/storeops/employees', { method: 'POST', body: JSON.stringify({ ...newEmp, phone: ph }) })
       setMsg(`Added ${newEmp.name}${notSavedNote(res)}`)
+      // §CORE-100: what this person still needs is answered by the one registry, which hands employee
+      // setup to the guided flow rather than declaring a second list of its own steps.
+      setAdded({ kind: 'employee',
+                 id: String((res as { employee_id?: string } | null)?.employee_id || newEmp.employee_id || '') })
       setNewEmp({ name: '', employee_id: '', home_store: '', email: '', phone: '' })
       await loadAll()
     } catch (err: any) { setMsg('Add failed: ' + (err?.message || err)) }
@@ -281,6 +288,8 @@ export default function StoreOpsAdminPage() {
     try {
       await api('/api/v1/storeops/stores', { method: 'POST', body: JSON.stringify({ ...newStore, monthly_target: Number(newStore.monthly_target) || 0 }) })
       setMsg(`Added ${newStore.store_code}`)
+      // §CORE-100: a store code on its own is not a store — no market, no carrier door, nobody in it.
+      setAdded({ kind: 'store', id: newStore.store_code.trim() })
       setNewStore({ store_code: '', address: '', market: '', monthly_target: '' })
       await loadAll()
     } catch (err: any) { setMsg('Add failed: ' + (err?.message || err)) }
@@ -384,6 +393,11 @@ export default function StoreOpsAdminPage() {
         ))}
         {msg && <span style={{ fontSize: 13, marginLeft: 8 }}>{msg}</span>}
       </div>
+
+      {/* §CORE-100 — THE panel, for whichever kind this screen just added. It declares no step and no
+          sentence: both come from core/item_setup_flow, so a kind registered later needs no edit here. */}
+      {added.id ? <SetupNextSteps kind={added.kind} itemId={added.id}
+        onDismiss={() => setAdded({ kind: '', id: '' })} /> : null}
 
       {loading ? <div style={{ padding: 40, color: 'var(--text3)' }}>Loading…</div> : tab === 'employees' ? (
         <>

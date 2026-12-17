@@ -8,6 +8,7 @@ import { api } from '@/lib/client'
 import { sel, cell, STORE_EDIT_FIELDS, STORE_TZ_OPTS, isDirty, MarketField, StoreMultiSelect, StorePinField } from '../lib'
 import LeasePanel from './LeasePanel'
 import SalesTaxRateLink from '@/components/SalesTaxRateLink'
+import SetupNextSteps from '@/components/SetupNextSteps'
 
 type ClosingSrcCfg = {
   org_default: string
@@ -58,6 +59,8 @@ export default function StoreSetupPage() {
   const [bulkBusy, setBulkBusy] = useState(false)
   const [loading, setLoading] = useState(true)
   const [msg, setMsg] = useState('')
+  // The store just added, so the ONE setup panel (§CORE-100) can say what it still needs.
+  const [addedStore, setAddedStore] = useState('')
   const [upBusy, setUpBusy] = useState(false)
   // `closing_source: ''` = follow the company default. The owner's "selected at the time of setting up
   // the store" is this field: the choice is made on the ADD row, not only after the store exists.
@@ -217,6 +220,9 @@ export default function StoreSetupPage() {
         }
       }
       setMsg(`Added ${newStore.store_code}`)
+      // §CORE-100: a store code is not a store. Until it is in a market, matched to the carrier's door
+      // and has somebody in it, it is invisible to the reports that are supposed to carry it.
+      setAddedStore(newStore.store_code.trim())
       setNewStore({ store_code: '', address: '', market: '', monthly_target: '', timezone: '', closing_source: '' })
       await loadAll()
     } catch (err: any) { setMsg('Add failed: ' + (err?.message || err)) }
@@ -457,6 +463,8 @@ export default function StoreSetupPage() {
       </div>
 
       {msg && <div style={{ fontSize: 13, marginBottom: 12 }}>{msg}</div>}
+      {addedStore ? <SetupNextSteps kind="store" itemId={addedStore}
+        onDismiss={() => setAddedStore('')} /> : null}
 
       {loading ? <div style={{ padding: 40, color: 'var(--text3)' }}>Loading…</div> : (
         <>

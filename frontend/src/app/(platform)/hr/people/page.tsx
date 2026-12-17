@@ -6,6 +6,7 @@ import { notSavedNote } from '@/lib/rowSave'
 import { apiCached, CONFIG, LOOKUP } from '@/lib/cache'
 import ReportExportBar, { type ExportColumn } from '@/components/ReportExportBar'
 import { StoreMultiSelect } from '@/components/StoreMultiSelect'
+import SetupNextSteps from '@/components/SetupNextSteps'
 
 // HR · People — the single front door to ADD a person. Creates the StoreOps roster row (+ a stable
 // employee_id), and — if a role/scope + email is given — assigns the RBAC role and (optionally)
@@ -23,6 +24,8 @@ export default function HRPeoplePage() {
   const [stores, setStores] = useState<Store[]>([])
   const [people, setPeople] = useState<any[]>([])
   const [msg, setMsg] = useState('')
+  // The person just added, so the ONE setup panel (§CORE-100) can say what they still need.
+  const [addedEmp, setAddedEmp] = useState('')
   const [tempPw, setTempPw] = useState('')
   const [busy, setBusy] = useState(false)
   const [bulkMsg, setBulkMsg] = useState('')
@@ -72,6 +75,9 @@ export default function HRPeoplePage() {
       // swallowed: the person was added, the rate was not.
       const payNote = notSavedNote(r)
       setMsg(`${payNote ? '⚠️' : '✅'} Saved ${f.name}${r.assigned_role ? ` → ${r.assigned_role}` : ''}${invMsg}${r.note ? ` — ${r.note}` : ''}${payNote}`)
+      // §CORE-100: adding the person is the FIRST step of employee setup, not the whole of it. The
+      // panel reads the guided flow's own steps through the registry — no second list lives here.
+      setAddedEmp(String(r.employee?.employee_id || ''))
       if (r.login?.temp_password) setTempPw(`${f.email.trim()} → ${r.login.temp_password}`)
       else if (inv?.temp_password) setTempPw(`${inv.email} → ${inv.temp_password} (portal login)`)
       setF({ name: '', email: '', phone: '', home_store: '', role_title: '', pay_rate: '', role_name: '', market: '', store_codes: [], create_login: false, dob: '', send_invite: true, invite_method: 'link' })
@@ -208,6 +214,8 @@ export default function HRPeoplePage() {
             {msg && <span style={{ fontSize: 13 }}>{msg}</span>}
           </div>
         )}
+        {addedEmp ? <SetupNextSteps kind="employee" itemId={addedEmp}
+          onDismiss={() => setAddedEmp('')} /> : null}
         {tempPw && (
           <div style={{ marginTop: 10, padding: 10, background: 'var(--c-bg-fffbeb)', border: '1px solid var(--c-bg-fde68a)', borderRadius: 8, fontFamily: 'monospace', fontSize: 12 }}>
             🔑 Temp password (hand out; user resets on first sign-in): <strong>{tempPw}</strong>

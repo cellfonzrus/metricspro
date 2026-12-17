@@ -4,6 +4,7 @@ import { api, ORG_ID } from '@/lib/client'
 import { useAuth } from '@/lib/auth-context'
 import { SetupNotice } from '@/lib/setupNotice'
 import { responsiveColumns, useNarrowViewport } from '@/lib/viewport'
+import SetupNextSteps from '@/components/SetupNextSteps'
 
 // KPI DEFINITIONS — the platform-wide registry (owner 2026-09-25: "create a KPI dashboard, which
 // will be used platform wide, move the KPI from Boost in that right now and when other KPIs are
@@ -68,6 +69,8 @@ export default function KpiMetricsAdminPage() {
   const [loading, setLoading] = useState(true)
   const [err, setErr] = useState('')
   const [msg, setMsg] = useState('')
+  // The KPI just added, so the ONE setup panel (§CORE-100) can say what it still needs.
+  const [addedKpi, setAddedKpi] = useState('')
   // The organisation defaults to the company you are ACTING AS (the tenant switcher), never the house
   // org: this used to start on ORG_ID, so a super admin standing in another tenant (e.g. a franchise
   // store) was shown — and would have written — the house org's KPIs. Harness: harness_acting_org_default.py.
@@ -112,15 +115,18 @@ export default function KpiMetricsAdminPage() {
     () => [...rows].sort((a, b) => (Number(a.sort) || 0) - (Number(b.sort) || 0) || a.metric_key.localeCompare(b.metric_key)),
     [rows])
 
-  async function save(m: Metric) {
+  // Returns the saved row so an ADD can say what the new KPI still needs. An edit says nothing new:
+  // the panel belongs to the thing that was just created (§CORE-100).
+  async function save(m: Metric): Promise<{ id?: string } | null> {
     setBusy(true); setMsg(''); setErr('')
     try {
-      await api(`/api/v1/commcalc/carrier-kpi-metrics?org_id=${encodeURIComponent(orgId)}`, {
+      const saved = (await api(`/api/v1/commcalc/carrier-kpi-metrics?org_id=${encodeURIComponent(orgId)}`, {
         method: 'POST', body: JSON.stringify(m),
-      })
+      })) as { id?: string } | null
       setMsg(`Saved ${m.label || m.metric_key}.`)
       load()
-    } catch (e: unknown) { setErr(e instanceof Error ? e.message : String(e)) } finally { setBusy(false) }
+      return saved
+    } catch (e: unknown) { setErr(e instanceof Error ? e.message : String(e)); return null } finally { setBusy(false) }
   }
 
   async function addDraft() {
@@ -128,7 +134,7 @@ export default function KpiMetricsAdminPage() {
     if (!key) { setErr('A metric needs a key — the identifier the reports and payout config use.'); return }
     if (!draft.label.trim()) { setErr('A metric needs a label — what people read on the report.'); return }
     if (sorted.some(r => r.metric_key === key)) { setErr(`“${key}” is already defined for this organisation.`); return }
-    await save({
+    const saved = await save({
       ...draft,
       metric_key: key,
       label: draft.label.trim(),
@@ -136,6 +142,7 @@ export default function KpiMetricsAdminPage() {
       sort: (sorted.reduce((n, r) => Math.max(n, Number(r.sort) || 0), 0) || 0) + 1,
       is_active: true,
     })
+    if (saved?.id) setAddedKpi(String(saved.id))
     setDraft({ metric_key: '', label: '' })   // clears the start month with the rest of the draft
   }
 
@@ -192,6 +199,10 @@ export default function KpiMetricsAdminPage() {
 
       {err && <div style={{ ...card, marginTop: 12, borderColor: 'var(--c-bg-fecaca)', background: 'var(--c-bg-fef2f2)', color: 'var(--c-fg-b91c1c)', fontSize: 13 }}>{err}</div>}
       {msg && <div style={{ ...card, marginTop: 12, borderColor: 'var(--c-bg-bbf7d0)', background: 'var(--c-bg-f0fdf4)', color: 'var(--c-fg-15803d)', fontSize: 13 }}>{msg}</div>}
+      {/* §CORE-100 — THE owner's own example: a KPI saved here is measured from nothing until it is
+          mapped to a column in the incoming data, and until 2026-12-17 the screen said so nowhere. */}
+      {addedKpi ? <SetupNextSteps kind="kpi_metric" itemId={addedKpi}
+        onDismiss={() => setAddedKpi('')} /> : null}
 
       {!loading && !ready && (
         <div style={{ ...card, marginTop: 16, borderColor: 'var(--c-bg-fed7aa)', background: 'var(--c-bg-fff7ed)', color: 'var(--c-fg-9a3412)', fontSize: 13 }}>

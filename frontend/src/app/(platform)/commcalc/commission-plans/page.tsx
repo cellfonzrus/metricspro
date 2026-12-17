@@ -18,6 +18,7 @@ import {
 import RunCommissionButton from '../_lib/RunCommissionButton'
 import CommissionWaysHeader from '../_lib/CommissionWaysHeader'
 import CoverageWizard from '../_lib/CoverageWizard'
+import SetupNextSteps from '@/components/SetupNextSteps'
 import { useActiveCarrier } from '@/lib/auth-context'
 import { SETUP_NOTICE, SetupNotice } from '@/lib/setupNotice'
 // ★ A PLAN'S DATE WINDOW IS NOT ITS SWITCH (owner 2026-12-14, index §COMMCALC-113). One home, read by
@@ -156,6 +157,8 @@ export default function CommissionPlansPage() {
   const [planOpts, setPlanOpts] = useState<PlanOptions | null>(null)
   const [ready, setReady] = useState(true)
   const [msg, setMsg] = useState('')
+  // The plan just created, so the ONE setup panel (§CORE-100) can say what it still needs.
+  const [addedPlan, setAddedPlan] = useState('')
   const [busy, setBusy] = useState(false)
   const [draft, setDraft] = useState<Plan | null>(null)
   const [period, setPeriod] = useState('June 2026')
@@ -557,7 +560,12 @@ export default function CommissionPlansPage() {
           accessory_pct: Number(mtdAccPct) || 0,
         },
       }
-      await api('/api/v1/commcalc/commission-plans', { method: 'POST', body: JSON.stringify(body) })
+      const wasNew = !draft.id
+      const savedPlan = (await api('/api/v1/commcalc/commission-plans',
+        { method: 'POST', body: JSON.stringify(body) })) as { id?: string } | null
+      // §CORE-100: a plan with no rules matches no sale and pays nobody, and an unassigned one is
+      // never reached however right its rules are. The panel says which of those is still true.
+      if (wasNew && savedPlan?.id) setAddedPlan(String(savedPlan.id))
       setMsg('✅ Saved.'); setDraft(null); load()
     } catch (e: any) { setMsg('❌ ' + (e?.message || e)) } finally { setBusy(false) }
   }
@@ -1140,6 +1148,8 @@ export default function CommissionPlansPage() {
             <button className="btn btn-primary" disabled={busy} onClick={save}>💾 Save plan</button>
           </div>
           {msg && <div style={{ fontSize: 13, marginTop: 8 }}>{msg}</div>}
+          {addedPlan ? <SetupNextSteps kind="commission_plan" itemId={addedPlan}
+            onDismiss={() => setAddedPlan('')} /> : null}
         </div>
       )}
 
