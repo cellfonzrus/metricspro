@@ -190,8 +190,11 @@ def path_rows(text):
 # exists") passes while a row silently leaves, and the row that left is the one that mattered — so
 # this names the set a person wrote, and a group that gains or loses the page names ITSELF here
 # (harness_subject_set_lock §B1, and the §CORE-10 lesson: a ledger may only shrink deliberately).
-# `Incentives` is where the report has always lived; `Management Overview` is this change.
-EXPECTED_PATH_GROUPS = {"Incentives", "Management Overview"}
+# `Incentives` is where the report always lived; `Management Overview` was this change. §CORE-98
+# (owner directive 2026-12-17) moved Productivity & Reviews out of Incentives with the rest of the
+# sales-reporting section, so the page's own group is now `Sales & Performance` — the move carried its
+# module and scopes unchanged, which is what C4d/C6b below go on proving.
+EXPECTED_PATH_GROUPS = {"Sales & Performance", "Management Overview"}
 
 rows_for_path = path_rows(rbac)
 check("C4 exactly the declared groups list this page — a door may never be reached through a "

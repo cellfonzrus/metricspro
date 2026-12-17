@@ -2,7 +2,7 @@
 // ── THE TABLE SCROLL BAR IS ON THE SCREEN — the one control, mounted once ─────────────────────────
 //
 // OWNER REPORT 2026-12-17: on a table wider than the window you had to scroll the PAGE to the bottom
-// to reach the horizontal bar, then drag it sideways, then scroll back up. Index §CORE-98.
+// to reach the horizontal bar, then drag it sideways, then scroll back up. Index §CORE-99.
 //
 // WHY A COMPONENT AND NOT A CLASS. A stylesheet can say "cap this box at 70% of the window"; it
 // cannot say "cap this box so its BOTTOM lands inside the window", because that depends on how far

@@ -260,6 +260,43 @@ def derive_salary_pay(pay_basis, pay_amount, settings, lo: date, hi: date,
 UNASSIGNED_STORE = "Unassigned"
 
 
+# ── WHERE A SALARY BELONGS IS A DECLARATION (§STOREOPS-22, owner directive 2026-12-17) ───────────
+#: The roster column (mig 1168) and the two words it may carry. OWNER DIRECTIVE 2026-12-17, on a
+#: decision card asking where a market manager's pay should land: *"Company overhead, no store"*.
+#:
+#: ★ THE CLASS ★ — before this, "does this person's pay belong to a store at all?" had NO home. The
+#: ladder below could only answer it from INPUTS: an assignment, hours worked, a home store. So the
+#: answer moved whenever an input did, and a person the org had assigned nothing landed on whichever
+#: store happened to schedule them. Measured live on LuxeLink, the same $8,000 salary: November all
+#: on `QV` (no hours anywhere, so the home-store rung answered), October split `Ave U` $6,043.00 /
+#: `Lefferts` $2,132.83 off 23 scheduled hours. ***23 HOURS MOVED A WHOLE SALARY BETWEEN STORES, AND
+#: NO SCREEN SAID WHICH RUNG HAD ANSWERED.***
+#:
+#: It is a DECLARATION, never a blank: clearing `home_store` would have been the data-shaped
+#: workaround, and it says the opposite thing to `overhead_allocation.classify_employee`, whose
+#: structural test reads "salaried AND no home store" as *spread this person over the stores*.
+#: One word, read in one place, so the two cannot disagree.
+ALLOCATION_FIELD = "pay_allocation"
+#: Today's ladder (assignment -> hours -> home store). Also the meaning of an ABSENT column.
+ALLOCATION_STORES = "stores"
+#: The pay belongs to no store: it stays on the wages line and the books carry it company-wide.
+ALLOCATION_COMPANY = "company"
+ALLOCATIONS = (ALLOCATION_STORES, ALLOCATION_COMPANY)
+#: `storeops.payroll_change_log.entry_point` for a change of this declaration — the same log that
+#: already audits a pay-rate edit, because this moves money between a store and the company.
+ALLOCATION_ENTRY_POINT = "pay_allocation_change"
+
+
+def allocation_is_company(emp) -> bool:
+    """PURE, and THE ONE TEST: has this roster row been declared company overhead?
+
+    ***ABSENCE IS NEVER A DECLARATION.*** A missing column (a database where mig 1168 has not run),
+    a NULL, a blank and a word this platform does not know all answer False — i.e. today's ladder,
+    to the cent. A pay path may never move a dollar because a column it asked for was not there."""
+    word = str(((emp or {}).get(ALLOCATION_FIELD) or "")).strip().casefold()
+    return word == ALLOCATION_COMPANY
+
+
 def _even_over(total, codes):
     """The even split, cents-exact, with the LAST code absorbing the residue — the SAME convention
     as the hours split below and as `overhead_allocation._spread`, so the two round alike. Used only
@@ -275,7 +312,7 @@ def _even_over(total, codes):
 
 
 def allocate_across_stores(store_hours: dict, total_amount: float, home_store,
-                           covered=None, spread=None):
+                           covered=None, spread=None, company_wide: bool = False):
     """Store allocation for ONE salaried employee's derived pay. Cents-HALF_UP per store with the
     remainder fixed up on the LAST store so the allocation sums EXACTLY to total_amount — a Store
     Expenses reconciliation must never be a penny short/over vs. the Payroll Report total for the
@@ -283,6 +320,13 @@ def allocate_across_stores(store_hours: dict, total_amount: float, home_store,
 
     THE LADDER, and nothing here decides WHO covers what:
 
+      0. `company_wide` — the org has DECLARED that this person's pay belongs to no store
+         (`allocation_is_company` is the one reader of that declaration; OWNER DIRECTIVE
+         2026-12-17). It is above every other rung on purpose: the other three answer "which store"
+         from an INPUT — an assignment, hours, a pin — and this one is the org answering the
+         question itself. The whole figure goes to `UNASSIGNED_STORE`, which `storeops/labour_cost`
+         already books company-wide, so the money stays on the wages line and no store carries it.
+         Default False, so a tenant that declares nothing is byte-identical to before.
       1. `covered` — the stores the org has ASSIGNED this person to manage (two or more). Their pay
          divides over those stores and WORKED HOURS ARE IGNORED, because a manager is paid to cover
          them, not to stand in one. Owner 2026-11-16: *"brendas salary is attached to diversey nbut
@@ -311,6 +355,10 @@ def allocate_across_stores(store_hours: dict, total_amount: float, home_store,
     total_amount to the cent, is NOT used — the hours rule stands and the pay still books. A silently
     short allocation would take real dollars off the books."""
     total = _money(total_amount)
+    # RUNG 0 — the declaration, above the inputs. `float(total)` is the cents-quantized figure the
+    # other rungs hand back, so a company-wide allocation foots exactly as a store split does.
+    if company_wide:
+        return {UNASSIGNED_STORE: float(total)}
     codes = sorted({str(c).strip() for c in (covered or []) if str(c or "").strip()})
     if len(codes) > 1 and total:
         alloc = None
@@ -531,10 +579,15 @@ def apply_to_by_store(by_store, employees, emp_store_hours, emp_store_dollars, s
         # the caller through `overhead_allocation.coverage_for` — the one home for the question —
         # and is EMPTY for anyone the org has assigned nothing, which is why the hours rule stays
         # the answer for every rep.
+        # THE DECLARATION IS READ FROM THE ROSTER ROW ITSELF (§STOREOPS-22), not passed in by the
+        # caller: every caller of this override already holds the row, and a fact a caller can
+        # forget to pass is a fact that will be forgotten. `allocation_is_company` is the one
+        # reader; an absent column answers False, which is today's ladder.
         alloc = allocate_across_stores(emp_store_hours.get(eid, {}), derived["amount"],
                                        emp.get("home_store"),
                                        covered=(covered_by_emp or {}).get(eid),
-                                       spread=spread)
+                                       spread=spread,
+                                       company_wide=allocation_is_company(emp))
         for store, amt in alloc.items():
             d = out.setdefault(store, {"store_code": store, "hours": 0.0, "amount": 0.0})
             d["amount"] = round(d["amount"] + amt, 2)

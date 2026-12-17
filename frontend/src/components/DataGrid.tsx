@@ -138,7 +138,7 @@ export default function DataGrid({
           </>
         )}
       </div>
-      {/* No height of its own — measured per table by TableScrollGuard (index §CORE-98). */}
+      {/* No height of its own — measured per table by TableScrollGuard (index §CORE-99). */}
       <div className="table-wrapper">
         {/* width:auto + tableLayout:auto → columns fit their CONTENT (not a uniform fixed width, not
             stretched); a resized column pins its width via the colgroup, others stay content-fit. */}

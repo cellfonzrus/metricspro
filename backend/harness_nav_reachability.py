@@ -260,6 +260,48 @@ check("F4 the mirror's own gates each matter",
       and tile_only_skipped(_row, "Reports · X", _hub, _hub, True) is False   # directory  → always shown
       and tile_only_skipped({"href": "/x"}, "Incentives", [], [], False) is False)
 
+# ── §G a group with no page left is not a tab (§CORE-98, owner directive 2026-12-17) ────────────────────
+print("§G no business type gets a dashboard that opens on nothing")
+# THE OTHER SIDE OF §B. §B asks whether a VISIBLE page has a door; this asks whether a DOOR has a page.
+# When a business type hides every page of a group, the group's hub survives (a hub is not a page of the
+# hide-list's subject matter), so the sidebar still renders the tab and the dashboard renders its "Nothing
+# to show" card — a tab that opens on nothing. 'Distributors' has always hidden its hub for `ups_store`
+# for exactly this reason; nothing asked the question, so the precedent was one row's good luck. Making
+# 'Sales & Performance' its own group (§CORE-98) created the second instance, and this sweep is the fix
+# for the CLASS: every type, every group, now and for every group added later.
+
+
+def empty_tabs(vertical, nav=None):
+    """Groups this business type keeps NO page of, whose hub it can still open."""
+    out = []
+    for group, items in (nav or NAV):
+        hub = group_hub(items)
+        pages = [i for i in items if i is not hub]
+        if not hub or not pages:
+            continue                                   # hand-woven front door, or a hub-only group
+        vis = visible_items(items, vertical)
+        if any(i is not hub and i in vis for i in pages):
+            continue                                   # at least one page survives: a real tab
+        if any(i is hub for i in vis):
+            out.append(group)
+    return out
+
+
+for _v in V.HOUSE_VERTICALS:
+    _empty = empty_tabs(_v)
+    check(f"G1 {_v['key']}: every dashboard it can open has at least one page behind it",
+          not _empty, _empty)
+check("G2 the new group's pages are all hidden from the UPS store, hub included",
+      all(V.href_hidden(h, UPS["nav_hidden"])
+          for h in (i["href"] for i in dict(NAV)["Sales & Performance"])),
+      [i["href"] for i in dict(NAV)["Sales & Performance"] if not V.href_hidden(i["href"], UPS["nav_hidden"])])
+# NEGATIVE CONTROL — take the hub hide away and §G1 must go red, or the sweep is vacuous.
+_unhidden = dict(UPS)
+_unhidden["nav_hidden"] = [h for h in UPS["nav_hidden"] if h != "/hub/sales-performance"]
+check("G3 without that one hide, the sweep reports the dead tab",
+      empty_tabs(_unhidden) == ["Sales & Performance"], empty_tabs(_unhidden))
+
+
 print(f"\n{N[0] - len(FAILS)}/{N[0]} passed")
 if FAILS:
     print("FAILED: " + ", ".join(FAILS))

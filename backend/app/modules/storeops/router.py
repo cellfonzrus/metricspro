@@ -904,8 +904,17 @@ def _employees_with_pay_fields(org_id, base_fields, eq: dict = None, so=None):
     # ABSENCE IS NEVER ZERO (§CORE-17.3i). The ladder falls back on a MISSING COLUMN; it must not
     # swallow a failed READ. An empty roster here is a $0.00 payroll for the whole org, which reads
     # like a counted figure — so the last rung's exception is raised, exactly as it always was.
+    # `pay_allocation` (mig 1168, §STOREOPS-22) is the per-EMPLOYEE declaration of whether their pay
+    # belongs to a store at all — OWNER DIRECTIVE 2026-12-17, "company overhead, no store". It takes
+    # the SAME any-subset rung as `pay_from_schedule` above it rather than joining PAY_FIELDS,
+    # because PostgREST rejects the whole select if any named column is missing: adding it to that
+    # combined list would take pay_basis/pay_amount down with it on a database where 1168 has not
+    # run, and the entire salary feature would silently become a no-op (the mistake migration 416's
+    # own header made, recorded in payroll_salary.PAY_FIELDS).
     _last = None
-    for fields in (f"{base_fields},{payroll_salary.PAY_FIELDS},{_hours_basis.CHANGE_FIELD}",
+    for fields in (f"{base_fields},{payroll_salary.PAY_FIELDS},{_hours_basis.CHANGE_FIELD},"
+                   f"{payroll_salary.ALLOCATION_FIELD}",
+                   f"{base_fields},{payroll_salary.PAY_FIELDS},{_hours_basis.CHANGE_FIELD}",
                    f"{base_fields},{payroll_salary.PAY_FIELDS}",
                    base_fields):
         try:
@@ -12459,6 +12468,82 @@ def set_pay_from_schedule(employee_id: str, body: dict = Body(default={}),
                                     else _hours_basis.NOT_MEASURED_UNPAID),
             "reason": _hours_basis.basis_reason(
                 _hours_basis.SCHEDULE_OPT_IN if effective else _hours_basis.NOT_MEASURED_UNPAID)}
+
+
+# ═══════════════════════════════════════════════════════════════════════════════════════════════
+# WHERE THIS PERSON'S PAY BELONGS (owner directive 2026-12-17, mig 1168, index §STOREOPS-22)
+# Owner, on a decision card asking where a market manager's $8,000 a month should land instead of
+# the one store that happened to hold it: "Company overhead, no store". This is that declaration's
+# writer, and it is the ONLY one.
+# ═══════════════════════════════════════════════════════════════════════════════════════════════
+@router.patch("/employees/{employee_id}/pay-allocation")
+def set_pay_allocation(employee_id: str, body: dict = Body(default={}),
+                       authorization: str = Header(default=""), org_id: str = ORG_ID):
+    """Declare whether this person's pay belongs to the stores or to the company.
+
+    `pay_allocation`: `'stores'` / `'company'` / null. **NULL means "use the platform's ladder"** —
+    an assignment, else hours worked, else the home store — which is what every row reads today, so
+    nobody's pay moves when migration 1168 is applied.
+
+    REFUSES AN UNKNOWN WORD rather than storing it: a value this platform cannot read would be
+    indistinguishable from an absent declaration at the pay path, and the person who typed it would
+    have no way to tell that their instruction had not been followed.
+
+    GATED on pay visibility, like the tick box above, because this moves real money between a store
+    and the company. AUDITED through the one change-log writer with
+    `entry_point = 'pay_allocation_change'`.
+    """
+    mgr = _require_manager(authorization, org_id)
+    org_id = (mgr.get("org_id") or "").strip() or org_id
+    if not _payvis.can_see_pay(authorization or "", org_id, client=sb()):
+        raise HTTPException(
+            403, "This setting moves somebody's salary between a store and the company, so it needs "
+                 "the same permission as seeing pay. Ask whoever administers roles for your "
+                 "organisation.")
+    eid = (employee_id or "").strip()
+    if not eid:
+        raise HTTPException(400, "employee_id is required")
+    raw = body.get(payroll_salary.ALLOCATION_FIELD, "__absent__")
+    if raw == "__absent__":
+        raise HTTPException(
+            400, f"{payroll_salary.ALLOCATION_FIELD} is required "
+                 f"({', '.join(payroll_salary.ALLOCATIONS)}, or null for the platform's own rule)")
+    if raw is None or str(raw).strip() == "":
+        want = None
+    else:
+        want = str(raw).strip().casefold()
+        if want not in payroll_salary.ALLOCATIONS:
+            raise HTTPException(
+                400, f"{payroll_salary.ALLOCATION_FIELD} must be one of "
+                     f"{', '.join(payroll_salary.ALLOCATIONS)}, or null")
+
+    rows = (sb().table("employees").select("*").eq("org_id", org_id)
+            .eq("employee_id", eid).limit(1).execute().data) or []
+    if not rows:
+        raise HTTPException(404, "No employee with that id in this organisation")
+    emp = rows[0]
+    before = emp.get(payroll_salary.ALLOCATION_FIELD)
+    try:
+        saved = (sb().table("employees").update({payroll_salary.ALLOCATION_FIELD: want})
+                 .eq("org_id", org_id).eq("employee_id", eid).execute().data or [emp])[0]
+    except Exception as e:
+        raise HTTPException(
+            400, f"The setting could not be saved — has migration 1168 been applied? ({e})")
+    try:
+        _log_payroll_change(
+            org_id, field=payroll_salary.ALLOCATION_FIELD,
+            entry_point=payroll_salary.ALLOCATION_ENTRY_POINT,
+            employee_id=eid, employee_row=emp, store_code=emp.get("home_store"),
+            before=before, after=want, source_table="employees", source_id=emp.get("id"),
+            who=_who_for_log(authorization, org_id),
+            reason=(str(body.get("reason") or "").strip() or None))
+    except Exception:
+        pass
+    return {"employee_id": eid,
+            "pay_allocation": saved.get(payroll_salary.ALLOCATION_FIELD),
+            "company_wide": payroll_salary.allocation_is_company(saved),
+            "default_rule": ("the stores this person is assigned to, else the stores they worked, "
+                             "else their home store")}
 
 
 # THE CLOCK-REPORT VARIANCE SURFACE (mig 1073, index §14z) — mounted here for the same reason as the
