@@ -71775,6 +71775,91 @@ practice.
 * **`IMEI_FRAUD` is written to `commcalc.flags` and is not registered** — 5 live rows landing in
   `Unclassified`; counted and named by `flag_registry.unregistered_types`, working as designed.
 
+## §COMMCALC-135 A DECLARED KPI REACHES ITS DATA (owner report 2026-12-17)
+
+**Owner, verbatim:** *"the kpi metrics dont show the total store trade in from the imported report in
+Carrier figures by advocate and also does not include in teh kpi metrics the category is also missing
+and so is the data"*, then *"carrier report for december does show just need to add that into the kpi
+metrics"*, then *"if the system pull the trade in report then it shoudl ask teh user to map the new
+kpi added to data being pulled for the kpi so it is easy and we dont land in to the manual issue, if
+the manual option is there it is great but it does not let it enter any value, also for email it
+should give a link to set up the email import path"*.
+
+**DUPLICATE CHECK (build gate).** Searched the index for an existing mechanism answering "which KPIs
+is this tenant scored on": `router._kpi_defs` (§COMMCALC-119) and `GET /carrier-kpi-metrics` already
+do, and `dlar_metric_catalog` (§COMMCALC-60/118) already answers "which column is which figure". BOTH
+were EXTENDED and nothing sibling was built — no new endpoint, no second catalog, no second resolver.
+`GET /commcalc/stores` was reused for the roster rather than adding a store list.
+
+**§COMMCALC-135.1 — what was measured, before any code.** House org, read-only, 2026-12-17:
+`raw_dlar_rep` December carries 76 trade-ins over 36 advocates and `raw_dlar_store` 76 over 26 doors;
+migrations 1157/1159 are applied; `kpi_failing.REP_DLAR_COLUMNS["tradein"] = ("trade_ins",)` already
+scores it. **The data, the column and the pay engine were all present.** Four surfaces could not say
+so, and each had its own copy of the declaration:
+
+| surface | its own copy | consequence |
+| --- | --- | --- |
+| `commcalc/kpi/page.tsx` "By Rep" | a 7-entry `KPIS` array (key, label, `repKey`, `tcfg`, default) | an 8th KPI is invisible however it is declared, fed or paid |
+| `EmployeeWidgets.impl.tsx` rep bars | a 7-entry `KPIS` array with the HOUSE targets | same, plus a tenant that moved a target was shown the platform's number |
+| the same page's KPI cell | `value.toFixed(1) + '%'` for every metric | a COUNT renders as a percentage — already wrong for the `acts`/`quota`/`tablets` counts two tenants declare |
+| the same page's met-count colour | literals `>= 7` / `>= 5` | the tenant's own `t100`/`t75` ignored; an 8th metric makes 7-of-8 a different bar |
+
+**§COMMCALC-135.2 — the second defect, measured at 16:42:35Z the same day.** The owner declared the
+metric on KPI Definitions and the screen stored `trade_in` (it normalises a typed name to snake_case)
+while the feed map spells it `tradein`. The declaration matched no column, every rep resolved
+`no_data` — and `score()` leaves `no_data` OUT of the met-count rather than failing it, so **no payout
+moved and nothing anywhere complained.** A category that cannot fill, in silence. Same class as §69.7
+(*a ruling the owner cannot spell is a ruling he cannot make*).
+
+**§COMMCALC-135.3 — the third, and it is every tenant but one.** `raw_dlar_store` has rows for ONE
+org (246, house; zero for every other tenant). The Manual KPI entry grid listed its stores from that
+feed, so **LuxeLink (20 stores, 17 hand-entered KPIs declared) and Vzone (29) had every column and no
+rows** — the feature that exists precisely for metrics no feed fills was reachable only where a feed
+already existed. The roster decides now (`GET /commcalc/stores`), with the carrier's addresses
+unioned on top so no store loses a box it had.
+
+**§COMMCALC-135.4 — the mechanism.**
+
+| fact | ONE home | dereferenced by |
+| --- | --- | --- |
+| scored this month vs DECLARED FOR LATER | `kpi_failing.defs_split` (`defs_in_force` is now its first half) | `router._kpi_defs_split` |
+| the registry read + the house fallback | `router._kpi_defs_split` (`_kpi_defs` is a one-line dereference) | `_kpi_definition_sets`, `_calc_inputs`, 5 report readers |
+| what a KPI surface needs (label, unit, grain, auto_fed, start month) | `router._kpi_definition_sets` | `GET /carrier-kpi-metrics`, `GET /rep-tier-targets/{period}` |
+| COUNT or RATE | `dlar_metric_catalog.metric_kind` | the cell, the export, the picker |
+| which column fills a KPI, with this org's own mapping on top | `dlar_metric_catalog.effective_column_maps` | `calculator` (both `rep_kpi_values` call sites), `auto_fed`, `metric_kind` |
+| which columns a KPI may be mapped TO | `dlar_metric_catalog.mappable_columns` (the catalog itself) | the KPI Definitions picker |
+| what still has to happen before a KPI carries a figure | `frontend/src/lib/kpi-columns.kpiSetupStep` | KPI Definitions |
+| the columns a rep table shows, and their bars | `frontend/src/lib/kpi-columns.repKpiColumns` | the KPI page, the rep's own widget |
+
+**A pending metric is REPORTED, never scored.** The owner's 2026-12-11 ruling scores trade-ins from
+January while December's figures are already landing: the column shows, headed *from January 2027*,
+with no target colouring and outside the met-count, so December's pay cannot move.
+
+**§COMMCALC-135.5 — migration 1170** adds `commcalc.carrier_kpi_metric.feed_column` (additive,
+idempotent, no grant needed — mig 060 already granted the table). NULL everywhere = the house maps
+decide, byte-identical. A column the feed does not carry is **refused on write** and, if it predates a
+feed change, reported in `mapping_ignored` and not obeyed.
+
+**§COMMCALC-135.6 — the lock.** `harness_dlar_metric_catalog.py` §D grew D3b–D14 (81 checks):
+neither surface may carry a `repKey:`/`tcfg:` map or spell a metric key as a literal, both must read
+the declaration, the pending set must reach the columns, the calculator must be handed the EFFECTIVE
+maps, and a metric nothing fills must be reportable as such. D3b is the armed control for the comment
+stripper — the note recording the deleted array quotes it verbatim, so a lock reading raw text fails
+on the comment that explains it. `harness_kpi_registry_lock` §(c) and
+`harness_kpi_dated_declaration` §a5/§b/§c3/§(f) were RE-POINTED, and §(c)'s claim is now the opposite
+and stronger one: the arrays must be ABSENT.
+
+**§COMMCALC-135.7 — reported, NOT fixed here.** `commcalc.kpi_actual` is looked up by an EXACT store
+string (`calculator._rep_actuals` → `_KPI_ACTUALS.get(str(rep['store']).strip())`). Measured on the
+house org for November: only **19 of 26** pay-row store strings equal a roster address (20 of 26 equal
+a DLAR address), so some stores' hand-entered values do not reach their reps. That is a store-IDENTITY
+defect — `scope.store_identity_index` (§ACCOUNT-04) is the one home that resolves exactly this and is
+not wired into the KPI-actuals path — it predates this change and is not papered over here.
+
+Also: the house org's `trade_in` row carries `target_default` 0, and `boost_terms.resolve_kpi_targets`
+treats a falsy target as NO target, so the metric is left out of the met-count entirely rather than
+being met by every value. It needs a real target before it can score anybody.
+
 ## §CORE-92 A BOOTSTRAP RUNG IS FOR WHEN THERE IS NOBODY ELSE (access probe, 2026-12-15)
 
 **Read §CORE-90 beside this.** The same day, from the other side: §CORE-90 found that an account
