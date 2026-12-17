@@ -30,7 +30,7 @@ neither and which holds 49 jobs. Workflow filenames are not a map. This is. (§C
 | `module-graph-guard.yml` | 2 | `pull_request`, `push`, `workflow_dispatch` |
 | `org-scope-guard.yml` | 19 | `pull_request`, `push`, `workflow_dispatch` |
 | `privacy-guard.yml` | 1 | `pull_request`, `push`, `workflow_dispatch` |
-| `security.yml` | 21 | `pull_request`, `push`, `workflow_dispatch`, `schedule` |
+| `security.yml` | 22 | `pull_request`, `push`, `workflow_dispatch`, `schedule` |
 | `tests.yml` | 22 | `pull_request`, `push`, `workflow_dispatch` |
 | `vision-health-guard.yml` | 1 | `pull_request`, `push`, `workflow_dispatch` |
 | `watchdog-guard.yml` | 1 | `pull_request`, `push`, `workflow_dispatch` |
@@ -599,6 +599,7 @@ the Runs on column is how you can tell.
 | `harness_pto_accrual.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_pto_router_integration.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_public_allowlist_lock.py` | `security.yml` | A parameterised route can never be public (allowlist lock) (`public-allowlist`) | `pull_request`, `push`, `workflow_dispatch`, `schedule` |
+| `harness_published_api_prose.py` | `security.yml` | The published API map carries no internal prose (`published-api-prose`) | `pull_request`, `push`, `workflow_dispatch`, `schedule` |
 | `harness_punch_driven_pay.py` | `tests.yml` | Proof harnesses, group 4 of 4 (`harness-suite-4`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_py_string_reader_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_rbac_superadmin_any_membership.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `push`, `workflow_dispatch` |
@@ -820,6 +821,7 @@ the Runs on column is how you can tell.
 | `pytest` | `org-scope-guard.yml` | The employee's reach (`employee-reach`) | `pull_request`, `push`, `workflow_dispatch` |
 | `pytest` | `security.yml` | A new table is granted by the migration that creates it, and never to the public key (Data API) (`data-api-grants`) | `pull_request`, `push`, `workflow_dispatch`, `schedule` |
 | `pytest` | `security.yml` | We never lock a caller out of a declared-public path (`router-gate-standdown`) | `pull_request`, `push`, `workflow_dispatch`, `schedule` |
+| `pytest` | `security.yml` | The published API map carries no internal prose (`published-api-prose`) | `pull_request`, `push`, `workflow_dispatch`, `schedule` |
 | `pytest:integration` | `tests.yml` | Backend integration tests (`backend-integration`) | `pull_request`, `push`, `workflow_dispatch` |
 | `pytest:unit` | `tests.yml` | Backend unit tests (`backend-unit`) | `pull_request`, `push`, `workflow_dispatch` |
 

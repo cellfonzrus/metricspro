@@ -53,6 +53,34 @@ app = FastAPI(
     redoc_url="/redoc",
 )
 
+# ── THE PUBLISHED MAP CARRIES THE ROUTE SHAPE, NEVER THE PROSE BESIDE THE CODE (§CORE-101) ────────
+# OWNER DIRECTIVE 2026-12-17, answering the access probe's run-351 card: *strip the internal notes,
+# keep the route list.* `/openapi.json`, `/docs` and `/redoc` answer any stranger 200 BY DECLARATION
+# and stay that way — the probe reads its own daily module rotation from the deployed schema
+# (§CORE-42), so closing it would break the control that found this. What changes is the CONTENT:
+# FastAPI publishes every handler docstring verbatim as the operation's `description`, which on
+# 2026-12-16 was measured at 620 KB of internal engineering prose (owner directives quoted word for
+# word, four tenant and partner names, internal landing tables, migration numbers).
+#
+# Wired by WRAPPING the framework's own `openapi()` rather than re-calling `get_openapi(...)` with a
+# hand-copied argument list: the framework keeps its contract (and any argument a later version
+# adds), and the stripper is `published_api`'s single answer rather than a second copy of it here.
+# `app.openapi_schema` is then the PUBLISHED document, so `/docs`, `/redoc`, `/openapi.json` and
+# every in-process caller (`core.route_table`, §CORE-52) read one answer. `without_internal_prose`
+# is idempotent, which is what makes the re-entry on the cached document harmless.
+_framework_openapi = app.openapi
+
+
+def _published_openapi() -> dict:
+    """The app's OpenAPI document as it is PUBLISHED — one home decides what it may carry."""
+    from app.core import published_api
+    schema = published_api.without_internal_prose(_framework_openapi())
+    app.openapi_schema = schema
+    return schema
+
+
+app.openapi = _published_openapi
+
 # ── Auth hardening (2026-07-17): masked errors + security headers (fleet-wide, steward change) ─────
 # A generic message + security headers on EVERY response. Any UNHANDLED exception (a real 500) is
 # converted to {"detail":"A system error occurred. Reference:<id>"} with the full traceback logged to

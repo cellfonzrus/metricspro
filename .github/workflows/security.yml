@@ -390,3 +390,32 @@ jobs:
         run: cd backend && python -m pytest tests/integration/test_storeops_route_authority.py -q
       - name: the import surface's behaviour, per tenant (refusal, no lockout, no cross-tenant read)
         run: cd backend && python -m pytest tests/integration/test_import_surface_asks_who.py -q
+
+  published-api-prose:
+    # Enforcing (index §CORE-101). OWNER DIRECTIVE 2026-12-17, answering the access probe's run-351
+    # card: *strip the internal notes, keep the route list.* FastAPI publishes every handler
+    # docstring verbatim as an operation's `description`, so `/openapi.json`, `/docs` and `/redoc`
+    # handed any anonymous stranger 620 KB of internal engineering prose — owner directives quoted
+    # word for word, four tenant and partner names, measured per-tenant business facts, internal
+    # landing tables and migration numbers. No credential, token or tenant row was ever in it: this
+    # closes a reconnaissance surface rather than repairing a data leak.
+    # ★ The three routes stay OPEN on purpose — the access probe reads its own daily module rotation
+    # from the deployed schema (§CORE-42) — so this fails the build in BOTH directions: if a
+    # docstring is published again, and if the route list it is derived from ever shrinks.
+    name: The published API map carries no internal prose
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.11" }
+      # FIRST, with NOTHING installed: the lock is stdlib-only on purpose, so it cannot be made to
+      # pass by a dependency being absent (the §CORE-75 trap, where a check died on an import and
+      # the job went green around it).
+      - name: harness_published_api_prose (stdlib only, no dependencies installed)
+        run: cd backend && python harness_published_api_prose.py
+      - run: pip install -r backend/requirements.txt
+      - run: pip install pytest
+      - name: the one home's behaviour
+        run: cd backend && python -m pytest tests/unit/test_published_api_carries_no_internal_prose.py -q
+      - name: what the REAL app publishes, over the real router stack
+        run: cd backend && python -m pytest tests/integration/test_published_api_carries_no_internal_prose.py -q

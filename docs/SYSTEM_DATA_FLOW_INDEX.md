@@ -324,6 +324,7 @@ Primary code homes:
 | CORE-95 | **The phone is a surface too — a declared rep surface is never desktop-only** | OWNER 2026-12-16: *"nylogistics barcode rscue is not on the app"*, then *"it is on teh desktop not on teh ios ap or android"*. **THE INSTANCE:** barcode rescue (§STOREOPS-12) has been a declared rep tile since 2026-11-20 (§CORE-33.1), the business type has placed it correctly since mig 1136 (a UPS-counter job, not a wireless one), NY LOGISTICS is `ups_store` and rescued five packages on the web the morning this was reported — while the one device the job is actually done on, a phone at the counter with the package in the other hand, had no such screen. ★ **THE CLASS: "what may a store person reach" had TWO answers.** The server declares it once (`app/core/rep_surface.py` + the tenant's `core.tenant_vertical.nav_hidden`); the Expo app held a second, hand-written answer in `mobile/src/modules/registry.ts` whose every entry read `visible: provisioned` — the login exists, therefore show it. A second answer disagrees in BOTH directions, and did: a declared surface was absent from the phone (the report), **and** no mobile module subtracted `nav_hidden` at all, so the business-type placement that is the whole point of mig 1136 stopped at the browser. Neither direction could fail a build. **THE FIX:** the registry DEREFERENCES — each module names the platform address of the same surface (`webPath`) and its `rep_surface` key (`surfaceKey`), and `lib/module-visibility.moduleOffered` is the ONE place both subtractions are applied, with `visibleModules` its one caller. ★ **THE SUBTLETY worth not re-deriving:** the tile-list subtraction asks for a `surfaceKey` FIRST, because a published tile list is exhaustive about surfaces `SURFACES` declares and SILENT about everything else — POS, CRM and the rep's own HR record have no entry there, so reading their absence as a refusal would have taken three working modules off every confined rep's phone on the strength of a question the declaration was never asked. ★ `null` and `[]` are different answers: `/me` carries no `rep_surface` for a manager, and reading that absence as "no tiles" empties their home screen. **THE SCREEN** `mobile/app/(app)/dropoff/index.tsx` is one package at a time where the web takes 25 (what goes wrong on a phone is a photo taken at an angle, which is per-photo and retaken immediately), keys its "check this by eye" on `confirm_required` and never on `source` (§STOREOPS-12.4), carries no look-alike table, never asks for the org-wide `/scans` record, and prints the SERVER's own SVG so a QR label needs no code there. **ONE HOME FOR THE WORDS:** `lib/dropoff-copy.ts` in BOTH packages (mobile cannot import from frontend — the §CORE-77 reason), the reason sentences and the photograph steps the web page used to spell itself. Locked by `harness_mobile_rep_surface_parity.py` (29 checks, 5 negative controls; the two matching rules must agree CHARACTER FOR CHARACTER, every declared tile must have a module or a stated reason, every reason must be non-stale, and every `webPath` must be a page this platform really serves — a typo there makes the subtraction silently never match, the failure mode that looks exactly like working) + 37 mobile unit tests. No migration, no schema change, no money moved. |
 | CORE-94 | **A closed store takes no new entry, and loses none of its past** | OWNER DIRECTIVE 2026-12-16, on two Long Island stores: *"close 103 and 1750 but keep trackling thier commisison without expenses or schdule"*. Two thirds of that already worked: a closed store keeps its IDENTITY so its commission and every past month report in full (§ACCOUNT-04), and scheduling already stops offering it (§CORE-45). ★ **ENTRY did not.** ★ `GET /closing/stores` never looked at the active flag **at all** — it built its option list straight from `storeops.stores` — so a closed store was still offered on the Daily Closing form, and both write endpoints behind it asked nothing either, so the POST was reachable with no picker at all. **THE CLASS: "this store is closed" is one fact, and every surface that acts on it must ask the same question** — §CORE-45 owns the predicate, and what FOLLOWS from it for a WRITE had no home. One home now: `core/store_open_for_entry`, whose `accepts_entry` IS §CORE-45's answer dereferenced, whose `refusal_for` is the single question a caller asks, and whose sentence is delegated into the closing refusal registry exactly as `closing_source.refusal_message` already is. ★ **TWO POSTURES, held as structure because they are how a write gate becomes an outage: UNKNOWN IS NOT CLOSED** (a code the roster does not hold is a feed spelling or an alias, not a closure) **and UNREADABLE IS NOT CLOSED** (an empty index refuses nothing). ★ And the option list **STAMPS, never FILTERS**: fifteen report screens read it to filter past periods, so dropping a closed store would take its money off those reports — the §ACCOUNT-04 mistake from the other direction. The entry form drops them, through the frontend home; the server refuses the write whatever the browser sends. Locked by `harness_store_open_for_entry_lock.py` (19 checks, 7 negative controls, §B deriving the write-path set) + a 30-check cross-tenant proof + 26 unit + 9 integration, red first. No migration, no schema change, no money moved. |
 | CORE-97 | **A declared-public body is asked whose content it carried** | Found by the daily adversarial access probe (§CORE-42, run 351, 2026-12-16, module `platform`) on the blast-radius question after a verdict that was the known policy note. `verdict`'s `EXPECT_PUBLIC` branch graded a declared-public answer by its STATUS and never read the body, and `_markers_for` handed the stranger an EMPTY marker set justified by *"it is refused before any body"* — a sentence measured FALSE the same day (four of the seventeen declared-public exact paths answer an anonymous request 200 with a body). So **the one body the platform hands to a STRANGER was the one nothing asked whose content it carried**, while the row recorded `question: cross_tenant` throughout. Two halves, each hiding the other; the fix DELETES the special case rather than correcting it, because a stranger has no tenant of its own and the existing derivation already answers for it. Honest limit: nothing is leaking through those bodies today. Full account: §CORE-42.12. |
+| CORE-101 | **The published API map carries the route shape, never the prose beside the code** | OWNER DIRECTIVE 2026-12-17, answering the access probe's run-351 card: *strip the internal notes, keep the route list.* **THE INSTANCE:** `/openapi.json`, `/docs` and `/redoc` answer any anonymous stranger `200` by declaration — policy, and the owner has now ruled on it — but what they CARRIED was measured on 2026-12-16 and it was more than the route shapes the policy note claimed: 1,595 routes and **620 KB of internal engineering prose**, because FastAPI publishes every handler docstring verbatim as the operation's `description` and every request model's class docstring as its schema's. Inside it: owner directives quoted word for word, four tenant and partner names, measured per-tenant business facts ("0 of <tenant>'s 20 stores"), 13 internal `raw_*` landing tables, 155 migration numbers, and prose explaining what a secret-gated bypass header unlocks across tenants. **VERIFIED ABSENT then and re-verified now: no credential value, no token, no email address, no tenant row** — this closes a RECONNAISSANCE surface, it does not repair a data leak, and the report says so every time. **THE CLASS: a docstring is written for whoever reads the code, and nothing asked whether it was also being published.** Deleting the 1,543 offending docstrings would repair the instance and leave the mechanism intact, so the next handler written would publish its notes on the day it merged — the fact belongs in one home that every published document is derived through, not in 1,543 docstrings. One home `app/core/published_api.without_internal_prose`, wired by WRAPPING the framework's own `openapi()` in `main.py`, so `/docs`, `/redoc`, `/openapi.json` and every in-process caller (`core.route_table`, §CORE-52) read one answer. Structural, never a list of paths: the rule is about the POSITION of the key, so a route added tomorrow is covered the moment it exists. **MEASURED: 2,507,628 → 1,839,735 bytes, every one of the 1,597 paths kept**, and every needle gone (owner directives 36 → 0, tenant names 14 → 0, `raw_sales` 43 → 0, migration numbers 17 → 0). ★ **THE OTHER DIRECTION IS THE HALF THAT MATTERS: the route list stays open, because the access probe reads its own daily module rotation from the deployed `/openapi.json` (§CORE-42) — a "fix" that closed it would be the control breaking, not the leak closing.** `harness_published_api_prose.py` (28 checks, stdlib-only so it runs before anything is installed) fails the build BOTH ways, and §B1 is named ★ NO LOCKOUT ★. ★ **TRAP, and it is this repo's own §CORE-53 one level down:** the first draft matched the wiring with a regex, and the disarm run that COMMENTED THE WIRING LINE OUT read green — the text still matched inside the comment. Every wiring check now reads a real statement out of `ast`, and the commented-out form is kept as a negative control (§F3/§F4). ★ **HONEST LIMIT:** the route list, the operation ids and the names of the four secret-gated bypass HEADERS are still published, because they are parameters and not prose — a stranger still learns where to aim, just not what they would find. Tests: 17 unit + 7 integration, **3 red before the code**. No migration, no money, no permission row. Full account: §CORE-101. |
 | CORE-98 | **Sales & Performance is its own sidebar tab** | OWNER DIRECTIVE 2026-12-17: *"move sales and performance to its own tab on the side bar out of the icnentives"*. **THE INSTANCE:** thirteen sales-reporting pages — the daily dashboard, the sales report, comparisons, the custom report, activations, the executive pair, KPI metrics, device history, both productivity reports, retention and what-if — sat as `Incentives` rows in `rbac.NAV`, every one of them `tileOnly`, so their only door was the mig-947 "Sales & Performance" master tile two clicks inside the Incentives dashboard. Sales reporting is not an incentive, and nothing in the suite asked whether a SECTION of a hub had outgrown its group. **THE CLASS: which sidebar group a page belongs to has ONE answer, the page's own NAV row** (§CORE-58's rule for workflows, asked here of a whole section) — so the move IS the fix: the sidebar, the `/home` landing tiles, ⌘K, the Reports directory and `/hub/[group]` all dereference that row, and a stored tile layout FOLLOWS the declaration rather than defining it. **RBAC IS BYTE-IDENTICAL** — every moved row keeps its `module` and `scopes`, pinned href by href, so no viewer gains or loses a page; mig 1169 only trims the house Incentives layout (so one page is not offered by two dashboards) and seeds the new hub's own. ★ **THE DEFECT THE MOVE WOULD HAVE CREATED, and the lock that is the real design fix:** the `ups_store` business type already hides all thirteen pages, so the new group would have given every franchise tenant a tab that opens on an empty dashboard. `Distributors` has hidden its hub for exactly that reason since mig 1020 — one row's good luck, because nothing asked the question. `harness_nav_reachability.py` **§G** now sweeps EVERY business type × EVERY group: a dashboard a type can open must have at least one page behind it. It is §B from the other side — §B asks whether a visible PAGE has a door, §G whether a DOOR has a page. Tests: 8 vitest + 6 integration, red before the change. No money, no schema. Full account: §CORE-98. |
 | CORE-100 | **The scroll bar is on the screen, for all 624 tables** | Owner 2026-12-17: a table wider than the window put its horizontal scroll bar at the bottom of the WHOLE table, so a 300-row employee table had to be scrolled to its end before it could be scrolled sideways. The same report was answered on 2026-09-24 with a CSS class a page asks for BY NAME, and counted on 2026-12-17 only **93 of 624 tables asked** — 247 had copied an `overflowX: 'auto'` of their own and 284 had nothing. An opt-in fix is a list of callers who will forget. So the box is marked by ONE control for every table in the document (`TableScrollGuard`, mounted once in the root layout), `.table-wrapper` survives as an alias inside the same rule, and the HEIGHT is MEASURED per table rather than written as a constant: `calc(100vh - 220px)`, `70vh` and DataGrid's prop were all guesses about how far down a page a table starts, and measured in a real Chromium all three put the bar between 1,223px and 12,421px down an 800px window. 310 per-page copies deleted across 184 files. Full account: §CORE-100. |
 | CORE-95 | **Which surface a screen belongs to is a fact about the screen, not about who is looking** | OWNER DIRECTIVE 2026-12-16, the morning after §CORE-93 put a door on the operator console: *"console should liv e out side teh main platform"*. The console had replaced the tenant chrome since §22, but **11 of the platform's own screens were still rendering inside the company application** — the company's sidebar, the company's branding, the company's chrome wrapped around `/admin/tenants`, `/admin/billing`, `/admin/pricing`, the platform access log and the control box. The cause is ONE predicate asking the wrong question: `platformOK(entry, user)` asked **who is looking**, so it hid those screens from every tenant admin (right) and kept them in the company application for the one person holding platform authority (wrong). **Which surface a screen belongs to is a fact about THE SCREEN.** `navOffered(entry, surface)` takes no user, cannot reach `super_admin` or `isPlatformAdmin` from inside it, and PARTITIONS every NAV row — each is offered on exactly one surface, never both, never neither; authority is still enforced where it always was. Why the move costs no link, bookmark or permission row (a route group is not part of the URL, so `(platform)/admin/tenants/page.tsx` → `(operator)/admin/tenants/page.tsx` keeps the address and changes only the layout), why the figure is 11 and not the ~25 first estimated (read out of `PLATFORM_ONLY_HREFS`, not counted by eye), and **why four locks crashed the moment a page moved** — each had spelled the page's path itself, and a lock holding its own copy of where a page lives cannot witness the page moving. |
@@ -28555,6 +28556,7 @@ status word rather than a blank that reads as nil.
 | CORE-98 | core |
 | CORE-99 | core, storeops, commcalc |
 | CORE-100 | core |
+| CORE-101 | core |
 | COMMCALC-90 | commcalc |
 | ACCOUNT-07 | account, commcalc |
 | ACCOUNT-08 | account |
@@ -73320,3 +73322,100 @@ Comments are stripped line-first — this file's own prose names the very litera
 
 Depends on: §CORE-15 (the stylesheet is the one palette home), §CORE-15.7 (the element-level rule
 precedent — 788 call sites cannot each opt in), §CORE-54 (one control mounted once).
+## §CORE-101 THE PUBLISHED API MAP CARRIES THE ROUTE SHAPE, NEVER THE PROSE BESIDE THE CODE (owner 2026-12-17)
+
+**OWNER DIRECTIVE 2026-12-17**, answering the decision card the access probe posted on run 351:
+*strip the internal notes, keep the route list.*
+
+### What was measured, and what it was not
+
+`/openapi.json`, `/docs` and `/redoc` answer any anonymous stranger `200`. That is a DECLARATION
+(`tenant_middleware`'s public surfaces) and the access probe has reported it as `public_recon`,
+severity medium, since run 326 — policy, not a defect. Run 351 asked the question nothing had asked:
+*whose content does that body carry?* Measured from the live 2.36 MB schema:
+
+| In the published schema, before | Count |
+| --- | --- |
+| routes | 1,595 |
+| operations carrying a handler docstring | 1,543 |
+| internal engineering prose published verbatim | **620 KB** |
+| owner directives quoted word for word | 36 |
+| tenant and partner names | 4 |
+| internal `raw_*` landing table names | 13 |
+| migration numbers | 155 |
+| secret-gated bypass HEADER names, one with prose explaining what it unlocks across tenants | 4 |
+| credential values, tokens, email addresses, tenant rows | **0** |
+
+The last row is the honest limit and is stated every time this is reported: **nothing was leaking.**
+This closed a high-grade reconnaissance surface; it did not repair a data leak.
+
+### The class
+
+**A docstring is written for whoever reads the code, and nothing asked whether it was also being
+published.** FastAPI fills an operation's `description` from the handler's docstring and a schema's
+from the request model's class docstring — so the prose was published on the day each handler
+merged, by a mechanism no author was thinking about.
+
+Deleting the 1,543 docstrings would have repaired the instance and left the mechanism untouched: the
+next handler written would publish its notes again. The fact — *the published map carries the SHAPE
+of a route and never the prose written beside it* — belongs in ONE home that every published
+document is derived through.
+
+### The fix
+
+`app/core/published_api.py` is that home. `without_internal_prose(schema)` is pure, total and
+idempotent, and removes the key **by its POSITION in the document, never by a list of paths**:
+
+- every operation's own `description` (`paths.<path>.<method>.description`), and
+- every schema definition's own `description`, in `components.schemas` and in any nested `$defs`.
+
+A route added tomorrow is covered the moment it exists. `main.py` wires it by **wrapping the
+framework's own `openapi()`** rather than re-calling `get_openapi(...)` with a hand-copied argument
+list, so the framework keeps its contract and the stripper stays the one answer; the published
+document is what gets cached in `app.openapi_schema`, which is why `/docs`, `/redoc`,
+`/openapi.json` and every in-process caller (`core.route_table`, §CORE-52) read one answer and not
+two. Idempotence is what makes the re-entry on the cached document harmless, and it is pinned.
+
+**Measured after the change: 2,507,628 → 1,839,735 bytes, every one of the 1,597 paths kept**, and
+every needle at zero.
+
+### ★ The half that matters more: the route list stays open ★
+
+The owner kept the route list on purpose, and it is load-bearing: **the access probe derives its own
+daily module rotation from the deployed `/openapi.json` (§CORE-42)**. A change that closed the route
+in the name of security would break the control that found this. So the lock fails the build in BOTH
+directions, and §B1 carries the ★ NO LOCKOUT ★ name: every `(path, method)` must survive the
+stripping, the published set must equal what `route_table` says the app serves, and `/docs` and
+`/redoc` must still answer `200`.
+
+### What is kept, and the keeping is the ruling
+
+Paths, methods, `operationId`, `summary`, tags, parameters, request and response schemas; the
+framework's own generated response descriptions (`Successful Response`, `Validation Error`); and
+`info.description`, one authored line naming the product. Three over-catch controls hold the line:
+a body field genuinely NAMED `description` lives under `properties` and is still published, the
+generated response descriptions survive, and the product's own line survives.
+
+### The lock, and the trap it caught in itself
+
+`backend/harness_published_api_prose.py`, 28 checks, **stdlib only** so it runs as the first step of
+its job with nothing installed — it cannot be made to pass by a dependency being absent (the
+§CORE-75 trap). Disarm-verified three ways: the stripper stopping (§A1/A3/A4/A5), the stripper
+dropping a route (§B1/B2), and the wiring being removed (§C3, both commented out and deleted).
+
+★ **TRAP, and it is this repo's own §CORE-53 one level down.** The first draft matched the wiring
+with a regex, and the disarm run that *commented the wiring line out* read **green** — the text
+still matched inside the comment. Every wiring check now reads a real statement out of `ast`, where
+a comment does not exist, and the commented-out form is kept as a negative control (§F3) alongside
+proof that the regex it replaced would have been fooled (§F4). ★
+
+### Honest limit
+
+The route list, the operation ids and the names of the four secret-gated bypass HEADERS are still
+published, because they are parameters and not prose. A stranger still learns where to aim; what is
+gone is everything that told them what they would find. Whether those header names should also go is
+a further question and has not been asked of the owner.
+
+Tests: `backend/tests/unit/test_published_api_carries_no_internal_prose.py` (17) and
+`backend/tests/integration/…` of the same name (7, over the real router stack, with floors that trip
+if the sweep collapses). **3 red before the code.** No migration, no money, no permission row.
