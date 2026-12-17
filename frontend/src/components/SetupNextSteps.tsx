@@ -40,18 +40,6 @@ type Props = {
   onDismiss?: () => void
 }
 
-// Both themes, declared here because this is the only consumer of these tokens — and a CSS custom
-// property defined nowhere kills the whole declaration it appears in rather than falling back.
-const TOKENS = `
-.isf-root { --isf-done:#16a34a; --isf-open:#d97706; --isf-progress:#2563eb;
-            --isf-skipped:#6b7280; --isf-idle:#9ca3af; }
-@media (prefers-color-scheme: dark) {
-  .isf-root { --isf-done:#4ade80; --isf-open:#fbbf24; --isf-progress:#60a5fa;
-              --isf-skipped:#9ca3af; --isf-idle:#6b7280; }
-}
-[data-theme="dark"] .isf-root { --isf-done:#4ade80; --isf-open:#fbbf24; --isf-progress:#60a5fa;
-                                --isf-skipped:#9ca3af; --isf-idle:#6b7280; }
-`
 
 export default function SetupNextSteps({ kind, itemId, refreshKey, onDismiss }: Props) {
   // Held WITH the question it answers, so a panel never shows the previous item's chart while the
@@ -78,12 +66,10 @@ export default function SetupNextSteps({ kind, itemId, refreshKey, onDismiss }: 
   const board = boardHref(p)
 
   return (
-    <section className="isf-root" aria-label={`What ${p.item_label} still needs`} style={{
+    <section aria-label={`What ${p.item_label} still needs`} style={{
       marginTop: 18, padding: '14px 16px', border: '1px solid var(--border)', borderRadius: 10,
       background: 'var(--surface)', display: 'grid', gap: 12,
     }}>
-      <style>{TOKENS}</style>
-
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
         <span style={{
           fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.09em',

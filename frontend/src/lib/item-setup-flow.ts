@@ -68,14 +68,18 @@ export function isSettled(s: StepStatus): boolean {
   return s === 'done' || s === 'skipped'
 }
 
-/** The theme token a status paints with. One place, so the chart and the list cannot disagree. */
+/** The theme token a status paints with. One place, so the chart and the list cannot disagree —
+ *  and the tokens are the HOUSE palette's (index §CORE-15), never a private set of this panel's own.
+ *  A second palette is the copied-fact defect in the place it is hardest to see: it would look right
+ *  in light and go pale on black the first time the house palette moved without it. Every token here
+ *  is declared for BOTH themes by `globals.css`, so nothing is defined only for one of them. */
 export function tone(s: StepStatus): string {
   switch (s) {
-    case 'done': return 'var(--isf-done)'
-    case 'skipped': return 'var(--isf-skipped)'
-    case 'needs_input': return 'var(--isf-open)'
-    case 'in_progress': return 'var(--isf-progress)'
-    default: return 'var(--isf-idle)'
+    case 'done': return 'var(--c-fg-16a34a)'
+    case 'skipped': return 'var(--c-fg-6b7280)'
+    case 'needs_input': return 'var(--c-fg-d97706)'
+    case 'in_progress': return 'var(--c-fg-2563eb)'
+    default: return 'var(--c-fg-9ca3af)'
   }
 }
 
