@@ -225,6 +225,7 @@ the Runs on column is how you can tell.
 | `harness_data_qa_registry.py` | `data-qa-guard.yml` | Data assistant — semantic layer, arithmetic, design lock (`data-qa-guard`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_data_qa_routes.py` | `data-qa-guard.yml` | Data assistant — routes resolve, and the design lock (`data-qa-routes`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_data_sources_dispatch.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `push`, `workflow_dispatch` |
+| `harness_dated_feed_one_home.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_day_recon_drilldown.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_db_resilience.py` | `carrier-vocab-guard.yml` | Database resilience (the real transport, a socket that really drops) (`db-resilience-proof`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_db_singleton.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `push`, `workflow_dispatch` |

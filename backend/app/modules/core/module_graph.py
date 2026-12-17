@@ -2245,6 +2245,11 @@ FACTS: dict[str, dict] = {
             'app/modules/commcalc/ma_overview.py': ('_msp',),
             'app/modules/marketing/router.py': ('_MA_COMPONENTS',),
             'app/modules/payables/engine.py': ('_msp',),
+            # `_msp` joined 2026-12-17 (§PAYABLES-03): the cash-calendar route injects the
+            # account->store index as `store_of`, because a feed whose store column holds a
+            # PROCESSOR ACCOUNT (declared STORE_KEY_ACCOUNT in the lineage registry) cannot be
+            # filtered by a store spelling. Hand-added, not blessed — the binding is the fact.
+            'app/modules/payables/router.py': ('_msp',),
         },
     },
     'closing_cash_era': {

@@ -993,8 +993,16 @@ def cash_calendar(start: str = "", end: str = "", store: str = "", market: str =
     out_got = _owed.dated_owed(client, org_id, win, want_store=want_store,
                                want_markets=want_markets, market_of=market_of,
                                store_filtered=bool(store))
+    # THE ACCOUNT-TO-STORE RESOLVER IS INJECTED, NOT REBUILT (§PAYABLES-03). A feed that names a
+    # processor ACCOUNT reaches a store only through the mig-314 index, whose one home is
+    # `account/ma_store_pnl.canonical_store_index` — the same answer `engine.ma_store_resolution`
+    # already composes for the device side. Built lazily and best-effort: a tenant whose feed names
+    # its store directly never pays for it, and a tenant without the index gets rows that are not
+    # narrowed away on the strength of a comparison that was never possible.
+    store_of = _account_store_resolver(client, org_id) if _needs_account_index(client, org_id) else None
     in_got = _receipts.dated_receipts(client, org_id, win, want_store=want_store,
-                                      want_markets=want_markets, market_of=market_of)
+                                      want_markets=want_markets, market_of=market_of,
+                                      store_of=store_of)
 
     # "Was the OUT side measured?" is the shared read's own answer, dereferenced rather than
     # re-decided here: `source: None` from both of its sources means no owed read answered at all,
@@ -1029,6 +1037,39 @@ def cash_calendar(start: str = "", end: str = "", store: str = "", market: str =
                 expected_unplaced_rows=in_got.get("unplaced_rows"),
                 owed_source=out_got.get("source"), owed_grain=out_got.get("grain"),
                 owed_note=out_got.get("note"))
+
+
+def _needs_account_index(client, org_id) -> bool:
+    """Does ANY of this tenant's declared inbound sources name its store by a processor ACCOUNT?
+
+    Asked before the index is built so the cost falls only on the tenants that need it — and asked
+    of the REGISTRY rather than of a feed name, so a feed added to the registry tomorrow is covered
+    with no edit here (§PAYABLES-03).
+    """
+    try:
+        rows = _receipts.declared_sources(client, org_id).get("rows") or []
+    except Exception:                             # noqa: BLE001 — a setup fault is the read's to report
+        return False
+    for src in rows:
+        got = _receipts.store_naming_field(src.get("source_table"))
+        if got and got[1] == _lineage.STORE_KEY_ACCOUNT:
+            return True
+    return False
+
+
+def _account_store_resolver(client, org_id):
+    """`account id -> store`, through the mig-314 index's ONE home. Degrades to answering nothing
+    rather than raising: a tenant without the index must still get its calendar, with the accounts
+    it could not place REPORTED instead of filed under a store they do not belong to."""
+    try:
+        from app.modules.account import ma_store_pnl as _msp
+        index = _msp.canonical_store_index(client, org_id) or {}
+    except Exception as e:                        # noqa: BLE001
+        print(f"WARN payables cash_calendar account index unavailable: {e}")
+        return None
+    if not index:
+        return None
+    return lambda acct: index.get(str(acct or "").strip())
 
 
 @router.get("/receipt-sources")

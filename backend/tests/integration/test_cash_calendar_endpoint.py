@@ -33,6 +33,8 @@ WIN = "start=2026-11-01&end=2026-11-30"
 
 STORE_HOUSE = "B-1115"
 STORE_LUXE = "L-204"
+#: The processor account the commission sheet names, and the store the mig-314 index resolves it to.
+ACCOUNT_LUXE = "170405"
 
 
 def _q(org, extra=""):
@@ -89,11 +91,16 @@ def wired(monkeypatch, fake_supabase, app_module, api_client):
         {"org_id": ORG_LUXE, "payment_date": "2026-11-03", "amount": 9999.00,
          "business_address": STORE_LUXE},
     ])
+    # ★ THE REAL COLUMN, NOT THE ONE THIS FIXTURE USED TO INVENT ★ (§PAYABLES-03). These rows carried
+    # `business_address`, a column `raw_ma_commission` has never had — the in-memory double validates
+    # no columns, so the fixture agreed with a defaulted literal instead of with the database, and a
+    # tenant whose calendar was blank in production read green here for five weeks. The sheet names a
+    # processor ACCOUNT (`merchant_account_id`), which reaches a store only through the mig-314 index.
     fake_supabase.seed("commcalc.raw_ma_commission", [
         {"org_id": ORG_LUXE, "tx_date": "2026-11-04", "total_commission": 250.00,
-         "business_address": STORE_LUXE},
+         "merchant_account_id": ACCOUNT_LUXE},
         {"org_id": ORG_HOUSE, "tx_date": "2026-11-04", "total_commission": 7777.00,
-         "business_address": STORE_HOUSE},
+         "merchant_account_id": "acct-house"},
     ])
     # THE OWED SIDE — the per-IMEI payable ledger the SHARED read answers off.
     fake_supabase.seed("commcalc.device_payable_ledger", [
@@ -107,6 +114,10 @@ def wired(monkeypatch, fake_supabase, app_module, api_client):
         # that proves an unknown half does not hide the known half.
         {"org_id": ORG_VZONE, "due_date": "2026-11-06", "net_owed": 40.00, "owed": 40.00,
          "store": "V-1", "imei": "444", "device_model": "C", "status": "on_inventory"},
+    ])
+    # The mig-314 account -> store index, so the account-keyed feed can be narrowed by store at all.
+    fake_supabase.seed("commcalc.raw_ma_fulfillment", [
+        {"org_id": ORG_LUXE, "tspid": ACCOUNT_LUXE, "business_address": STORE_LUXE},
     ])
     fake_supabase.seed("commcalc.store_mapping", [
         {"org_id": ORG_HOUSE, "store_address": STORE_HOUSE, "market": "LI"},
@@ -305,3 +316,84 @@ def test_declaring_a_cycle_fills_a_previously_unmeasured_calendar(wired, api_cli
     assert after["total_in"] == 300.00
     # And it still sees only ITS OWN money, with the two other tenants' rows in the same table.
     assert after["total_in"] == 300.00
+
+
+# ═════════════════════════════════════════════════════════════════════════════════════════════════
+# §PAYABLES-03 — the calendar reads the feed that states the dates.
+#
+# EVERY TEST BELOW WAS RED BEFORE THE FIX, and the first one is the live defect itself: measured
+# against production on 2026-12-17 the processor-fed tenant's calendar was entirely blank, with
+# `column raw_ma_commission.business_address does not exist` as its only content, while the house
+# org's showed $268,202.70 in against $75,724.20 out for the same month.
+# ═════════════════════════════════════════════════════════════════════════════════════════════════
+
+def test_the_account_keyed_tenant_can_read_its_own_declaration_at_all(wired, api_client):
+    """★ THE LIVE DEFECT ★. The declared feed names its store `merchant_account_id`; the read asked
+    every feed for `business_address`, so this tenant's inbound half reported a setup fault."""
+    out = api_client.get(_q(ORG_LUXE)).json()
+    assert out["expected_error"] is None, out["expected_error"]
+    assert out["expected_declared"] is True
+    assert out["in_measured"] is True
+    assert out["total_in"] == 250.00
+
+
+def test_a_blank_inbound_no_longer_blanks_the_measured_owed_half(wired, api_client):
+    """THE BLAST RADIUS, asserted rather than described. An unmeasured inbound correctly refuses to
+    net — which means a read fault on one side erased the other side's real figures from the screen.
+    With the declaration readable, both halves answer."""
+    out = api_client.get(_q(ORG_LUXE)).json()
+    assert out["out_measured"] is True
+    assert out["total_out"] == 55.00
+    by_day = {d["date"]: d for d in out["days"]}
+    assert by_day["2026-11-06"]["owed_out"] == 55.00
+    assert by_day["2026-11-06"]["net"] is not None
+
+
+def test_the_response_names_which_column_named_the_store_and_what_kind_of_key_it_is(wired, api_client):
+    """A reader must be able to tell an account-keyed feed from a store-keyed one without opening
+    the setup screen — the two narrow differently and one of them cannot name a door."""
+    out = api_client.get(_q(ORG_LUXE)).json()
+    src = out["expected_sources"][0]
+    assert src["store_column"] == "merchant_account_id"
+    assert src["store_key_kind"] == "account"
+    house = api_client.get(_q(ORG_HOUSE)).json()["expected_sources"][0]
+    assert house["store_column"] == "business_address"
+    assert house["store_key_kind"] == "store"
+
+
+def test_a_store_filter_on_an_account_keyed_feed_resolves_through_the_account_index(wired, api_client):
+    """The account number is never compared with store spellings — that matches nothing and reads as
+    "this store sold none". It is resolved to a store through the mig-314 index first."""
+    kept = api_client.get(_q(ORG_LUXE, f"store={STORE_LUXE}")).json()
+    assert kept["total_in"] == 250.00
+    missed = api_client.get(_q(ORG_LUXE, "store=NOT-A-STORE-OF-THIS-TENANT")).json()
+    # A complete declaration that matched no row is a real $0.00, not a setup fault (§PAYABLES-02).
+    assert missed["in_measured"] is True
+    assert missed["total_in"] == 0.00
+
+
+def test_one_tenants_declaration_still_never_answers_anothers_read(wired, api_client):
+    """The multi-tenant rule, re-asserted on the NEW path: both tenants' rows sit in the same
+    physical tables and the house org has a $7,777 row inside the other tenant's declared feed."""
+    house = api_client.get(_q(ORG_HOUSE)).json()
+    assert house["expected_source"] == "raw_payment_detail"
+    assert house["total_in"] == 500.00            # not 500 + 7777, and not 9999
+    luxe = api_client.get(_q(ORG_LUXE)).json()
+    assert luxe["total_in"] == 250.00             # not 250 + 9999
+
+
+def test_a_tenant_that_declared_nothing_still_reads_as_unknown_and_not_as_zero(wired, api_client):
+    """The half of the rule that hides: zero looks like an answer. Vzone owes money and has declared
+    no payout cycle, so its inbound is UNKNOWN and the net is withheld."""
+    out = api_client.get(_q(ORG_VZONE)).json()
+    assert out["expected_declared"] is False
+    assert out["in_measured"] is False
+    assert out["total_in"] is None and out["total_net"] is None
+    assert out["total_out"] == 40.00              # the measured half is still shown in full
+
+
+def test_the_fourth_tenant_declares_nothing_and_owes_nothing_and_says_both(wired, api_client):
+    out = api_client.get(_q(ORG_NYL)).json()
+    assert out["expected_declared"] is False
+    assert out["owed_source"] is None             # never "$0.00 is owed"
+    assert out["total_net"] is None
