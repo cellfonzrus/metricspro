@@ -36639,12 +36639,18 @@ def _kpi_feed_columns(client, org_id):
     Never raises: an unreadable registry must not stop a payroll."""
     try:
         from app.core import column_tolerant as _ct
+        from app.modules.core import roster_visibility as _rv
         tbl = lambda: client.schema('commcalc').table('carrier_kpi_metric')
+        _acol, _afilter = _rv.POSTGREST_ACTIVE_FILTER      # ('is_active', 'not.is.false')
+        _aop, _aval = _afilter.rsplit('.', 1)              # 'not.is', 'false'
         if 'feed_column' not in _ct.present_columns(tbl, lambda q: q.eq('org_id', org_id),
                                                     ('feed_column',)):
             return {}
+        # §CORE-45's one home decides "is this row active", and its declared server-side filter KEEPS
+        # NULL (`is_active=eq.true` drops it — the live employees-roster defect). A metric row with no
+        # explicit `is_active` is scored by `_kpi_defs_split`, so it must not lose its column mapping.
         rows = (tbl().select('metric_key,feed_column').eq('org_id', org_id)
-                .eq('is_active', True).execute().data) or []
+                .filter(_acol, _aop, _aval).execute().data) or []
         return {r['metric_key']: r['feed_column'] for r in rows
                 if r.get('metric_key') and r.get('feed_column')}
     except Exception:
