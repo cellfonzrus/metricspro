@@ -226,8 +226,13 @@ def calc_rep_commissions(
     # byte-identical, so no existing payout moves. A column the feed does not carry is reported in
     # `ignored` and NOT obeyed: a mapping that cannot be read must leave the metric at `no_data`
     # rather than quietly scoring nothing while a screen shows a mapping.
-    from app.modules.commcalc import dlar_metric_catalog as _cat
-    _KPI_MAPS = _cat.effective_column_maps(cfg.get('kpi_feed_columns'))
+    # THE MAPS ARRIVE ALREADY FOLDED, from `router._calc_inputs`, which dereferences the one home
+    # (`dlar_metric_catalog.effective_column_maps`). The engine does not import the catalog itself:
+    # that module imports the DLAR sweep, which imports `requests`, and this engine must stay
+    # importable with no HTTP client at all — a DB-free proof harness has none, and a mechanism a
+    # caller cannot import is a mechanism that caller does not have (§19.28b). Absent (every
+    # DB-free replay), `None` leaves `rep_kpi_values` on its own house maps, byte-identical.
+    _KPI_MAPS = cfg.get('kpi_column_maps') if isinstance(cfg.get('kpi_column_maps'), dict) else {}
     # Targets: the per-period payout_config column wins over the definition's default. The `or dflt`
     # fallback is preserved verbatim, including its known quirk that a stored 0 falls back to the
     # default. A metric with NEITHER a stored target nor a default is left OUT of this map on purpose —
@@ -492,7 +497,7 @@ def calc_rep_commissions(
             _vals, _ = _kpi_failing.rep_kpi_values(
                 _KPI_DEFS, rep_row=_dr, store_row=_sr,
                 actuals=_rep_actuals(rep),
-                rep_columns=_KPI_MAPS['rep'], store_columns=_KPI_MAPS['store'],
+                rep_columns=_KPI_MAPS.get('rep'), store_columns=_KPI_MAPS.get('store'),
                 basis=_boostapp_rate_basis(rep, _boostapp_basis))
             _m, _t, _ev, _nd = _kpi_failing.score(_vals, _KPI_DEFS, KPI)
             # THE GATE APPLIES TO EVERY TENANT, NOT ONE (owner 2026-12-11). A plan tenant is still not
@@ -670,7 +675,7 @@ def calc_rep_commissions(
                 kpi_vals, _kpi_src = _kpi_failing.rep_kpi_values(
                     _KPI_DEFS, rep_row=dr, store_row=sr,
                     actuals=_rep_actuals(rep),
-                    rep_columns=_KPI_MAPS['rep'], store_columns=_KPI_MAPS['store'],
+                    rep_columns=_KPI_MAPS.get('rep'), store_columns=_KPI_MAPS.get('store'),
                     basis=_boostapp_rate_basis(rep, _boostapp_basis))
                 # `kpi_values` carries a key per SCORED metric with None where nothing fed it, so the
                 # no_data list is derivable by every reader through `kpi_failing.evaluate` and is not

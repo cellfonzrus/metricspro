@@ -17535,6 +17535,12 @@ def _calc_inputs(client, org_id, period):
            # 2026-12-17; index §COMMCALC-136). Empty until a tenant maps one, which leaves the house
            # maps and every payout byte-identical.
            'kpi_feed_columns': _kpi_feed_columns(client, org_id),
+           # ...AND THE MAPS THEMSELVES, FOLDED HERE rather than in the engine. The one home is
+           # `dlar_metric_catalog.effective_column_maps`; it is dereferenced on this side because the
+           # catalog reaches the DLAR sweep (and so `requests`), while the pay engine must stay
+           # importable with no HTTP client — the §19.28b class. Absent, the engine stays on the
+           # house maps, which is every tenant until one maps a KPI.
+           'kpi_column_maps': _kpi_column_maps(client, org_id),
            # Measured values for registry metrics no carrier feed fills (commcalc.kpi_actual, store
            # grain). EMPTY platform-wide as at 2026-09-26, so inert until a tenant enters one.
            'kpi_actuals': _kpi_actuals_by_store(client, org_id, period),
@@ -36656,6 +36662,14 @@ def _kpi_feed_columns(client, org_id):
     except Exception:
         return {}
 
+
+
+def _kpi_column_maps(client, org_id):
+    """This org's EFFECTIVE feed-column maps, from the one home. PURE apart from the one read it
+    delegates to `_kpi_feed_columns`; never raises, and `{}` declarations give back the house maps
+    byte-identical."""
+    from app.modules.commcalc import dlar_metric_catalog as _cat
+    return _cat.effective_column_maps(_kpi_feed_columns(client, org_id))
 
 def _kpi_definition_sets(org_id=ORG_ID, carrier_id=None, period=None):
     """{"scored": [...], "pending": [...]} — the KPI definitions a SURFACE needs, for one month.

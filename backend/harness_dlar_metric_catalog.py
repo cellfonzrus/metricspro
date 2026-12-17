@@ -201,8 +201,27 @@ check("D9 the catalog answers which columns a KPI may be mapped to",
 check("D10 a declaration layers over the house maps and never replaces the module's own",
       cat.effective_column_maps(None)["rep"] == kf.REP_DLAR_COLUMNS
       and cat.effective_column_maps({"x": "trade_ins"})["rep"]["x"] == ("trade_ins",))
+# D11 IS TWO HALVES BECAUSE THE FOLD MOVED, AND WHY IT MOVED IS THE CLAIM: this catalog imports the
+# DLAR sweep, which imports `requests`, so a pay engine that imported the catalog would stop being
+# importable in a DB-free proof harness (the §19.28b class, measured in CI). The ROUTER dereferences
+# the one home and threads the result; the ENGINE reads what it was handed and invents no map.
+def _py_code_only(src):
+    """Python source with its `#` comments removed — the same reason `_code_only` exists for TS: the
+    comment that RECORDS why the engine no longer imports the catalog names the catalog, and a check
+    reading raw text would fail on the explanation of itself."""
+    return re.sub(r"(?m)#.*$", "", src)
+
+
+_CALC_SRC = (_ROOT / "app" / "modules" / "commcalc" / "calculator.py").read_text("utf-8")
+_ROUTER_SRC = (_ROOT / "app" / "modules" / "commcalc" / "router.py").read_text("utf-8")
 check("D11 the pay engine is handed the effective maps, not the house ones",
-      "_KPI_MAPS['rep']" in (_ROOT / "app" / "modules" / "commcalc" / "calculator.py").read_text("utf-8"))
+      "_KPI_MAPS.get('rep')" in _CALC_SRC
+      and "cfg.get('kpi_column_maps')" in _CALC_SRC
+      and "effective_column_maps" not in _py_code_only(_CALC_SRC)
+      and "dlar_metric_catalog" not in _py_code_only(_CALC_SRC))
+check("D11b and the one home is what filled them",
+      "_cat.effective_column_maps(_kpi_feed_columns(" in _ROUTER_SRC
+      and "'kpi_column_maps': _kpi_column_maps(" in _ROUTER_SRC)
 check("D12 the KPI definitions screen offers the next step, from the shared derivation",
       "kpiSetupStep" in _KCODE and "mappable" in _KCODE)
 # The negative control for the whole family: a metric nothing fills must be SAYABLE, because the
