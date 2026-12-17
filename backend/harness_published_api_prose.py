@@ -121,7 +121,18 @@ _before = pa.published_operations(DOC)
 _after = pa.published_operations(OUT)
 check("B1 ★ NO LOCKOUT ★ every (path, method) survives the stripping", _after == _before,
       f"lost: {sorted(set(_before) - set(_after))}")
-check("B2 the route list is not empty (tripwire)", len(_after) >= 4, str(len(_after)))
+# ★ NOT A BARE LOWER BOUND ★ `harness_subject_set_lock` §B1 (index §CORE-82.5) refuses
+# `len(derived) >= n` inside a harness that reads repo source: a floor passes while a derivation
+# quietly shrinks. The fixture's operations are known exactly, so the EXACT set is what is asserted.
+PUBLISHED_FIXTURE_OPERATIONS = (
+    ("/api/v1/core/auth-config", "get"),
+    ("/api/v1/core/auth-config", "put"),
+    ("/api/v1/hr/public/onboarding/{token}", "get"),
+    ("/health", "get"),
+)
+check("B2 the route list is exactly the declared set, not merely non-empty",
+      _after == PUBLISHED_FIXTURE_OPERATIONS,
+      f"{_after} != {PUBLISHED_FIXTURE_OPERATIONS}")
 check("B3 a capability-URL route keeps its template",
       ("/api/v1/hr/public/onboarding/{token}", "get") in _after)
 check("B4 `published_operations` reads the document, not the stripper",
