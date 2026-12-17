@@ -246,8 +246,54 @@ def period_within(effective_from=None, effective_to=None, period=None):
     return asked <= end
 
 
+def defs_split(defs=None, starts=None, period=None):
+    """The tenant's KPI definitions as TWO sets for one month -> (in_force, pending). PURE, never raises.
+
+    `in_force` is what this month is scored on. `pending` is DECLARED BUT NOT YET STARTED — a metric
+    whose `effective_from` is later than the month being asked about.
+
+    WHY `pending` EXISTS AT ALL (owner 2026-12-17, index §COMMCALC-135). `defs_in_force` dropped a
+    future-dated metric, which is right for SCORING and wrong for SHOWING: the owner ruled on
+    2026-12-11 that trade-ins are scored "effective January", the carrier was already delivering
+    December's figures, and the KPI surface therefore had no way to name a metric the tenant had
+    declared and the feed was already filling. Reporting it beside the scored set is the honest
+    middle: the figure is visible, the met-count and every payout are untouched, and the surface can
+    say which month it begins to count.
+
+    `period` of None means NO QUESTION ASKED — every caller written before a metric could be dated
+    gets the whole set and an EMPTY pending list, because "pending" is a claim about a month and a
+    caller that named no month has not earned one.
+
+    THE UNREADABLE CASES follow `metric_in_force`, which is the one home for the comparison: an
+    unplaceable START leaves the metric in force (it was declared, and switching it off would shrink
+    a met-count denominator in silence), so it is never pending. An unplaceable PERIOD leaves a dated
+    metric out of force, and it IS reported as pending — the date is readable even when the month
+    asked about is not, so "scored from <month>" is a sentence that stays true.
+
+    THE ORDER IS PRESERVED in both halves, because `sort` is the tenant's own and a surface prints
+    these in order.
+    """
+    if period is None:
+        return tuple(defs or ()), ()
+    starts = starts if isinstance(starts, dict) else {}
+    in_force, pending = [], []
+    for d in defs or ():
+        try:
+            key = d[0]
+        except Exception:
+            continue
+        if metric_in_force(starts.get(key), period):
+            in_force.append(d)
+        else:
+            pending.append(d)
+    return tuple(in_force), tuple(pending)
+
+
 def defs_in_force(defs=None, starts=None, period=None):
     """The tenant's KPI definitions, minus any whose start date is after `period`. PURE, never raises.
+
+    A DEREFERENCE of `defs_split`, never a second filter — two answers to "is this metric scored this
+    month" is the divergence this module exists to prevent.
 
     `defs` are `(key, label, payout_config_col, default)` tuples as `router._kpi_defs` builds them;
     `starts` is `{metric_key: effective_from}`. A `period` of None means NO FILTER AT ALL — every
@@ -256,18 +302,7 @@ def defs_in_force(defs=None, starts=None, period=None):
 
     THE ORDER IS PRESERVED, because `sort` is the tenant's own and a surface prints these in order.
     """
-    if period is None:
-        return tuple(defs or ())
-    starts = starts if isinstance(starts, dict) else {}
-    out = []
-    for d in defs or ():
-        try:
-            key = d[0]
-        except Exception:
-            continue
-        if metric_in_force(starts.get(key), period):
-            out.append(d)
-    return tuple(out)
+    return defs_split(defs, starts, period)[0]
 
 
 def resolve_boostapp_basis(raw=None):
@@ -355,6 +390,48 @@ def low_port_in(store_row, threshold=LOW_PORT_IN_PCT):
     except (TypeError, ValueError):
         t = LOW_PORT_IN_PCT
     return rate, bool(rate < t)
+
+
+# ── WHICH METRIC KEY DID THE PERSON MEAN — ONE HOME (owner 2026-12-17, index §COMMCALC-135) ─────
+#: Every metric key the platform can FILL BY ITSELF, from the feed maps themselves. Derived, never
+#: listed: a key added to either map is a key a declaration can reach, with no second list to update.
+FEED_METRIC_KEYS = tuple(sorted(set(REP_DLAR_COLUMNS) | set(STORE_KPI_COLUMNS) | set(REP_KPI_KEYS)))
+
+
+def _metric_key_norm(key):
+    """A metric key reduced to the letters and digits a person meant — case, spaces, hyphens and
+    underscores dropped. PURE. The comparison form ONLY; never stored, never scored on."""
+    return "".join(ch for ch in str(key or "").lower() if ch.isalnum())
+
+
+def canonical_metric_key(metric_key):
+    """The declared metric key a typed spelling MEANS -> the feed's own key, or the typed key trimmed.
+
+    THE MEASURED DEFECT (production, 2026-12-17 16:42:35Z). The owner declared the eighth KPI on the
+    KPI Definitions screen as `trade_in`; the feed map spells it `tradein`. The registry accepted it,
+    the resolver matched no column, every rep read `no_data`, and the category sat on the screen while
+    nothing could ever fill it. Nothing went wrong loudly — `score()` leaves `no_data` out of the
+    met-count denominator, so no payout moved and no surface complained. A declaration that cannot
+    reach the thing it declares is the §69.7 class: a ruling the owner cannot spell is a ruling he
+    cannot make.
+
+    WHERE THE FOLD BELONGS, and this is the design decision. At the DECLARATION — where a human types
+    — and never inside the scorer. A fuzzy match in `rep_kpi_values` would let two declared metrics
+    normalise onto one column and pay a rep on the wrong figure; the scorer therefore keeps asking for
+    an exact key, and this function makes sure the key it is asked about is the one the feed knows.
+
+    A SPELLING NO FEED MAP KNOWS IS KEPT AS TYPED. A tenant's own metric is the tenant's own word
+    (the 2026-10-30 rule), so this never renames a declaration it cannot place — it only folds onto a
+    key the platform can actually fill. Applied only where the normal form is unambiguous, so a typed
+    spelling can never silently pick one of two declared metrics. PURE, never raises."""
+    typed = str(metric_key or "").strip()
+    if not typed:
+        return ""
+    if typed in FEED_METRIC_KEYS:
+        return typed
+    norm = _metric_key_norm(typed)
+    hits = [k for k in FEED_METRIC_KEYS if _metric_key_norm(k) == norm]
+    return hits[0] if len(hits) == 1 else typed
 
 
 def auto_fed(metric_key):

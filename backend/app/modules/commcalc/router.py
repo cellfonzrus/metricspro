@@ -36565,7 +36565,10 @@ _KPI_DEFAULT_CARRIER = '00000000-0000-0000-0000-000000000000'  # nil carrier_id 
 
 
 def _kpi_defs(org_id=ORG_ID, carrier_id=None, period=None):
-    """Per-carrier KPI metric definitions (migration 060) as (key, label, payout_config_col, default)
+    """The KPI metrics this tenant IS SCORED ON this period — `_kpi_defs_split`'s first half,
+    dereferenced. Kept as the name every existing caller already uses.
+
+    Per-carrier KPI metric definitions (migration 060) as (key, label, payout_config_col, default)
     tuples — SAME shape as ACTION_KPI_DEFS, so callers are unchanged. Carrier-specific rows override the
     org-default (nil-carrier) set per key; falls back to the hard-coded ACTION_KPI_DEFS if the table is
     empty or migration 060 isn't applied (so behavior is unchanged until a tenant configures their own).
@@ -36581,13 +36584,36 @@ def _kpi_defs(org_id=ORG_ID, carrier_id=None, period=None):
     month has not reached yet, because that would answer a dated declaration with the house seven —
     the "a default copied into data" defect in its other direction. A tenant who dates every metric
     into the future is scored on nothing for the months before, which is what they declared."""
+    return _kpi_defs_split(org_id, carrier_id, period)[0]
+
+
+def _kpi_defs_split(org_id=ORG_ID, carrier_id=None, period=None):
+    """(scored this period, DECLARED BUT NOT YET STARTED) — both halves from ONE read of the registry.
+
+    WHY BOTH HALVES (owner 2026-12-17, index §COMMCALC-135). `_kpi_defs` answers "what is scored", and
+    a surface that only ever hears that cannot name a metric the tenant has declared for a later month
+    while its feed is already delivering figures — which is precisely how the trade-in KPI came to be
+    invisible in December after the owner dated it to January. The split is `kpi_failing.defs_split`'s
+    single answer, dereferenced: this function decides the registry read and the fallback, and NOT the
+    date comparison, which has one home and keeps it.
+
+    `period` None = the question is not asked: the whole active set, nothing pending, byte-identical
+    to what every caller got before dating existed.
+
+    THE FALLBACK IS DECIDED BEFORE THE DATE FILTER, deliberately. ACTION_KPI_DEFS stands in when the
+    tenant has declared NOTHING; it must not stand in when the tenant has declared metrics this month
+    has not reached yet, because that would answer a dated declaration with the house seven — the "a
+    default copied into data" defect in its other direction. A tenant who dates every metric into the
+    future is scored on nothing for the months before, which is what they declared, and now SEES those
+    metrics listed as pending rather than being shown a month that looks empty.
+    """
     try:
         rows = (sb().schema('commcalc').table('carrier_kpi_metric').select('*')
                 .eq('org_id', org_id).eq('is_active', True).order('sort').execute().data) or []
     except Exception:
-        return ACTION_KPI_DEFS
+        return ACTION_KPI_DEFS, []
     if not rows:
-        return ACTION_KPI_DEFS
+        return ACTION_KPI_DEFS, []
     keep = [r for r in rows if r.get('carrier_id') in (_KPI_DEFAULT_CARRIER, carrier_id)]
     by_key = {}
     for r in sorted(keep, key=lambda r: 0 if r.get('carrier_id') == carrier_id and carrier_id else 1):
@@ -36599,13 +36625,14 @@ def _kpi_defs(org_id=ORG_ID, carrier_id=None, period=None):
             r.get('payout_config_col') or f"kpi_{r['metric_key']}_target",
             safe_float(r.get('target_default'))) for r in ordered]
     if not out:
-        return ACTION_KPI_DEFS              # nothing declared → the house set, dates do not apply
+        return ACTION_KPI_DEFS, []          # nothing declared → the house set, dates do not apply
     if period is None:
-        return out
+        return out, []
     # `effective_from` is absent until migration 1159 is applied: `.get` then yields None for every
-    # row, `defs_in_force` reads that as undated, and the list comes back whole. No probe needed.
+    # row, `defs_split` reads that as undated, and the whole list comes back in force. No probe needed.
     starts = {r['metric_key']: r.get('effective_from') for r in ordered}
-    return list(_kpi_failing.defs_in_force(out, starts, period))
+    in_force, pending = _kpi_failing.defs_split(out, starts, period)
+    return list(in_force), list(pending)
 
 
 def _kpi_carrier_id(client, org_id):
@@ -36679,6 +36706,7 @@ def _kpi_actuals_by_rep(client, org_id, period):
 def list_carrier_kpi_metrics(carrier_id: str = "", org_id: str = ORG_ID, period: str = ""):
     """KPI metric definitions for the org (optionally a carrier). Falls back to the built-in defaults as
     rows if migration 060 isn't applied yet, so the UI always has something to show."""
+    from app.modules.commcalc import dlar_metric_catalog as _dlar_catalog
     try:
         rows = (sb().schema('commcalc').table('carrier_kpi_metric').select('*')
                 .eq('org_id', org_id).order('sort').execute().data) or []
@@ -36712,7 +36740,14 @@ def list_carrier_kpi_metrics(carrier_id: str = "", org_id: str = ORG_ID, period:
     # KPI-definitions editor still sees a metric that has not started yet; a caller editing ONE month
     # (the gate's picker) passes it and is offered only what that month actually scores — never a
     # metric the engine would not count for the month being declared.
-    _scored = _kpi_defs(org_id, carrier_id or _kpi_carrier_id(sb(), org_id), period or None)
+    _scored, _pending = _kpi_defs_split(org_id, carrier_id or _kpi_carrier_id(sb(), org_id),
+                                        period or None)
+    # ...AND THE ONES DECLARED FOR A LATER MONTH (§COMMCALC-135). `scored` alone cannot name a metric
+    # the tenant has declared and the feed is already filling but whose month has not come — the owner
+    # dated trade-ins to January while December's figures were landing, and the KPI surface had no way
+    # to show the figure without scoring it. `pending` is that set, reported-only by construction: it
+    # is what `defs_split` EXCLUDED from the score, so nothing a reader does with it can move a payout.
+    _starts = {r.get('metric_key'): r.get('effective_from') for r in rows}
     # CAN THIS TENANT DATE A METRIC YET (migration 1159, §COMMCALC-119)? Probed per column through the
     # one reading rule (§4b.1) rather than inferred from a row, so the answer is right for an org with
     # no rows and cannot be confused by a row that simply has no date. A screen that cannot offer the
@@ -36720,10 +36755,22 @@ def list_carrier_kpi_metrics(carrier_id: str = "", org_id: str = ORG_ID, period:
     _kpi_tbl = lambda: sb().schema('commcalc').table('carrier_kpi_metric')
     dated = 'effective_from' in _ct.present_columns(
         _kpi_tbl, lambda q: q.eq('org_id', org_id), ('effective_from',))
+    # THE UNIT IS THE CATALOG'S ANSWER, NOT THE SURFACE'S GUESS (§COMMCALC-135). `kind` is COUNT,
+    # RATE or None, derived from the pay engine's own column maps — the KPI page printed every scored
+    # metric as a percentage, which is right for the house seven and wrong for a count like trade-ins
+    # (and wrong today for the `acts` / `quota` / `tablets` counts other tenants already declare).
+    def _def_row(k, l, c, d):
+        # `auto_fed` RIDES THE DEFINITION, not just the registry row. A surface listing the metrics
+        # it is about to show needs to know which of them nothing fills, so it can SAY so rather than
+        # print a column of dashes a person has to interpret — the silence that let a mis-keyed
+        # declaration look like a working category for five minutes and could have lasted a month.
+        return {"metric_key": k, "label": l, "payout_config_col": c, "target_default": d,
+                "kind": _dlar_catalog.metric_kind(k), "grain": _kpi_failing.grain_of(k),
+                "auto_fed": _kpi_failing.auto_fed(k), "effective_from": _starts.get(k)}
     return {"metrics": rows, "ready": True, "dated_ready": dated,
             "default_carrier": _KPI_DEFAULT_CARRIER,
-            "scored": [{"metric_key": k, "label": l, "payout_config_col": c, "target_default": d}
-                       for (k, l, c, d) in _scored]}
+            "scored": [_def_row(k, l, c, d) for (k, l, c, d) in _scored],
+            "pending": [_def_row(k, l, c, d) for (k, l, c, d) in _pending]}
 
 
 class SaveCarrierKpiMetricIn(LaxModel):
@@ -36742,7 +36789,15 @@ class SaveCarrierKpiMetricIn(LaxModel):
 @router.post("/carrier-kpi-metrics")
 def save_carrier_kpi_metric(body: SaveCarrierKpiMetricIn, org_id: str = ORG_ID):
     """Create/edit one KPI metric definition. carrier_id omitted/blank → the org default (nil) set."""
-    key = (body.metric_key or "").strip()
+    # THE KEY THE PERSON MEANT, not the one they typed (§COMMCALC-135). MEASURED: the owner declared
+    # the eighth KPI as `trade_in` on 2026-12-17; the feed map spells it `tradein`, so the metric
+    # matched no column and every rep read `no_data` — a category on the screen that nothing could
+    # ever fill, and silent, because no_data is excluded from the met-count rather than failing.
+    # The fold is `kpi_failing.canonical_metric_key`'s single answer and applies ONLY where a feed key
+    # is unambiguous; a spelling the platform cannot fill is stored exactly as typed, because a
+    # tenant's own metric is the tenant's own word. It is done HERE, where a human types, and never in
+    # the scorer — a fuzzy match there could pay a rep on another metric's figure.
+    key = _kpi_failing.canonical_metric_key(body.metric_key)
     if not key:
         raise HTTPException(400, "metric_key required")
     row = {"org_id": org_id, "carrier_id": body.carrier_id or _KPI_DEFAULT_CARRIER,

@@ -340,3 +340,51 @@ def present_catalog(present_columns, grain=GRAIN_DEFAULT):
                         **{UNAVAILABLE_REASON_KEY:
                            None if avail else f"column not yet applied (migration {mig})"}))
     return tuple(out)
+
+
+# ── IS A SCORED KPI A COUNT OR A RATE — ONE HOME (owner 2026-12-17, index §COMMCALC-135) ────────
+#: Re-exported so a caller comparing a kind never has to reach past this module for the words, and
+#: so there is one spelling of them rather than a literal 'count' in every surface.
+COUNT = _ds.COUNT
+RATE = _ds.RATE
+
+
+def metric_kind(metric_key, grain=None):
+    """COUNT / RATE / None for a SCORED KPI metric_key — the unit a surface must render it in. PURE.
+
+    THE REPORTED DEFECT (owner 2026-12-17). `commcalc/kpi/page.tsx` printed every scored KPI as
+    `value.toFixed(1) + '%'` against `target <n>%`. That is right for the house seven, which are all
+    rates, and wrong for the eighth: trade-ins are a COUNT (`kpi_failing.REP_DLAR_COLUMNS["tradein"]`,
+    and the reason it is a count rather than a rate is recorded there). It is also wrong TODAY for the
+    count metrics other tenants already declare — `acts`, `quota`, `tablets` have been rendering as
+    percentages on that page for every tenant that declared them.
+
+    DERIVED FROM THE PAY ENGINE'S OWN MAPS, copying neither. A scored metric is carried by a rep
+    column, a store column, or by a derived rate; the catalog already knows what each COLUMN is, so
+    the metric's unit is that column's `kind` and never a second declaration that can drift from it.
+
+    THREE ANSWERS, AND None IS ONE OF THEM. A metric that no feed fills — a tenant's hand-entered
+    `commcalc.kpi_actual` value — has no declared unit, and claiming one is exactly how a count came
+    to be printed as a percentage. `None` means "say nothing about the unit", so the surface prints
+    the number the tenant typed and no suffix this module cannot justify.
+
+    RESOLUTION ORDER, and it is not arbitrary: a DERIVED rate first (its numerator is a count column,
+    so reading the column would answer `count` for a metric that is a percentage), then the rep
+    grain, then the store grain. `grain` pins the question to one table when a caller knows which it
+    is asking about; the default asks both, rep first, which is the grain a scored KPI is reported at.
+    """
+    key = str(metric_key or "").strip()
+    if not key:
+        return None
+    if key in _kf.REP_DERIVED_RATES:
+        return RATE
+    want = (GRAIN_REP, GRAIN_STORE) if grain is None else (grain,)
+    for g in want:
+        cols = (_kf.REP_DLAR_COLUMNS.get(key) or ()) if g == GRAIN_REP \
+            else ((_kf.STORE_KPI_COLUMNS.get(key),) if _kf.STORE_KPI_COLUMNS.get(key) else ())
+        entries = by_key(g)
+        for col in cols:
+            got = entries.get(col)
+            if got and got["kind"] in (COUNT, RATE):
+                return got["kind"]
+    return None
