@@ -285,7 +285,7 @@ export default function SpecialOrdersPage() {
           {loadingOrders ? (
             <div style={{ display: 'flex', justifyContent: 'center', padding: 60 }}><div className="spinner" /></div>
           ) : (
-            <div className="table-wrapper" style={{ overflowX: 'auto' }}>
+            <div className="table-wrapper" style={{  }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 820, fontSize: 13 }}>
                 <thead><tr style={{ background: 'var(--surface2)' }}>
                   {['#', 'Date', 'Item', 'Customer', 'Store', 'Ship to', 'Qty', 'Price', 'Status', 'Tracking'].map(h =>

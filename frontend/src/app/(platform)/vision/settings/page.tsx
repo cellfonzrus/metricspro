@@ -298,7 +298,7 @@ export default function VisionSettingsPage() {
         {cameras.length === 0 ? (
           <div style={{ fontSize: 13.5, color: 'var(--text2)' }}>No cameras yet — connect Google and sync.</div>
         ) : (
-          <div style={{ overflowX: 'auto' }}>
+          <div style={{  }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 720 }}>
               <thead>
                 <tr>

@@ -208,7 +208,7 @@ export default function InventoryValuesPage() {
       {loading ? (
         <div style={{ display: 'flex', justifyContent: 'center', padding: 60 }}><div className="spinner" /></div>
       ) : (
-        <div className="card" style={{ padding: 0, overflow: 'auto' }}>
+        <div className="card" style={{ padding: 0 }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 760 }}>
             <thead>
               <tr style={{ fontSize: 11, color: 'var(--text2)', textTransform: 'uppercase' }}>
@@ -250,7 +250,7 @@ export default function InventoryValuesPage() {
           pulled in the email in the reconciliation tab"). Read-only tie-out; ghost counts shown so
           nothing vanishes silently. */}
       {recon?.rows?.length > 0 && (
-        <div className="card" style={{ padding: 0, overflow: 'auto', marginTop: 20 }}>
+        <div className="card" style={{ padding: 0,  marginTop: 20 }}>
           <div style={{ padding: '12px 12px 4px', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
             <div>
               <strong style={{ fontSize: 14 }}>🔎 Reconciliation — report ↔ unsold-phone ledger</strong>

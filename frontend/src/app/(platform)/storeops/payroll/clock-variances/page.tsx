@@ -263,7 +263,7 @@ export default function ClockVariancesPage() {
         </div>
       )}
 
-      <div style={{ ...card, padding: 0, overflowX: 'auto' }}>
+      <div style={{ ...card, padding: 0 }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 1100 }}>
           <thead><tr style={{ background: 'var(--surface2)' }}>
             {headers.map(c => (

@@ -281,7 +281,7 @@ export default function InvoiceDuePage() {
       )}
 
       {loading ? <div>Loading…</div> : (
-        <div className="card" style={{ overflowX: 'auto' }}>
+        <div className="card" style={{  }}>
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead><tr>
               <th style={th}>Invoice #</th><th style={th}>Store</th><th style={th}>Market</th>

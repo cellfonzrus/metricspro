@@ -18,7 +18,7 @@ export type DuplicateCheck = {
 export type DuplicateDetail = { code: string; message: string; check: DuplicateCheck }
 
 const overlay: CSSProperties = { position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.55)', zIndex: 210, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }
-const card: CSSProperties = { background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, width: 640, maxWidth: '100%', maxHeight: '92vh', overflow: 'hidden', display: 'flex', flexDirection: 'column' }
+const card: CSSProperties = { background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, width: 640, maxWidth: '100%',  overflow: 'hidden', display: 'flex', flexDirection: 'column' }
 const cell: CSSProperties = { padding: '6px 10px', borderBottom: '1px solid var(--border)', fontSize: 12, whiteSpace: 'nowrap' }
 const money = (n: number | null | undefined) => `$${Number(n || 0).toFixed(2)}`
 

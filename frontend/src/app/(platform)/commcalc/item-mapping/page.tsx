@@ -250,7 +250,7 @@ export default function ItemMappingPage() {
         </div>
       )}
 
-      <div className="card" style={{ padding: 0, overflowX: 'auto' }}>
+      <div className="card" style={{ padding: 0 }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 1100 }}>
           <thead><tr style={{ background: 'var(--surface2)' }}>
             <th style={{ padding: '8px', width: 28 }}><input type="checkbox" checked={allPicked} onChange={toggleAll} /></th>

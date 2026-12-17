@@ -209,7 +209,7 @@ export default function AssetLendingPage() {
                   <button className="btn btn-primary" style={{ fontSize: 13 }} disabled={busy} onClick={addFunding}>Record payment</button>
                 </div>
                 {funds?.payments?.length > 0 && (
-                  <div style={{ overflowX: 'auto' }}>
+                  <div style={{  }}>
                     <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 560 }}>
                       <thead><tr style={{ fontSize: 11, color: 'var(--text2)' }}>{['Date', 'Period', 'Amount', 'Funding', 'Account', 'Ref'].map(h => <th key={h} style={{ textAlign: 'left', padding: '5px 8px' }}>{h}</th>)}</tr></thead>
                       <tbody>
@@ -233,7 +233,7 @@ export default function AssetLendingPage() {
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16 }}>
             {/* by year */}
-            <div className="card" style={{ padding: 0, overflow: 'auto' }}>
+            <div className="card" style={{ padding: 0 }}>
               <div style={{ padding: '10px 14px', fontWeight: 700, fontSize: 13, borderBottom: '1px solid var(--border)' }}>By year (billed)</div>
               <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                 <thead><tr style={{ fontSize: 11, color: 'var(--text2)', textTransform: 'uppercase' }}>
@@ -255,7 +255,7 @@ export default function AssetLendingPage() {
               </table>
             </div>
             {/* by month */}
-            <div className="card" style={{ padding: 0, overflow: 'auto' }}>
+            <div className="card" style={{ padding: 0 }}>
               <div style={{ padding: '10px 14px', fontWeight: 700, fontSize: 13, borderBottom: '1px solid var(--border)' }}>By month{yearFilter ? ` — ${yearFilter}` : ''} (billed)</div>
               <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                 <thead><tr style={{ fontSize: 11, color: 'var(--text2)', textTransform: 'uppercase' }}>
@@ -277,7 +277,7 @@ export default function AssetLendingPage() {
           </div>
 
           {/* full weekly ledger */}
-          <div className="card" style={{ padding: 0, overflow: 'auto' }}>
+          <div className="card" style={{ padding: 0 }}>
             <div style={{ padding: '10px 14px', fontWeight: 700, fontSize: 13, borderBottom: '1px solid var(--border)' }}>
               Weekly batches{yearFilter ? ` — ${yearFilter}` : ''} ({rows.length}) — newest first
             </div>

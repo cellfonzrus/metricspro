@@ -52,7 +52,7 @@ export default function ImeiReconPage() {
       <div style={{ fontWeight: 700, fontSize: 14 }}>{title} <span style={{ color: 'var(--text3)', fontWeight: 400 }}>({rows?.length || 0})</span></div>
       {note && <div style={{ fontSize: 12, color: 'var(--text3)', margin: '2px 0 8px' }}>{note}</div>}
       {rows && rows.length > 0 ? (
-        <div style={{ overflowX: 'auto', marginTop: 8 }}>
+        <div style={{  marginTop: 8 }}>
           <table style={{ fontSize: 12.5, borderCollapse: 'collapse', width: '100%' }}>
             <thead><tr>{cols.map(([h]) => <th key={h} style={{ textAlign: 'left', padding: '3px 12px 6px 0', color: 'var(--text3)' }}>{h}</th>)}</tr></thead>
             <tbody>{rows.slice(0, 100).map((r, i) => (

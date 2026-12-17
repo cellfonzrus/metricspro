@@ -286,7 +286,7 @@ export default function OwedWeeklyPage() {
                     </div>
                   )}
 
-                  <div style={{ overflowX: 'auto', borderTop: '1px solid var(--border)' }}>
+                  <div style={{  borderTop: '1px solid var(--border)' }}>
                     <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 620 }}>
                       <thead>
                         <tr style={{ background: 'var(--surface2)' }}>
@@ -354,7 +354,7 @@ export default function OwedWeeklyPage() {
             <div style={{ padding: '14px 18px', borderBottom: '1px solid var(--border)', fontWeight: 600, fontSize: 14 }}>
               🏬 By Store — due {pretty(report.thursday)}
             </div>
-            <div style={{ overflowX: 'auto' }}>
+            <div style={{  }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 640 }}>
                 <thead>
                   <tr style={{ background: 'var(--surface2)' }}>
@@ -418,7 +418,7 @@ export default function OwedWeeklyPage() {
             <div style={{ padding: '14px 18px', borderBottom: '1px solid var(--border)', fontWeight: 600, fontSize: 14 }}>
               📱 Devices billing this Friday <span style={{ fontWeight: 400, color: 'var(--text3)', fontSize: 12 }}>({report.rows.length.toLocaleString()} of {report.total_due_rows.toLocaleString()})</span>
             </div>
-            <div style={{ overflowX: 'auto' }}>
+            <div style={{  }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 820 }}>
                 <thead>
                   <tr style={{ background: 'var(--surface2)' }}>

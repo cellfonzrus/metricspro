@@ -681,7 +681,7 @@ export default function PosReportsPage() {
 
             {/* SALES TABLE */}
             {!loading && sales.length > 0 && SALES_REPORTS.includes(activeReport) && (
-              <div style={{ overflowX: 'auto' }}>
+              <div style={{  }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
                   <thead>
                     <tr style={{ background: 'var(--surface2)' }}>
@@ -717,7 +717,7 @@ export default function PosReportsPage() {
 
             {/* ACTIVATIONS TABLE */}
             {!loading && activations.length > 0 && activeReport !== 'Activations by Carrier' && (
-              <div style={{ overflowX: 'auto' }}>
+              <div style={{  }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
                   <thead>
                     <tr style={{ background: 'var(--surface2)' }}>
@@ -786,7 +786,7 @@ export default function PosReportsPage() {
 
             {/* TRADE-IN RETURN TRACKING TABLE */}
             {!loading && tradeIns.length > 0 && activeReport === 'Trade-In Return Tracking' && (
-              <div style={{ overflowX: 'auto' }}>
+              <div style={{  }}>
                 {displayedTradeIns.length === 0 ? (
                   <div style={{ padding: 30, textAlign: 'center', color: 'var(--text2)', fontSize: 13 }}>
                     No trade-ins match the current status filter ({tradeIns.length} in range).
@@ -841,7 +841,7 @@ export default function PosReportsPage() {
 
             {/* TRADE-IN FINANCIAL IMPACT TABLE */}
             {!loading && tradeIns.length > 0 && activeReport === 'Trade-In Financial Impact' && (
-              <div style={{ overflowX: 'auto' }}>
+              <div style={{  }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
                   <thead>
                     <tr style={{ background: 'var(--surface2)' }}>

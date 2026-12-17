@@ -234,7 +234,7 @@ export default function CrmReportsPage() {
         </>
       )}
 
-      <div style={{ ...panel, padding: 0, overflowX: 'auto' }}>
+      <div style={{ ...panel, padding: 0 }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
           <thead><tr>{columns.map(c => <th key={c.header} style={th}>{c.header}</th>)}
             {/* A row whose grouping the server served no panel for gets no link, rather than one

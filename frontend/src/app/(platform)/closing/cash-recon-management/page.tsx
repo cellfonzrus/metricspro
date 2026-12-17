@@ -289,7 +289,7 @@ export default function CashReconManagementPage() {
               No closings {mismatchOnly ? 'with bill-pay mismatches ' : ''}for {rangeMode ? `${rangeStart} → ${rangeEnd}` : date}.
             </div>
           ) : (
-            <div className="card table-wrapper" style={{ padding: 0, overflow: 'auto', maxHeight: '70vh' }}>
+            <div className="card table-wrapper" style={{ padding: 0 }}>
               <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                 <thead><tr style={{ background: 'var(--surface2)' }}>
                   <SortableTh field="day" sort={sortState.sort} onSort={sortState.toggle} style={{ ...thL, left: STICK_L0, zIndex: 5, minWidth: 88 }}>Day</SortableTh>

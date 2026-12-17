@@ -237,7 +237,7 @@ export default function FailingKpiPage() {
               the wording, shared with the coaching card. */}
           <KpiAssessmentNote assessment={data.assessment} what="this report" />
 
-          <div className="card" style={{ padding: 0, overflowX: 'auto' }}>
+          <div className="card" style={{ padding: 0 }}>
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead><tr>
                 <th style={th}></th><th style={th}>Store</th><th style={th}>Market</th>
@@ -268,7 +268,7 @@ export default function FailingKpiPage() {
               <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6 }}>
                 Reps failing KPIs ({failingReps.length}) — from the computed incentive run
               </div>
-              <div style={{ overflowX: 'auto' }}>
+              <div style={{  }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                   <thead><tr><th style={th}>Rep</th><th style={th}>Store</th><th style={th}>Tier</th><th style={th}>KPIs met</th><th style={th}>Failing</th></tr></thead>
                   <tbody>

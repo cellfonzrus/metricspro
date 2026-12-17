@@ -1076,7 +1076,7 @@ export default function RolesAdminPage() {
           )}
 
           <div className="card" style={{ padding: 0 }}>
-            <div style={{ overflowX: 'auto' }}>
+            <div style={{  }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 880 }}>
                 <thead>
                   <tr style={{ background: 'var(--surface2)' }}>

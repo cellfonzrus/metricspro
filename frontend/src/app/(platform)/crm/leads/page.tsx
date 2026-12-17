@@ -221,7 +221,7 @@ export default function LeadsPage() {
       </div>
 
       <div style={{ ...panel, padding: 0 }}>
-        <div style={{ overflowX: 'auto' }}>
+        <div style={{  }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
             <thead>
               <tr>

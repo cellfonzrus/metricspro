@@ -26,7 +26,7 @@ const BUCKET_META: Record<string,{label:string;color:string;note:string}> = {
 function RmaTable({ rows, showShort }: { rows: Row[]; showShort?: boolean }) {
   if (!rows.length) return <div style={{ padding:18, color:'var(--text3)', fontSize:13 }}>No devices.</div>
   return (
-    <div style={{ overflowX:'auto' }}>
+    <div style={{  }}>
       <table style={{ width:'100%', borderCollapse:'collapse', minWidth:780 }}>
         <thead><tr style={{ background:'var(--surface2)' }}>
           {['Store','Market','Device','IMEI/ESN','Sold','Owed','Reimbursed','Selling','Reimb Date','Distributor Invoice #','Invoice Date', showShort?'Short':'Gap'].map(h => (

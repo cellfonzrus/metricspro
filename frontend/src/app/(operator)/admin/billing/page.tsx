@@ -332,7 +332,7 @@ export default function BillingAdmin() {
       {/* Invoices panel */}
       {invFor && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.4)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 50 }} onClick={() => setInvFor(null)}>
-          <div className="card" style={{ padding: 20, width: 760, maxWidth: '94vw', maxHeight: '88vh', overflow: 'auto' }} onClick={e => e.stopPropagation()}>
+          <div className="card" style={{ padding: 20, width: 760, maxWidth: '94vw' }} onClick={e => e.stopPropagation()}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
               <div style={{ fontWeight: 700, fontSize: 16 }}>Invoices — {invFor.name}</div>
               <button className="btn btn-sm" onClick={() => setInvFor(null)}>Close</button>

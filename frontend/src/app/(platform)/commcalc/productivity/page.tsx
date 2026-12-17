@@ -549,7 +549,7 @@ function ConfigPanel() {
         or both. Editing here does <b>not</b> change commission pay.
       </p>
       {msg && <div style={{ fontSize: 12, color: 'var(--c-fg-b42318)', marginBottom: 8 }}>{msg}</div>}
-      <div className="table-wrapper" style={{ overflowX: 'auto' }}>
+      <div className="table-wrapper" style={{  }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 900 }}>
           <thead><tr style={{ background: 'var(--surface2)' }}>
             <th style={thL}>On</th><th style={thL}>Label</th><th style={thL}>Source</th><th style={th}>Standard</th>

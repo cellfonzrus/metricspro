@@ -228,7 +228,7 @@ export default function ManagerFollowupPage() {
 
           {/* PER QUEUE — counts and age bands, with each queue linking to the page that owns it. */}
           <h2 style={{ fontSize: 15.5, fontWeight: 700, margin: '0 0 8px' }}>By queue</h2>
-          <div style={{ overflowX: 'auto', marginBottom: 18 }}>
+          <div style={{  marginBottom: 18 }}>
             <table style={{ borderCollapse: 'collapse', minWidth: 760 }}>
               <thead>
                 <tr>
@@ -318,7 +318,7 @@ export default function ManagerFollowupPage() {
           <h2 style={{ fontSize: 15.5, fontWeight: 700, margin: '0 0 8px' }}>
             Follow-ups {sorted.length !== (data.items || []).length && `(${sorted.length} of ${(data.items || []).length})`}
           </h2>
-          <div style={{ overflowX: 'auto' }}>
+          <div style={{  }}>
             <table style={{ borderCollapse: 'collapse', minWidth: 820 }}>
               <thead>
                 <tr>

@@ -456,7 +456,7 @@ export default function DeviceCostReconPage() {
               filename={`device-cost-delta-${String(d.period).replace(/\s+/g, '-')}`}
               columns={deltaCols} rows={deltaRows} />
           </div>
-          <div style={{ borderTop: '1px solid var(--border)', overflowX: 'auto' }}>
+          <div style={{ borderTop: '1px solid var(--border)' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead><tr style={{ background: 'var(--surface2)' }}>
                 {['Month', 'Store', 'Market', "Today's device COGS", '§9 policy', 'Δ', 'Δ %', 'Un-dedupable $', ''].map(h =>
@@ -556,7 +556,7 @@ export default function DeviceCostReconPage() {
               filename={`device-cost-overlaps-${String(d.period).replace(/\s+/g, '-')}`}
               columns={overlapCols} rows={overlaps} />
           </div>
-          <div style={{ overflowX: 'auto', borderTop: '1px solid var(--border)' }}>
+          <div style={{  borderTop: '1px solid var(--border)' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead><tr style={{ background: 'var(--surface2)' }}>
                 {['Device (IMEI)', 'Sources', 'Overlap', 'Rows', 'Sum of sources', 'Double-counted', 'Store(s)', 'Device / item'].map(h =>
@@ -604,7 +604,7 @@ export default function DeviceCostReconPage() {
               filename={`device-cost-linkability-${String(d.period).replace(/\s+/g, '-')}`}
               columns={sourceCols} rows={sourceRows} />
           </div>
-          <div style={{ overflowX: 'auto', borderTop: '1px solid var(--border)' }}>
+          <div style={{  borderTop: '1px solid var(--border)' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead><tr style={{ background: 'var(--surface2)' }}>
                 {['Source', 'Rows', 'Total $', 'Linkable', 'Un-linkable', 'Un-linkable $', 'No $', 'Why not'].map(h =>
@@ -654,7 +654,7 @@ export default function DeviceCostReconPage() {
               filename={`device-cost-by-${d.group_by}-${String(d.period).replace(/\s+/g, '-')}`}
               columns={groupCols} rows={groups} />
           </div>
-          <div style={{ overflowX: 'auto', borderTop: '1px solid var(--border)' }}>
+          <div style={{  borderTop: '1px solid var(--border)' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead><tr style={{ background: 'var(--surface2)' }}>
                 {[d.group_label, 'Rows', 'Devices', 'Naive $', 'Recognized $', 'Suppressed $', 'Un-linkable', 'No $'].map(h =>
@@ -682,7 +682,7 @@ export default function DeviceCostReconPage() {
         <Collapsible open={openLegend} onToggle={() => setOpenLegend(v => !v)}
           title="The four sources, their arrangements, and the recognition knobs"
           sub={`(${n0(d.distributors?.length)} distributor(s) configured)`}>
-          <div style={{ overflowX: 'auto' }}>
+          <div style={{  }}>
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead><tr style={{ background: 'var(--surface2)' }}>
                 {['Source', 'Table', 'Grain', 'What the $ means', 'Timed on', 'Invoice?', 'IMEI link'].map(h =>

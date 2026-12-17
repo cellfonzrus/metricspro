@@ -341,7 +341,7 @@ export default function VisionActivityPage() {
       {emps.length > 0 && (
         <details style={{ ...panel }}>
           <summary style={{ cursor: 'pointer', fontSize: 13, fontWeight: 600 }}>Show the numbers</summary>
-          <div style={{ overflowX: 'auto', marginTop: 12 }}>
+          <div style={{  marginTop: 12 }}>
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead>
                 <tr>

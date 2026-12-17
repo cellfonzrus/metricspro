@@ -124,7 +124,7 @@ export default function AccountabilityPage() {
       ) : data && (
         <div className="card" style={{ padding: 14, marginTop: 12 }}>
           <div style={{ fontWeight: 700, fontSize: 14 }}>By employee <span style={{ color: 'var(--text3)', fontWeight: 400 }}>· click a row for the late dates &amp; times</span></div>
-          <div style={{ overflowX: 'auto', marginTop: 10 }}>
+          <div style={{  marginTop: 10 }}>
             <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
               <thead><tr>{['Employee', 'Shifts', 'Late', 'Late %', 'No-show', 'Left early', 'Excused', 'Flags'].map((h, i) =>
                 <th key={h} style={{ textAlign: i === 0 ? 'left' : 'right', padding: '4px 12px 8px 0', color: 'var(--text3)' }}>{h}</th>)}</tr></thead>

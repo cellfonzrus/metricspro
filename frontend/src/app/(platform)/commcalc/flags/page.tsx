@@ -313,7 +313,7 @@ export default function FlagsPage() {
           .sort((a, b) => b.total - a.total)
         if (!rows.length) return null
         return (
-          <div style={{ marginBottom: 20, overflow: 'auto', border: '1px solid var(--border)', borderRadius: 12, background: 'var(--c-bg-ffffff)' }}>
+          <div style={{ marginBottom: 20,  border: '1px solid var(--border)', borderRadius: 12, background: 'var(--c-bg-ffffff)' }}>
             <div onClick={() => setShowMatrix(!showMatrix)} style={{ padding: '10px 14px', fontWeight: 700, fontSize: 13, borderBottom: showMatrix ? '1px solid var(--border)' : 'none', cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <span>{showMatrix ? '▾' : '▸'} Store Summary — {rows.length} stores{fStore ? ` · filtered: ${fStore.substring(0,24)}` : ' · click a store to filter details'}</span>
               <span style={{ fontWeight: 400, color: 'var(--text3)', fontSize: 12 }}>{showMatrix ? 'hide' : 'show'}</span>
@@ -367,7 +367,7 @@ export default function FlagsPage() {
       {loading ? (
         <div style={{ display: 'flex', justifyContent: 'center', padding: 60 }}><div className="spinner" /></div>
       ) : (
-        <div style={{ overflow: 'auto', maxHeight: 'calc(100vh - 340px)', background: 'var(--c-bg-ffffff)', border: '1px solid var(--border)', borderRadius: 12 }}>
+        <div style={{   background: 'var(--c-bg-ffffff)', border: '1px solid var(--border)', borderRadius: 12 }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 1100 }}>
             <thead>
               <tr>

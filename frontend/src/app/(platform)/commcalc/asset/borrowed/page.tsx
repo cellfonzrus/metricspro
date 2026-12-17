@@ -284,7 +284,7 @@ export default function BorrowedMoneyPage() {
           {/* Who owes whom */}
           <div className="card" style={{ padding: 0, marginBottom: 16 }}>
             <div style={{ padding: '10px 14px', fontSize: 13, fontWeight: 700, borderBottom: '1px solid var(--border)' }}>🔁 Who owes whom (outstanding)</div>
-            <div style={{ overflowX: 'auto' }}>
+            <div style={{  }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 700 }}>
                 <thead><tr style={{ background: 'var(--surface2)' }}>
                   {['Borrower (owes)', 'Lender (owed)', 'Market', 'Borrowed', 'Repaid', 'Outstanding', 'Loans'].map(h => <th key={h} style={th}>{h}</th>)}
@@ -310,7 +310,7 @@ export default function BorrowedMoneyPage() {
           {/* Net by store */}
           <div className="card" style={{ padding: 0, marginBottom: 16 }}>
             <div style={{ padding: '10px 14px', fontSize: 13, fontWeight: 700, borderBottom: '1px solid var(--border)' }}>⚖️ Net position by store</div>
-            <div style={{ overflowX: 'auto' }}>
+            <div style={{  }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 560 }}>
                 <thead><tr style={{ background: 'var(--surface2)' }}>
                   {['Store', 'Owes others', 'Owed by others', 'Net'].map(h => <th key={h} style={th}>{h}</th>)}
@@ -333,7 +333,7 @@ export default function BorrowedMoneyPage() {
           {/* All borrowings (with payments) */}
           <div className="card" style={{ padding: 0 }}>
             <div style={{ padding: '10px 14px', fontSize: 13, fontWeight: 700, borderBottom: '1px solid var(--border)' }}>📒 Borrowings ({loans.length})</div>
-            <div style={{ overflowX: 'auto' }}>
+            <div style={{  }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 820 }}>
                 <thead><tr style={{ background: 'var(--surface2)' }}>
                   {['Date', 'Borrower', 'Lender', 'Amount', 'Repaid', 'Outstanding', 'Status', ''].map(h => <th key={h} style={th}>{h}</th>)}

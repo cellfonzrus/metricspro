@@ -274,7 +274,7 @@ export default function ChargeGroupPage() {
                 </span>
               )}
             </div>
-            <div style={{ overflowX:'auto' }}>
+            <div style={{  }}>
               <table style={{ width:'100%', borderCollapse:'collapse', minWidth:820 }}>
                 <thead><tr style={{ background:'var(--surface2)' }}>
                   {(isAppeals

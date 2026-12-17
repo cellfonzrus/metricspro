@@ -323,6 +323,7 @@ Primary code homes:
 | CORE-94 | **A closed store takes no new entry, and loses none of its past** | OWNER DIRECTIVE 2026-12-16, on two Long Island stores: *"close 103 and 1750 but keep trackling thier commisison without expenses or schdule"*. Two thirds of that already worked: a closed store keeps its IDENTITY so its commission and every past month report in full (§ACCOUNT-04), and scheduling already stops offering it (§CORE-45). ★ **ENTRY did not.** ★ `GET /closing/stores` never looked at the active flag **at all** — it built its option list straight from `storeops.stores` — so a closed store was still offered on the Daily Closing form, and both write endpoints behind it asked nothing either, so the POST was reachable with no picker at all. **THE CLASS: "this store is closed" is one fact, and every surface that acts on it must ask the same question** — §CORE-45 owns the predicate, and what FOLLOWS from it for a WRITE had no home. One home now: `core/store_open_for_entry`, whose `accepts_entry` IS §CORE-45's answer dereferenced, whose `refusal_for` is the single question a caller asks, and whose sentence is delegated into the closing refusal registry exactly as `closing_source.refusal_message` already is. ★ **TWO POSTURES, held as structure because they are how a write gate becomes an outage: UNKNOWN IS NOT CLOSED** (a code the roster does not hold is a feed spelling or an alias, not a closure) **and UNREADABLE IS NOT CLOSED** (an empty index refuses nothing). ★ And the option list **STAMPS, never FILTERS**: fifteen report screens read it to filter past periods, so dropping a closed store would take its money off those reports — the §ACCOUNT-04 mistake from the other direction. The entry form drops them, through the frontend home; the server refuses the write whatever the browser sends. Locked by `harness_store_open_for_entry_lock.py` (19 checks, 7 negative controls, §B deriving the write-path set) + a 30-check cross-tenant proof + 26 unit + 9 integration, red first. No migration, no schema change, no money moved. |
 | CORE-97 | **A declared-public body is asked whose content it carried** | Found by the daily adversarial access probe (§CORE-42, run 351, 2026-12-16, module `platform`) on the blast-radius question after a verdict that was the known policy note. `verdict`'s `EXPECT_PUBLIC` branch graded a declared-public answer by its STATUS and never read the body, and `_markers_for` handed the stranger an EMPTY marker set justified by *"it is refused before any body"* — a sentence measured FALSE the same day (four of the seventeen declared-public exact paths answer an anonymous request 200 with a body). So **the one body the platform hands to a STRANGER was the one nothing asked whose content it carried**, while the row recorded `question: cross_tenant` throughout. Two halves, each hiding the other; the fix DELETES the special case rather than correcting it, because a stranger has no tenant of its own and the existing derivation already answers for it. Honest limit: nothing is leaking through those bodies today. Full account: §CORE-42.12. |
 | CORE-98 | **Sales & Performance is its own sidebar tab** | OWNER DIRECTIVE 2026-12-17: *"move sales and performance to its own tab on the side bar out of the icnentives"*. **THE INSTANCE:** thirteen sales-reporting pages — the daily dashboard, the sales report, comparisons, the custom report, activations, the executive pair, KPI metrics, device history, both productivity reports, retention and what-if — sat as `Incentives` rows in `rbac.NAV`, every one of them `tileOnly`, so their only door was the mig-947 "Sales & Performance" master tile two clicks inside the Incentives dashboard. Sales reporting is not an incentive, and nothing in the suite asked whether a SECTION of a hub had outgrown its group. **THE CLASS: which sidebar group a page belongs to has ONE answer, the page's own NAV row** (§CORE-58's rule for workflows, asked here of a whole section) — so the move IS the fix: the sidebar, the `/home` landing tiles, ⌘K, the Reports directory and `/hub/[group]` all dereference that row, and a stored tile layout FOLLOWS the declaration rather than defining it. **RBAC IS BYTE-IDENTICAL** — every moved row keeps its `module` and `scopes`, pinned href by href, so no viewer gains or loses a page; mig 1169 only trims the house Incentives layout (so one page is not offered by two dashboards) and seeds the new hub's own. ★ **THE DEFECT THE MOVE WOULD HAVE CREATED, and the lock that is the real design fix:** the `ups_store` business type already hides all thirteen pages, so the new group would have given every franchise tenant a tab that opens on an empty dashboard. `Distributors` has hidden its hub for exactly that reason since mig 1020 — one row's good luck, because nothing asked the question. `harness_nav_reachability.py` **§G** now sweeps EVERY business type × EVERY group: a dashboard a type can open must have at least one page behind it. It is §B from the other side — §B asks whether a visible PAGE has a door, §G whether a DOOR has a page. Tests: 8 vitest + 6 integration, red before the change. No money, no schema. Full account: §CORE-98. |
+| CORE-100 | **The scroll bar is on the screen, for all 624 tables** | Owner 2026-12-17: a table wider than the window put its horizontal scroll bar at the bottom of the WHOLE table, so a 300-row employee table had to be scrolled to its end before it could be scrolled sideways. The same report was answered on 2026-09-24 with a CSS class a page asks for BY NAME, and counted on 2026-12-17 only **93 of 624 tables asked** — 247 had copied an `overflowX: 'auto'` of their own and 284 had nothing. An opt-in fix is a list of callers who will forget. So the box is marked by ONE control for every table in the document (`TableScrollGuard`, mounted once in the root layout), `.table-wrapper` survives as an alias inside the same rule, and the HEIGHT is MEASURED per table rather than written as a constant: `calc(100vh - 220px)`, `70vh` and DataGrid's prop were all guesses about how far down a page a table starts, and measured in a real Chromium all three put the bar between 1,223px and 12,421px down an 800px window. 310 per-page copies deleted across 184 files. Full account: §CORE-100. |
 | CORE-95 | **Which surface a screen belongs to is a fact about the screen, not about who is looking** | OWNER DIRECTIVE 2026-12-16, the morning after §CORE-93 put a door on the operator console: *"console should liv e out side teh main platform"*. The console had replaced the tenant chrome since §22, but **11 of the platform's own screens were still rendering inside the company application** — the company's sidebar, the company's branding, the company's chrome wrapped around `/admin/tenants`, `/admin/billing`, `/admin/pricing`, the platform access log and the control box. The cause is ONE predicate asking the wrong question: `platformOK(entry, user)` asked **who is looking**, so it hid those screens from every tenant admin (right) and kept them in the company application for the one person holding platform authority (wrong). **Which surface a screen belongs to is a fact about THE SCREEN.** `navOffered(entry, surface)` takes no user, cannot reach `super_admin` or `isPlatformAdmin` from inside it, and PARTITIONS every NAV row — each is offered on exactly one surface, never both, never neither; authority is still enforced where it always was. Why the move costs no link, bookmark or permission row (a route group is not part of the URL, so `(platform)/admin/tenants/page.tsx` → `(operator)/admin/tenants/page.tsx` keeps the address and changes only the layout), why the figure is 11 and not the ~25 first estimated (read out of `PLATFORM_ONLY_HREFS`, not counted by eye), and **why four locks crashed the moment a page moved** — each had spelled the page's path itself, and a lock holding its own copy of where a page lives cannot witness the page moving. |
 | STOREOPS-21 | **A salary figure names the people in it, and only a granted reader may open it** | OWNER 2026-12-16: *"what is the break up of the salary for lincoln heights for november, it shows 6884 … the salaries should have a brakdown if it is clicked on it to get the full details what is making up those salaries on all p&l , gross profit , finance dashboard , the drill down should take to the loest level, only admin can drill down, the others do not even have the option to click so they feel they are missing out - it shoulud not give them a message that they are not allowed - gate them out as defualt but add option in roles to change"*. "What makes up this store's salary", who may ask it, and the two facts the figure was hiding — hours costed at nothing, and a store no manager covers. |
 | STOREOPS-22 | **Where a salary belongs is a declaration, not a side effect of a schedule** | OWNER DIRECTIVE 2026-12-17, on a decision card asking where a market manager's $8,000 a month should land instead of the single store carrying all of it: *"Company overhead, no store"*. **THE CLASS: "does this person's pay belong to a store at all?" had no home** — `payroll_salary.allocate_across_stores` could answer it only from INPUTS (an assignment, hours worked, a home-store pin), so the answer moved whenever an input did. MEASURED live, the same salary in two consecutive months: November **all $7,912.09 on one store that logged none of his hours** (the home-store rung), October split **$6,043.00 / $2,132.83** over two other stores off **23 scheduled hours**. Twenty-three hours moved a whole salary between stores and no screen said which rule had answered. **THE FIX IS A DECLARATION WITH ONE READER** — `storeops.employees.pay_allocation` (mig 1168) read only through `payroll_salary.allocation_is_company`, and RUNG 0 of the same ladder, above the three rungs that infer. NOT a blank home store: clearing it lands the pay in the same company bucket today and says the OPPOSITE thing to `overhead_allocation.classify_employee`, whose structural test reads "salaried AND no home store" as *spread this person over the stores*. ★ **ABSENCE IS NEVER A DECLARATION** ★ — a missing column, a NULL, a blank and an unknown word all keep today's ladder to the cent, so no tenant's figure moves when 1168 runs; the column takes its OWN any-subset rung in the roster read rather than joining `PAY_FIELDS`, because PostgREST would otherwise take `pay_basis`/`pay_amount` down with it and silently switch the whole salary feature off. Written by one gated, audited endpoint (`PATCH /storeops/employees/{employee_id}/pay-allocation`, pay-visibility gated, `entry_point = 'pay_allocation_change'`) which REFUSES a word the pay path cannot read, and declared on screen beside the pay-from-schedule box on HR → Employees & Pay. MEASURED on live data both ways: the declared salary moves off the store and onto the company key **to the cent, with the tenant's payroll total unchanged** (November QV $11,950.71 → $4,038.62; October Ave U and Lefferts give back $8,175.83), and the §STOREOPS-21 parts still foot. Locked by `harness_manager_coverage_allocation.py` §H (13 checks, proven red) + 9 unit + 11 integration tests, red first. |
@@ -28546,6 +28547,7 @@ status word rather than a blank that reads as nil.
 | CORE-97 | core |
 | CORE-98 | core |
 | CORE-99 | core, storeops, commcalc |
+| CORE-100 | core |
 | COMMCALC-90 | commcalc |
 | ACCOUNT-07 | account, commcalc |
 | ACCOUNT-08 | account |
@@ -72999,3 +73001,95 @@ failed count reading as zero, the query string's `org_id` being trusted, and a `
 item's own row.
 
 No migration, no schema change, no permission row, no money moved, and nothing written to production.
+
+---
+
+## §CORE-100 THE SCROLL BAR IS ON THE SCREEN — one measured box for all 624 tables (owner 2026-12-17)
+
+OWNER REPORT, verbatim: *"also for all tabels which have employee data and it goes beyond the screen
+size the scroll bar should be seen on teh screen, right now we have to scroll down and moeve the bar
+from left to right ot top to bottom, first find all tables which need this and then apply that to all
+tables"*. PR #—, branch `claude/table-scroll-on-screen`. **No migration, no money, no new endpoint,
+no new table, and therefore no §16–18 row**: this registers a shared frontend mechanism and its lock.
+
+### §CORE-100.1 The instance, counted before anything was written
+
+624 `<table>` elements in 290 files. **93** sat inside the `.table-wrapper` class that answered this
+same report on 2026-09-24. **247** carried an `overflowX: 'auto'` of their own — which scrolls
+sideways but leaves the bar at the bottom of the WHOLE table, the thing being reported. **284** had
+nothing at all and simply ran off the right edge. By area: commcalc 32/133/153, storeops 15/11/21,
+accounts 0/26/21, **hr 0/7/1**, onboarding 0/1/22, pos 19/10/8, marketing 0/10/10, closing 14/10/7.
+The employee screens the owner named — HR payroll expenses, total comp, `storeops/setup/employees` —
+were all in the second and third groups.
+
+### §CORE-100.2 THE CLASS — an opt-in fix is a list of callers who will forget
+
+The 2026-09 answer was correct and unreachable: a page gets it only by writing
+`className="table-wrapper"`, and 531 of 624 never did. That is the duplicate/one-home defect in its
+"written once, dereferenced by a minority" shape. **So the selector is no longer a class a page asks
+for; it is an attribute a control puts on the box around EVERY table in the document.** No page opts
+in, and no page can forget. `.table-wrapper` survives as an ALIAS inside the same rule, so the 93
+pages that name it keep working and the two cannot drift.
+
+### §CORE-100.3 The second fact, and why a stylesheet cannot hold it
+
+All three previous attempts wrote a CONSTANT height — `.table-wrapper`'s `calc(100vh - 220px)`,
+`ReportShell`'s `70vh`, `DataGrid`'s `70vh` prop. Each is a guess about how far down the page a table
+starts, and the guess fails on exactly the busy pages the complaint comes from.
+**Measured in a real Chromium (1280×800), on a page shaped like this app's busiest — title, filter
+bar, four stat tiles, a chart, then a 24-column table:**
+
+| | box top | box bottom | window | bar on screen |
+|---|---|---|---|---|
+| page's own `overflow-x: auto` | 663 | **12421** | 800 | no |
+| `.table-wrapper`'s `100vh - 220px` | 663 | **1243** | 800 | no |
+| `ReportShell`'s `70vh` | 663 | **1223** | 800 | no |
+| measured (this change) | 663 | **786** | 800 | **yes**, sticky header too |
+| measured, after scrolling 420px | 253 | **786** | 800 | **yes** (box grew 121 → 531) |
+
+So the height is not in the stylesheet. `src/lib/table-scroll.ts` is the ONE home: `scrollBoxMaxHeight`
+is `viewport − the box's own top − a gutter`, re-measured on resize, on scroll and when rows arrive.
+
+### §CORE-100.4 ★ The three subtleties worth not re-deriving
+
+**The floor gives way to the window.** A 220px floor on that measured page would put the bar 85px
+BELOW the fold — the complaint again, smaller. `MIN_BOX_PX` is 96 (a sticky header, two rows and the
+bar), so at the top of a very busy page you get a short box whose bar you can reach, and it grows to
+a full screen as you scroll. Pretending a floor and a window can both be honoured is what produced
+three failed attempts.
+
+**The page's own ceiling must be remembered on the ELEMENT.** Once this control writes a height,
+`getComputedStyle` reports OUR value — so anything that asks the page's ceiling a second time reads
+its own answer back and the box can never grow again. Measured: held in a `WeakMap` that a remount
+replaced, a 121px box stayed 121px when 531px was available. It lives in
+`data-table-scroll-cap` on the box, which a remount cannot lose. §C5/§C6 of the lock.
+
+**This control may only ever SHORTEN a box.** A page that asked for a 260px preview of an upload, or
+a 420px picker, meant it. `effectiveMaxHeight` is a `min`, never a `max`.
+
+### §CORE-100.5 The duplicate check, and the copies deleted
+
+Nothing new was built: the question "does a table box scroll, and how tall is it" already had a home
+and the fix EXTENDS it. **310 per-page copies were deleted across 184 files** — 243
+`overflowX: 'auto'`, 67 redundant `overflow: 'auto'` and viewport-relative `maxHeight` guesses — plus
+`ReportShell`'s `70vh`, `DataGrid`'s `maxHeight` prop and its one caller. Five `overflowX` sites were
+left: four scroll something that is NOT a table (a kanban board, a tab strip, two chart strips) and
+one wraps a table COMPONENT, where the sweep reaches the real box at runtime.
+
+### §CORE-100.6 The lock
+
+`frontend/prove_table_scroll.mjs` — 45 checks, 6 negative controls, Node 22, no npm install, driving
+the REAL `src/lib/table-scroll.ts` through `ts_import.mjs` (no re-implementation). CI job
+**"Table scroll lock (the bar is on the screen, and no page keeps a box of its own)"** in
+`carrier-vocab-guard.yml`. It fails the build when: the geometry stops putting the bottom edge inside
+the window; a `<td>` is taken for a scroll box or a nested table gets a second one; the sweep stops
+being idempotent, or re-reads its own height as the page's ceiling; the control is mounted twice, or
+nowhere, or grows geometry of its own; it starts observing attributes (the write-wakes-its-own-
+observer loop); the stylesheet splits the attribute and the class into two rules or spells a height
+again; **or any page spells a table scroll box of its own** (§F, with an explicit allowlist that must
+be non-stale). §G6 proves the §F sweep does NOT fire on a scroll box with no table in it.
+Comments are stripped line-first — this file's own prose names the very literals §D and §F forbid
+(the comment-strip-order trap, §CORE-15.7 §I-G2).
+
+Depends on: §CORE-15 (the stylesheet is the one palette home), §CORE-15.7 (the element-level rule
+precedent — 788 call sites cannot each opt in), §CORE-54 (one control mounted once).

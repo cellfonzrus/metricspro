@@ -153,7 +153,7 @@ export default function FixRequestsPage() {
             </div>
 
             <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text2)', marginBottom: 6 }}>Clubbed failures ({detail.failures.length})</div>
-            <div className="table-wrapper" style={{ padding: 0, maxHeight: 300, overflow: 'auto' }}>
+            <div className="table-wrapper" style={{ padding: 0, maxHeight: 300 }}>
               <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                 <thead><tr style={{ background: 'var(--surface2)' }}>{['When', 'Tenant', 'What happened', 'Reviewed'].map(h => <th key={h} style={{ textAlign: 'left', padding: '6px 10px', fontSize: 11, fontWeight: 600, color: 'var(--text2)' }}>{h}</th>)}</tr></thead>
                 <tbody>

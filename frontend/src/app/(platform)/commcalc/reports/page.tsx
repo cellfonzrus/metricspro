@@ -1315,7 +1315,7 @@ export default function ReportsPage() {
         const showMoneyCols = moneyBucket && !!b?.items?.some((it: any) => it?.ext_price !== undefined)
         return (
           <div onClick={() => setDrillComp(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-            <div onClick={e => e.stopPropagation()} style={{ background: 'var(--surface)', borderRadius: 12, padding: 20, width: 'min(900px,97vw)', maxHeight: '88vh', overflowY: 'auto', boxShadow: '0 12px 40px rgba(0,0,0,0.25)' }}>
+            <div onClick={e => e.stopPropagation()} style={{ background: 'var(--surface)', borderRadius: 12, padding: 20, width: 'min(900px,97vw)',  overflowY: 'auto', boxShadow: '0 12px 40px rgba(0,0,0,0.25)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, marginBottom: 8 }}>
                 <div>
                   <div style={{ fontSize: 16, fontWeight: 700 }}>{COMP_LABEL[drillComp]} · {currentRep?.storeops_name || currentRep?.epay_salesperson}</div>
@@ -1330,7 +1330,7 @@ export default function ReportsPage() {
               ) : !b || b.items.length === 0 ? (
                 <div style={{ padding: 20, color: 'var(--text3)', fontSize: 13 }}>No transactions found for this component in {period}.</div>
               ) : (
-                <div style={{ overflowX: 'auto' }}>
+                <div style={{  }}>
                   <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
                     <thead><tr style={{ background: 'var(--surface2)' }}>
                       {['Date', 'Trans ID', 'Product', drillComp === 'acima' ? 'Tender' : 'Contract', 'MDN', ...(showMoneyCols ? ['Price', 'GP'] : [])].map(h =>
@@ -1369,7 +1369,7 @@ export default function ReportsPage() {
         const mmTotals = explainMm?.totals || {}
         return (
           <div onClick={() => setPlanDrill(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-            <div onClick={e => e.stopPropagation()} style={{ background: 'var(--surface)', borderRadius: 12, padding: 20, width: 'min(1000px,97vw)', maxHeight: '88vh', overflowY: 'auto', boxShadow: '0 12px 40px rgba(0,0,0,0.25)' }}>
+            <div onClick={e => e.stopPropagation()} style={{ background: 'var(--surface)', borderRadius: 12, padding: 20, width: 'min(1000px,97vw)',  overflowY: 'auto', boxShadow: '0 12px 40px rgba(0,0,0,0.25)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, marginBottom: 8 }}>
                 <div>
                   <div style={{ fontSize: 16, fontWeight: 700 }}>
@@ -1442,7 +1442,7 @@ export default function ReportsPage() {
                             Total <b style={{ color: 'var(--accent)' }}>{fmt(explainMtd.commission || 0)}</b>
                             {' '}(activations {fmt(explainMtd.activation_pay || 0)} + accessories {fmt(explainMtd.accessory_pay || 0)}).
                           </div>
-                          <div style={{ overflowX: 'auto' }}>
+                          <div style={{  }}>
                             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, minWidth: 380 }}>
                               <thead><tr>{['Component', 'Count', 'Rate', 'Pays'].map(h =>
                                 <th key={h} style={{ textAlign: 'left', padding: '4px 8px', borderBottom: '1px solid var(--border)' }}>{h}</th>)}</tr></thead>
@@ -1528,7 +1528,7 @@ export default function ReportsPage() {
                     <>
                       {explainMm?.note && <div style={{ fontSize: 12, color: 'var(--text3)' }}>{explainMm.note}</div>}
                       {instLineRows.length > 0 ? (
-                        <div style={{ overflowX: 'auto' }}>
+                        <div style={{  }}>
                           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
                             <thead><tr style={{ background: 'var(--surface2)' }}>
                               {/* no "MA says paid" column for ANY viewer (owner 2026-09-28, index §6m): it is the

@@ -134,7 +134,7 @@ export default function SupplyOrdersPage() {
         {cartRef && <> Showing the cart you just placed — <button style={{ ...btn, padding: '2px 8px' }} onClick={() => setCartRef('')}>show all</button></>}
       </p>
       {note && <div style={{ ...panel, borderColor: 'var(--c-bg-f39c12)', marginBottom: 12, fontSize: 13 }}>{note}</div>}
-      <section style={{ ...panel, overflowX: 'auto' }}>
+      <section style={{ ...panel }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
           <thead><tr><th style={th}>PO</th><th style={th}>Vendor</th><th style={th}>Status</th><th style={th}>Our total</th>
             <th style={th}>Vendor total</th><th style={th}>Vendor order #</th><th style={th}>Submitted</th></tr></thead>

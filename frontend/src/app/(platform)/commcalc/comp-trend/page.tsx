@@ -252,7 +252,7 @@ export default function CompTrendPage() {
               <Tile label="Top rep" value={reps[0]?.rep || '—'} />
             </div>
             {repDrill.panel && <DrillDownPanel panel={repDrill.panel} extraColumns={REP_DRILL_COLUMNS} />}
-            <div className="card" style={{ padding: 0, overflow: 'auto' }}>
+            <div className="card" style={{ padding: 0 }}>
               <div style={{ padding: '10px 14px', fontWeight: 700, fontSize: 13, borderBottom: '1px solid var(--border)' }}>
                 Commission paid per rep (total payout) — newest month last; highest total first
               </div>
@@ -301,7 +301,7 @@ export default function CompTrendPage() {
             <Tile label="Accounts vanished" value={vanished} accent="#b45309" />
           </div>
 
-          <div className="card" style={{ padding: 0, overflow: 'auto' }}>
+          <div className="card" style={{ padding: 0 }}>
             <div style={{ padding: '10px 14px', fontWeight: 700, fontSize: 13, borderBottom: '1px solid var(--border)' }}>By month — total compensation vs. true residual (MI+ATU). Click a month to filter the dips below</div>
             <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 640 }}>
               <thead><tr style={{ fontSize: 11, color: 'var(--text2)', textTransform: 'uppercase' }}>
@@ -335,7 +335,7 @@ export default function CompTrendPage() {
             </table>
           </div>
 
-          <div className="card" style={{ padding: 0, overflow: 'auto' }}>
+          <div className="card" style={{ padding: 0 }}>
             <div style={{ padding: '10px 14px', fontWeight: 700, fontSize: 13, borderBottom: '1px solid var(--border)' }}>
               Residual dips{monthFilter ? ` — ${monthFilter}` : ''} ({dips.length}) — biggest drop first
             </div>

@@ -343,7 +343,7 @@ export default function CashVariancePage() {
           </div>
 
           {view === 'days' && (
-            <div style={{ overflowX: 'auto' }}>
+            <div style={{  }}>
               <table style={{ borderCollapse: 'collapse', width: '100%' }}>
                 <thead><tr>{dayCols.map(([label, f]) => (
                   <SortableTh key={label + f} field={f} sort={daySort.sort} onSort={daySort.toggle}
@@ -378,7 +378,7 @@ export default function CashVariancePage() {
             const groups = isEmp ? empSort : storeSort
             const cols = groupCols(isEmp ? 'Employee' : 'Store', isEmp ? 'employee_name' : 'store_code')
             return (
-              <div style={{ overflowX: 'auto' }}>
+              <div style={{  }}>
                 <table style={{ borderCollapse: 'collapse', width: '100%' }}>
                   <thead><tr>{cols.map(([label, f]) => (
                     <SortableTh key={label + f} field={f} sort={groups.sort} onSort={groups.toggle}

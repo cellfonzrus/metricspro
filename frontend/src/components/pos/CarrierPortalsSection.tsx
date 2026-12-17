@@ -153,7 +153,7 @@ export default function CarrierPortalsSection() {
       ) : portals.length === 0 ? (
         <div style={{ padding: '24px 16px', textAlign: 'center', color: 'var(--text3)', fontSize: 13 }}>No carrier portals yet — add your dealer login links (T-Mobile, Metro, Cricket, …).</div>
       ) : (
-        <div style={{ overflowX: 'auto' }}>
+        <div style={{  }}>
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead>
               <tr style={{ background: 'var(--surface2)' }}>

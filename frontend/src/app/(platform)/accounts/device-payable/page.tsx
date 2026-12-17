@@ -333,7 +333,7 @@ export default function DevicePayablePage() {
                 note={<>Company comes from the store&rsquo;s assignment through the same matcher the P&amp;L books
                       with. A store nobody has assigned shows as <strong>(company not mapped)</strong> rather
                       than folded into the default company.</>}>
-            <div style={{ overflowX: 'auto' }}>
+            <div style={{  }}>
               <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                 <thead><tr><th style={th}>Company</th><th style={thr}>Stores</th><th style={thr}>Devices unpaid</th><th style={thr}>Payable</th><th style={thr}>Devices paid</th><th style={thr}>Paid by this date</th><th style={thr}>Not in unit ledger</th></tr></thead>
                 <tbody>
@@ -355,7 +355,7 @@ export default function DevicePayablePage() {
           </Card>
 
           <Card title="By store">
-            <div style={{ overflowX: 'auto' }}>
+            <div style={{  }}>
               <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                 <thead><tr><th style={th}>Company</th><th style={th}>Store</th><th style={th}>Market</th><th style={thr}>Devices unpaid</th><th style={thr}>Payable</th><th style={thr}>Devices paid</th><th style={thr}>Paid by this date</th><th style={thr}>Not in unit ledger</th></tr></thead>
                 <tbody>
@@ -380,7 +380,7 @@ export default function DevicePayablePage() {
           {/* ── HOW MUCH OF THIS FIGURE IS EVIDENCED, SAID OUT LOUD ───────────────────────── */}
           <Card title="How well this figure is evidenced — read this before quoting it"
                 note="Every number a reader would need to judge the payable, rather than trust it.">
-            <div style={{ overflowX: 'auto' }}>
+            <div style={{  }}>
               <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                 <tbody>
                   <tr><td style={td}>Devices billed on or before {asAt}, inside the measured window</td><td style={tdr}><strong>{num(T.invoiced_devices)}</strong></td></tr>
@@ -412,7 +412,7 @@ export default function DevicePayablePage() {
                       serialised units, so the per-unit ledger cannot see them at all. What is knowable is what
                       was <strong>billed</strong> on or before {asAt}. Whether each was settled by that date is
                       <strong> not measured</strong>: {nd?.settlement_reason}.</>}>
-            <div style={{ overflowX: 'auto' }}>
+            <div style={{  }}>
               <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                 <thead><tr><th style={th}>Item, as the {distributor} bills it</th><th style={thr}>Lines</th><th style={thr}>Billed on or before {asAt}</th><th style={th}>Latest billed</th></tr></thead>
                 <tbody>
@@ -431,7 +431,7 @@ export default function DevicePayablePage() {
                   list. That is a head-office account, not a retail location, and it is kept as its own named
                   row rather than absorbed into whichever store shares its street number.
                 </div>
-                <div style={{ overflowX: 'auto' }}>
+                <div style={{  }}>
                   <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                     <thead><tr><th style={th}>Company</th><th style={th}>Store or account, as billed</th><th style={thr}>Lines</th><th style={thr}>Billed</th></tr></thead>
                     <tbody>{ndStores.map((b: any) => (
@@ -460,7 +460,7 @@ export default function DevicePayablePage() {
                       not blank the page, so you are handed both numbers and can judge. Expect wide
                       variance in the years the unit ledger was pruned — that is the same prune the
                       coverage table below reads, showing up independently.</>}>
-            <div style={{ overflowX: 'auto' }}>
+            <div style={{  }}>
               <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                 <thead><tr><th style={th}>Year paid</th><th style={thr}>Per-unit ledger says paid</th><th style={thr}>Settled payment batches</th><th style={thr}>Difference</th><th style={thr}>Variance</th></tr></thead>
                 <tbody>{evidence.map((e: any) => (
@@ -483,7 +483,7 @@ export default function DevicePayablePage() {
                       falls short of {cov ? `${Math.round((cov.ratio_threshold || 0) * 100)}%` : '—'}. A month with
                       fewer than {num(cov?.min_devices_judged)} invoiced units is not evidence either way and is
                       not judged.</>}>
-            <div style={{ overflowX: 'auto', maxHeight: 340, overflowY: 'auto' }}>
+            <div style={{  maxHeight: 340, overflowY: 'auto' }}>
               <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                 <thead><tr><th style={th}>Month</th><th style={thr}>Units invoiced</th><th style={thr}>Units in the unit ledger</th><th style={thr}>Coverage</th><th style={th}>Counted as covered</th></tr></thead>
                 <tbody>{covMonths.map((m: any) => (

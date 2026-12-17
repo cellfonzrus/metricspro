@@ -341,7 +341,7 @@ function TemplateBlock({ templateKey }: { templateKey: string }) {
         </div>
       )}
       {open && cols && (
-        <div style={{ marginTop: 10, maxHeight: 260, overflow: 'auto',
+        <div style={{ marginTop: 10, maxHeight: 260, 
           border: '1px solid var(--border)', borderRadius: 8 }}>
           <table style={{ width: '100%', fontSize: 12.5, borderCollapse: 'collapse' }}>
             <thead><tr style={{ background: 'var(--bg)' }}>

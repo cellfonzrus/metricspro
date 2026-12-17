@@ -230,7 +230,7 @@ export default function CardSettlementReconPage() {
       {loading && <div style={{ padding: 24, color: 'var(--text3)' }}>Loading…</div>}
 
       {!loading && !err && (
-        <div className="card" style={{ padding: 0, overflowX: 'auto' }}>
+        <div className="card" style={{ padding: 0 }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
             <thead><tr style={{ background: 'var(--surface2)' }}>
               {['Date', 'Store', 'Market', 'Processor', 'Declared', 'Basis', 'Settled', 'Variance', 'Status'].map(h => (

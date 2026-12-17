@@ -443,7 +443,7 @@ function CashShortByDm({ rows, summary }: { rows: any[]; summary: any }) {
             </a>
           </div>
           {view.length === 0 ? null : (
-            <div className="table-wrapper" style={{ overflowX: 'auto' }}>
+            <div className="table-wrapper" style={{  }}>
               <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                 <thead><tr style={{ background: 'var(--surface2)' }}>
                   {['DM (picked up by)', 'Short', 'Envelopes short', 'Over', 'Counted', 'Sealed / uncounted', 'Declared', 'Counted total', 'Stores · days'].map((h, i) =>
@@ -809,7 +809,7 @@ function AccountabilityBoard({ dateFrom, dateTo, markets, stores }: {
       ) : rows.length === 0 ? (
         <div style={{ fontSize: 12, color: 'var(--text3)', padding: '10px 0' }}>No cash/bill-pay pickups recorded in this range.</div>
       ) : (
-        <div className="table-wrapper" style={{ overflowX: 'auto' }}>
+        <div className="table-wrapper" style={{  }}>
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead><tr style={{ background: 'var(--surface2)' }}>
               {['Day', 'Store', 'Picked up', 'Opened & counted', 'Deposited', 'Handed over', 'Mgmt confirmed', 'Status'].map((h, i) =>

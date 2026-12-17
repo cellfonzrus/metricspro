@@ -368,7 +368,7 @@ export default function PeerComparisonPage() {
             different bands saw different numbers of people — so the table is per band and the
             headline above is a median of the gaps, not of the levels. */}
         {focus.bands?.length > 0 &&
-          <div className="card" style={{ padding: '12px 16px', marginBottom: 18, overflowX: 'auto' }}>
+          <div className="card" style={{ padding: '12px 16px', marginBottom: 18 }}>
             <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 8 }}>
               {focus.subject?.label} inside each of its traffic bands
             </div>

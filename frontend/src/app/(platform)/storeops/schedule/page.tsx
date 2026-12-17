@@ -601,7 +601,7 @@ export default function SchedulePage() {
         // column stays pinned on horizontal scroll (position:sticky left). Sticky cells need their
         // OWN opaque background or the scrolled content shows through; today's tint is composited
         // over an opaque --surface2 so it stays theme-aware AND opaque.
-        <div style={{ overflow: 'auto', maxHeight: 'calc(100vh - 200px)', position: 'relative' }}>
+        <div style={{   position: 'relative' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 900 }}>
             <thead>
               <tr style={{ background: 'var(--surface2)' }}>

@@ -262,7 +262,7 @@ function People({ w, editable, opts, busy, addChild, patchChild, delChild, staff
     <>
       <Section title="Who is working this event"
                sub="Each planned person can have a named backup. A backup only counts as cover if they have not declined themselves.">
-        <div style={{ overflowX: 'auto' }}>
+        <div style={{  }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
             <thead><tr>
               <th style={th}>Person</th><th style={th}>Role</th><th style={th}>Confirmed</th>
@@ -405,7 +405,7 @@ function Logistics({ w, editable, opts, busy, patchChild, staffById }: any) {
       )}
       <Section title="How everyone is getting there"
                sub="Set a transport mode per person, and a driver for anyone being picked up. Whether a mode needs a pickup is a property of the option itself, so a mode you add later behaves correctly straight away.">
-        <div style={{ overflowX: 'auto' }}>
+        <div style={{  }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
             <thead><tr>
               <th style={th}>Person</th><th style={th}>Transport</th><th style={th}>Picked up by</th>

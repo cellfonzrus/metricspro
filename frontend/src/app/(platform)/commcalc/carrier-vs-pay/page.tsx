@@ -248,7 +248,7 @@ export default function CarrierVsPayPage() {
             )}
           </div>
 
-          <div style={{ marginTop: 20, overflowX: 'auto' }}>
+          <div style={{ marginTop: 20 }}>
             <table style={{ borderCollapse: 'collapse', width: '100%', fontSize: 13 }}>
               <thead>
                 <tr style={{ textAlign: 'left', color: 'var(--text3)' }}>

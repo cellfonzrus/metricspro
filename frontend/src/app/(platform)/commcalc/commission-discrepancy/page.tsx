@@ -338,7 +338,7 @@ export default function CommissionDiscrepancyHub() {
             </div>
           )}
           {(data.pending || []).length > 0 && (
-            <div style={{ overflowX: 'auto', marginTop: 8 }}>
+            <div style={{  marginTop: 8 }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
                 <tbody>
                   {(data.pending || []).slice(0, 25).map(r => (
@@ -438,7 +438,7 @@ export default function CommissionDiscrepancyHub() {
         }
       />
 
-      <div className="card" style={{ marginTop: 14, overflowX: 'auto' }}>
+      <div className="card" style={{ marginTop: 14 }}>
         {loading ? (
           <div style={{ display: 'flex', justifyContent: 'center', padding: 50 }}><div className="spinner" /></div>
         ) : filtered.length === 0 ? (

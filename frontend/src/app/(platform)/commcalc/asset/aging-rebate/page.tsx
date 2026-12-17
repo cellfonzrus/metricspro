@@ -86,7 +86,7 @@ export default function AgingRebatePage() {
               No aging devices with a rebate received. (These appear once a device that&apos;s still On‑Inventory has a Boost reimbursement recorded.)
             </div>
           ) : (
-            <div className="card" style={{ padding: 0, overflow: 'auto' }}>
+            <div className="card" style={{ padding: 0 }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 940 }}>
                 <thead><tr style={{ background: 'var(--surface2)', fontSize: 11, color: 'var(--text2)', textTransform: 'uppercase' }}>
                   {['Store', 'Device', 'IMEI/ESN', 'Acquired', 'Owed', 'Rebate', 'Rebate date', 'Sale', 'Sale date', 'Status'].map(h =>
