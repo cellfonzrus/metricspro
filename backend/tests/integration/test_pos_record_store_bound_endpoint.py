@@ -19,35 +19,52 @@ HOUSE = "00000000-0000-0000-0000-000000000001"
 SOLO = "11111111-2222-3333-4444-555555555555"
 BARE = "99999999-8888-7777-6666-555555555555"
 
+# Record ids are REAL uuids on purpose: every one of these columns is a Postgres
+# `uuid`, so a test double minting "sale-mine" would prove the bound against an id the
+# database could never hold — and would walk straight past §CORE-71's shape refusal.
+ACT_MINE = "b0000000-0000-4000-8000-000000000001"
+ACT_THEIRS = "b0000000-0000-4000-8000-000000000002"
+IMP_MINE = "c0000000-0000-4000-8000-000000000001"
+IMP_THEIRS = "c0000000-0000-4000-8000-000000000002"
+NOTE_ID = "f0000000-0000-4000-8000-000000000001"
+SALE_MINE = "a0000000-0000-4000-8000-000000000001"
+SALE_NOSTORE = "a0000000-0000-4000-8000-000000000004"
+SALE_SOLO = "a0000000-0000-4000-8000-000000000003"
+SALE_THEIRS = "a0000000-0000-4000-8000-000000000002"
+SESS_MINE = "d0000000-0000-4000-8000-000000000001"
+SESS_THEIRS = "d0000000-0000-4000-8000-000000000002"
+TR_FOREIGN = "e0000000-0000-4000-8000-000000000002"
+TR_IN = "e0000000-0000-4000-8000-000000000001"
+
 SALES = [
-    {"id": "sale-mine", "org_id": HOUSE, "store_code": "B-1598", "total": 10.0, "status": "complete"},
-    {"id": "sale-theirs", "org_id": HOUSE, "store_code": "B-2001", "total": 20.0, "status": "complete"},
-    {"id": "sale-solo", "org_id": SOLO, "store_code": "L-01", "total": 30.0, "status": "complete"},
-    {"id": "sale-nostore", "org_id": BARE, "store_code": None, "total": 40.0, "status": "complete"},
+    {"id": SALE_MINE, "org_id": HOUSE, "store_code": "B-1598", "total": 10.0, "status": "complete"},
+    {"id": SALE_THEIRS, "org_id": HOUSE, "store_code": "B-2001", "total": 20.0, "status": "complete"},
+    {"id": SALE_SOLO, "org_id": SOLO, "store_code": "L-01", "total": 30.0, "status": "complete"},
+    {"id": SALE_NOSTORE, "org_id": BARE, "store_code": None, "total": 40.0, "status": "complete"},
 ]
 ACTS = [
-    {"id": "act-mine", "org_id": HOUSE, "store_code": "B-1598", "activation_number": "A1"},
-    {"id": "act-theirs", "org_id": HOUSE, "store_code": "B-2001", "activation_number": "A2"},
+    {"id": ACT_MINE, "org_id": HOUSE, "store_code": "B-1598", "activation_number": "A1"},
+    {"id": ACT_THEIRS, "org_id": HOUSE, "store_code": "B-2001", "activation_number": "A2"},
 ]
 NOTES = [
-    {"id": "n1", "org_id": HOUSE, "activation_id": "act-theirs", "note": "another store's note"},
+    {"id": NOTE_ID, "org_id": HOUSE, "activation_id": ACT_THEIRS, "note": "another store's note"},
 ]
 IMPORTS = [
-    {"id": "imp-mine", "org_id": HOUSE, "store_code": "B-1598", "customer_name": "Mine",
+    {"id": IMP_MINE, "org_id": HOUSE, "store_code": "B-1598", "customer_name": "Mine",
      "phone": "1", "imei": "", "device_name": "d", "total": 1.0, "status": "ok"},
-    {"id": "imp-theirs", "org_id": HOUSE, "store_code": "B-2001", "customer_name": "Theirs",
+    {"id": IMP_THEIRS, "org_id": HOUSE, "store_code": "B-2001", "customer_name": "Theirs",
      "phone": "2", "imei": "", "device_name": "d", "total": 2.0, "status": "ok"},
 ]
 SESSIONS = [
-    {"id": "sess-mine", "org_id": HOUSE, "store_code": "B-1598", "register_number": 1,
+    {"id": SESS_MINE, "org_id": HOUSE, "store_code": "B-1598", "register_number": 1,
      "status": "open", "opening_float": 100.0, "opened_at": "2026-12-01T09:00:00Z"},
-    {"id": "sess-theirs", "org_id": HOUSE, "store_code": "B-2001", "register_number": 1,
+    {"id": SESS_THEIRS, "org_id": HOUSE, "store_code": "B-2001", "register_number": 1,
      "status": "open", "opening_float": 500.0, "opened_at": "2026-12-01T09:00:00Z"},
 ]
 TRANSFERS = [
-    {"id": "tr-in", "org_id": HOUSE, "from_store_code": "B-2001", "to_store_code": "B-1598",
+    {"id": TR_IN, "org_id": HOUSE, "from_store_code": "B-2001", "to_store_code": "B-1598",
      "transfer_number": "T1", "status": "sent"},
-    {"id": "tr-foreign", "org_id": HOUSE, "from_store_code": "B-2001", "to_store_code": "B-3003",
+    {"id": TR_FOREIGN, "org_id": HOUSE, "from_store_code": "B-2001", "to_store_code": "B-3003",
      "transfer_number": "T2", "status": "sent"},
 ]
 
@@ -86,11 +103,11 @@ REFUSAL = "that store is outside your reporting span"
 
 # ── §A. the record read a one-store cashier must NOT be served ───────────────────────────────────
 @pytest.mark.parametrize("path", [
-    "/api/v1/pos/sales/sale-theirs",
-    "/api/v1/pos/sales/sale-theirs/receipt",
-    "/api/v1/pos/activations/act-theirs",
-    "/api/v1/pos/activations/act-theirs/notes",
-    "/api/v1/pos/receipt-imports/imp-theirs",
+    f"/api/v1/pos/sales/{SALE_THEIRS}",
+    f"/api/v1/pos/sales/{SALE_THEIRS}/receipt",
+    f"/api/v1/pos/activations/{ACT_THEIRS}",
+    f"/api/v1/pos/activations/{ACT_THEIRS}/notes",
+    f"/api/v1/pos/receipt-imports/{IMP_THEIRS}",
 ])
 def test_A1_another_stores_record_is_refused(wired, api_client, monkeypatch, path):
     """The measured hole: a cashier granted B-1598 typing B-2001's record id."""
@@ -103,7 +120,7 @@ def test_A1_another_stores_record_is_refused(wired, api_client, monkeypatch, pat
 def test_A2_another_registers_drawer_cash_is_refused(wired, api_client, monkeypatch):
     _scoped(monkeypatch, {"B-1598"})
     res = api_client.get("/api/v1/pos/register/drawer-cash",
-                         params={"org_id": HOUSE, "session_id": "sess-theirs"})
+                         params={"org_id": HOUSE, "session_id": SESS_THEIRS})
     assert res.status_code == 403 and REFUSAL in res.text
 
 
@@ -117,24 +134,24 @@ def test_A3_a_typed_store_in_the_register_read_is_bounded_too(wired, api_client,
 def test_A4_the_refusal_names_no_store(wired, api_client, monkeypatch):
     """A refusal that echoes the id or the code back confirms the record exists."""
     _scoped(monkeypatch, {"B-1598"})
-    res = api_client.get("/api/v1/pos/sales/sale-theirs", params={"org_id": HOUSE})
-    assert "B-2001" not in res.text and "sale-theirs" not in res.text
+    res = api_client.get(f"/api/v1/pos/sales/{SALE_THEIRS}", params={"org_id": HOUSE})
+    assert "B-2001" not in res.text and SALE_THEIRS not in res.text
 
 
 # ── §B. ★ NO LOCKOUT ★ — the caller's own records still arrive ───────────────────────────────────
 def test_B1_the_cashiers_OWN_sale_receipt_and_activation_still_arrive(wired, api_client, monkeypatch):
     _scoped(monkeypatch, {"B-1598"})
-    assert api_client.get("/api/v1/pos/sales/sale-mine",
+    assert api_client.get(f"/api/v1/pos/sales/{SALE_MINE}",
                           params={"org_id": HOUSE}).status_code == 200
-    assert api_client.get("/api/v1/pos/activations/act-mine",
+    assert api_client.get(f"/api/v1/pos/activations/{ACT_MINE}",
                           params={"org_id": HOUSE}).status_code == 200
-    assert api_client.get("/api/v1/pos/receipt-imports/imp-mine",
+    assert api_client.get(f"/api/v1/pos/receipt-imports/{IMP_MINE}",
                           params={"org_id": HOUSE}).status_code == 200
 
 
 def test_B2_an_unrestricted_caller_reads_every_record(wired, api_client, monkeypatch):
     _scoped(monkeypatch, None)
-    for sid in ("sale-mine", "sale-theirs"):
+    for sid in (SALE_MINE, SALE_THEIRS):
         assert api_client.get(f"/api/v1/pos/sales/{sid}",
                               params={"org_id": HOUSE}).status_code == 200
 
@@ -144,16 +161,16 @@ def test_B3_a_sale_with_NO_store_is_still_readable_which_is_the_lockout_half(wir
     """`pos.checkout` writes NULL whenever the caller omits the store, and that is the live
     majority. Refusing those would take the Print button from the cashier who rang the sale."""
     _scoped(monkeypatch, {"V-01"})
-    assert api_client.get("/api/v1/pos/sales/sale-nostore",
+    assert api_client.get(f"/api/v1/pos/sales/{SALE_NOSTORE}",
                           params={"org_id": BARE}).status_code == 200
 
 
 def test_B4_a_transfer_is_readable_from_EITHER_end(wired, api_client, monkeypatch):
     """The receiving store must see its own incoming transfer; refusing it is a lockout."""
     _scoped(monkeypatch, {"B-1598"})
-    assert api_client.get("/api/v1/pos/transfers/tr-in",
+    assert api_client.get(f"/api/v1/pos/transfers/{TR_IN}",
                           params={"org_id": HOUSE}).status_code == 200
-    res = api_client.get("/api/v1/pos/transfers/tr-foreign", params={"org_id": HOUSE})
+    res = api_client.get(f"/api/v1/pos/transfers/{TR_FOREIGN}", params={"org_id": HOUSE})
     assert res.status_code == 403 and REFUSAL in res.text
 
 
@@ -164,10 +181,10 @@ def test_C1_a_record_the_list_hides_is_a_record_the_by_id_read_refuses(wired, ap
     _scoped(monkeypatch, {"B-1598"})
     listed = {s["id"] for s in api_client.get("/api/v1/pos/sales",
                                              params={"org_id": HOUSE}).json()["sales"]}
-    assert listed == {"sale-mine"}
-    assert api_client.get("/api/v1/pos/sales/sale-mine",
+    assert listed == {SALE_MINE}
+    assert api_client.get(f"/api/v1/pos/sales/{SALE_MINE}",
                           params={"org_id": HOUSE}).status_code == 200
-    assert api_client.get("/api/v1/pos/sales/sale-theirs",
+    assert api_client.get(f"/api/v1/pos/sales/{SALE_THEIRS}",
                           params={"org_id": HOUSE}).status_code == 403
 
 
@@ -178,7 +195,7 @@ def test_C2_the_imported_receipt_search_is_bounded_even_with_no_filter_typed(wir
     _scoped(monkeypatch, {"B-1598"})
     rows = api_client.get("/api/v1/pos/receipt-imports",
                           params={"org_id": HOUSE}).json()["receipt_imports"]
-    assert [r["id"] for r in rows] == ["imp-mine"]
+    assert [r["id"] for r in rows] == [IMP_MINE]
     assert "Theirs" not in str(rows)
 
 
@@ -186,16 +203,16 @@ def test_C2_the_imported_receipt_search_is_bounded_even_with_no_filter_typed(wir
 def test_D1_one_tenants_record_is_not_reachable_from_another_tenants_request(wired, api_client,
                                                                             monkeypatch):
     _scoped(monkeypatch, None)
-    assert api_client.get("/api/v1/pos/sales/sale-solo",
+    assert api_client.get(f"/api/v1/pos/sales/{SALE_SOLO}",
                           params={"org_id": HOUSE}).status_code == 404
-    assert api_client.get("/api/v1/pos/sales/sale-mine",
+    assert api_client.get(f"/api/v1/pos/sales/{SALE_MINE}",
                           params={"org_id": SOLO}).status_code == 404
 
 
 def test_D2_a_single_store_tenants_own_sale_is_served_to_its_own_cashier(wired, api_client,
                                                                         monkeypatch):
     _scoped(monkeypatch, {"L-01"})
-    assert api_client.get("/api/v1/pos/sales/sale-solo",
+    assert api_client.get(f"/api/v1/pos/sales/{SALE_SOLO}",
                           params={"org_id": SOLO}).status_code == 200
 
 
@@ -203,5 +220,14 @@ def test_D3_a_foreign_stores_keyset_never_opens_another_tenants_record(wired, ap
                                                                        monkeypatch):
     """One tenant's store code in the span must not reach another tenant's row even by name."""
     _scoped(monkeypatch, {"B-1598"})
-    assert api_client.get("/api/v1/pos/sales/sale-solo",
+    assert api_client.get(f"/api/v1/pos/sales/{SALE_SOLO}",
                           params={"org_id": SOLO}).status_code == 403
+
+
+# ── §E lives elsewhere, on purpose ───────────────────────────────────────────────────────────────
+# The OTHER finding of access-probe run 352 — 16 of this module's 17 by-id reads answered a masked
+# 500 on an id the column cannot hold (§CORE-71) — is pinned in
+# `test_a_gate_refuses_an_id_it_cannot_store_endpoint.py`, the existing home of that class, because
+# only its store double RAISES on an uncastable filter the way PostgREST does. Asserting it against
+# THIS file's double would pass with the guard removed: the double accepts any id, which is exactly
+# why eleven in-process proofs of these routes never saw the defect.

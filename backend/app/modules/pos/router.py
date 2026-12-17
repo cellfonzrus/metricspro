@@ -31,6 +31,7 @@ from app.modules.pos import working_store as _wstore
 from app.modules.pos import store_bound as _sbound     # THE one home for "may this caller see THIS store's record" (§POS-21)
 from app.modules.pos import tax_precedence as _taxrule
 from app.core import router_gate as _router_gate
+from app.core import stored_id                                    # §CORE-71 — THE one home for "could this id name a stored row"
 
 ORG_ID = "00000000-0000-0000-0000-000000000001"
 
@@ -604,6 +605,7 @@ def list_special_orders(status: str = "", store_code: str = "", authorization: s
 
 @router.get("/special-orders/{order_id}")
 def get_special_order(order_id: str, authorization: str = Header(default=""), org_id: str = ORG_ID):
+    _stored_or_404(order_id, "not found")
     rows = (sb().schema("pos").table("special_orders").select("*")
             .eq("org_id", org_id).eq("id", order_id).limit(1).execute().data) or []
     if not rows:
@@ -623,6 +625,7 @@ def update_special_order(order_id: str, body: dict, authorization: str = Header(
     """HQ/ops fulfillment update — status, vendor order ref, tracking, and the actual-cost true-up.
     Gated by pos_special_order_admin (the vendor order ref names the vendor, so it's HQ-only)."""
     _require_pos_perm(authorization, org_id, "pos_special_order_admin")
+    _stored_or_404(order_id, "not found")
     upd = {}
     if "status" in body:
         st = str(body.get("status") or "").strip()
@@ -710,6 +713,7 @@ def place_special_order(order_id: str, authorization: str = Header(default=""), 
     outbound-API vendor this calls the vendor API; for manual/inbound it just confirms the queue state.
     A vendor/transport failure never raises — the order stays queued for manual placement with a note."""
     _require_pos_perm(authorization, org_id, "pos_special_order_admin")
+    _stored_or_404(order_id, "not found")
     rows = (sb().schema("pos").table("special_orders").select("*")
             .eq("org_id", org_id).eq("id", order_id).limit(1).execute().data) or []
     if not rows:
@@ -738,6 +742,7 @@ def refresh_special_order(order_id: str, authorization: str = Header(default="")
     """HQ ops: re-poll the vendor for status/tracking via the connector's adapter (outbound-API vendors;
     a documented no-op for manual/inbound). Never raises on a vendor failure."""
     _require_pos_perm(authorization, org_id, "pos_special_order_admin")
+    _stored_or_404(order_id, "not found")
     rows = (sb().schema("pos").table("special_orders").select("*")
             .eq("org_id", org_id).eq("id", order_id).limit(1).execute().data) or []
     if not rows:
@@ -762,6 +767,7 @@ def true_up_special_order(order_id: str, body: dict, authorization: str = Header
     the sale item's cost, stamps actual_cost on the order, and best-effort re-runs the built-in POS feed
     for the sale's period so the P&L reflects the corrected cost. HQ-only."""
     _require_pos_perm(authorization, org_id, "pos_special_order_admin")
+    _stored_or_404(order_id, "not found")
     actual_cost = _so_num(body.get("actual_cost"), None) if body.get("actual_cost") not in (None, "") else None
     if actual_cost is None or actual_cost < 0:
         raise HTTPException(400, "actual_cost (a number >= 0, per unit) is required")
@@ -1229,9 +1235,47 @@ def _require_transfer_store(authorization, org_id, row, *, null_store=_sbound.NU
     return v
 
 
+def _stored_or_404(value, detail: str, status: int = 404):
+    """§CORE-71: an id the STORE cannot hold names no row, so answer the SAME 404 the lookup would.
+
+    WHY POS NEEDED THIS (measured 2026-12-17, against production, as a non-confined admin — the
+    caller the rep gate does NOT refuse). **16 of this module's 17 by-id reads answered a masked
+    500** on an unstorable id (`123`, `' or 1=1--`) while a well-formed uuid answered an honest 404:
+    PostgREST refuses the filter, the client raises, and HardeningMiddleware masks it. It fails
+    CLOSED — nothing leaks and nobody is let in — but the gate did not ANSWER, and §CORE-71's own
+    sweep never reached pos because the in-process proofs all pass a well-formed id, which is the one
+    input that works.
+
+    `detail` is the CALLER'S OWN 404 wording, passed in rather than written here, so an unstorable id
+    and an absent row give a byte-identical answer and there is no oracle of any kind between them.
+    The shape is asked BEFORE the row is read and before any caller is resolved — resolving first
+    turns a §CORE-71 404 into a 500, which is the §CORE-77 trap.
+
+    `status` is 404 for every read, and carried for the one write whose own answer to an id naming
+    nothing is a 409 rather than a 404 (`cancel_transfer`): the rule is the SAME answer an unknown
+    identifier gets, so where that answer is a 409 this must be a 409 too."""
+    if not stored_id.can_name_a_stored_row(value):
+        raise HTTPException(status, detail)
+    return value
+
+
+def _stored_or_empty(value, empty):
+    """§CORE-71 for a read whose OWN answer to an unknown id is an empty collection, not a 404.
+
+    `GET /customers/{id}/notes` never asks whether the customer exists — it filters notes by the id —
+    so an absent customer already answers `200 {"notes": []}`, exactly as a real customer with no
+    notes does. Raising 404 here would therefore invent an answer that ONLY an unstorable id can
+    produce, which is the existence oracle §CORE-71 exists to close; the rule is "the same answer an
+    unknown identifier gets", and here that answer is the empty list. The SHAPE is still decided by
+    the one home — only the caller's own nothing-found answer differs. Returns `None` to mean
+    "storable, carry on"."""
+    return None if stored_id.can_name_a_stored_row(value) else empty
+
+
 def _activation_row(org_id, act_id) -> dict:
     """The parent activation of a child row, for the bound alone — 404 when there is none, so a
     note cannot be read through an id that names no activation in this org."""
+    _stored_or_404(act_id, "not found")
     rows = (sb().schema("pos").table("activations").select("id,store_code")
             .eq("org_id", org_id).eq("id", act_id).limit(1).execute().data) or []
     if not rows:
@@ -1294,6 +1338,7 @@ def get_customer(customer_id: str, org_id: str = ORG_ID,
     because the edit form has to round-trip it; one record at a time is a very different
     exposure from the whole book."""
     _require_member(authorization, org_id)
+    _stored_or_404(customer_id, "not found")
     rows = (sb().schema("pos").table("customers").select(CUSTOMER_DETAIL_COLS)
             .eq("org_id", org_id).eq("id", customer_id).limit(1).execute().data) or []
     if not rows:
@@ -1313,6 +1358,7 @@ def create_customer(body: dict, org_id: str = ORG_ID):
 
 @router.patch("/customers/{customer_id}")
 def update_customer(customer_id: str, body: dict, org_id: str = ORG_ID):
+    _stored_or_404(customer_id, "not found")
     upd = _clean_customer(body)
     if not upd:
         raise HTTPException(400, "nothing to update")
@@ -1325,6 +1371,9 @@ def update_customer(customer_id: str, body: dict, org_id: str = ORG_ID):
 
 @router.get("/customers/{customer_id}/notes")
 def list_customer_notes(customer_id: str, org_id: str = ORG_ID):
+    nothing = _stored_or_empty(customer_id, {"notes": []})
+    if nothing is not None:
+        return nothing
     rows = (sb().schema("pos").table("customer_notes").select("*")
             .eq("org_id", org_id).eq("customer_id", customer_id)
             .order("created_at", desc=True).limit(200).execute().data) or []
@@ -1356,6 +1405,7 @@ from app.modules.pos import customer_master as _cmaster
 
 
 def _customer_or_404(customer_id: str, org_id: str):
+    _stored_or_404(customer_id, "customer not found")
     rows = (sb().schema("pos").table("customers").select("id").eq("org_id", org_id).eq("id", customer_id)
             .limit(1).execute().data) or []
     if not rows:
@@ -1890,6 +1940,7 @@ def get_sale(sale_id: str, authorization: str = Header(default=""), org_id: str 
     The store bound is asked HERE and not only on `GET /pos/sales` (§POS-21): this read took no
     `authorization` parameter at all, so a cashier granted one store could type another store's
     sale id and be served the sale, its items and its payments."""
+    _stored_or_404(sale_id, "not found")
     rows = (sb().schema("pos").table("sales").select("*")
             .eq("org_id", org_id).eq("id", sale_id).limit(1).execute().data) or []
     if not rows:
@@ -1928,6 +1979,11 @@ def _w9_cfg(client, org_id: str, store_code: str = "") -> dict:
 
 def _w9_doc(client, org_id: str, customer_id: str):
     """This customer's W-9 row, or None. `(False, None)` when mig 1107 is not applied yet."""
+    # §CORE-71: an id the column cannot hold names no W-9, which is this reader's own "none" answer.
+    # It already fails closed on any store error, so this changes no answer — it keeps the shape
+    # question asked at every reader rather than only at the handler that happens to call it today.
+    if not stored_id.can_name_a_stored_row(customer_id):
+        return True, None
     try:
         rows = (client.schema("pos").table("customer_tax_doc").select("*")
                 .eq("org_id", org_id).eq("customer_id", customer_id).eq("kind", _w9.W9_KIND)
@@ -1951,6 +2007,7 @@ def _customer_row_or_none(client, org_id: str, customer_id: str):
 
 
 def _customer_row(client, org_id: str, customer_id: str):
+    _stored_or_404(customer_id, "that customer could not be found")
     rows = (client.schema("pos").table("customers").select("*")
             .eq("org_id", org_id).eq("id", customer_id).limit(1).execute().data) or []
     if not rows:
@@ -2435,6 +2492,10 @@ def _sale_payments(client, org_id: str, sale_id: str) -> list:
     """What was tendered against this sale, as recorded. An EMPTY list is returned on absence and is
     never turned into a $0.00 payment — `sale_settlement.tendered` is the one place that distinction
     is made, and 4,603 of the 4,605 live sales depend on it being made correctly."""
+    # §CORE-71: an id the column cannot hold names no payments — the same empty list an unknown sale
+    # gets, so the distinction this function exists to preserve is preserved for that input too.
+    if not stored_id.can_name_a_stored_row(sale_id):
+        return []
     return (client.schema("pos").table("sale_payments")
             .select("payment_method,amount,card_last_four,created_at")
             .eq("org_id", org_id).eq("sale_id", sale_id)
@@ -2477,6 +2538,7 @@ def _amend_window(client, org_id: str, store_code: str = "", elevated: bool = Fa
 
 
 def _sale_with_items(client, org_id: str, sale_id: str):
+    _stored_or_404(sale_id, "that sale could not be found")
     rows = (client.schema("pos").table("sales").select("*")
             .eq("org_id", org_id).eq("id", sale_id).limit(1).execute().data) or []
     if not rows:
@@ -3260,6 +3322,7 @@ def _receipt_bundle(client, org_id: str, sale: dict, *, typed_email=None,
 
 
 def _load_sale(client, org_id: str, sale_id: str) -> dict:
+    _stored_or_404(sale_id, "sale not found")
     rows = (client.schema("pos").table("sales").select("*")
             .eq("org_id", org_id).eq("id", sale_id).limit(1).execute().data) or []
     if not rows:
@@ -3595,6 +3658,7 @@ def list_activations(date_from: str = "", date_to: str = "", store_code: str = "
 @router.get("/activations/{act_id}")
 def get_activation(act_id: str, authorization: str = Header(default=""), org_id: str = ORG_ID):
     """ONE activation with its trade-in. Store-bounded like `GET /pos/activations` (§POS-21)."""
+    _stored_or_404(act_id, "not found")
     rows = (sb().schema("pos").table("activations").select("*")
             .eq("org_id", org_id).eq("id", act_id).limit(1).execute().data) or []
     if not rows:
@@ -3653,6 +3717,7 @@ def create_activation(body: dict, authorization: str = Header(default=""), org_i
 def update_activation(act_id: str, body: dict, authorization: str = Header(default=""),
                       org_id: str = ORG_ID):
     upd = _clean_activation(body)   # employee_id NOT writable: attribution is preserved on edits
+    _stored_or_404(act_id, "not found")
     if not upd:
         raise HTTPException(400, "nothing to update")
     if upd.get("status") == "cancelled":
@@ -3705,6 +3770,7 @@ def add_activation_note(act_id: str, body: dict, authorization: str = Header(def
 def upsert_trade_in(act_id: str, body: dict, org_id: str = ORG_ID,
                     authorization: str = Header(default="")):
     _require_member(authorization, org_id)
+    _stored_or_404(act_id, "not found")
     TI_FIELDS = ("device_description", "serial_number", "imei", "notes", "customer_id", "sale_id")
     existing = (sb().schema("pos").table("trade_ins").select("id")
                 .eq("org_id", org_id).eq("activation_id", act_id).limit(1).execute().data) or []
@@ -4069,6 +4135,7 @@ def get_transfer(transfer_id: str, authorization: str = Header(default=""), org_
     """ONE store-to-store transfer with its lines. A transfer names BOTH ends, and a caller holding
     either end may see it (§POS-21) — refusing the receiving store its own incoming transfer would be
     a lockout."""
+    _stored_or_404(transfer_id, "not found")
     rows = (sb().schema("pos").table("store_transfers").select("*")
             .eq("org_id", org_id).eq("id", transfer_id).limit(1).execute().data) or []
     if not rows:
@@ -4142,6 +4209,8 @@ def cancel_transfer(transfer_id: str, authorization: str = Header(default=""),
                     org_id: str = ORG_ID):
     """Guarded status flip — no inventory moved while pending, so nothing to restore."""
     _require_pos_perm(authorization, org_id, "pos_inventory_adjust")
+    _stored_or_404(transfer_id, "only pending transfers can be cancelled "
+                                "(it may have just been shipped)", status=409)
     r = (sb().schema("pos").table("store_transfers").update({"status": "cancelled"})
          .eq("org_id", org_id).eq("id", transfer_id).eq("status", "pending").execute())
     if not r.data:
@@ -4997,6 +5066,7 @@ def receipt_imports_get(import_id: str, authorization: str = Header(default=""),
                         org_id: str = ORG_ID):
     """ONE imported receipt, decrypted. Store-bounded (§POS-21) — the row carries a customer's name,
     phone and device, so this is the PII read of the module, and it asked nothing about the caller."""
+    _stored_or_404(import_id, "receipt import not found")
     rows = (sb().schema("pos").table("receipt_imports").select("*")
             .eq("org_id", org_id).eq("id", import_id).limit(1).execute().data) or []
     if not rows:
@@ -5085,6 +5155,7 @@ def receipt_import_print(import_id: str, editable: bool = False,
     """Reprint a stored receipt in its ORIGINAL layout — HTML, ready for the browser's Print → PDF.
     editable=true returns the same markup with contenteditable hooks for an in-place editor."""
     from fastapi.responses import HTMLResponse
+    _stored_or_404(import_id, "no printable document for this import")
     rows = (sb().schema("pos").table("receipt_imports").select("document,store_code")
             .eq("org_id", org_id).eq("id", import_id).limit(1).execute().data) or []
     if not rows or not rows[0].get("document"):

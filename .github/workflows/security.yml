@@ -320,9 +320,11 @@ jobs:
     # Enforcing (index §CORE-71). A gate that refuses by asking the store cannot refuse when the
     # identifier cannot be stored: the store raises, the middleware masks it, and a masked 500 goes
     # back where a refusal belongs. Measured on production by the access probe's blast-radius sweep
-    # (run 341, 2026-12-06) — six id-keyed GETs in three modules. This fails the build if a caller
-    # stops asking `core/stored_id.can_name_a_stored_row`, if a second copy of the cast appears, or
-    # if an id filter reappears outside a guarded chokepoint.
+    # (run 341, 2026-12-06) — six id-keyed GETs in three modules — and again in pos (run 352,
+    # 2026-12-17, §POS-21): sixteen of its seventeen by-id reads, invisible to the earlier sweep
+    # because it measured a confined rep and pos refuses one at the door. This fails the build if a
+    # caller stops asking `core/stored_id.can_name_a_stored_row`, if a second copy of the cast
+    # appears, or if an id filter reappears outside a guarded chokepoint.
     name: A gate that cannot answer is not a gate (stored-id shape)
     runs-on: ubuntu-latest
     steps:

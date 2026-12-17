@@ -37214,6 +37214,52 @@ expression this change folds away: `harness_pos_sale_amendment` G9, `harness_pos
 `harness_pos_held_sale` G7, `harness_pos_receivable` J5. Each still asks its original question — the
 route bounds the store, and it bounds it BEFORE it reads — of the raiser instead of the old literal.
 
+### §POS-21.4b THE SECOND FINDING: an id the database cannot hold crashed instead of answering
+
+**Measured against production the same day, as a non-confined admin** — the caller the rep gate does
+NOT refuse, which is why eleven probe runs never saw this. **16 of this module's 17 by-id reads
+answered a masked `500 {"detail":"A system error occurred. Reference: …"}`** on `123` or
+`' or 1=1--`, while a well-formed uuid on the same path answered an honest `404 not found`. Clean:
+only `/pos/public/w9/{token}`, whose token is not a uuid column.
+
+This is **§CORE-71 arriving in a fifth module**, and the reason its 2026-12-06 sweep passed pos by is
+worth recording: that sweep measured a **confined rep**, and pos refuses a confined rep at the door,
+so every one of these routes answered `403` before reaching the store. *A defect behind a gate the
+measuring caller cannot pass is a defect the measurement cannot see.* The in-process proofs could not
+see it either — all of them pass a well-formed id, which is the one input that works.
+
+It **fails closed**: nothing leaks and nobody is let in. What is wrong is that **the gate did not
+answer**, and a refusal that depends on the store being reachable is a different refusal from the one
+the harnesses prove.
+
+- **The guards**, both in `pos/router.py`, both dereferencing `app/core/stored_id`:
+  `_stored_or_404(value, detail, status=404)` raises the CALLER'S OWN wording and status, so an
+  unstorable id and an absent row are byte-identical and there is no oracle between them; and
+  `_stored_or_empty(value, empty)` for `GET /customers/{id}/notes`, whose own answer to an id naming
+  nothing is `200 {"notes": []}` — a 404 there would be an answer only an unstorable id can produce,
+  which is the oracle the rule exists to close.
+- **The shape is asked BEFORE the row is read and before the store bound is resolved** (§CORE-77's
+  trap: resolve the caller first and a §CORE-71 404 becomes a 500). Pinned by a test that makes the
+  bound itself raise.
+- **Siblings fixed in the same change, found by sweeping rather than by measuring and stated as
+  such:** the module's eight by-id WRITES (`PATCH /special-orders/{id}`, `/place`, `/refresh`,
+  `/true-up`, `PATCH /customers/{id}`, `PATCH /activations/{id}`, `PUT /activations/{id}/trade-in`,
+  `POST /transfers/{id}/cancel`) and two shared readers (`_sale_payments`, `_w9_doc`). The probe
+  sends no writes, so **the writes are sweep-proved, not measured.** `cancel_transfer` carries
+  `status=409` because a **409** is what an unknown transfer already gets there.
+- **Locked** in the existing `harness_stored_id_shape.py` rather than a sibling lock: pos joins the
+  EXACT chokepoint set (7 → 14) and the per-function id-filter sweep. Disarm-verified — removing one
+  guard reds 6 checks.
+- **Tests** go in `tests/integration/test_a_gate_refuses_an_id_it_cannot_store_endpoint.py`, the
+  existing home of the class, because only its store double **raises on an uncastable filter the way
+  PostgREST does**. Asserting it against §POS-21's own double would pass with the guard removed: that
+  double accepts any id. 14 of its checks go red when the guard is disarmed.
+
+★ **Trap for the next person**: the §POS-21 endpoint tests originally minted ids like `"sale-mine"`.
+Every one of those columns is a Postgres `uuid`, so such a fixture proves the bound against an id the
+database could never hold — and walks straight past the shape refusal. The fixtures are real uuids
+now (§CORE-71.5b, same trap, fourth sighting).
+
 ### §POS-21.5 Honest about what was NOT measured
 
 **The exposure is code-proved and test-proved, never demonstrated against production.** Both probe
@@ -37230,7 +37276,7 @@ standing gap in §CORE-42's open items. The probe's `cross_tenant` persona remai
 | raisers | `pos/router._require_record_store`, `pos/router._require_transfer_store` (the only two) |
 | wired | `GET /pos/sales/{id}`, `/sales/{id}/receipt`, `/activations/{act_id}`, `/activations/{act_id}/notes`, `/transfers/{transfer_id}`, `/transfers`, `/receipt-imports`, `/receipt-imports/{id}`, `/receipt-imports/{id}/print`, `/register/session`, `/register/drawer-cash`, `/purchase-orders`, `/reports/trade-ins`, plus the three amend paths and the held-sale terminal folded in |
 | lock | `backend/harness_pos_store_bound.py` (disarm-verified: putting the defect back on one endpoint reds §B2) |
-| tests | `tests/unit/test_pos_store_bound.py` (27) · `tests/integration/test_pos_record_store_bound_endpoint.py` (17, three tenant shapes; 5 go red when the defect is restored on two endpoints) |
+| tests | `tests/unit/test_pos_store_bound.py` (27) · `tests/integration/test_pos_record_store_bound_endpoint.py` (17, three tenant shapes; 5 go red when the defect is restored on two endpoints) · `tests/integration/test_a_gate_refuses_an_id_it_cannot_store_endpoint.py` (+14, the §CORE-71 half) |
 | migration | **none** |
 | money | **no money moves.** No stored row changes and no figure is restated; the amend paths keep a byte-identical answer. What changes is who is served a record they do not own |
 
