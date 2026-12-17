@@ -2574,10 +2574,12 @@ FACTS: dict[str, dict] = {
             'app/modules/core/onboarding.py': ('_cscope',),
             'app/modules/core/router.py': ('_cscope', '_omo', '_scope', '_tir_scope'),
             'app/modules/payables/router.py': ('_cscope',),
-            # `in_keyset` dropped 2026-12-17 (§POS-21): the store-key comparison moved to
-            # `pos/store_bound`, which dereferences THIS home for it, so the router no longer
-            # imports the predicate itself. Hand-edited, not blessed.
+            # §POS-21 2026-12-17: the store-key comparison moved OUT of `pos/router` and into the
+            # POS record-bound one home, which dereferences THIS home for it. So the router no
+            # longer binds `in_keyset` and `pos/store_bound.py` now does — the fact did not move,
+            # only the file that asks it. Hand-edited, not blessed.
             'app/modules/pos/router.py': ('_cscope',),
+            'app/modules/pos/store_bound.py': ('in_keyset',),
             'app/modules/storeops/clock_variance_api.py': ('_cscope',),
             'app/modules/storeops/employee_setup_api.py': ('_cscope',),
             'app/modules/storeops/overhead_allocation.py': ('_market_by_code',),
