@@ -28545,6 +28545,7 @@ status word rather than a blank that reads as nil.
 | CORE-96 | core, storeops |
 | CORE-97 | core |
 | CORE-98 | core |
+| CORE-99 | core, storeops, commcalc |
 | COMMCALC-90 | commcalc |
 | ACCOUNT-07 | account, commcalc |
 | ACCOUNT-08 | account |
@@ -72803,3 +72804,110 @@ added silently:
 **Migration `1170` is surfaced, NOT applied.** Until the owner runs it the mirror floor (§135.3) carries
 the row, so the behaviour is the same before and after; applying it makes the declaration editable from
 the super-admin registry screens like every other row. No money moved, no schema changed.
+
+---
+
+## §CORE-99 A NEW ITEM LEADS INTO ITS SETUP, AND SHOWS THE FLOW CHART OF WHAT IS LEFT (owner 2026-12-17)
+
+**OWNER, verbatim:** *"all new addtions should have a work flow assigned to , so 2 jobs in this one ,
+map to existing kpi and assign an agen to check all modules for adding new items, where ever we have
+any new item to be introduced the next logical step should be wired into it and a flow chart shown to
+tell the user what steps are required to complete the set up of that feature or kpi or import or
+employee or store etc"*.
+
+### §CORE-99.1 The instance, and the class behind it
+
+**The instance** he reported is the KPI screen: a metric is saved and nothing asks which column in the
+incoming data measures it, so every person scores zero and reads like somebody who sold nothing.
+
+**The class, measured across fifteen add-points on `origin/main` 2026-12-17:** every one of them ends
+at a sentence and nothing else — `setMsg('✅ Carrier added.')`, `setMsg('Added ' + newStore.store_code)`,
+`setMsg('Saved ' + m.label)`. **Creating a thing and finishing its setup are two different events, and
+the platform recorded only the first.** Repairing that per screen is fifteen edits that drift, and the
+sixteenth add-point written next month reads exactly like all fifteen did.
+
+| Item | Add-point | What followed before | What it now says |
+| --- | --- | --- | --- |
+| Store | `/storeops/admin`, `/storeops/setup/stores` | toast | market, carrier door, somebody in it, target |
+| Employee | `/storeops/admin`, `/storeops/setup/employees`, `/hr/people` | toast | hands into the §STOREOPS-14 guided flow, on that employee |
+| KPI | `/admin/kpi-metrics` | toast | which column measures it; where its target is kept |
+| Report coming in by email | `/commcalc/email-imports` | toast | hands into the §COMMCALC-07.8 guided flow, on that login |
+| Carrier | `/commcalc/carrier-mapping` | `✅ Carrier added.` | category rules, its own KPIs, a plan, where its data arrives |
+| Commission plan | `/commcalc/commission-plans` | toast | rules that pay, who it applies to, tiers |
+| Market | `/storeops/admin`, `/storeops/setup/stores` | row saved | stores in it (registered; not yet triggered on add) |
+
+### §CORE-99.2 The duplicate check (build gate)
+
+Four mechanisms already answer questions that SOUND like this, and each answers a different one —
+which is exactly why none could answer this:
+
+| Already true | The question it answers | Why it is not this |
+| --- | --- | --- |
+| `lib/flowcharts` + `WorkflowNext` (§39) | what SCREEN follows this screen | per screen, not per item: it cannot know the store you typed has no market |
+| `core/workflow_index` (§CORE-54) | which step of a guided flow am I on | **DEREFERENCED, not copied** — a flow-backed kind declares no steps of its own |
+| `core/guided_workflow` (§CORE-51) | how far through a flow is one subject | **DEREFERENCED** — it owns the five status words, the step builder and the rail; this declares none of them |
+| `core/onboarding` (mig 733) | what is this TENANT missing in this module | per tenant: two hundred stores share one row of it |
+| `core/setup_fix` (§CORE-39) | this named gap — how you close it, who to ask | complementary; a step may carry a `fix_key` and hand its remedy there |
+
+### §CORE-99.3 The one home
+
+`backend/app/modules/core/item_setup_flow.py` — PURE, no I/O, no framework import. One entry per
+KIND; each step declares one of exactly two probe shapes, and **both the table and the column come
+from that file, never from the request**:
+
+- `own_field` — a column on the item's own row carries something (`nonzero` for a field whose empty
+  value is `0`: a target of 0.00 is a target nobody set).
+- `related` — at least one row elsewhere points at this item, matched on a column the entry names.
+
+`PROBE_RELATIONS` is the whitelist, the same posture `onboarding.PREDICATE_TABLES` takes.
+**A step that cannot be probed says so (`probe=None`) and renders OPEN with its screen named — never
+done.** A plausible-looking "finished" is the failure mode the package exists to abolish, and the KPI
+`measure` step is deliberately one of those: which feed column measures a metric lives in whichever
+feed carries it, so one relation cannot answer it.
+
+| Function | Answers |
+| --- | --- |
+| `kinds()` / `kind(key)` | the registry; an unknown key is `None`, never the first entry |
+| `steps_of(key)` | this kind's steps — its own, or the named workflow's, **read** from §CORE-54 |
+| `own_row_spec(key)` / `count_specs(key)` | exactly what the caller must read, and no more |
+| `link_value_for(...)` | the value a related count matches on; **empty when unknowable, so no count is taken on an empty filter** |
+| `COUNT_SPECS` | every related count, flattened and tagged with its kind — the MODULE-LEVEL constant the reader loops over, so a request's round trips are bounded by the steps declared in code and not by what a tenant holds (`harness_round_trip_ratchet` exemption 3; it went red on the per-call version and green on this one, and §A12 fails the build if the two ever disagree) |
+| `plan(key, ...)` | the whole chart: rail rows, progress, resume, the board link — `None` for an unknown kind |
+| `board_href(key, item_id)` | the guided flow's board **opened on the item just created** |
+
+### §CORE-99.4 The endpoint and the surface
+
+`GET /api/v1/core/item-setup?kind=&item_id=` (core/router). It holds **no step, no sentence and no
+table name of its own**: it reads exactly the relations the registry names, org-scoped, and hands the
+facts back. **The tenant comes from the caller's own membership**, so another company's item id is
+simply not found; only a super admin may name another `org_id`. With no `kind` it returns the
+registry and reads no tenant rows at all.
+
+Browser: `frontend/src/lib/item-setup-flow.ts` (PURE — serpentine chart geometry, the summary
+sentence, the theme tones) and `frontend/src/components/SetupNextSteps.tsx`, the ONE panel every
+add-point renders. A page says WHICH KIND it added and nothing else. Fail-silent: no item, an
+unregistered kind or a failed read paints nothing — and a plan with **no** steps paints nothing too,
+because an empty chart reads as "fully set up".
+
+### §CORE-99.5 The lock, and what makes it a lock rather than a claim
+
+`backend/harness_item_setup_flow.py` (**238 checks**, own CI job). **§C is the un-wire check:** it
+derives the add-point screens *from the registry itself* and fails the build when a screen that adds
+a kind stops rendering the panel — the quiet failure that has happened to three other registries here
+(§19.18). It caught exactly that twice during this change, on `/commcalc/commission-plans` and on a
+screen the registry wrongly claimed adds a portal login. §D forbids any page asking the endpoint
+behind the panel's back; §E forbids a second copy of §CORE-51's five status words in the browser; §F
+proves every step's screen is a page this app serves; §G is RULE TWO over the copy a person reads;
+§Z is the eight controls, without which the sweep could pass vacuously.
+
+`frontend/prove_item_setup_flow.mjs` (**34 checks**) executes the REAL transpiled module.
+
+### §CORE-99.6 Tests
+
+`tests/unit/test_a_new_item_says_what_it_still_needs.py` (**20**) and
+`tests/integration/test_a_new_item_leads_into_its_setup.py` (**13**, two tenants with opposite shapes
+through the real app). **Both proved red on planted defects** — an unprobed step reading as done, a
+failed count reading as zero, the query string's `org_id` being trusted, and a `select *` over the
+item's own row.
+
+No migration, no schema change, no permission row, no money moved, and nothing written to production.

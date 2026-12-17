@@ -2264,17 +2264,17 @@ _all_routes = _flatten_routes(real_app.routes)
 # a pin ends up right about a number and wrong about the tree. Cross-checked with
 # `git diff origin/main -- backend/ | grep -E '^[+-].*@router\.'`, which shows the five additions and
 # nothing removed.
-# 1920 on this tree: §STOREOPS-22 adds ONE route,
-# `PATCH /storeops/employees/{employee_id}/pay-allocation` — the single writer of the per-employee
-# declaration of whether a salary belongs to the stores or to the company (mig 1167, OWNER DIRECTIVE
-# 2026-12-17). Gated on pay visibility like the `pay-from-schedule` tick box beside it, org-scoped on
-# both the read and the write, audited through `_log_payroll_change`; it moves no money by itself —
-# it declares where an existing salary is placed, and the tenant's payroll total is unchanged to the
-# cent either way (measured live, two months). VERIFIED the house way:
-# `git diff origin/main -- backend/app/ | grep -E '^[+-].*@router\.'` shows that one addition and
-# nothing removed, and 1920 came from importing app.main through this file's own `_flatten_routes`,
-# never from 1919 + 1.
-_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1920"))
+# 1921 on this tree: §CORE-99 adds ONE route, `GET /core/item-setup` — the single reader of
+# "what does this newly added item still need", answered from the `core/item_setup_flow` registry
+# (owner directive 2026-12-17). It is a READ: no migration, no schema change, nothing written. Gated
+# like every other core read — a missing or unknown token is 401, an unresolvable caller 403 — and
+# org-scoped on the caller's own `org_id`, never on an `org_id` in the query string unless the caller
+# is a super admin. The tables and columns it probes come from the registry's `PROBE_RELATIONS`
+# whitelist, never from the request. VERIFIED the house way:
+# `git diff origin/main -- backend/app/ | grep -E '^[+-].*@router\.'` shows that one addition
+# (`+@router.get("/item-setup")`) and nothing removed, and 1921 came from importing app.main through
+# this file's own `_flatten_routes` on the tree WITH main merged in, never from 1920 + 1.
+_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1921"))
 print(f"   (app.main leaf route count = {len(_all_routes)}, top-level entries = "
       f"{len(real_app.routes)}, expecting {_expect_routes})")
 check(f"I0. app.main imports and exposes {_expect_routes} routes — this package adds none",

@@ -729,6 +729,15 @@ on:
       - "frontend/src/components/WorkflowStepBar.tsx"
       - "frontend/src/app/(platform)/layout.tsx"
       - "frontend/prove_workflow_step.mjs"
+      # index §CORE-100 — a new item leads into its setup. Named individually for the §13e reason:
+      # the lock sits at the backend root and the prover at the frontend root, outside the
+      # `backend/app/**` and `frontend/src/**` globs, so a change to the very thing this lock guards
+      # would otherwise SKIP it.
+      - "backend/harness_item_setup_flow.py"
+      - "backend/app/modules/core/item_setup_flow.py"
+      - "frontend/src/lib/item-setup-flow.ts"
+      - "frontend/src/components/SetupNextSteps.tsx"
+      - "frontend/prove_item_setup_flow.mjs"
       # index §CORE-58 — a guided workflow is its OWN tile, in the group its NAV ROW declares. Named
       # individually for the §13e reason: the lock sits at the backend root and the proof plus its TS
       # importer at the frontend root, outside the `backend/app/**` and `frontend/src/**` globs, so a
@@ -3938,6 +3947,25 @@ jobs:
         shell: bash
         run: python3 harness_workflow_index.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
 
+  # A NEW ITEM LEADS INTO ITS SETUP (index §CORE-100, owner 2026-12-17: *"where ever we have any new
+  # item to be introduced the next logical step should be wired into it and a flow chart shown to tell
+  # the user what steps are required to complete the set up"*). §C is the un-wire check: the add-point
+  # screens are derived FROM the registry, so a page that keeps adding a thing while dropping the panel
+  # fails by name rather than quietly.
+  item-setup-flow-lock:
+    name: Item setup flow lock (every add-point says what the new item still needs; no page answers it on its own)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.11" }
+      - name: Install the backend's dependencies
+        run: pip install -r backend/requirements.txt
+      - name: Run the item-setup-flow lock (the registry is consistent; a flow-backed kind holds no second copy of the steps; every screen that adds a kind renders the panel — index §CORE-100)
+        working-directory: backend
+        shell: bash
+        run: python3 harness_item_setup_flow.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
+
   # THE WORKFLOW-TILE PLACEMENT LOCK (index §CORE-58, owner 2026-11-30: *"make schduling and payroll
   # workflos as a separate tiles under schdueling and payroll & hr respectively"*). "Which group does a
   # workflow belong to" was answered twice — the row's position in NAV, and whichever hand-woven hub's
@@ -3988,6 +4016,23 @@ jobs:
         working-directory: frontend
         shell: bash
         run: node prove_workflow_step.mjs | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # The browser half of §CORE-100: the chart's geometry and wording, executed from the REAL transpiled
+  # module so a renamed export fails loudly instead of proving nothing.
+  item-setup-flow-proof:
+    name: Item setup flow proof (an empty answer paints nothing; the chain wraps visibly; skipped is settled and is not done)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - name: Install the frontend's dependencies
+        working-directory: frontend
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Prove the setup chart's rules (no steps paints nothing; the wrap is a visible hook; every drawn step is announced — index §CORE-100)
+        working-directory: frontend
+        shell: bash
+        run: node prove_item_setup_flow.mjs | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
 
   # THE GUIDED-WORKFLOW LOCK (index §CORE-51 / §STOREOPS-14) imports the pure shared home, the
   # Employee Setup flow and `storeops/clock_variance`, and reads four modules as source. DB-free,
