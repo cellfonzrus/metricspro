@@ -511,6 +511,23 @@ def count_specs(key) -> tuple:
     return tuple(out)
 
 
+#: EVERY related-row count this registry can ask for, flattened and tagged with its kind — a
+#: MODULE-LEVEL CONSTANT, derived once from the declarations above and never from a tenant's rows.
+#:
+#: WHY IT EXISTS AS WELL AS `count_specs`. The reader of this registry loops over these to take one
+#: count per RELATION, and `harness_round_trip_ratchet` refuses a query inside a loop on a GET
+#: handler unless the loop's cost is fixed by the CODE rather than by the data (its exemption 3, "a
+#: module-level constant collection — a list of TABLES"). That is exactly what this is: the number of
+#: reads a request makes is bounded by the steps declared here, at most a handful, whatever a tenant
+#: holds. Iterating this rather than a per-call result makes that true fact legible to the gate as
+#: well as to a reader. `harness_item_setup_flow` §A12 fails the build if the two ever disagree.
+COUNT_SPECS = tuple(
+    dict(kind=_k, **_c)
+    for _k in (_kk["key"] for _kk in KINDS)
+    for _c in count_specs(_k)
+)
+
+
 def link_value_for(key, spec, *, item=None, item_id="") -> str:
     """The value a related count matches on: the named column of the item's row, or — for a kind
     that has no row — the item id itself. Empty when it cannot be known, and an empty link must

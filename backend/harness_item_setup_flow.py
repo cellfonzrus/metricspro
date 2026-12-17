@@ -139,6 +139,14 @@ for key in isf.kinds():
 ok(isf.own_row_spec("market") is None,
    "§A11 a kind that is a value rather than a row has no own-row read")
 
+# The flattened module-level constant the reader loops over may never drift from the declarations it
+# is derived from: a stale copy would silently stop counting a step, which renders as "open forever".
+_flat = {}
+for _c in isf.COUNT_SPECS:
+    _flat.setdefault(_c["kind"], []).append({k: v for k, v in _c.items() if k != "kind"})
+ok(all(list(isf.count_specs(k)) == _flat.get(k, []) for k in isf.kinds()),
+   "§A12 COUNT_SPECS is exactly what the declarations say, kind by kind")
+
 
 # ══════════════════════════════════════════════════════════════════════════════════════════════════
 print("\n§B A FLOW-BACKED KIND HOLDS NO SECOND COPY OF THE STEPS")

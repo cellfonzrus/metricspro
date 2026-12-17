@@ -72681,6 +72681,7 @@ feed carries it, so one relation cannot answer it.
 | `steps_of(key)` | this kind's steps — its own, or the named workflow's, **read** from §CORE-54 |
 | `own_row_spec(key)` / `count_specs(key)` | exactly what the caller must read, and no more |
 | `link_value_for(...)` | the value a related count matches on; **empty when unknowable, so no count is taken on an empty filter** |
+| `COUNT_SPECS` | every related count, flattened and tagged with its kind — the MODULE-LEVEL constant the reader loops over, so a request's round trips are bounded by the steps declared in code and not by what a tenant holds (`harness_round_trip_ratchet` exemption 3; it went red on the per-call version and green on this one, and §A12 fails the build if the two ever disagree) |
 | `plan(key, ...)` | the whole chart: rail rows, progress, resume, the board link — `None` for an unknown kind |
 | `board_href(key, item_id)` | the guided flow's board **opened on the item just created** |
 

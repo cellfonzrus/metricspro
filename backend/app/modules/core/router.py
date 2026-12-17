@@ -2049,7 +2049,12 @@ def item_setup(kind: str = "", item_id: str = "", org_id: str = "",
     # 2 · one count per related step. A count that could not be taken stays None, and the registry
     #     renders None as an OPEN step — never as a finished one (see its header).
     counts = {}
-    for c in _item_setup.count_specs(want):
+    # Over the registry's MODULE-LEVEL constant, not over anything a tenant holds: the number of
+    # reads is bounded by the steps declared in code, at most a handful, for a company with one store
+    # and for a company with a thousand alike.
+    for c in _item_setup.COUNT_SPECS:
+        if c["kind"] != want:
+            continue
         val = _item_setup.link_value_for(want, c, item=item, item_id=iid)
         if not val:
             counts[c["step"]] = None
