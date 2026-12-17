@@ -35,6 +35,8 @@ from app.modules.core import auth_security as _sec
 from app.modules.core.safe_href import is_safe_href
 from app.modules.core import setup_fix as _setup_fix
 from app.modules.core import workflow_index as _workflow_index
+from app.modules.core import item_setup_flow as _item_setup   # §CORE-99 one home
+from app.modules.core import auth_header as _auth_header   # the Header-default truthiness one home
 from app.modules.core import role_home as _role_home   # THE answer to "where does this viewer land" (§CORE-56.10)
 from app.modules.core import auth_notify as _anotify
 # Canonical tenant-membership primitives — the ONE rule for "which tenant is this login acting as",
@@ -1972,6 +1974,101 @@ def fix_guide(key: str = "", origin: str = "", org_id: str = ORG_ID,
     out = _fix_guide_payload(client, caller, k, origin, asker_row)
     if out is None:
         raise HTTPException(404, "There is no setup guide for that yet.")
+    return out
+
+
+# ── "You just added this — here is what it still needs" (owner 2026-12-17, index §CORE-99) ────────
+#
+# Owner: *"all new addtions should have a work flow assigned to ... where ever we have any new item to
+# be introduced the next logical step should be wired into it and a flow chart shown to tell the user
+# what steps are required to complete the set up of that feature or kpi or import or employee or
+# store etc"*.
+#
+# THE REGISTRY IS `core/item_setup_flow` and holds every word a person reads. This endpoint holds NO
+# step, no sentence and no table name of its own: it reads exactly the relations that registry names
+# for the kind asked about, org-scoped, and hands the facts back to it. So a kind added to the
+# registry needs no edit here, and an edit here can never invent a step.
+#
+# WHAT THE REQUEST MAY CHOOSE is a kind key and an item id — never a table, a column or an org. The
+# tenant comes from the CALLER'S OWN membership, so an item id belonging to another tenant is simply
+# not found (the IDOR posture: a 404 that is the truth, not a refusal that confirms the row exists).
+@router.get("/item-setup")
+def item_setup(kind: str = "", item_id: str = "", org_id: str = "",
+               authorization: str = Header(default=""), x_active_org: str = Header(default="")):
+    """What a newly created item of `kind` still needs, as a chart of steps with each one's status.
+
+    With no `kind`, the registry itself: every kind and the screens that add it. That carries no
+    tenant data at all, but still needs a signed-in caller — an anonymous reader learning the shape
+    of the product's setup is not a leak worth having for nothing.
+    """
+    uid = _uid_from_token(_auth_header.auth_str(authorization))
+    if not uid:
+        raise HTTPException(401, "Sign in to see what this still needs.")
+    client = sb()
+    caller = _resolve_caller(client, uid, x_active_org)
+    if not caller:
+        raise HTTPException(403, "This login does not belong to a company yet.")
+    # The acting tenant, from the membership this request resolved to. A super admin may ask about
+    # another tenant explicitly; nobody else's `org_id` is honoured, whatever the query string says.
+    org = caller.get("org_id") or ORG_ID
+    want_org = (org_id or "").strip()
+    if want_org and want_org != org:
+        if not caller.get("super_admin"):
+            raise HTTPException(403, "You can only see setup for your own company.")
+        org = want_org
+
+    want = (kind or "").strip()
+    if not want:
+        return {"kinds": [{"kind": k, "title": _item_setup.kind(k)["title"],
+                           "subject": _item_setup.kind(k)["subject"],
+                           "workflow": _item_setup.kind(k).get("workflow") or "",
+                           "added_at": list(_item_setup.kind(k).get("added_at") or ())}
+                          for k in _item_setup.kinds()]}
+    k = _item_setup.kind(want)
+    if not k:
+        raise HTTPException(404, "There is no setup flow registered for that yet.")
+    iid = (item_id or "").strip()
+    if not iid:
+        raise HTTPException(400, "item_id is required — this answers for one item, not for a kind.")
+
+    # 1 · the item's own row, reading ONLY the columns its declared steps need.
+    item, label = None, iid
+    spec = _item_setup.own_row_spec(want)
+    if spec:
+        try:
+            rows = (client.schema(spec["schema"]).table(spec["table"])
+                    .select(",".join(spec["fields"])).eq("org_id", org)
+                    .eq(spec["id_field"], iid).limit(1).execute().data) or []
+        except Exception as e:
+            raise HTTPException(503, f"could not read this {k['title'].lower()} — {str(e)[:120]}")
+        if not rows:
+            raise HTTPException(404, f"No {k['title'].lower()} of yours has that id.")
+        item = rows[0]
+        label = str(item.get(spec["label_field"]) or iid).strip() or iid
+
+    # 2 · one count per related step. A count that could not be taken stays None, and the registry
+    #     renders None as an OPEN step — never as a finished one (see its header).
+    counts = {}
+    # Over the registry's MODULE-LEVEL constant, not over anything a tenant holds: the number of
+    # reads is bounded by the steps declared in code, at most a handful, for a company with one store
+    # and for a company with a thousand alike.
+    for c in _item_setup.COUNT_SPECS:
+        if c["kind"] != want:
+            continue
+        val = _item_setup.link_value_for(want, c, item=item, item_id=iid)
+        if not val:
+            counts[c["step"]] = None
+            continue
+        try:
+            counts[c["step"]] = int((client.schema(c["schema"]).table(c["table"])
+                                     .select("id", count="exact").eq("org_id", org)
+                                     .eq(c["link"], val).limit(1).execute().count) or 0)
+        except Exception:
+            counts[c["step"]] = None
+
+    out = _item_setup.plan(want, item_id=iid, item_label=label, item=item, counts=counts)
+    if out is None:
+        raise HTTPException(404, "There is no setup flow registered for that yet.")
     return out
 
 
