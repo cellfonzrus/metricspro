@@ -250,7 +250,10 @@ BOOTSTRAP: dict[str, dict] = {
                "tests/integration/test_payables_reads_need_a_finance_grant.py, which derives the "
                "route list from the router. No route here is ungated any more.",
     },
-    "pos": {"writes_cannot_ask": 19, "reads_cannot_ask": 39, "why": "till and transaction writes made by the rep on the floor"},
+    # reads 39 -> 28 on 2026-12-17 (§POS-21): thirteen RECORD reads that took no `authorization`
+    # parameter now take one and ask the store bound, so the debt is paid and the pin follows it
+    # down. The ratchet caught this itself — a pin left stale high stops biting.
+    "pos": {"writes_cannot_ask": 19, "reads_cannot_ask": 28, "why": "till and transaction writes made by the rep on the floor"},
     "recovery": {"writes_cannot_ask": 6, "reads_cannot_ask": 5, "why": "recovery-case writes; audience not yet declared"},
     "referral": {"writes_cannot_ask": 1, "reads_cannot_ask": 1, "why": "one write; swept with referral's own vocabulary"},
     "remediation": {"writes_cannot_ask": 3, "reads_cannot_ask": 4, "why": "remediation writes; audience not yet declared"},

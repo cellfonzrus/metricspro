@@ -90,6 +90,13 @@ COPY_EXCUSED = {
         "harness_pos_working_store.py"),
 }
 
+# ★ TRIPWIRE PINS, deliberately exact ★ The store-keyed POS reads this sweep must find, and how many
+# of them are keyed by id. Measured 2026-12-17. A bare lower bound here would pass while the sweep
+# went blind, which is the §CORE-82.5 defect; when a POS read is added or removed, re-count by hand
+# and re-pin. Lowering one to make a red go away is the one thing these must never be used for.
+POS_STORE_KEYED_READS = 26
+POS_STORE_KEYED_BY_ID = 7
+
 FAILED = []
 
 
@@ -182,7 +189,12 @@ def main(disarm=False):
                       if t in STORE_KEYED_TABLES}
             if tables:
                 reads.append((routes[0][1], name, sorted(tables), code))
-    check(len(reads) >= 20, f"§B1 the sweep found {len(reads)} store-keyed POS reads (expected ≥20)")
+    # ★ AN EXACT PIN, NOT A LOWER BOUND (§CORE-82.5, which caught this very file). A bare `>= 20` on
+    # a set DERIVED from the code cannot tell "the sweep found them all" from "the sweep went blind
+    # and still cleared the floor". Re-verify, then re-pin — never relax.
+    check(len(reads) == POS_STORE_KEYED_READS,
+          f"§B1 the sweep found {len(reads)} store-keyed POS reads, pinned "
+          f"{POS_STORE_KEYED_READS} — re-count by hand and re-pin, never widen")
     unbound = []
     for route, name, tables, code in reads:
         if disarm and name == "get_sale":
@@ -194,8 +206,9 @@ def main(disarm=False):
           "§B2 no store-keyed POS read answers from the id alone" +
           ("\n         " + "\n         ".join(unbound) if unbound else ""))
     by_id = [r for r in reads if "{" in r[0]]
-    check(len(by_id) >= 5, f"§B3 the sweep reaches the BY-ID reads too ({len(by_id)} of them) — "
-                           "they are the half the bound was missing from")
+    check(len(by_id) == POS_STORE_KEYED_BY_ID,
+          f"§B3 the sweep reaches the BY-ID reads too ({len(by_id)}, pinned "
+          f"{POS_STORE_KEYED_BY_ID}) — they are the half the bound was missing from")
 
     print("\n§C  one raiser, and the comparison respelled nowhere in pos/")
     raisers = re.findall(r'def (_require_\w*_store)\(', router_src)
