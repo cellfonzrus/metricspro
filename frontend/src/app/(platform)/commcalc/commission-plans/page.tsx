@@ -157,7 +157,7 @@ export default function CommissionPlansPage() {
   const [planOpts, setPlanOpts] = useState<PlanOptions | null>(null)
   const [ready, setReady] = useState(true)
   const [msg, setMsg] = useState('')
-  // The plan just created, so the ONE setup panel (§CORE-100) can say what it still needs.
+  // The plan just created, so the ONE setup panel (§CORE-99) can say what it still needs.
   const [addedPlan, setAddedPlan] = useState('')
   const [busy, setBusy] = useState(false)
   const [draft, setDraft] = useState<Plan | null>(null)
@@ -563,7 +563,7 @@ export default function CommissionPlansPage() {
       const wasNew = !draft.id
       const savedPlan = (await api('/api/v1/commcalc/commission-plans',
         { method: 'POST', body: JSON.stringify(body) })) as { id?: string } | null
-      // §CORE-100: a plan with no rules matches no sale and pays nobody, and an unassigned one is
+      // §CORE-99: a plan with no rules matches no sale and pays nobody, and an unassigned one is
       // never reached however right its rules are. The panel says which of those is still true.
       if (wasNew && savedPlan?.id) setAddedPlan(String(savedPlan.id))
       setMsg('✅ Saved.'); setDraft(null); load()

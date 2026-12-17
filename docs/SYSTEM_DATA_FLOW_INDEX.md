@@ -28541,6 +28541,7 @@ status word rather than a blank that reads as nil.
 | CORE-96 | core, storeops |
 | CORE-97 | core |
 | CORE-98 | core |
+| CORE-99 | core, storeops, commcalc |
 | COMMCALC-90 | commcalc |
 | ACCOUNT-07 | account, commcalc |
 | ACCOUNT-08 | account |
@@ -72617,7 +72618,7 @@ one hide and proves the sweep goes red. Measured before the fix: exactly two gro
 
 ---
 
-## §CORE-100 A NEW ITEM LEADS INTO ITS SETUP, AND SHOWS THE FLOW CHART OF WHAT IS LEFT (owner 2026-12-17)
+## §CORE-99 A NEW ITEM LEADS INTO ITS SETUP, AND SHOWS THE FLOW CHART OF WHAT IS LEFT (owner 2026-12-17)
 
 **OWNER, verbatim:** *"all new addtions should have a work flow assigned to , so 2 jobs in this one ,
 map to existing kpi and assign an agen to check all modules for adding new items, where ever we have
@@ -72625,7 +72626,7 @@ any new item to be introduced the next logical step should be wired into it and 
 tell the user what steps are required to complete the set up of that feature or kpi or import or
 employee or store etc"*.
 
-### §CORE-100.1 The instance, and the class behind it
+### §CORE-99.1 The instance, and the class behind it
 
 **The instance** he reported is the KPI screen: a metric is saved and nothing asks which column in the
 incoming data measures it, so every person scores zero and reads like somebody who sold nothing.
@@ -72646,7 +72647,7 @@ sixteenth add-point written next month reads exactly like all fifteen did.
 | Commission plan | `/commcalc/commission-plans` | toast | rules that pay, who it applies to, tiers |
 | Market | `/storeops/admin`, `/storeops/setup/stores` | row saved | stores in it (registered; not yet triggered on add) |
 
-### §CORE-100.2 The duplicate check (build gate)
+### §CORE-99.2 The duplicate check (build gate)
 
 Four mechanisms already answer questions that SOUND like this, and each answers a different one —
 which is exactly why none could answer this:
@@ -72659,7 +72660,7 @@ which is exactly why none could answer this:
 | `core/onboarding` (mig 733) | what is this TENANT missing in this module | per tenant: two hundred stores share one row of it |
 | `core/setup_fix` (§CORE-39) | this named gap — how you close it, who to ask | complementary; a step may carry a `fix_key` and hand its remedy there |
 
-### §CORE-100.3 The one home
+### §CORE-99.3 The one home
 
 `backend/app/modules/core/item_setup_flow.py` — PURE, no I/O, no framework import. One entry per
 KIND; each step declares one of exactly two probe shapes, and **both the table and the column come
@@ -72685,7 +72686,7 @@ feed carries it, so one relation cannot answer it.
 | `plan(key, ...)` | the whole chart: rail rows, progress, resume, the board link — `None` for an unknown kind |
 | `board_href(key, item_id)` | the guided flow's board **opened on the item just created** |
 
-### §CORE-100.4 The endpoint and the surface
+### §CORE-99.4 The endpoint and the surface
 
 `GET /api/v1/core/item-setup?kind=&item_id=` (core/router). It holds **no step, no sentence and no
 table name of its own**: it reads exactly the relations the registry names, org-scoped, and hands the
@@ -72699,7 +72700,7 @@ add-point renders. A page says WHICH KIND it added and nothing else. Fail-silent
 unregistered kind or a failed read paints nothing — and a plan with **no** steps paints nothing too,
 because an empty chart reads as "fully set up".
 
-### §CORE-100.5 The lock, and what makes it a lock rather than a claim
+### §CORE-99.5 The lock, and what makes it a lock rather than a claim
 
 `backend/harness_item_setup_flow.py` (**238 checks**, own CI job). **§C is the un-wire check:** it
 derives the add-point screens *from the registry itself* and fails the build when a screen that adds
@@ -72712,7 +72713,7 @@ proves every step's screen is a page this app serves; §G is RULE TWO over the c
 
 `frontend/prove_item_setup_flow.mjs` (**34 checks**) executes the REAL transpiled module.
 
-### §CORE-100.6 Tests
+### §CORE-99.6 Tests
 
 `tests/unit/test_a_new_item_says_what_it_still_needs.py` (**20**) and
 `tests/integration/test_a_new_item_leads_into_its_setup.py` (**13**, two tenants with opposite shapes

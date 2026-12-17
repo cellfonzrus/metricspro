@@ -1,4 +1,4 @@
-"""WHAT DOES THIS NEW ITEM STILL NEED — the one home for that fact (index §CORE-100).
+"""WHAT DOES THIS NEW ITEM STILL NEED — the one home for that fact (index §CORE-99).
 
 WHAT WAS ASKED FOR (owner 2026-12-17, verbatim)
 ───────────────────────────────────────────────

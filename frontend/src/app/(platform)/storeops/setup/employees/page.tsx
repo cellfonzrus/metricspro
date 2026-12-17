@@ -19,7 +19,7 @@ export default function EmployeeSetupPage() {
   const [bulkBusy, setBulkBusy] = useState(false)
   const [loading, setLoading] = useState(true)
   const [msg, setMsg] = useState('')
-  // The employee just added, so the ONE setup panel (§CORE-100) can say what they still need.
+  // The employee just added, so the ONE setup panel (§CORE-99) can say what they still need.
   const [addedEmp, setAddedEmp] = useState('')
   const [search, setSearch] = useState('')
   const [showInactive, setShowInactive] = useState(false)
@@ -112,7 +112,7 @@ export default function EmployeeSetupPage() {
       // here). Pay is set on HR → Employees & Pay; the reply still says if a field was not written (§19.44).
       const res = await api('/api/v1/storeops/employees', { method: 'POST', body: JSON.stringify({ ...newEmp, phone: ph }) })
       setMsg(`Added ${newEmp.name}${notSavedNote(res)}`)
-      // §CORE-100: hand the new person into the guided employee flow instead of leaving them to
+      // §CORE-99: hand the new person into the guided employee flow instead of leaving them to
       // find it. The steps come from core/workflow_index through the registry, never from here.
       setAddedEmp(String((res as { employee_id?: string } | null)?.employee_id
                          || newEmp.employee_id || ''))

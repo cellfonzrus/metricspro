@@ -1,4 +1,4 @@
-"""§CORE-100 — "I just added this; what does it still need?", answered per ITEM and for every tenant.
+"""§CORE-99 — "I just added this; what does it still need?", answered per ITEM and for every tenant.
 
 THE DEFECT BEING PINNED (owner 2026-12-17), verbatim: *"all new addtions should have a work flow
 assigned to … where ever we have any new item to be introduced the next logical step should be wired

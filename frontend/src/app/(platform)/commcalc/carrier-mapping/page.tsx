@@ -36,7 +36,7 @@ export default function CarrierMappingPage() {
   const [add, setAdd] = useState({ raw_category: '', match_type: 'contains', component: 'COMMISSION', subtype: '', priority: '100' })
   const [cAdd, setCAdd] = useState({ name: '', code: '', is_default: false })
   const [msg, setMsg] = useState('')
-  // What was just added, so the ONE setup panel (§CORE-100) can say what this carrier still needs.
+  // What was just added, so the ONE setup panel (§CORE-99) can say what this carrier still needs.
   // A carrier with no category rule classifies none of its statement lines, and until 2026-12-17
   // the only thing that said so was nothing at all.
   const [addedCarrier, setAddedCarrier] = useState('')
@@ -199,7 +199,7 @@ export default function CarrierMappingPage() {
         {msg && <span style={{ fontSize: 13 }}>{msg}</span>}
       </div>
 
-      {/* §CORE-100: a carrier that was just added, and what it still needs before its money can be
+      {/* §CORE-99: a carrier that was just added, and what it still needs before its money can be
           classified, paid or reported. The panel declares nothing — the registry does. */}
       {addedCarrier ? <SetupNextSteps kind="carrier" itemId={addedCarrier}
         onDismiss={() => setAddedCarrier('')} /> : null}

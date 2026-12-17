@@ -1,4 +1,4 @@
-"""BUILD GATE — a new item leads into its setup, and that cannot quietly un-wire (§CORE-100).
+"""BUILD GATE — a new item leads into its setup, and that cannot quietly un-wire (§CORE-99).
 
 WHAT WAS ASKED FOR (owner 2026-12-17, verbatim)
 ───────────────────────────────────────────────

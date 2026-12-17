@@ -150,7 +150,7 @@ export default function EmailImportsPage() {
   const [srcReady, setSrcReady] = useState(true)
   const [srcDraft, setSrcDraft] = useState<any>(null)   // add/edit form for a data-source login
   const [srcMsg, setSrcMsg] = useState('')
-  // A login just CREATED here (never one edited), so the ONE setup panel (§CORE-100) can hand the
+  // A login just CREATED here (never one edited), so the ONE setup panel (§CORE-99) can hand the
   // operator the guided 'getting a report emailed in' flow for it — the owner's "give a link to set
   // up the email import path". The steps are the flow's own, read through the registry.
   const [addedSource, setAddedSource] = useState('')

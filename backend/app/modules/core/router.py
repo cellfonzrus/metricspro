@@ -35,7 +35,7 @@ from app.modules.core import auth_security as _sec
 from app.modules.core.safe_href import is_safe_href
 from app.modules.core import setup_fix as _setup_fix
 from app.modules.core import workflow_index as _workflow_index
-from app.modules.core import item_setup_flow as _item_setup   # §CORE-100 one home
+from app.modules.core import item_setup_flow as _item_setup   # §CORE-99 one home
 from app.modules.core import auth_header as _auth_header   # the Header-default truthiness one home
 from app.modules.core import role_home as _role_home   # THE answer to "where does this viewer land" (§CORE-56.10)
 from app.modules.core import auth_notify as _anotify
@@ -1977,7 +1977,7 @@ def fix_guide(key: str = "", origin: str = "", org_id: str = ORG_ID,
     return out
 
 
-# ── "You just added this — here is what it still needs" (owner 2026-12-17, index §CORE-100) ────────
+# ── "You just added this — here is what it still needs" (owner 2026-12-17, index §CORE-99) ────────
 #
 # Owner: *"all new addtions should have a work flow assigned to ... where ever we have any new item to
 # be introduced the next logical step should be wired into it and a flow chart shown to tell the user

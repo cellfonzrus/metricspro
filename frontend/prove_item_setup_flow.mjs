@@ -1,4 +1,4 @@
-// Proof harness — THE FLOW CHART FOR A THING YOU JUST ADDED (index §CORE-100).
+// Proof harness — THE FLOW CHART FOR A THING YOU JUST ADDED (index §CORE-99).
 //
 // Owner 2026-12-17: "where ever we have any new item to be introduced the next logical step should be
 // wired into it and a flow chart shown to tell the user what steps are required to complete the set

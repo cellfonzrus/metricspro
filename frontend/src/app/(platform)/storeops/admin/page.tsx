@@ -203,7 +203,7 @@ export default function StoreOpsAdminPage() {
       // here). Pay is set on HR → Employees & Pay; the reply still says if a field was not written (§19.44).
       const res = await api('/api/v1/storeops/employees', { method: 'POST', body: JSON.stringify({ ...newEmp, phone: ph }) })
       setMsg(`Added ${newEmp.name}${notSavedNote(res)}`)
-      // §CORE-100: what this person still needs is answered by the one registry, which hands employee
+      // §CORE-99: what this person still needs is answered by the one registry, which hands employee
       // setup to the guided flow rather than declaring a second list of its own steps.
       setAdded({ kind: 'employee',
                  id: String((res as { employee_id?: string } | null)?.employee_id || newEmp.employee_id || '') })
@@ -288,7 +288,7 @@ export default function StoreOpsAdminPage() {
     try {
       await api('/api/v1/storeops/stores', { method: 'POST', body: JSON.stringify({ ...newStore, monthly_target: Number(newStore.monthly_target) || 0 }) })
       setMsg(`Added ${newStore.store_code}`)
-      // §CORE-100: a store code on its own is not a store — no market, no carrier door, nobody in it.
+      // §CORE-99: a store code on its own is not a store — no market, no carrier door, nobody in it.
       setAdded({ kind: 'store', id: newStore.store_code.trim() })
       setNewStore({ store_code: '', address: '', market: '', monthly_target: '' })
       await loadAll()
@@ -394,7 +394,7 @@ export default function StoreOpsAdminPage() {
         {msg && <span style={{ fontSize: 13, marginLeft: 8 }}>{msg}</span>}
       </div>
 
-      {/* §CORE-100 — THE panel, for whichever kind this screen just added. It declares no step and no
+      {/* §CORE-99 — THE panel, for whichever kind this screen just added. It declares no step and no
           sentence: both come from core/item_setup_flow, so a kind registered later needs no edit here. */}
       {added.id ? <SetupNextSteps kind={added.kind} itemId={added.id}
         onDismiss={() => setAdded({ kind: '', id: '' })} /> : null}

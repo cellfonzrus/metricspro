@@ -1,4 +1,4 @@
-"""Integration (§CORE-100): `GET /core/item-setup` through the REAL app.
+"""Integration (§CORE-99): `GET /core/item-setup` through the REAL app.
 
 The unit proof pins the registry's decisions. This pins what a REAL request does with them:
 

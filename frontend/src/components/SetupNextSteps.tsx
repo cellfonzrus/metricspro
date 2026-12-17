@@ -9,7 +9,7 @@
 // THE DEFECT THIS ENDS. Every add-point used to finish at a sentence — "✅ Carrier added." — and the
 // person was alone with a thing that does not work yet. Fifteen screens, fifteen toasts, no next
 // step anywhere. Wording them one page at a time is the patchwork the house rules forbid, so there
-// is ONE panel and one registry (`core/item_setup_flow`, index §CORE-100) behind it: a page says WHICH
+// is ONE panel and one registry (`core/item_setup_flow`, index §CORE-99) behind it: a page says WHICH
 // KIND it just added and nothing else. It declares no step, no sentence and no order of its own, so
 // a kind registered next month reaches every screen that adds it without a page edit.
 //

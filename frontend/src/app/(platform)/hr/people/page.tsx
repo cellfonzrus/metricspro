@@ -24,7 +24,7 @@ export default function HRPeoplePage() {
   const [stores, setStores] = useState<Store[]>([])
   const [people, setPeople] = useState<any[]>([])
   const [msg, setMsg] = useState('')
-  // The person just added, so the ONE setup panel (§CORE-100) can say what they still need.
+  // The person just added, so the ONE setup panel (§CORE-99) can say what they still need.
   const [addedEmp, setAddedEmp] = useState('')
   const [tempPw, setTempPw] = useState('')
   const [busy, setBusy] = useState(false)
@@ -75,7 +75,7 @@ export default function HRPeoplePage() {
       // swallowed: the person was added, the rate was not.
       const payNote = notSavedNote(r)
       setMsg(`${payNote ? '⚠️' : '✅'} Saved ${f.name}${r.assigned_role ? ` → ${r.assigned_role}` : ''}${invMsg}${r.note ? ` — ${r.note}` : ''}${payNote}`)
-      // §CORE-100: adding the person is the FIRST step of employee setup, not the whole of it. The
+      // §CORE-99: adding the person is the FIRST step of employee setup, not the whole of it. The
       // panel reads the guided flow's own steps through the registry — no second list lives here.
       setAddedEmp(String(r.employee?.employee_id || ''))
       if (r.login?.temp_password) setTempPw(`${f.email.trim()} → ${r.login.temp_password}`)

@@ -59,7 +59,7 @@ export default function StoreSetupPage() {
   const [bulkBusy, setBulkBusy] = useState(false)
   const [loading, setLoading] = useState(true)
   const [msg, setMsg] = useState('')
-  // The store just added, so the ONE setup panel (§CORE-100) can say what it still needs.
+  // The store just added, so the ONE setup panel (§CORE-99) can say what it still needs.
   const [addedStore, setAddedStore] = useState('')
   const [upBusy, setUpBusy] = useState(false)
   // `closing_source: ''` = follow the company default. The owner's "selected at the time of setting up
@@ -220,7 +220,7 @@ export default function StoreSetupPage() {
         }
       }
       setMsg(`Added ${newStore.store_code}`)
-      // §CORE-100: a store code is not a store. Until it is in a market, matched to the carrier's door
+      // §CORE-99: a store code is not a store. Until it is in a market, matched to the carrier's door
       // and has somebody in it, it is invisible to the reports that are supposed to carry it.
       setAddedStore(newStore.store_code.trim())
       setNewStore({ store_code: '', address: '', market: '', monthly_target: '', timezone: '', closing_source: '' })

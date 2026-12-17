@@ -6,7 +6,7 @@
  * set up of that feature or kpi or import or employee or store etc"*.
  *
  * WHAT IS AND IS NOT DECIDED HERE. The steps, their order, their wording, whether each is done and
- * which one to resume at all come from `backend/app/modules/core/item_setup_flow` (index §CORE-100) —
+ * which one to resume at all come from `backend/app/modules/core/item_setup_flow` (index §CORE-99) —
  * the one home. This module turns that answer into boxes and arrows. Deriving the order or the
  * status in the browser as well would be two answers to one question, and the drift would land on a
  * chart that tells somebody their store is finished when it has no market.
