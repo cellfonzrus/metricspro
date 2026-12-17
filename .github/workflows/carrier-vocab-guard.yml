@@ -2145,7 +2145,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       - name: Run carrier vocabulary guard (+ the POS vocabulary axis, index §26.10, + the setup-internals axis, §19.36, + the infra-names axis, §19.39)
         working-directory: backend
@@ -2931,7 +2931,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       - name: Run the feed-vintage lock (a month-to-date carrier report filed under a month is frozen at whatever day it was pulled — October 2026's residual report was pulled on the 9th, so 38,519 of 45,510 rows carried a zero payout and MI read $34,766.13 against ~$130,000 either side, in silence. One PURE home, three distinct answers, the pull date actually selected, and the caveat on screen — owner report 2026-12-10, index §19.28b)
         working-directory: backend
@@ -2944,7 +2944,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       - name: Run the one-net-income lock (the P&L and the Account module publish one figure to the cent and the Gross Profit report published another, because it books no device cost at all; the books' net income is now QUOTED on that page, company-wide and per store, with the difference stated once — and "the newest stored statement of this month" went from five copies to one, the fifth of which read a period spelling the writer never stores and left the executive dashboard's P&L panel empty. Owner report 2026-12-12, index §58.9)
         working-directory: backend
@@ -2956,7 +2956,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       - name: Run the one-store-vocabulary lock (the three reports built their store pickers from three different things — this month's statements, this report's own rows, and nothing at all — so a store pickable on one did not exist on the next, and the Gross Profit page matched a pick against its rows by LEADING STREET NUMBER. All three now offer the org roster through the shared filter bar and match on one key space, and a filter that binds no store says so instead of printing $0.00. Owner report 2026-12-12, index §58.10)
         working-directory: backend
@@ -2969,7 +2969,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       # THIS HARNESS IMPORTS THE REAL `report_gates` AND `gp_report` and EXECUTES the fold, because
       # §M2 and §M19 are claims about what the decision ANSWERS, which no source-text check can make.
@@ -2988,7 +2988,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       # THE HARNESS IMPORTS EVERY REAL GATE AND EXECUTES IT, because §N5/§N6 are claims about what
       # each decision ANSWERS, which no source-text check can make. Those modules import fastapi, so
@@ -3112,7 +3112,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       - name: Run the manager-filter lock
         working-directory: backend
@@ -3337,7 +3337,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v4
         with: { node-version: "22" }
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       # The lock lives in THIS job, beside the gate it guards, rather than in the dependency-free
       # carrier-vocab-guard job above: a lock belongs with the thing it guards, and in a 94-step job
@@ -3374,7 +3374,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v4
         with: { node-version: "22" }
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       - name: "Run the frontend lint gate lock (index §CORE-02): the linter has ONE home, a workflow runs it with node_modules installed, its path filter covers frontend/**, and the config's rule sets, the ignores, the suppression ceiling and the pinned register cannot be relaxed to reach green"
         working-directory: backend
@@ -3394,7 +3394,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
@@ -3536,7 +3536,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
@@ -3604,7 +3604,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
@@ -3634,7 +3634,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       - name: The owner's personal name is not how a declaration is attributed (allowlist is explicit and non-stale; four occurrence kinds are exempt; negative control proves the sweep can go red)
         working-directory: backend
@@ -3655,7 +3655,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       - name: Run the plan-date selection lock (the one homes, the reported defect replayed, source-text locks per caller, and negative controls that prove the sweep can go red)
         working-directory: backend
@@ -3671,7 +3671,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       - name: Run the tier-display proof (select_top_tier, the distance to the top band, and the three answers — a KPI tenant's real score, a plan tenant's bands, and a plan with no bands saying so)
         working-directory: backend
@@ -3690,7 +3690,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       - name: Run the layout proof (the declaration's order and words, the join on rule identity, a declared item that earned nothing present at zero, an earned rule with no declaration reported, and the reconciliation stated out loud)
         working-directory: backend
@@ -3714,7 +3714,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
@@ -3728,7 +3728,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
@@ -3754,7 +3754,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
@@ -3768,7 +3768,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
@@ -3782,7 +3782,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
@@ -3796,7 +3796,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
@@ -3890,7 +3890,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
@@ -3917,7 +3917,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
@@ -3936,7 +3936,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
@@ -3957,7 +3957,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
@@ -3978,7 +3978,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
@@ -3997,7 +3997,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
@@ -4018,7 +4018,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
@@ -4082,7 +4082,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
@@ -4101,7 +4101,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
@@ -4122,7 +4122,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
@@ -4143,7 +4143,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
@@ -4163,7 +4163,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
@@ -4180,7 +4180,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
@@ -4204,7 +4204,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
@@ -4225,7 +4225,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
@@ -4266,7 +4266,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
@@ -4292,7 +4292,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
@@ -4349,7 +4349,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
@@ -4366,7 +4366,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
@@ -4381,7 +4381,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
@@ -4399,7 +4399,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
@@ -4419,7 +4419,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
@@ -4437,7 +4437,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
@@ -4470,7 +4470,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
@@ -4490,7 +4490,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
@@ -4510,7 +4510,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       - name: Run the schedule-from-history proof (the inference is stated and outward-rounded; relief is not a weekly commitment; one derivation, one destination table — index §14v)
         working-directory: backend
@@ -4528,7 +4528,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       - name: Run the notify send-identity proof (one home for the report's name; the history never shows a machine key — index §15.3)
         working-directory: backend
@@ -4546,7 +4546,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       - name: Run the send-outcome proof (a failure is reported with its recipient and its remedy, never as a count — index §NOTIFY-01)
         working-directory: backend
@@ -4564,7 +4564,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       - name: Run the send-record proof (an outbound email is recorded by the transport, and a bounce lands on that record — index §NOTIFY-02)
         working-directory: backend
@@ -4594,7 +4594,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
@@ -4619,7 +4619,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
@@ -4641,7 +4641,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
@@ -4667,7 +4667,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
@@ -4698,7 +4698,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
@@ -4722,7 +4722,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
@@ -4753,7 +4753,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       - name: Run the store-summary goal proof (neither table nor the export names a category, the goal is PICKED from the tenant's own axis, the opening goal is the axis's first entry rather than a literal, a figure the payload does not carry is a dash and a BLANK export cell never a zero, a rep cell prints that person's own goal even where no per-rep achieved figure exists, and the one home holds no category word at all - index COMMCALC-94)
         working-directory: backend
@@ -4776,7 +4776,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       # This proof drives the REAL `_exec_mtd` over a fake client, so it imports the commcalc router
       # and therefore fastapi. A no-deps job would die with ModuleNotFoundError before check one —
@@ -4829,7 +4829,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       - name: Run the one-home lock (the model family and the ordering catalog - index COMMCALC-49.11 / COMMCALC-49.12)
         working-directory: backend
@@ -4841,7 +4841,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       - name: Run the one-home lock (the velocity arithmetic and the device-line test, each written twice before this - index COMMCALC-49)
         working-directory: backend
@@ -4859,7 +4859,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       - uses: actions/setup-node@v4
       - name: Install the backend's dependencies
