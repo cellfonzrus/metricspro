@@ -128,3 +128,90 @@ export function kpiTargetLabel(target: number | null, kind: 'count' | 'rate' | n
   if (target === null || target === undefined) return null
   return 'target ' + target + (kind === 'rate' ? '%' : '')
 }
+
+
+// ── WHAT STILL HAS TO HAPPEN BEFORE THIS KPI CARRIES A FIGURE ───────────────────────────────────
+//
+// OWNER DIRECTIVE 2026-12-17: *"if the system pull the trade in report then it shoudl ask teh user
+// to map the new kpi added to data being pulled for the kpi so it is easy and we dont land in to the
+// manual issue, if the manual option is there it is great but it does not let it enter any value,
+// also for email it should give a link to set up the email import path - all new addtions should
+// have a work flow assigned to"*.
+//
+// THE DEFECT. Declaring a KPI was a dead end: the screen took a key, a label and a target and said
+// nothing about where the number would come from. The owner declared Trade-Ins and got a category
+// that could never fill — and nothing on any screen said so, because a metric nothing feeds reads
+// `no_data`, which is excluded from the met-count rather than failing. The next step was known to
+// the system all along (`auto_fed`, `source_mode`, the catalog of mappable columns); it was simply
+// never put in front of the person.
+//
+// This is PURE and says ONE thing: what this KPI needs next, in the person's words, with the place
+// to do it. The screen renders it; it does not work it out.
+
+export type KpiSetupState =
+  | 'fed'               // a column of the pulled report fills it — nothing to do
+  | 'mapping_unknown'   // mapped to a column this report does not carry
+  | 'needs_source'      // nothing fills it and nothing has been chosen
+  | 'manual'            // somebody types it in — and there is a place to do that
+  | 'email'             // it arrives by email import — which has to be set up
+
+export type KpiSetupStep = {
+  state: KpiSetupState
+  /** One sentence a person can act on. Never names a database column to a tenant. */
+  text: string
+  /** Where to go to finish it, or null when there is nothing to finish. */
+  href: string | null
+  linkText: string | null
+  /** True when this KPI will show “—” for everybody until somebody acts. */
+  blocking: boolean
+}
+
+/** Where a hand-entered KPI is typed, and where an email feed is wired. One spelling of each. */
+export const KPI_MANUAL_ENTRY_HREF = '/commcalc/kpi'
+export const KPI_EMAIL_IMPORT_HREF = '/commcalc/email-imports'
+
+export function kpiSetupStep(
+  metric: { metric_key?: string; label?: string | null; auto_fed?: boolean; feed_column?: string | null; source_mode?: string | null },
+  mappable: { key: string; label: string }[] | null | undefined,
+): KpiSetupStep {
+  const name = String(metric?.label || metric?.metric_key || 'This KPI')
+  const mapped = String(metric?.feed_column || '').trim()
+  const known = (mappable || []).find(m => m.key === mapped)
+  if (mapped && !known) {
+    // MISSING BEATS WRONG: the server refuses an unknown column on save, so this can only be a
+    // mapping made before the report changed shape. Say which one, never silently ignore it.
+    return {
+      state: 'mapping_unknown', blocking: true,
+      text: `${name} is mapped to a figure the imported report no longer carries, so it shows “—” for everybody. Pick another figure.`,
+      href: null, linkText: null,
+    }
+  }
+  if (mapped) {
+    return { state: 'fed', blocking: false, href: null, linkText: null,
+             text: `Fills automatically from “${known?.label}” on the imported report.` }
+  }
+  if (metric?.auto_fed) {
+    return { state: 'fed', blocking: false, href: null, linkText: null,
+             text: 'Fills automatically from the imported report.' }
+  }
+  const mode = String(metric?.source_mode || '').trim().toLowerCase()
+  if (mode === 'email') {
+    return {
+      state: 'email', blocking: true,
+      text: `${name} is set to arrive by email. Its import path has to be set up before any figure lands.`,
+      href: KPI_EMAIL_IMPORT_HREF, linkText: 'Set up the email import',
+    }
+  }
+  if (mode === 'manual') {
+    return {
+      state: 'manual', blocking: false,
+      text: `${name} is hand-entered. Type a value per store under Manual KPI entry.`,
+      href: KPI_MANUAL_ENTRY_HREF, linkText: 'Enter values',
+    }
+  }
+  return {
+    state: 'needs_source', blocking: true,
+    text: `Nothing fills ${name} yet, so it shows “—” for everybody. Map it to a figure on the imported report, or set it to hand entry or email.`,
+    href: null, linkText: null,
+  }
+}

@@ -164,3 +164,82 @@ def test_canonical_metric_key_never_raises():
     assert kf.canonical_metric_key(None) == ""
     assert kf.canonical_metric_key("") == ""
     assert kf.canonical_metric_key(123) == "123"
+
+
+# ── a KPI can be POINTED AT a column of the pulled report ───────────────────────────────────────
+# OWNER DIRECTIVE 2026-12-17: *"if the system pull the trade in report then it shoudl ask teh user to
+# map the new kpi added to data being pulled for the kpi so it is easy and we dont land in to the
+# manual issue"*.
+#
+# THE DEFECT IT ANSWERS. Which column fills a KPI was a map in CODE (`kpi_failing.REP_DLAR_COLUMNS` /
+# `STORE_KPI_COLUMNS`), so a tenant could declare a metric and had no way to say what fills it. The
+# KPI Definitions screen normalises a typed name to snake_case, so "Trade In" became `trade_in` and
+# the house map's `tradein` never matched — measured on the house org at 16:42:35Z on the day of the
+# directive. Spelling is now irrelevant: the tenant names the COLUMN, in config, never in code.
+#
+# RULE TWO holds. The house maps remain the default for every org; a declaration is a per-org CONFIG
+# ROW (`carrier_kpi_metric.feed_column`, migration 1170), not a branch in code.
+def test_with_nothing_declared_the_maps_are_the_house_maps():
+    """Byte-identical for every tenant that declares nothing — which is every tenant today."""
+    eff = cat.effective_column_maps(None)
+    assert eff["rep"] == kf.REP_DLAR_COLUMNS
+    assert eff["store"] == kf.STORE_KPI_COLUMNS
+    assert eff["ignored"] == ()
+
+
+def test_a_declared_rep_column_fills_a_metric_the_house_map_never_heard_of():
+    """The reported case: `trade_in`, declared by hand, pointed at the advocate report's own column."""
+    eff = cat.effective_column_maps({"trade_in": "trade_ins"})
+    assert eff["rep"]["trade_in"] == ("trade_ins",)
+    assert eff["ignored"] == ()
+    # and it does not disturb the metric the house map already fills
+    assert eff["rep"]["tradein"] == kf.REP_DLAR_COLUMNS["tradein"]
+
+
+def test_a_declared_store_column_lands_on_the_store_map():
+    eff = cat.effective_column_maps({"store_trade_ins": "total_trade_ins"})
+    assert eff["store"]["store_trade_ins"] == "total_trade_ins"
+    assert "store_trade_ins" not in eff["rep"]
+
+
+def test_a_declaration_overrides_the_house_column_for_that_metric_only():
+    eff = cat.effective_column_maps({"protect": "device_insurance_total"})
+    assert eff["rep"]["protect"] == ("device_insurance_total",)
+    assert eff["rep"]["atu"] == kf.REP_DLAR_COLUMNS["atu"]
+
+
+def test_a_column_the_report_does_not_carry_is_IGNORED_AND_NAMED_never_obeyed():
+    """MISSING BEATS WRONG. A column nobody publishes cannot fill anything, and silently accepting it
+    would leave a KPI that reads `no_data` forever while the screen showed a mapping. It is reported
+    so the surface can say which declaration it could not use."""
+    eff = cat.effective_column_maps({"trade_in": "not_a_column"})
+    assert "trade_in" not in eff["rep"]
+    assert eff["ignored"] == (("trade_in", "not_a_column"),)
+
+
+def test_an_identity_column_is_not_a_figure_and_cannot_be_mapped():
+    """`rep_name` says WHICH person, not how many of anything. Mapping a KPI to it would score a name."""
+    eff = cat.effective_column_maps({"trade_in": "rep_name"})
+    assert eff["ignored"] == (("trade_in", "rep_name"),)
+
+
+def test_the_mappable_columns_offered_are_the_catalog_itself():
+    """A picker can never offer a column the read does not return — the §COMMCALC-60 property."""
+    opts = cat.mappable_columns()
+    keys = {o["key"] for o in opts}
+    assert "trade_ins" in keys and "total_trade_ins" in keys
+    assert "rep_name" not in keys and "address" not in keys
+    assert {o["grain"] for o in opts} == {cat.GRAIN_REP, cat.GRAIN_STORE}
+    assert all(o["label"] and o["kind"] in (cat.COUNT, cat.RATE) for o in opts)
+
+
+def test_a_mapped_metric_is_auto_fed_and_carries_the_columns_unit():
+    eff = cat.effective_column_maps({"trade_in": "trade_ins"})
+    assert cat.metric_kind("trade_in", maps=eff) == cat.COUNT
+    assert cat.metric_kind("trade_in") is None          # ...and without the declaration, nothing
+
+
+def test_effective_column_maps_never_raises():
+    for bad in ("", 0, [], {"": "trade_ins"}, {"k": None}, {"k": 7}):
+        eff = cat.effective_column_maps(bad)
+        assert eff["rep"] and eff["store"]

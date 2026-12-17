@@ -9,6 +9,7 @@ import MyChargebacks from '@/components/MyChargebacks'
 import GoogleReviewsCard from '@/components/GoogleReviewsCard'
 import PaySimulatorWidget from '../commcalc/pay-simulator/_components/PaySimulatorWidget'
 import type { RepTierStanding } from '@/lib/tierDisplay'
+import { type KpiDefinitionSets } from '@/lib/kpi-columns'
 
 const sel: React.CSSProperties = { padding: '6px 10px', borderRadius: 8, border: '1px solid var(--border)', fontSize: 14, background: 'var(--surface)' }
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
@@ -30,6 +31,9 @@ export default function EmployeeDashboardPage() {
   const [repTargets, setRepTargets] = useState<any>(null)
   // this rep's own row from /rep-tier-targets (§COMMCALC-116)
   const [tierStanding, setTierStanding] = useState<RepTierStanding | null>(null)
+  // ...and the tenant's declared KPI set from the SAME read (§COMMCALC-135), so the rep's KPI bars
+  // are the KPIs this company measures rather than seven written into the widget.
+  const [kpiMetrics, setKpiMetrics] = useState<KpiDefinitionSets>(null)
   const [loading, setLoading] = useState(false)
   const periods = recentPeriods(14)
 
@@ -63,8 +67,11 @@ export default function EmployeeDashboardPage() {
         // so the name below only narrows a manager's read. A failure leaves the badge as a dash with
         // the server's own sentence — never the 100% the owner was shown.
         if (nm && per) api(`/api/v1/commcalc/rep-tier-targets/${encodeURIComponent(per)}?org_id=${ORG_ID}&rep=${encodeURIComponent(nm)}`)
-          .then((t: { reps?: RepTierStanding[] }) => setTierStanding((t?.reps || [])[0] || null))
-          .catch(() => setTierStanding(null))
+          .then((t: { reps?: RepTierStanding[]; kpi_metrics?: KpiDefinitionSets }) => {
+            setTierStanding((t?.reps || [])[0] || null)
+            setKpiMetrics(t?.kpi_metrics || null)
+          })
+          .catch(() => { setTierStanding(null); setKpiMetrics(null) })
       }).catch(console.error).finally(() => setLoading(false))
   }, [eid, period])
 
@@ -93,7 +100,7 @@ export default function EmployeeDashboardPage() {
         <div style={{ display: 'flex', justifyContent: 'center', padding: 60 }}><div className="spinner" /></div>
       ) : (
         <>
-          <EmployeeWidgets data={data} coach={coach} repTargets={repTargets} tierStanding={tierStanding} />
+          <EmployeeWidgets data={data} coach={coach} repTargets={repTargets} tierStanding={tierStanding} kpiMetrics={kpiMetrics} />
           {/* "My Chargebacks" is always the SIGNED-IN caller's own list (identity from token, never
               the picker's selection) — only render it while the picker is on the caller's own
               record, so it never reads like it belongs to whichever employee is being viewed. */}

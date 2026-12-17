@@ -186,17 +186,22 @@ def fe_keys(src, var):
     return keys, tgts
 
 
+# RE-PINNED 2026-12-17 (§COMMCALC-135), AND THE CLAIM IS NOW THE OPPOSITE ONE. These two checks used
+# to assert that each surface's own array scored EXACTLY the built-in seven with the house targets —
+# correct while a surface was ALLOWED to carry such an array, and it kept the copies honest. It also
+# locked in the real defect: a surface naming the seven cannot show an eighth, so a tenant that
+# declared trade-ins (the house org, 2026-12-17) saw the category nowhere, and a tenant that had
+# moved a target was shown the platform's number. Both arrays are deleted; the set and the bar now
+# come from the tenant's registry through `_kpi_definition_sets`. So the lock asks for their ABSENCE,
+# which is the stronger property — an array that comes back is caught whatever keys it holds.
 for path, src, var, name in ((KPI_PAGE, PAGE, "KPIS", "commcalc/kpi/page.tsx"),
                              (WIDGETS, WID, "KPIS", "EmployeeWidgets.impl.tsx")):
     keys, tgts = fe_keys(src, var)
-    # The SET is the fact; the ORDER of the columns on screen is presentation, and a page is free to
-    # put BYOD before Family Plan. Where order carries meaning — the pay dict — (b) pins it exactly.
-    check("(c) %s scores EXACTLY the built-in seven" % name,
-          keys is not None and sorted(keys) == sorted(KEYS),
-          ("missing: %s / extra: %s" % (sorted(set(KEYS) - set(keys or [])),
-                                        sorted(set(keys or []) - set(KEYS)))))
-    drift = {k: (tgts.get(k), DEFAULTS[k]) for k in DEFAULTS if k in tgts and tgts[k] != DEFAULTS[k]}
-    check("(c) %s default targets match the built-in set" % name, not drift, drift)
+    check("(c) %s carries NO hand-typed KPI list of its own" % name, keys is None,
+          sorted(keys or []))
+    check("(c) %s carries no hand-typed KPI target either" % name, not tgts, tgts)
+    # ...and it reads the declaration instead, or the absence above would just mean "no KPIs shown".
+    check("(c) %s reads the tenant's declared KPI set" % name, "repKpiColumns" in src)
 
 set_cols = set(re.findall(r"kpi_[a-z0-9]+_target", SET))
 check("(c) the Settings KPI tab edits exactly the built-in target columns",

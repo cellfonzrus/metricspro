@@ -349,7 +349,76 @@ COUNT = _ds.COUNT
 RATE = _ds.RATE
 
 
-def metric_kind(metric_key, grain=None):
+# ── A KPI CAN BE POINTED AT A COLUMN OF THE PULLED REPORT (owner 2026-12-17, index §COMMCALC-135) ─
+#
+# OWNER DIRECTIVE, verbatim: *"if the system pull the trade in report then it shoudl ask teh user to
+# map the new kpi added to data being pulled for the kpi so it is easy and we dont land in to the
+# manual issue"*.
+#
+# THE DEFECT IT ANSWERS. "Which column fills this KPI" lived only in `kpi_failing`'s maps — in CODE —
+# so a tenant could declare a metric on the KPI Definitions screen and had no way to say what feeds
+# it. The screen normalises a typed name to snake_case, so "Trade In" became `trade_in` while the
+# house map spells the same metric `tradein`; measured on the house org at 16:42:35Z on the day of
+# the directive, that declaration matched no column, every rep resolved `no_data`, and because
+# `score()` leaves no_data out of the met-count the category looked like a working KPI while nothing
+# could ever fill it. Spelling now decides nothing: the tenant names the COLUMN.
+#
+# RULE TWO IS KEPT. The house maps stay the default for every org; a declaration is a per-org CONFIG
+# ROW (`carrier_kpi_metric.feed_column`, migration 1170), never a branch in code and never a second
+# map. And the override flows into the scorer through `rep_kpi_values`'s own `rep_columns` /
+# `store_columns` arguments, which already exist — no money path changes shape to honour it.
+
+
+def mappable_columns(grain=None):
+    """Every column a KPI may be MAPPED to, for a picker. PURE, DERIVED.
+
+    IT IS THE CATALOG ITSELF, so a picker can never offer a column the read does not return — the
+    same property §COMMCALC-60 gave the filter picker. Identity columns are excluded by construction
+    (they are not figures: `rep_name` says WHICH person, and a KPI mapped to it would score a name).
+
+    Each entry: key, label, group, kind, grain — enough for a screen to group the list and say what
+    unit the figure is in, with no second declaration of any of it."""
+    out = []
+    for g in (GRAINS if grain is None else (grain,)):
+        for m in catalog(g):
+            out.append({"key": m["key"], "label": m["label"], "group": m["group"],
+                        "kind": m["kind"], "grain": g})
+    return tuple(out)
+
+
+def effective_column_maps(declarations=None):
+    """The house column maps with THIS ORG'S declared feed columns layered on ->
+    {"rep": {...}, "store": {...}, "ignored": ((metric_key, column), ...)}. PURE, never raises.
+
+    `declarations` is `{metric_key: feed_column}` from `carrier_kpi_metric.feed_column`. With nothing
+    declared the maps come back byte-identical to `kpi_failing`'s own, which is every tenant today.
+
+    MISSING BEATS WRONG (§19.26). A column this feed does not carry is IGNORED AND NAMED, never
+    obeyed: accepting it would leave a KPI reading `no_data` for ever while the screen showed a
+    mapping, which is the silence this whole change came out of. The caller reports `ignored` so a
+    person is told which declaration could not be used and why.
+
+    THE GRAIN COMES FROM THE COLUMN, not from the caller. A column of the advocate table feeds the
+    rep map and one of the store table feeds the store map, because that is where the value will be
+    read from — asking the declarer to also state the grain would be a second fact to get wrong."""
+    rep = dict(_kf.REP_DLAR_COLUMNS)
+    store = dict(_kf.STORE_KPI_COLUMNS)
+    ignored = []
+    rep_cols, store_cols = by_key(GRAIN_REP), by_key(GRAIN_STORE)
+    for key, col in (declarations or {}).items() if isinstance(declarations, dict) else ():
+        k, c = str(key or "").strip(), str(col or "").strip()
+        if not k or not c:
+            continue
+        if c in rep_cols:
+            rep[k] = (c,)
+        elif c in store_cols:
+            store[k] = c
+        else:
+            ignored.append((k, c))
+    return {"rep": rep, "store": store, "ignored": tuple(ignored)}
+
+
+def metric_kind(metric_key, grain=None, maps=None):
     """COUNT / RATE / None for a SCORED KPI metric_key — the unit a surface must render it in. PURE.
 
     THE REPORTED DEFECT (owner 2026-12-17). `commcalc/kpi/page.tsx` printed every scored KPI as
@@ -378,10 +447,15 @@ def metric_kind(metric_key, grain=None):
         return None
     if key in _kf.REP_DERIVED_RATES:
         return RATE
+    # `maps` is `effective_column_maps`'s answer when the caller has the org's declarations in hand,
+    # so a MAPPED metric is described in its column's unit exactly as a house one is. Omitted, the
+    # house maps answer — which is what every caller without an org in scope must get.
+    rep_map = (maps or {}).get("rep") or _kf.REP_DLAR_COLUMNS
+    store_map = (maps or {}).get("store") or _kf.STORE_KPI_COLUMNS
     want = (GRAIN_REP, GRAIN_STORE) if grain is None else (grain,)
     for g in want:
-        cols = (_kf.REP_DLAR_COLUMNS.get(key) or ()) if g == GRAIN_REP \
-            else ((_kf.STORE_KPI_COLUMNS.get(key),) if _kf.STORE_KPI_COLUMNS.get(key) else ())
+        cols = (rep_map.get(key) or ()) if g == GRAIN_REP \
+            else ((store_map.get(key),) if store_map.get(key) else ())
         entries = by_key(g)
         for col in cols:
             got = entries.get(col)

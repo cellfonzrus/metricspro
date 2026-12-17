@@ -12,6 +12,7 @@ import {
 // screen still exists for the roles that may run it, at `/commcalc/device-history`, which is its one
 // home. Pinned by `harness_rep_surface.py` §A21 (index §CORE-33.4).
 import { targetState } from '@/lib/target-state'
+import { repKpiColumns, type KpiDefinitionSets } from '@/lib/kpi-columns'
 import { useTargetAxis } from '@/lib/target-axis'
 import ScreenLink from '@/components/ScreenLink'
 import { kpiTierPct, tierBadge, tierBands, topTierBarPct, bandCountSentence, gateNote, gateWithheld, type RepTierStanding } from '@/lib/tierDisplay'
@@ -40,12 +41,13 @@ const shortPeriod = (p: string) => {
 // rep scored out of seven kept reading their card as six — the sibling the design-fix rule says to
 // find in the same change. It is measured at rep grain (rep_commissions.kpi_values), which is all
 // this widget reads, so it renders like any other; a rep with no value still shows as "no data".
-const KPIS = [
-  { k: 'atu', label: 'ATU', t: 55 }, { k: 'protect', label: 'Protect', t: 80 },
-  { k: 'boostapp', label: 'Carrier App', t: 65 },
-  { k: 'familyplan', label: 'Family', t: 45 }, { k: 'byod', label: 'BYOD', t: 35 },
-  { k: 'tmr3', label: '3MR', t: 70 }, { k: 'aal', label: 'AAL', t: 5 },
-]
+// THE REP'S OWN KPI BARS USED TO BE A LIST HERE — seven metrics with the house targets written out
+// (`{ k: 'atu', label: 'ATU', t: 55 }`). Deleted 2026-12-17, §COMMCALC-135, and it is the SIBLING of
+// the same defect on the KPI Metrics page: a tenant's eighth KPI was missing from a rep's own bars,
+// and a tenant who had moved a target was shown the platform's number rather than their own.
+//
+// The set now comes from `GET /rep-tier-targets/{period}`.kpi_metrics — the read that is ALREADY
+// scoped to the signed-in rep, so a rep's dashboard never asks an admin registry endpoint for it.
 
 // Commission earning components (what was earned, and for what).
 const COMP_LINES = [
@@ -111,8 +113,12 @@ type ReturnRow = {
   due_declared?: boolean
 }
 
-export default function EmployeeWidgets({ data, coach, repTargets, tierStanding }:
-  { data: any; coach: any; repTargets: any; tierStanding?: RepTierStanding | null }) {
+export default function EmployeeWidgets({ data, coach, repTargets, tierStanding, kpiMetrics }:
+  { data: any; coach: any; repTargets: any; tierStanding?: RepTierStanding | null
+    // The tenant's declared KPI set, from the SAME rep-scoped read `tierStanding` comes from
+    // (§COMMCALC-135). Absent → no bars rather than another tenant's seven: nothing declared means
+    // nothing identified, and a surface must say so rather than fall back to house words.
+    kpiMetrics?: KpiDefinitionSets }) {
   // The tenant's target axis for this period, so "My Targets" shows every category the rep is
   // actually measured on rather than the four sales ones.
   const { cats: targetCats } = useTargetAxis(String(data?.period || ''))
@@ -142,9 +148,15 @@ export default function EmployeeWidgets({ data, coach, repTargets, tierStanding 
   const reportCardPct = kpiTierPct({ tier: data?.report_card?.tier, tier_source: c?.tier_source })
 
   // kpi bars
-  const kpiData = KPIS.map(d => {
-    const v = (c?.kpi_values || data?.report_card?.kpi_values || {})[d.k]
-    return { name: d.label, value: v == null ? 0 : Number(v), target: d.t, has: v != null, met: v != null && v >= d.t }
+  // The bars: the tenant's declared KPIs, each against its own bar. A metric with no target is shown
+  // without one rather than against a bar of 0, which every value would "meet".
+  const kpiData = repKpiColumns(kpiMetrics, {}).map(col => {
+    const v = (c?.kpi_values || data?.report_card?.kpi_values || {})[col.key]
+    const t = col.target
+    return {
+      name: col.label, value: v == null ? 0 : Number(v), target: t ?? 0,
+      has: v != null, met: v != null && t != null && Number(v) >= t,
+    }
   })
 
   return (

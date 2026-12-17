@@ -14,7 +14,7 @@
 // which KPIs exist. `harness_dlar_metric_catalog.py` §D fails the build if the hand-typed array
 // returns.
 import { describe, expect, it } from 'vitest'
-import { formatKpiValue, kpiTargetLabel, repKpiColumns, type KpiDefinition } from '../kpi-columns'
+import { formatKpiValue, kpiSetupStep, kpiTargetLabel, repKpiColumns, type KpiDefinition } from '../kpi-columns'
 
 function def(over: Partial<KpiDefinition> = {}): KpiDefinition {
   return {
@@ -107,5 +107,57 @@ describe('formatting follows the declared unit, not the surface', () => {
     expect(kpiTargetLabel(55, 'rate')).toBe('target 55%')
     expect(kpiTargetLabel(3, 'count')).toBe('target 3')
     expect(kpiTargetLabel(null, 'rate')).toBeNull()
+  })
+})
+
+// THE NEXT STEP AFTER DECLARING A KPI (owner directive 2026-12-17). Declaring one used to be a dead
+// end — a key, a label, a target, and no word about where the number comes from. The owner declared
+// Trade-Ins and got a category nothing could fill, silently.
+describe('kpiSetupStep', () => {
+  const mappable = [{ key: 'trade_ins', label: 'Trade-Ins' }, { key: 'total_trade_ins', label: 'Trade-Ins' }]
+
+  it('says nothing has to be done when the platform already fills it', () => {
+    const s = kpiSetupStep({ metric_key: 'atu', auto_fed: true }, mappable)
+    expect(s.state).toBe('fed')
+    expect(s.blocking).toBe(false)
+  })
+
+  it('names the mapped figure in the words a person reads, never the column name', () => {
+    const s = kpiSetupStep({ metric_key: 'trade_in', feed_column: 'trade_ins', auto_fed: true }, mappable)
+    expect(s.state).toBe('fed')
+    expect(s.text).toContain('Trade-Ins')
+    expect(s.text).not.toContain('trade_ins')
+  })
+
+  it('is BLOCKING and explicit when nothing fills the KPI — the reported defect', () => {
+    const s = kpiSetupStep({ metric_key: 'trade_in', label: 'Trade Ins', auto_fed: false }, mappable)
+    expect(s.state).toBe('needs_source')
+    expect(s.blocking).toBe(true)
+    expect(s.text).toContain('Trade Ins')
+  })
+
+  it('sends a hand-entered KPI to the place values are typed', () => {
+    const s = kpiSetupStep({ metric_key: 'quota', label: 'Quota', auto_fed: false, source_mode: 'manual' }, mappable)
+    expect(s.state).toBe('manual')
+    expect(s.href).toBe('/commcalc/kpi')
+    expect(s.linkText).toBe('Enter values')
+  })
+
+  it('sends an email-fed KPI to the email import setup, and calls it unfinished', () => {
+    const s = kpiSetupStep({ metric_key: 'tablets', label: 'Tablets', auto_fed: false, source_mode: 'email' }, mappable)
+    expect(s.state).toBe('email')
+    expect(s.href).toBe('/commcalc/email-imports')
+    expect(s.blocking).toBe(true)
+  })
+
+  it('reports a mapping the report no longer carries instead of ignoring it', () => {
+    const s = kpiSetupStep({ metric_key: 'trade_in', feed_column: 'gone_away', auto_fed: false }, mappable)
+    expect(s.state).toBe('mapping_unknown')
+    expect(s.blocking).toBe(true)
+  })
+
+  it('does not fall over on a server that cannot offer a column list yet', () => {
+    expect(kpiSetupStep({ metric_key: 'x' }, null).state).toBe('needs_source')
+    expect(kpiSetupStep({}, []).text).toContain('This KPI')
   })
 })

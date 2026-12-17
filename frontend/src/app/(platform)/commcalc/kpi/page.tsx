@@ -635,6 +635,25 @@ type ManualMetric = { key: string; label: string }
 
 function ManualKpiSection({ period, stores }: { period: string; stores: any[] }) {
   const [metrics, setMetrics] = useState<ManualMetric[]>([])
+  // THE TENANT'S OWN STORES, not the ones the carrier happened to publish (owner 2026-12-17:
+  // *"if the manual option is there it is great but it does not let it enter any value"*).
+  //
+  // MEASURED, production, 2026-12-17: `commcalc.raw_dlar_store` has rows for ONE org — 246 for the
+  // house org and NONE for any other tenant. This grid listed its stores from that feed, so a tenant
+  // whose carrier publishes no store report had a hand-entry table with every column and NO ROWS:
+  // LuxeLink, with 20 stores and 17 hand-entered KPIs declared, and Vzone with 29, could not type a
+  // single value. The one feature that exists precisely for metrics no feed fills was reachable only
+  // where a feed already existed.
+  //
+  // So the roster decides, and the carrier's own addresses are UNIONED on top rather than replaced —
+  // a store that could be typed into yesterday must not lose its box because the roster spells it
+  // differently. `/commcalc/stores` is the existing per-org store list (no new endpoint).
+  const [roster, setRoster] = useState<any[]>([])
+  useEffect(() => {
+    api(`/api/v1/commcalc/stores?org_id=${ORG_ID}`)
+      .then((r: any) => setRoster(Array.isArray(r) ? r : (r?.rows || [])))
+      .catch(() => setRoster([]))
+  }, [])
   const [modes, setModes] = useState<Record<string, string>>({})
   const [rows, setRows] = useState<any[]>([])
   const [edits, setEdits] = useState<Record<string, string>>({})   // `${entity}|${metric}` -> value
@@ -663,9 +682,26 @@ function ManualKpiSection({ period, stores }: { period: string; stores: any[] })
   }
   useEffect(load, [period])
 
-  const storeList = stores
-    .map(s => ({ code: String(s.store_code || s.address || ''), label: String(s.address || s.location || s.store_code || '') }))
-    .filter(s => s.code)
+  // The entity a typed value is filed under is the store ADDRESS, because that is the string the pay
+  // row carries and the engine looks the value up by (`calculator._rep_actuals`). KNOWN LIMIT,
+  // measured 2026-12-17 and NOT fixed here: that lookup is an exact string match, and on the house
+  // org only 19 of 26 pay-row store strings equal a roster address, so some stores' hand-entered
+  // values do not reach their reps. That is a store-IDENTITY defect (the `store_identity_index` one
+  // home resolves exactly this and is not wired into the KPI actuals path) and it predates this
+  // grid — it is reported, never papered over here.
+  const storeList = (() => {
+    const out: { code: string; label: string }[] = []
+    const seen = new Set<string>()
+    const add = (code: unknown, label: unknown) => {
+      const c = String(code || '').trim()
+      if (!c || seen.has(c)) return
+      seen.add(c)
+      out.push({ code: c, label: String(label || c) })
+    }
+    for (const s of roster) add(s.store_address, s.store_address || s.store_code)
+    for (const s of stores) add(s.address || s.store_code, s.address || s.location || s.store_code)
+    return out
+  })()
 
   async function setMode(metric: string, mode: string) {
     setModes(m => ({ ...m, [metric]: mode }))
@@ -731,7 +767,7 @@ function ManualKpiSection({ period, stores }: { period: string; stores: any[] })
             </tr>
           </thead>
           <tbody>
-            {storeList.length === 0 && <tr><td colSpan={1 + metrics.length} style={{ padding: 12, color: 'var(--text3)' }}>No stores for this period yet.</td></tr>}
+            {storeList.length === 0 && <tr><td colSpan={1 + metrics.length} style={{ padding: 12, color: 'var(--text3)' }}>This company has no stores on its roster yet, so there is nothing to enter a value against. Add stores under Store Setup.</td></tr>}
             {storeList.map(s => (
               <tr key={s.code} style={{ borderTop: '1px solid var(--border)' }}>
                 <td style={{ padding: '4px 8px' }}>{s.label.substring(0, 40)}</td>

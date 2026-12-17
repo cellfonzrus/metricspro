@@ -434,7 +434,7 @@ def canonical_metric_key(metric_key):
     return hits[0] if len(hits) == 1 else typed
 
 
-def auto_fed(metric_key):
+def auto_fed(metric_key, maps=None):
     """Does this metric arrive on its own, or must somebody type it in?
 
     TRUE when the platform measures it without help — at rep grain (the pay engine writes it into
@@ -455,7 +455,13 @@ def auto_fed(metric_key):
     # the rep map — so the hand-entry grid would have offered a box for a figure the feed already
     # carries, and two numbers for one fact is how they disagree. REP_KPI_KEYS stays in the test
     # because the three store-only built-ins (familyplan / tmr3 / aal) are auto-fed through it.
-    return bool(k) and (k in REP_KPI_KEYS or k in REP_DLAR_COLUMNS or k in STORE_KPI_COLUMNS)
+    # `maps` is `dlar_metric_catalog.effective_column_maps`'s answer when the caller holds this org's
+    # own declarations (§COMMCALC-135). A metric the TENANT has pointed at a column of the pulled
+    # report is auto-fed exactly as a house one is — and without that argument the house maps answer,
+    # so every caller written before a KPI could be mapped is unmoved.
+    rep = (maps or {}).get("rep") or REP_DLAR_COLUMNS
+    store = (maps or {}).get("store") or STORE_KPI_COLUMNS
+    return bool(k) and (k in REP_KPI_KEYS or k in rep or k in store)
 
 
 GRAIN_REP, GRAIN_STORE, GRAIN_NONE = "rep", "store", None

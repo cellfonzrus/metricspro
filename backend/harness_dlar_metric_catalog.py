@@ -141,6 +141,77 @@ check("D2 the page carries no hand-typed store-column map (the fourth home)",
 check("D3 the page reads the catalog endpoint instead",
       "dlar-store-catalog" in _PSRC)
 
+# ── D4-D8. THE REP-GRAIN KPI ARRAY IS GONE TOO (owner 2026-12-17, index §COMMCALC-135) ───────────
+# The SIBLING of D2, and it survived D2 by five weeks. `storeKey` was one property of a seven-entry
+# array in this page; the REST of that array — the KPI keys, their labels, their target config
+# columns — went on deciding which KPIs a person could see, so trade-ins could be declared, landed on
+# the feed, scored by the pay engine and still be invisible. Shapes, not words, and each is an armed
+# negative control: putting any of them back turns this red.
+_KPI_ADMIN = (_ROOT.parent / "frontend" / "src" / "app" / "(platform)" / "admin" / "kpi-metrics"
+              / "page.tsx")
+_KSRC = _KPI_ADMIN.read_text("utf-8") if _KPI_ADMIN.exists() else ""
+_KCOLS = (_ROOT.parent / "frontend" / "src" / "lib" / "kpi-columns.ts")
+_KCSRC = _KCOLS.read_text("utf-8") if _KCOLS.exists() else ""
+
+
+def _code_only(src):
+    """Source with its comments removed, so this lock reads CODE and not prose about code.
+
+    THE TRAP, and it caught this very check on its first run: the note recording what was deleted
+    quotes the deleted shape verbatim (`repKey: 'atu'`), which is exactly what D4 searches for — so a
+    lock reading raw text fails on the comment that explains why it exists, and the only way to make
+    it pass is to stop explaining. Worse, it can go the other way and pass VACUOUSLY.
+
+    LINE COMMENTS FIRST, THEN BLOCKS. A `//` line containing `/*` would otherwise open a block that
+    swallows everything to the next `*/` — prose like "the /commcalc/* page" has eaten 123 lines of
+    real code here before and made the checks pass on an empty string."""
+    out = re.sub(r"(?m)^\s*//.*$", "", src)
+    out = re.sub(r"(?m)\s//[^\n]*$", "", out)
+    return re.sub(r"/\*.*?\*/", "", out, flags=re.S)
+
+
+_PCODE, _KCODE, _KCCODE = _code_only(_PSRC), _code_only(_KSRC), _code_only(_KCSRC)
+# The stripper must actually strip, or every check below passes on prose. Armed negative control.
+check("D3b the comment stripper removes comments and keeps code",
+      "repKey: 'atu'" in _PSRC and "repKey: 'atu'" not in _PCODE and "export default" in _PCODE)
+
+check("D4 the page carries no hand-typed map of KPI key -> kpi_values key",
+      not re.search(r"repKey\s*:", _PCODE))
+check("D5 the page carries no hand-typed map of KPI -> target config column",
+      not re.search(r"tcfg\s*:", _PCODE))
+# The seven metric keys as the deleted array spelled them. A page that names them again has its own
+# idea of which KPIs exist, whatever shape it writes them in.
+_KPI_KEY_WORDS = ("'boostapp'", "'familyplan'", "'tmr3'", '"boostapp"', '"familyplan"', '"tmr3"')
+check("D6 no KPI surface spells a metric key as a literal",
+      not any(w in _PCODE for w in _KPI_KEY_WORDS)
+      and not any(w in _KCCODE for w in _KPI_KEY_WORDS),
+      [w for w in _KPI_KEY_WORDS if w in _PCODE or w in _KCCODE])
+check("D7 the page reads the tenant's declared KPI set from the backend",
+      "carrier-kpi-metrics" in _PCODE and "repKpiColumns" in _PCODE)
+# A pending metric must reach the surface, or a KPI dated to a later month is invisible again — the
+# state the owner reported. The derivation is the one place that can drop it.
+check("D8 the declared-for-later set reaches the columns",
+      "pending" in _KCCODE and "effectiveFrom" in _KCCODE)
+
+print("── D9-D12. A DECLARED KPI SAYS WHERE ITS FIGURE COMES FROM ─────────────────────────────────")
+check("D9 the catalog answers which columns a KPI may be mapped to",
+      callable(getattr(cat, "mappable_columns", None))
+      and all(m["key"] not in cat.IDENTITY_COLUMNS + cat.REP_IDENTITY_COLUMNS
+              for m in cat.mappable_columns()))
+check("D10 a declaration layers over the house maps and never replaces the module's own",
+      cat.effective_column_maps(None)["rep"] == kf.REP_DLAR_COLUMNS
+      and cat.effective_column_maps({"x": "trade_ins"})["rep"]["x"] == ("trade_ins",))
+check("D11 the pay engine is handed the effective maps, not the house ones",
+      "_KPI_MAPS['rep']" in (_ROOT / "app" / "modules" / "commcalc" / "calculator.py").read_text("utf-8"))
+check("D12 the KPI definitions screen offers the next step, from the shared derivation",
+      "kpiSetupStep" in _KCODE and "mappable" in _KCODE)
+# The negative control for the whole family: a metric nothing fills must be SAYABLE, because the
+# reported defect was a category that filled nothing in silence.
+check("D13 a metric nothing fills is reported as not auto-fed",
+      kf.auto_fed("trade_in") is False and kf.auto_fed("tradein") is True)
+check("D14 a mapped metric is auto-fed through the declaration alone",
+      kf.auto_fed("trade_in", maps=cat.effective_column_maps({"trade_in": "trade_ins"})) is True)
+
 print("── E. SCORED-ness is the pay engine's fact, read not restated ──────────────────────────────")
 check("E1 the catalog's scored set IS kpi_failing's map",
       {m["key"]: m["scored"] for m in cat.catalog() if m["scored"]}
