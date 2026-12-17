@@ -34,7 +34,7 @@ export default function ActualHoursDrilldown({ employeeId, name, start, end, onC
 
   return (
     <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)', zIndex: 200, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-      <div onClick={e => e.stopPropagation()} className="card" style={{ maxWidth: 820, width: '100%', maxHeight: '85vh', overflow: 'auto', padding: 18 }}>
+      <div onClick={e => e.stopPropagation()} className="card" style={{ maxWidth: 820, width: '100%',  padding: 18 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 10 }}>
           <div>
             <h2 style={{ margin: 0, fontSize: 18 }}>⏱️ Actual hours — {data?.name || name || employeeId}</h2>

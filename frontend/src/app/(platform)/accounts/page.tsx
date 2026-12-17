@@ -479,7 +479,7 @@ function ScopeTable({ title, rows, period }: { title: string; rows: ScopeRow[]; 
   return (
     <div className="card" style={{ padding: 0, marginBottom: 18, overflow: 'hidden' }}>
       <div style={{ padding: '10px 16px', fontWeight: 700, fontSize: 13, borderBottom: '1px solid var(--border)' }}>{title}</div>
-      <div style={{ overflowX: 'auto' }}>
+      <div style={{  }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 760 }}>
           <thead>
             <tr style={{ fontSize: 11, color: 'var(--text2)', textTransform: 'uppercase' }}>

@@ -218,7 +218,7 @@ export default function RecoveryPage() {
             {status === 'recoverable' && <button className="btn btn-primary" disabled={!!busy || !recoveryRows.length} onClick={() => run('claim')}>{busy === 'claim' ? '…' : '📄 Generate claim'}</button>}
           </div>
         </div>
-        <div style={{ overflowX: 'auto' }}>
+        <div style={{  }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
             <thead><tr style={{ textAlign: 'left', color: 'var(--text3)', fontSize: 11 }}>
               <th style={{ padding: 6 }}>Store</th><th style={{ padding: 6 }}>Device</th><th style={{ padding: 6 }}>IMEI</th>

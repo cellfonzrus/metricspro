@@ -183,7 +183,7 @@ function SalesTab({ d }: { d: any }) {
         <Tile label="GP $" value={money(s.gp)} />
       </div>
 
-      <div style={{ ...panel, marginBottom: 12, overflowX: 'auto' }}>
+      <div style={{ ...panel, marginBottom: 12 }}>
         <div style={{ fontWeight: 700, marginBottom: 8 }}>Per event — one row per (store, date)</div>
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
           <thead><tr>
@@ -208,7 +208,7 @@ function SalesTab({ d }: { d: any }) {
         </table>
       </div>
 
-      <div style={{ ...panel, overflowX: 'auto' }}>
+      <div style={{ ...panel }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
           <div style={{ fontWeight: 700 }}>Every line, every field</div>
           <div style={{ fontSize: 12, color: 'var(--text2)' }}>
@@ -264,7 +264,7 @@ function RetentionTab({ d }: { d: any }) {
             <b>{d.latest_loaded_period}</b>.</div>}
       </div>
 
-      <div style={{ ...panel, marginBottom: 12, overflowX: 'auto' }}>
+      <div style={{ ...panel, marginBottom: 12 }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
           <thead><tr>
             {['Window', 'Lines', 'Active', 'Not active', 'Could not match', 'Retention', 'Why unmatched']
@@ -305,7 +305,7 @@ function RetentionTab({ d }: { d: any }) {
         ))}
       </div>
 
-      <div style={{ ...panel, marginBottom: 12, overflowX: 'auto' }}>
+      <div style={{ ...panel, marginBottom: 12 }}>
         <div style={{ fontWeight: 700, marginBottom: 8 }}>Still active now — per store</div>
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
           <thead><tr>{['Store', 'Lines', 'Active', 'Not active', 'Could not match', 'Retention']
@@ -325,7 +325,7 @@ function RetentionTab({ d }: { d: any }) {
         </table>
       </div>
 
-      <div style={{ ...panel, overflowX: 'auto' }}>
+      <div style={{ ...panel }}>
         <div style={{ fontWeight: 700, marginBottom: 8 }}>Subscriber feed coverage</div>
         <div style={{ fontSize: 12, color: 'var(--text2)', marginBottom: 8 }}>
           A month that was never loaded cannot answer a retention window. It is reported here rather

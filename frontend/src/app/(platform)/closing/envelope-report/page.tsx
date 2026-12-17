@@ -403,7 +403,7 @@ export default function EnvelopeReportPage() {
       {loading && <div style={{ padding: 24, color: 'var(--text3)' }}>Loading…</div>}
 
       {!loading && view === 'employees' && (
-        <div className="card" style={{ padding: 0, overflowX: 'auto' }}>
+        <div className="card" style={{ padding: 0 }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
             <thead>
               <tr style={{ borderBottom: '1px solid var(--border)', textAlign: 'left' }}>
@@ -470,7 +470,7 @@ export default function EnvelopeReportPage() {
       )}
 
       {!loading && view === 'envelopes' && (
-        <div className="card" style={{ padding: 0, overflowX: 'auto' }}>
+        <div className="card" style={{ padding: 0 }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
             <thead>
               <tr style={{ borderBottom: '1px solid var(--border)', textAlign: 'left' }}>

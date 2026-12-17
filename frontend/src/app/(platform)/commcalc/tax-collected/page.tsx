@@ -271,7 +271,7 @@ export default function TaxCollectedPage() {
           </div>
 
           {tender.length > 0 && (
-            <div className="card" style={{ padding: 0, overflow: 'auto', marginBottom: 16 }}>
+            <div className="card" style={{ padding: 0,  marginBottom: 16 }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 660 }}>
                 <thead><tr style={{ background: 'var(--surface2)', fontSize: 11, color: 'var(--text2)', textTransform: 'uppercase' }}>
                   <th style={{ textAlign: 'left', padding: '8px 12px' }}>How it was paid</th>
@@ -310,7 +310,7 @@ export default function TaxCollectedPage() {
           {rows.length === 0 ? (
             <div className="card" style={{ padding: 24, textAlign: 'center', color: 'var(--text3)' }}>No tax data for {rangeLabel}.</div>
           ) : (
-            <div className="card" style={{ padding: 0, overflow: 'auto' }}>
+            <div className="card" style={{ padding: 0 }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 820 }}>
                 <thead><tr style={{ background: 'var(--surface2)', fontSize: 11, color: 'var(--text2)', textTransform: 'uppercase' }}>
                   <th style={{ textAlign: 'left', padding: '8px 14px' }}>Store</th>

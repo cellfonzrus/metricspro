@@ -97,7 +97,7 @@ export const inputStyle: React.CSSProperties = {
 export function Table({ head, children }: { head: string[]; children: React.ReactNode }) {
   return (
     // Wide tables scroll inside their own container so the console body never scrolls sideways.
-    <div style={{ overflowX: 'auto' }}>
+    <div style={{  }}>
       <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.7 }}>
         <thead>
           <tr>{head.map(h => (

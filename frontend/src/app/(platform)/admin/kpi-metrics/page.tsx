@@ -4,6 +4,7 @@ import { api, ORG_ID } from '@/lib/client'
 import { useAuth } from '@/lib/auth-context'
 import { SetupNotice } from '@/lib/setupNotice'
 import { responsiveColumns, useNarrowViewport } from '@/lib/viewport'
+import { kpiSetupStep } from '@/lib/kpi-columns'
 import SetupNextSteps from '@/components/SetupNextSteps'
 
 // KPI DEFINITIONS — the platform-wide registry (owner 2026-09-25: "create a KPI dashboard, which
@@ -45,7 +46,14 @@ type Metric = {
   is_active?: boolean
   source_mode?: string | null
   effective_from?: string | null
+  /** The column of the pulled report that fills this KPI (migration 1171, §COMMCALC-136). */
+  feed_column?: string | null
+  /** The server's answer to "does anything fill this", house map and mapping together. */
+  auto_fed?: boolean
 }
+
+/** One entry of `GET /carrier-kpi-metrics`.mappable — a figure the imported report publishes. */
+type MappableColumn = { key: string; label: string; group: string; kind: string; grain: string }
 
 // The nil carrier = "this org's default set", the shape mig 060 seeds. A row against a real carrier
 // id overrides the default for that carrier only.
@@ -91,6 +99,13 @@ export default function KpiMetricsAdminPage() {
   // and answers; an older server that does not send the flag is treated as unable, so the field is
   // hidden rather than typed into and lost.
   const [datedReady, setDatedReady] = useState(false)
+  // CAN A MAPPING BE STORED YET (mig 1171)? Same reason as `datedReady`: a picker whose choice cannot
+  // be saved is worse than no picker. An older server that does not send the flag is treated as
+  // unable, so the column still SAYS what is missing — it just cannot offer the fix inline.
+  const [feedReady, setFeedReady] = useState(false)
+  // The figures the imported report publishes, from the backend's own catalog, so this screen can
+  // never offer a column the report does not carry (§COMMCALC-60's property, §COMMCALC-136's use).
+  const [mappable, setMappable] = useState<MappableColumn[]>([])
 
   // The fetch runs in the effect and sets state only in its callbacks; `load()` (Reload / after a save)
   // shows the spinner and bumps `tick` to re-run it. A late answer for a previous org is dropped.
@@ -98,12 +113,14 @@ export default function KpiMetricsAdminPage() {
   useEffect(() => {
     let alive = true
     api(`/api/v1/commcalc/carrier-kpi-metrics?org_id=${encodeURIComponent(orgId)}`)
-      .then((r: Metric[] | { metrics?: Metric[]; rows?: Metric[]; ready?: boolean; dated_ready?: boolean } | null) => {
+      .then((r: Metric[] | { metrics?: Metric[]; rows?: Metric[]; ready?: boolean; dated_ready?: boolean; feed_ready?: boolean; mappable?: MappableColumn[] } | null) => {
         if (!alive) return
         setErr('')
         setRows(Array.isArray(r) ? r : (r?.metrics || r?.rows || []))
         setReady(Array.isArray(r) ? true : r?.ready !== false)
         setDatedReady(!Array.isArray(r) && r?.dated_ready === true)
+        setFeedReady(!Array.isArray(r) && r?.feed_ready === true)
+        setMappable(Array.isArray(r) ? [] : (r?.mappable || []))
       })
       .catch((e: unknown) => { if (alive) setErr(e instanceof Error ? e.message : String(e)) })
       .finally(() => { if (alive) setLoading(false) })
@@ -224,6 +241,11 @@ export default function KpiMetricsAdminPage() {
             <thead>
               <tr>
                 <th>Key</th><th>Label (what people read)</th>
+                {/* WHERE THE NUMBER COMES FROM, and what is still missing (owner 2026-12-17,
+                    §COMMCALC-136). Declaring a KPI used to end here, so a category could exist that
+                    nothing could ever fill — silently, because a metric with no value reads no_data
+                    and no_data is left out of the met-count rather than failing. */}
+                <th>Where the figure comes from</th>
                 <th style={{ textAlign: 'right' }}>Default target</th>
                 <th>Per-period target column</th>
                 {datedReady && <th>Scored from</th>}
@@ -238,6 +260,10 @@ export default function KpiMetricsAdminPage() {
                   <td style={cell}>
                     <input className="input" defaultValue={m.label} style={{ maxWidth: 260 }}
                            onBlur={e => { const v = e.target.value.trim(); if (v && v !== m.label) save({ ...m, label: v }) }} />
+                  </td>
+                  <td style={cell}>
+                    <SetupStepCell metric={m} mappable={mappable} feedReady={feedReady}
+                                   onMap={col => save({ ...m, feed_column: col })} busy={busy} />
                   </td>
                   <td style={{ ...cell, textAlign: 'right' }}>
                     <input className="input" defaultValue={m.target_default ?? ''} style={{ width: 90, textAlign: 'right' }}
@@ -327,6 +353,83 @@ export default function KpiMetricsAdminPage() {
           text and can be changed at any time without touching anything that reads the key.
         </div>
       </div>
+    </div>
+  )
+}
+
+
+// ── WHERE THIS KPI'S FIGURE COMES FROM, AND WHAT IS STILL MISSING (owner 2026-12-17, §COMMCALC-136)
+//
+// OWNER DIRECTIVE, verbatim: *"if the system pull the trade in report then it shoudl ask teh user to
+// map the new kpi added to data being pulled for the kpi so it is easy and we dont land in to the
+// manual issue, if the manual option is there it is great but it does not let it enter any value,
+// also for email it should give a link to set up the email import path - all new addtions should
+// have a work flow assigned to"*.
+//
+// WHAT THIS CELL IS. The answer to "is this KPI finished", in one sentence, with the place to finish
+// it. MEASURED, house org, 2026-12-17 16:42:35Z: a Trade-Ins KPI was declared here and filled nothing
+// — the key the screen produced (`trade_in`, normalised from what was typed) is not the key the feed
+// map carries, so no column matched, every rep read `no_data`, and because no_data is excluded from
+// the met-count rather than failing, nothing anywhere complained. This cell makes that state
+// impossible to miss and, where the report carries a suitable figure, fixable in one click.
+//
+// THE PICKER OFFERS THE BACKEND'S OWN CATALOG, so it can never name a column the read does not
+// return, and it never offers an identity column (`rep_name` says WHICH person; a KPI mapped to it
+// would score a name). The verdict itself is `kpiSetupStep`, shared and unit-tested, because the
+// same question is asked on the KPI Metrics page and two answers would drift.
+function SetupStepCell({ metric, mappable, feedReady, onMap, busy }: {
+  metric: Metric
+  mappable: MappableColumn[]
+  feedReady: boolean
+  onMap: (col: string) => void
+  busy: boolean
+}) {
+  const step = kpiSetupStep(metric, mappable)
+  const colour = step.state === 'fed' ? 'var(--text3)'
+    : step.blocking ? 'var(--amber)' : 'var(--text2)'
+  // Grouped by which report publishes the figure, in the catalog's own order, so a person picking
+  // for a per-person KPI is not offered a store total by accident.
+  const grains: { id: string; label: string }[] = [
+    { id: 'rep', label: 'Per-person report' }, { id: 'store', label: 'Per-store report' },
+  ]
+  return (
+    <div style={{ maxWidth: 300 }}>
+      <div style={{ fontSize: 11.5, color: colour, lineHeight: 1.35 }}>{step.text}</div>
+      {step.href && step.linkText && (
+        <a href={step.href} style={{ fontSize: 11, color: 'var(--accent)' }}>{step.linkText} →</a>
+      )}
+      {/* The fix, inline, for the one state a mapping can fix. Offered when the KPI has no source and
+          when a stale mapping must be repointed — not when something already fills it, where a picker
+          would invite somebody to break a working KPI. */}
+      {(step.state === 'needs_source' || step.state === 'mapping_unknown') && (
+        feedReady ? (
+          <select className="input" style={{ fontSize: 11, marginTop: 4, maxWidth: 290 }} disabled={busy}
+                  value={metric.feed_column || ''} onChange={e => onMap(e.target.value)}>
+            <option value="">Map to a figure on the imported report…</option>
+            {grains.map(g => {
+              const opts = mappable.filter(c => c.grain === g.id)
+              if (opts.length === 0) return null
+              return (
+                <optgroup key={g.id} label={g.label}>
+                  {opts.map(c => (
+                    <option key={g.id + ':' + c.key} value={c.key}>
+                      {c.label}{c.kind === 'rate' ? ' (%)' : ''}
+                    </option>
+                  ))}
+                </optgroup>
+              )
+            })}
+          </select>
+        ) : (
+          // SAY WHAT IS MISSING, never show a control that cannot save. The sentence names no
+          // database internals: which migration to run is an administrator's business, not a
+          // tenant's, and the API boundary already decides who hears that detail.
+          <div style={{ fontSize: 11, color: 'var(--text3)', marginTop: 3 }}>
+            Mapping a KPI to a report figure needs one setup step on this company before it can be
+            saved here.
+          </div>
+        )
+      )}
     </div>
   )
 }

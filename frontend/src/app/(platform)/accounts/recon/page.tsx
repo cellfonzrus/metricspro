@@ -164,7 +164,7 @@ export default function ReconPage() {
 
           <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
             <div style={{ padding: '10px 16px', fontWeight: 700, fontSize: 13, borderBottom: '1px solid var(--border)' }}>By store (per-store MI/ATU attributed by rep — best-effort)</div>
-            <div style={{ overflowX: 'auto' }}>
+            <div style={{  }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 640 }}>
                 <thead>
                   <tr style={{ fontSize: 11, color: 'var(--text2)', textTransform: 'uppercase' }}>

@@ -216,7 +216,7 @@ export default function ServicePlansSection() {
           No service plans yet — add your carriers&apos; plans so the activation form can auto-fill fees and contract fields.
         </div>
       ) : (
-        <div style={{ overflowX: 'auto' }}>
+        <div style={{  }}>
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead>
               <tr style={{ background: 'var(--surface2)' }}>

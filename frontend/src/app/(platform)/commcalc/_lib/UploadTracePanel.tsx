@@ -45,7 +45,7 @@ export function UploadTracePanel({ period, uploadType, onClose }:
 
   return (
     <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)', zIndex: 1100, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-      <div onClick={e => e.stopPropagation()} className="card" style={{ background: 'var(--surface)', borderRadius: 12, padding: 20, width: 'min(960px,98vw)', maxHeight: '90vh', overflowY: 'auto' }}>
+      <div onClick={e => e.stopPropagation()} className="card" style={{ background: 'var(--surface)', borderRadius: 12, padding: 20, width: 'min(960px,98vw)',  overflowY: 'auto' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
           <div style={{ fontSize: 16, fontWeight: 700 }}>🔎 Where are my rows? · upload trace</div>
           <button className="btn btn-secondary" style={{ padding: '2px 10px' }} onClick={onClose}>✕</button>
@@ -76,7 +76,7 @@ export function UploadTracePanel({ period, uploadType, onClose }:
             likely landed under a DIFFERENT org — check the org shown above matches the tenant you expect.
           </div>
         ) : (
-          <div style={{ overflowX: 'auto' }}>
+          <div style={{  }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
               <thead><tr style={{ background: 'var(--surface2)' }}>
                 {['When', 'Source', 'Type', 'Table', 'In→Saved', 'Status', 'Days / Periods', 'Detail'].map(h =>

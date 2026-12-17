@@ -494,7 +494,7 @@ export default function SalesReportPage() {
       {/* Transaction drill-down */}
       {drill && (
         <div onClick={() => setDrill(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-          <div onClick={e => e.stopPropagation()} className="card" style={{ background: 'var(--surface)', borderRadius: 12, padding: 20, width: 'min(820px,97vw)', maxHeight: '88vh', overflowY: 'auto' }}>
+          <div onClick={e => e.stopPropagation()} className="card" style={{ background: 'var(--surface)', borderRadius: 12, padding: 20, width: 'min(820px,97vw)',  overflowY: 'auto' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, marginBottom: 8 }}>
               <div>
                 <div style={{ fontSize: 16, fontWeight: 700 }}>{drill.store} · {drill.salesperson}</div>
@@ -539,7 +539,7 @@ export default function SalesReportPage() {
                         <span style={{ fontSize: 14, fontWeight: 700 }}>{fmt(t.total)}</span>
                       </div>
                       {open && (
-                        <div style={{ borderTop: '1px solid var(--border)', overflowX: 'auto' }}>
+                        <div style={{ borderTop: '1px solid var(--border)' }}>
                           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
                             <thead><tr style={{ background: 'var(--surface2)' }}>
                               {['Department', 'Category', 'Contract', 'Product', 'MDN', 'Serial', 'Price', 'GP'].map(h =>
@@ -628,7 +628,7 @@ export default function SalesReportPage() {
           blank-CT activation rule for. Read-only; the SAME classifier the banner uses. */}
       {unmOpen && (
         <div onClick={() => setUnmOpen(false)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-          <div onClick={e => e.stopPropagation()} className="card" style={{ background: 'var(--surface)', borderRadius: 12, padding: 20, width: 'min(860px,97vw)', maxHeight: '88vh', overflowY: 'auto' }}>
+          <div onClick={e => e.stopPropagation()} className="card" style={{ background: 'var(--surface)', borderRadius: 12, padding: 20, width: 'min(860px,97vw)',  overflowY: 'auto' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
               <div style={{ fontSize: 16, fontWeight: 700 }}>🔎 Unmatched activation candidates</div>
               <button className="btn btn-secondary" style={{ padding: '2px 10px' }} onClick={() => setUnmOpen(false)}>✕</button>
@@ -647,7 +647,7 @@ export default function SalesReportPage() {
                 <div style={{ fontSize: 12, color: 'var(--text3)', marginBottom: 8 }}>
                   <b>{unm.counts?.blank_ct_unrecovered ?? 0}</b> unmatched transaction(s) · grouped by the fields a rule matches on (most frequent first). The counts here reconcile with the report banner.
                 </div>
-                <div style={{ overflowX: 'auto', border: '1px solid var(--border)', borderRadius: 8 }}>
+                <div style={{  border: '1px solid var(--border)', borderRadius: 8 }}>
                   <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
                     <thead>
                       <tr style={{ background: 'var(--surface2)', textAlign: 'left' }}>

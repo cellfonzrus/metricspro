@@ -339,7 +339,7 @@ export default function ProcessorLedgerPage() {
           No processor money movements for {rangeLabel}{fStores.length || fMarkets.length || fTypes.length || fCats.length ? ' with these filters' : ''}.
         </div>
       ) : (
-        <div className="card" style={{ padding: 0, overflow: 'auto' }}>
+        <div className="card" style={{ padding: 0 }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 760 }}>
             <thead><tr style={{ background: 'var(--surface2)', fontSize: 11, color: 'var(--text2)', textTransform: 'uppercase' }}>
               {['Date', 'Transaction type', 'Category', 'Debits', 'Credits', 'Net', 'Rows'].map(h =>

@@ -1654,6 +1654,10 @@ FACTS: dict[str, dict] = {
             'app/modules/commcalc/b2b_sweep.py': ('_sid_fold',),
             'app/modules/commcalc/epay_sweep.py': ('_squash_key',),
             'app/modules/commcalc/flags.py': ('_sid',),
+            # §COMMCALC-136 (2026-12-17): a typed metric key is folded for COMPARISON only, and the
+            # accents come off here first — `str.isalnum()` is True for 'í', so an alnum-only fold of
+            # its own would keep an accented spelling apart from its plain twin.
+            'app/modules/commcalc/kpi_failing.py': ('_fold_accents',),
             'app/modules/commcalc/gp_report.py': ('_sid',),
             'app/modules/commcalc/router.py': ('_sid_pairs', '_store_identity'),
             'app/modules/commcalc/vidapay_sweep.py': ('_sid_fold',),

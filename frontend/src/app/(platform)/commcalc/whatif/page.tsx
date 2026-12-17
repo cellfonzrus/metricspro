@@ -593,7 +593,7 @@ function ClassLegSwap({ swap, mode, note, wiring }: { swap: any; mode?: string; 
             {pending.length} product name(s) flagged AMBIGUOUS are still unconfirmed, so they classify nothing and their dollars sit in “not classified”: {pending.map((a2: any) => a2.product_name).join(' · ')}
           </p>
         )}
-        <div style={{ overflowX: 'auto' }}>
+        <div style={{  }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
             <thead><tr style={{ borderBottom: '2px solid var(--border)' }}>
               <th style={{ ...th, textAlign: 'left' }}>Month</th>
@@ -627,7 +627,7 @@ function ClassLegSwap({ swap, mode, note, wiring }: { swap: any; mode?: string; 
           </table>
         </div>
         {!!(swap.by_class || []).length && (
-          <div style={{ marginTop: 12, overflowX: 'auto' }}>
+          <div style={{ marginTop: 12 }}>
             <div style={{ fontSize: 11, textTransform: 'uppercase', color: 'var(--text3)', fontWeight: 700, marginBottom: 6 }}>By product class</div>
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
               <thead><tr style={{ borderBottom: '2px solid var(--border)' }}>
@@ -682,7 +682,7 @@ function SourceSwap({ swap }: { swap: any }) {
           <b>Old:</b> {swap.old_source}<br /><b>New:</b> {swap.new_source}<br />
           Residual and airtime margin are not compared — the swap does not touch them.
         </p>
-        <div style={{ overflowX: 'auto' }}>
+        <div style={{  }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
             <thead><tr style={{ borderBottom: '2px solid var(--border)' }}>
               <th style={{ ...th, textAlign: 'left' }}>Month</th>

@@ -273,7 +273,7 @@ export default function PurchaseOrdersHubPage() {
           <ExportButtons payload={buildPayload} compact />
           <SendReportButton exportPayload={buildPayload} title="Proposed Purchase Order" compact />
         </div>
-        <div className="table-wrapper" style={{ maxHeight: 420, overflow: 'auto' }}>
+        <div className="table-wrapper" style={{ maxHeight: 420 }}>
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead><tr>
               <th style={th}>Store</th><th style={th}>Device Model</th>

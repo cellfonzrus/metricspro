@@ -151,7 +151,7 @@ function ItemRows({ item, columns }: { item: ReviewItem; columns?: ItemColumn[] 
   const rows = sorted.slice(0, 25)
   if (!cols.length) return null
   return (
-    <div style={{ marginTop: 10, overflowX: 'auto' }}>
+    <div style={{ marginTop: 10 }}>
       <table style={{ borderCollapse: 'collapse', width: '100%' }}>
         <thead><tr>{cols.map((c, j) => (
           <SortableTh key={c.heading} field={String(j)} sort={sort} onSort={toggle} style={head}>

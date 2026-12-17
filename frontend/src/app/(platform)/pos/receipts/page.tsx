@@ -265,7 +265,7 @@ export default function ReceiptImportPage() {
           </div>
         )}
         {rebuiltNote && <div style={{ marginTop: 8, fontSize: 12, color: 'var(--text2)' }}>{rebuiltNote}</div>}
-        <div className="table-wrapper" style={{ overflowX: 'auto', marginTop: 10 }}>
+        <div className="table-wrapper" style={{  marginTop: 10 }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, minWidth: 860 }}>
             <thead><tr style={{ textAlign: 'left', color: 'var(--text2)' }}>
               <th style={{ padding: 6 }}>Date</th><th style={{ padding: 6 }}>Store</th><th style={{ padding: 6 }}>Invoice #</th>
@@ -348,7 +348,7 @@ export default function ReceiptImportPage() {
           </div>
 
           {/* items */}
-          <div style={{ overflowX: 'auto' }}>
+          <div style={{  }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12, minWidth: 640 }}>
               <thead>
                 <tr>{(doc.columns || []).map(c => (
@@ -408,7 +408,7 @@ export default function ReceiptImportPage() {
         <input placeholder="Search IMEI, phone, or customer…" value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => e.key === 'Enter' && search()} style={{ ...input, maxWidth: 320 }} />
         <button className="btn btn-primary" onClick={search}>Search</button>
       </div>
-      <div className="table-wrapper" style={{ overflowX: 'auto' }}>
+      <div className="table-wrapper" style={{  }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, minWidth: 800 }}>
           <thead><tr style={{ textAlign: 'left', color: 'var(--text2)' }}>
             <th style={{ padding: 6 }}>POS</th><th style={{ padding: 6 }}>Invoice #</th><th style={{ padding: 6 }}>Customer</th>

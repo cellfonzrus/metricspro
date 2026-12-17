@@ -1793,7 +1793,7 @@ export default function PosSalesPage() {
           </div>
 
           {/* Transactions table */}
-          <div className="table-wrapper" style={{ overflowX: 'auto', marginBottom: 14 }}>
+          <div className="table-wrapper" style={{  marginBottom: 14 }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12, minWidth: 900 }}>
               <thead>
                 <tr style={{ background: 'var(--surface2)', borderBottom: '1px solid var(--border)' }}>
@@ -1832,7 +1832,7 @@ export default function PosSalesPage() {
 
           {/* Bottom detail — Items */}
           {selectedSale && (
-            <div className="table-wrapper" style={{ overflowX: 'auto' }}>
+            <div className="table-wrapper" style={{  }}>
               <div style={{ padding: '8px 16px', fontSize: 12, fontWeight: 700, background: 'var(--surface2)', borderBottom: '1px solid var(--border)' }}>
                 Items — Transaction #{selectedSale.transaction_id}
               </div>

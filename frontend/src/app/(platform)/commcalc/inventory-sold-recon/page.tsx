@@ -219,7 +219,7 @@ function Section({ title, empty, rows, showDetails, showPairing }:
           ✅ {empty}<span style={{ opacity: 0.8 }}>Checked against the sales file currently loaded.</span>
         </div>
       ) : (
-        <div style={{ overflowX: 'auto' }}>
+        <div style={{  }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
             <thead>
               <tr style={{ textAlign: 'left', color: 'var(--text3)' }}>

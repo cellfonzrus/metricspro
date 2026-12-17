@@ -1,4 +1,4 @@
-"""WHAT THE PUBLISHED API MAP MAY CARRY — ONE HOME (index §CORE-100).
+"""WHAT THE PUBLISHED API MAP MAY CARRY — ONE HOME (index §CORE-101).
 
 OWNER DIRECTIVE 2026-12-17, answering the access probe's run-351 card: *strip the internal notes,
 keep the route list.*

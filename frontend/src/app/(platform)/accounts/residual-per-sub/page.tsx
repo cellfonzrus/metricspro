@@ -271,7 +271,7 @@ export default function ResidualPerSubPage() {
           </div>
 
           {/* Matrix table */}
-          <div style={{ overflowX: 'auto', background: 'var(--c-bg-ffffff)', border: '1px solid var(--border)', borderRadius: 12 }}>
+          <div style={{  background: 'var(--c-bg-ffffff)', border: '1px solid var(--border)', borderRadius: 12 }}>
             {cw.dirty && <div style={{ padding: '4px 10px', fontSize: 11, color: 'var(--text3)' }}><button className="btn" style={{ padding: '2px 8px', fontSize: 11 }} onClick={cw.resetAll}>↺ Reset column widths</button> <span>drag a column edge to resize · double-click to auto-fit</span></div>}
             <table style={{ borderCollapse: 'collapse', width: '100%', tableLayout: 'auto' }}>
               <colgroup>

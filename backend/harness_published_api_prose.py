@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""THE PUBLISHED API MAP CARRIES NO INTERNAL PROSE — DB-free lock (index §CORE-100).
+"""THE PUBLISHED API MAP CARRIES NO INTERNAL PROSE — DB-free lock (index §CORE-101).
 
 OWNER DIRECTIVE 2026-12-17, answering the access probe's run-351 card: *strip the internal notes,
 keep the route list.*

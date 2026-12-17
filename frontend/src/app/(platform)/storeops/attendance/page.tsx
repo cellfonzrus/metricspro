@@ -276,7 +276,7 @@ export default function AttendanceExceptionsPage() {
         {msg && <span style={{ fontSize: 13, width: '100%' }}>{msg}</span>}
       </div>
 
-      <div className="card" style={{ padding: 0, overflowX: 'auto' }}>
+      <div className="card" style={{ padding: 0 }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 1080 }}>
           <thead><tr style={{ background: 'var(--surface2)' }}>
             {['Type', 'Employee', 'Date', 'Store', 'Market', 'Scheduled', 'Actual'].map(h =>

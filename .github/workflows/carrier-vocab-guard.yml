@@ -1985,6 +1985,10 @@ on:
       # frontend/src/**, but the proof itself sits at the frontend root, outside that glob
       - "frontend/prove_tier_count_sentence.mjs"
       - "frontend/prove_theme_tokens.mjs"
+      # index §CORE-100 — the table scroll lock: its one home and the control that drives it are under
+      # frontend/src/**, but the proof and its allowlist sit at the frontend root, outside that glob
+      - "frontend/prove_table_scroll.mjs"
+      - "frontend/table_scroll_allowlist.json"
       - "frontend/theme_palette.mjs"
       - "frontend/theme_ambiguous_pin.txt"
       - "frontend/src/lib/theme.ts"
@@ -3122,6 +3126,24 @@ jobs:
       - name: Run the dark-theme lock (generator = stylesheet; every token in both themes; WCAG AA; the pin only shrinks)
         working-directory: frontend
         run: node prove_theme_tokens.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # THE TABLE SCROLL LOCK (index §CORE-100). Owner 2026-12-17: a table wider than the window put its
+  # horizontal scroll bar at the BOTTOM OF THE TABLE, so you scrolled 300 rows down to reach it. The
+  # 2026-09 answer was a class a page had to ask for by name and 531 of 624 tables never did, so the
+  # box is now marked by one control for every table in the document and its height is MEASURED, not
+  # guessed at in a constant. This drives the real src/lib/table-scroll.ts under Node 22 (no npm
+  # install, no browser): the geometry, the element selection, the sweep, the single mount, the
+  # stylesheet, and the absence of any page keeping a scroll box of its own.
+  table-scroll-proof:
+    name: Table scroll lock (the bar is on the screen, and no page keeps a box of its own)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - name: Run the table scroll lock (measured height, one mount, one rule, no per-page copy - index CORE-100)
+        working-directory: frontend
+        run: node prove_table_scroll.mjs | tee -a "$GITHUB_STEP_SUMMARY"
 
   # THE DAILY-INCENTIVE SCREEN PROOF (index §COMMCALC-78). The engine has answered "what does this
   # store-day pay" since mig 1072; until 2026-11-17 nothing in the browser called it. This proves the

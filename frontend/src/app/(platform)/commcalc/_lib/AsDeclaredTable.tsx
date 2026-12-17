@@ -95,7 +95,7 @@ export default function AsDeclaredTable({ ad, title = 'Your plan, line by line' 
         {' '}&middot; every item the plan declares, in the plan&rsquo;s own order
         {sort ? <> &middot; <i>sorted by {sort.field}; click that header twice more for the plan&rsquo;s order</i></> : null}
       </div>
-      <div style={{ overflowX: 'auto' }}>
+      <div style={{  }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5, minWidth: 520 }}>
           <thead><tr>
             <SortableTh field="what" sort={sort} onSort={toggle} style={th}>Item</SortableTh>

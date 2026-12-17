@@ -372,7 +372,7 @@ export default function PerStoreDownloadsPage() {
           </p>
         ) : null}
         {cov && cov.stores.length > 0 && (
-          <div style={{ overflowX: 'auto' }}>
+          <div style={{  }}>
             <table style={{ borderCollapse: 'collapse', fontSize: 12 }}>
               <thead>
                 <tr>

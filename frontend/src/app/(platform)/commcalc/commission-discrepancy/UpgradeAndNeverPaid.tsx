@@ -248,7 +248,7 @@ export function ProductPayVsEvent({ dateFrom, dateTo }: { dateFrom: string; date
               Declare their month and they move into one.
             </Notice>
           )}
-          <div style={{ overflowX: 'auto' }}>
+          <div style={{  }}>
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead>
                 <tr>
@@ -567,7 +567,7 @@ export function NeverPaidMonths({ period }: { period: string }) {
         </div>
       )}
 
-      <div style={{ overflowX: 'auto' }}>
+      <div style={{  }}>
         <table style={{ width: '100%', borderCollapse: 'collapse' }}>
           <thead>
             <tr>

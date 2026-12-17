@@ -290,7 +290,7 @@ export default function EmployeeSetupWorkflowPage() {
       )}
 
       {/* THE BOARD. One row per person; click to open their rail. */}
-      <div style={{ ...card, padding: 0, overflowX: 'auto' }}>
+      <div style={{ ...card, padding: 0 }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 720 }}>
           <thead>
             <tr>

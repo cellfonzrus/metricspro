@@ -171,7 +171,7 @@ export default function CrmSettingsPage() {
 
       <div style={{ fontSize: 12, color: 'var(--text2)', marginBottom: 8 }}>{active.hint}</div>
 
-      <div style={{ ...panel, padding: 0, overflowX: 'auto' }}>
+      <div style={{ ...panel, padding: 0 }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
           <thead><tr>{active.cols.map(c => <th key={c} style={th}>{c.replace(/_/g, ' ')}</th>)}<th style={th}>active</th><th style={th} /></tr></thead>
           <tbody>

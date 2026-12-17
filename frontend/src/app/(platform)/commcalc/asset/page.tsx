@@ -507,7 +507,7 @@ export default function AssetPage() {
                   <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text2)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 10 }}>
                     Devices <span style={{ fontWeight: 400, color: 'var(--text3)' }}>({detail.rows.length.toLocaleString()} of {detail.total_in_category.toLocaleString()} shown)</span>
                   </div>
-                  <div style={{ overflowX: 'auto' }}>
+                  <div style={{  }}>
                     <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 720 }}>
                       <thead>
                         <tr style={{ background: 'var(--surface2)' }}>

@@ -164,7 +164,7 @@ function InvoiceDetailModal({ vipId, onClose }: { vipId: number; onClose: () => 
     <div onClick={onClose}
       style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)', zIndex: 1000, display: 'flex', alignItems: 'flex-start', justifyContent: 'center', padding: '5vh 16px', overflowY: 'auto' }}>
       <div onClick={e => e.stopPropagation()} className="card"
-        style={{ width: 'min(960px, 100%)', maxHeight: '90vh', overflowY: 'auto', padding: 0 }}>
+        style={{ width: 'min(960px, 100%)',  overflowY: 'auto', padding: 0 }}>
         <div style={{ position: 'sticky', top: 0, background: 'var(--surface)', borderBottom: '1px solid var(--border)', padding: '16px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, zIndex: 1 }}>
           <div>
             <div style={{ fontSize: 16, fontWeight: 700 }}>🧾 Invoice {inv?.invoice_number || `#${vipId}`}</div>
@@ -203,7 +203,7 @@ function InvoiceDetailModal({ vipId, onClose }: { vipId: number; onClose: () => 
             <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text2)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 8 }}>
               Line Items ({lineSort.sorted.length})
             </div>
-            <div style={{ overflowX: 'auto', marginBottom: 22 }}>
+            <div style={{  marginBottom: 22 }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 640 }}>
                 <thead><tr style={{ background: 'var(--surface2)' }}>
                   <SortTh label="Name" k="name" sort={lineSort} />
@@ -234,7 +234,7 @@ function InvoiceDetailModal({ vipId, onClose }: { vipId: number; onClose: () => 
             <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text2)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 8 }}>
               Devices ({devSort.sorted.length})
             </div>
-            <div style={{ overflowX: 'auto' }}>
+            <div style={{  }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 560 }}>
                 <thead><tr style={{ background: 'var(--surface2)' }}>
                   <SortTh label="Serial / ESN" k="serial" sort={devSort} />
@@ -531,7 +531,7 @@ export default function VipInvoicesPage() {
             <div style={{ padding: '14px 18px', borderBottom: '1px solid var(--border)', fontWeight: 600, fontSize: 14 }}>
               Fees & Totals by Store ({summary.by_store.length})
             </div>
-            <div style={{ overflowX: 'auto' }}>
+            <div style={{  }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 820 }}>
                 <thead>
                   <tr style={{ background: 'var(--surface2)' }}>
@@ -564,7 +564,7 @@ export default function VipInvoicesPage() {
               <span>Invoices ({invSort.sorted.length.toLocaleString()}{invQl && invSort.sorted.length !== invoices.length ? ` of ${invoices.length.toLocaleString()}` : ''}) <span style={{ fontWeight: 400, color: 'var(--text3)', fontSize: 12 }}>— click a row to preview</span></span>
               <input value={invQ} onChange={e => setInvQ(e.target.value)} placeholder="Search invoice # / store / status…" style={{ ...selStyle, width: 280, fontWeight: 400 }} />
             </div>
-            <div style={{ overflowX: 'auto', maxHeight: 600, overflowY: 'auto' }}>
+            <div style={{  maxHeight: 600, overflowY: 'auto' }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 760 }}>
                 <thead>
                   <tr style={{ background: 'var(--surface2)' }}>

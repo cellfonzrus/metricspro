@@ -53,7 +53,7 @@ app = FastAPI(
     redoc_url="/redoc",
 )
 
-# ── THE PUBLISHED MAP CARRIES THE ROUTE SHAPE, NEVER THE PROSE BESIDE THE CODE (§CORE-100) ────────
+# ── THE PUBLISHED MAP CARRIES THE ROUTE SHAPE, NEVER THE PROSE BESIDE THE CODE (§CORE-101) ────────
 # OWNER DIRECTIVE 2026-12-17, answering the access probe's run-351 card: *strip the internal notes,
 # keep the route list.* `/openapi.json`, `/docs` and `/redoc` answer any stranger 200 BY DECLARATION
 # and stay that way — the probe reads its own daily module rotation from the deployed schema

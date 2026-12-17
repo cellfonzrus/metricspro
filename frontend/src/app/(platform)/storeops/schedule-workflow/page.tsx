@@ -360,7 +360,7 @@ export default function ScheduleWorkflowPage() {
       )}
 
       {/* THE BOARD. One row per store-week; click to open its rail. */}
-      <div style={{ ...card, padding: 0, overflowX: 'auto' }}>
+      <div style={{ ...card, padding: 0 }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 760 }}>
           <thead>
             <tr>

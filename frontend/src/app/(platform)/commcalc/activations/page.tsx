@@ -212,7 +212,7 @@ export default function ActivationsPage() {
 
       {/* Breakdown table */}
       {!loading && !data?.note && (
-        <div style={{ overflowX: 'auto', border: '1px solid var(--border)', borderRadius: 10 }}>
+        <div style={{  border: '1px solid var(--border)', borderRadius: 10 }}>
           <table style={{ borderCollapse: 'collapse', width: '100%', minWidth: 720 }}>
             <thead>
               <tr>
@@ -266,7 +266,7 @@ export default function ActivationsPage() {
             These Dealer Codes from the Activation Details report aren&rsquo;t linked to a store yet, so their
             activations show under the numeric ID. Pick the matching store to merge them onto the named row.
           </div>
-          <div style={{ overflowX: 'auto', border: '1px solid var(--border)', borderRadius: 10 }}>
+          <div style={{  border: '1px solid var(--border)', borderRadius: 10 }}>
             <table style={{ borderCollapse: 'collapse', width: '100%', minWidth: 640 }}>
               <thead><tr>
                 <th style={thL}>Dealer Code</th><th style={th}>Activations</th>
@@ -348,7 +348,7 @@ function ReconPanel({ recon }: { recon: any }) {
         </div>
       )}
       {(recon.stores || []).length > 0 && (
-        <div style={{ overflowX: 'auto', marginTop: 4 }}>
+        <div style={{  marginTop: 4 }}>
           <table style={{ borderCollapse: 'collapse', width: '100%', minWidth: 420, background: 'var(--surface)', color: 'var(--text)' }}>
             <thead><tr>
               <th style={thL}>Store</th><th style={th}>Activation Details</th><th style={th}>Sales feed</th><th style={th}>Δ</th><th style={thL}>Issue</th>

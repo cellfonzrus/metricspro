@@ -390,7 +390,7 @@ jobs:
         run: cd backend && python -m pytest tests/integration/test_import_surface_asks_who.py -q
 
   published-api-prose:
-    # Enforcing (index §CORE-100). OWNER DIRECTIVE 2026-12-17, answering the access probe's run-351
+    # Enforcing (index §CORE-101). OWNER DIRECTIVE 2026-12-17, answering the access probe's run-351
     # card: *strip the internal notes, keep the route list.* FastAPI publishes every handler
     # docstring verbatim as an operation's `description`, so `/openapi.json`, `/docs` and `/redoc`
     # handed any anonymous stranger 620 KB of internal engineering prose — owner directives quoted

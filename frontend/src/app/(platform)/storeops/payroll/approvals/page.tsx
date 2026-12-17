@@ -789,7 +789,7 @@ export default function PayrollApprovalsPage() {
           style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,.55)', zIndex: 60,
             display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}
           onClick={() => setPending(null)}>
-          <div style={{ ...card, maxWidth: 760, width: '100%', maxHeight: '86vh', overflow: 'auto' }}
+          <div style={{ ...card, maxWidth: 760, width: '100%' }}
             onClick={ev => ev.stopPropagation()}>
             <h2 style={{ fontSize: 17, fontWeight: 700, margin: '0 0 4px' }}>
               {pending.action === 'approve' ? 'Approve these hours?' : 'Save these hours?'}

@@ -60,7 +60,7 @@ export default function ReportLabelSettings({ onClose, onSaved }: { onClose: () 
         label to override it for your organization, or clear the box to go back to the preset / default.
         Display only — no report math or pay changes.
       </p>
-      <div style={{ overflowX: 'auto' }}>
+      <div style={{  }}>
         <table style={{ borderCollapse: 'collapse', fontSize: 12.5, minWidth: 560 }}>
           <thead>
             <tr style={{ color: 'var(--text3)', textAlign: 'left' }}>

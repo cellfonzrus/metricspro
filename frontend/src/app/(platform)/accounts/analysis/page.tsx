@@ -199,7 +199,7 @@ export default function FinancialAnalysisPage() {
           {proj?.computed && (
             <div className="card" style={{ padding: 16, marginTop: 16 }}>
               <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 8 }}>🔭 Projection — next {proj.horizon_months} month(s) <span style={{ fontWeight: 400, fontSize: 12, color: 'var(--text3)' }}>method: {proj.method} · deterministic, display-only</span></div>
-              <div style={{ overflowX: 'auto' }}>
+              <div style={{  }}>
                 <table style={{ borderCollapse: 'collapse', minWidth: 560 }}>
                   <thead><tr style={{ fontSize: 11, color: 'var(--text2)', textTransform: 'uppercase' }}>
                     <th style={{ textAlign: 'left', padding: '6px 10px' }}>Month</th>
@@ -242,7 +242,7 @@ export default function FinancialAnalysisPage() {
                 {val.summary.asset_floor_applied && <span style={{ fontSize: 11, color: 'var(--c-fg-92400e)', background: 'var(--c-bg-fef3c7)', padding: '2px 7px', borderRadius: 999 }}>asset floor lifted the low end</span>}
               </div>
               <div style={{ fontSize: 12, color: 'var(--text3)', marginBottom: 10 }}>{val.summary.basis}</div>
-              <div style={{ overflowX: 'auto' }}>
+              <div style={{  }}>
                 <table style={{ borderCollapse: 'collapse', minWidth: 620 }}>
                   <thead><tr style={{ fontSize: 11, color: 'var(--text2)', textTransform: 'uppercase' }}>
                     <th style={{ textAlign: 'left', padding: '6px 10px' }}>Method</th>

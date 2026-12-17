@@ -97,7 +97,7 @@ export default function AccessLogPage() {
       )}
 
       {data && (
-        <div className="card" style={{ padding: 14, overflowX: 'auto' }}>
+        <div className="card" style={{ padding: 14 }}>
           {group !== 'raw' ? (
             <table style={{ width: '100%', fontSize: 12.5, borderCollapse: 'collapse' }}>
               <thead><tr>{[group === 'ip' ? 'IP' : 'User', 'Requests', 'Distinct paths', 'Anon', 'First seen', 'Last seen', 'GPS', 'User agent'].map((h, i) => <th key={h} style={{ textAlign: i === 0 ? 'left' : 'left', padding: '4px 12px 8px 0', color: 'var(--text3)' }}>{h}</th>)}</tr></thead>

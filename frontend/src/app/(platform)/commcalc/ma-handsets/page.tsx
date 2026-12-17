@@ -392,7 +392,7 @@ export default function MaHandsetCogsPage() {
                 filename={`ma-handset-cogs-by-${d.group_by}-${String(d.period).replace(/\s+/g, '-')}`}
                 columns={groupCols} rows={groups} />
             </div>
-            <div style={{ borderTop: '1px solid var(--border)', overflowX: 'auto' }}>
+            <div style={{ borderTop: '1px solid var(--border)' }}>
               <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                 <thead><tr style={{ background: 'var(--surface2)' }}>
                   {[d.group_label, 'Lines', 'Orders', 'Units', 'COGS', 'Avg unit', 'Open units', 'Open $', 'Cancelled $'].map(h =>

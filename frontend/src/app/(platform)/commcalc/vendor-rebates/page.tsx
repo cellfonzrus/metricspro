@@ -51,7 +51,7 @@ function Breakdown({ title, rows, note }: { title: string; rows: Bucket[]; note?
     <div style={{ marginTop: 22 }}>
       <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 6 }}>{title}</div>
       {note && <div style={{ fontSize: 12, color: 'var(--text3)', marginBottom: 6 }}>{note}</div>}
-      <div style={{ overflowX: 'auto' }}>
+      <div style={{  }}>
         <table style={{ borderCollapse: 'collapse', width: '100%', fontSize: 13 }}>
           <thead>
             <tr style={{ textAlign: 'left', color: 'var(--text3)' }}>

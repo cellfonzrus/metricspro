@@ -83,7 +83,7 @@ export default function ReportRecipientsPage() {
         <SendOutcomeView outcome={outcome?.outcome} />
       </div>
 
-      <div className="card" style={{ padding: 0, overflowX: 'auto' }}>
+      <div className="card" style={{ padding: 0 }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 920 }}>
           <thead><tr style={{ background: 'var(--surface2)' }}>
             {['Report', 'Recipients', 'Also send to (ad-hoc)', 'Channels', 'On', ''].map(h =>

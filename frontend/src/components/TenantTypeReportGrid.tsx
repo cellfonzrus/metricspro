@@ -158,7 +158,7 @@ export default function TenantTypeReportGrid({ typeKey, typeLabel, typeKeys }: {
         </div>
       )}
 
-      <div style={{ overflowX: 'auto' }}>
+      <div style={{  }}>
         <table style={{ borderCollapse: 'collapse', width: '100%', fontSize: 13 }}>
           <thead>
             <tr>

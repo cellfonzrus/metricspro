@@ -1,6 +1,6 @@
 """THE PUBLISHED API MAP CARRIES THE ROUTE SHAPE AND NEVER THE PROSE BESIDE THE CODE.
 
-Index §CORE-100, OWNER DIRECTIVE 2026-12-17 ("strip the internal notes, keep the route list"),
+Index §CORE-101, OWNER DIRECTIVE 2026-12-17 ("strip the internal notes, keep the route list"),
 answering the access probe's run-351 card.
 
 DB-free proof of the one home, `app.core.published_api`. The integration file of the same name
