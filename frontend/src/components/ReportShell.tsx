@@ -598,7 +598,7 @@ export function ReportShell({ title, subtitle, notice, noticeTone, filename, col
       {/* Table */}
       {cw.dirty && <div style={{ fontSize: 11, color: 'var(--text3)', margin: '0 0 4px' }}><button className="btn" style={{ padding: '2px 8px', fontSize: 11 }} onClick={cw.resetAll}>↺ Reset column widths</button> <span>drag a column edge to resize · double-click to auto-fit</span></div>}
       {/* No height of its own. "How tall may this box be" is measured per table by TableScrollGuard
-          (src/lib/table-scroll.ts, index §CORE-99); the `70vh` that used to be written here was a
+          (src/lib/table-scroll.ts, index §CORE-98); the `70vh` that used to be written here was a
           guess that put the scroll bar under the fold on every report with filters and tiles above
           the table — the 2026-12-17 report. */}
       <div className="table-wrapper">

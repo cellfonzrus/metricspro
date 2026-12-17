@@ -1,4 +1,4 @@
-// ── THE TABLE SCROLL LOCK (index §CORE-99) ────────────────────────────────────────────────────────
+// ── THE TABLE SCROLL LOCK (index §CORE-98) ────────────────────────────────────────────────────────
 //
 // OWNER REPORT 2026-12-17: *"for all tabels which have employee data and it goes beyond the screen
 // size the scroll bar should be seen on teh screen, right now we have to scroll down and moeve the
@@ -21,7 +21,7 @@
 //
 // Drives the REAL shipped module (ts_import.mjs explains why there is no re-implementation here).
 // Text + logic only, Node 22, no npm install — CI has no browser. The browser MEASUREMENT that
-// produced the numbers quoted above is recorded in docs/SYSTEM_DATA_FLOW_INDEX.md §CORE-99.
+// produced the numbers quoted above is recorded in docs/SYSTEM_DATA_FLOW_INDEX.md §CORE-98.
 // Run: node prove_table_scroll.mjs
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'

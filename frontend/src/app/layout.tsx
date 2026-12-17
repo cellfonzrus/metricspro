@@ -43,7 +43,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <head><script dangerouslySetInnerHTML={{ __html: PRE_PAINT }} /></head>
       {/* UnsafeLinkGuard: app-wide `javascript:`/`vbscript:`/`data:text/html` click net (H6,
           2026-08-05 audit). Renders nothing; see the component header for why it is a deny-list.
-          TableScrollGuard: the app-wide table scroll box (owner 2026-12-17, index §CORE-99). Also
+          TableScrollGuard: the app-wide table scroll box (owner 2026-12-17, index §CORE-98). Also
           renders nothing — it caps the box around every table so its horizontal scroll bar lands
           inside the window instead of at the bottom of a 300-row table. Mounted here, once, because
           624 tables in 290 files cannot each be asked to opt in; that is what the class it replaces

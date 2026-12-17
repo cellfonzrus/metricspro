@@ -1976,7 +1976,7 @@ on:
       # frontend/src/**, but the proof itself sits at the frontend root, outside that glob
       - "frontend/prove_tier_count_sentence.mjs"
       - "frontend/prove_theme_tokens.mjs"
-      # index §CORE-99 — the table scroll lock: its one home and the control that drives it are under
+      # index §CORE-98 — the table scroll lock: its one home and the control that drives it are under
       # frontend/src/**, but the proof and its allowlist sit at the frontend root, outside that glob
       - "frontend/prove_table_scroll.mjs"
       - "frontend/table_scroll_allowlist.json"
@@ -3118,7 +3118,7 @@ jobs:
         working-directory: frontend
         run: node prove_theme_tokens.mjs | tee -a "$GITHUB_STEP_SUMMARY"
 
-  # THE TABLE SCROLL LOCK (index §CORE-99). Owner 2026-12-17: a table wider than the window put its
+  # THE TABLE SCROLL LOCK (index §CORE-98). Owner 2026-12-17: a table wider than the window put its
   # horizontal scroll bar at the BOTTOM OF THE TABLE, so you scrolled 300 rows down to reach it. The
   # 2026-09 answer was a class a page had to ask for by name and 531 of 624 tables never did, so the
   # box is now marked by one control for every table in the document and its height is MEASURED, not
@@ -3132,7 +3132,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v4
         with: { node-version: "22" }
-      - name: Run the table scroll lock (measured height, one mount, one rule, no per-page copy - index CORE-99)
+      - name: Run the table scroll lock (measured height, one mount, one rule, no per-page copy - index CORE-98)
         working-directory: frontend
         run: node prove_table_scroll.mjs | tee -a "$GITHUB_STEP_SUMMARY"
 
