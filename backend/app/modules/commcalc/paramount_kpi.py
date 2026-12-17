@@ -17,7 +17,7 @@ does NOT move the pay basis.
 import re
 from html import unescape
 
-# WHICH REGISTRY ROW THIS FEED IS (mig 1169, index §COMMCALC-135). The report-kind registry is the one
+# WHICH REGISTRY ROW THIS FEED IS (mig 1170, index §COMMCALC-135). The report-kind registry is the one
 # home for "which tenants is this feed for"; this constant is how the parser's callers DEREFERENCE that
 # row instead of each deciding for itself. The scope itself is DATA on the row
 # (`applies_to_carrier`), never a carrier name here — RULE TWO.

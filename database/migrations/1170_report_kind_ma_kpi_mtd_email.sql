@@ -1,4 +1,4 @@
--- 1169_report_kind_ma_kpi_mtd_email.sql — THE MTD PERFORMANCE EMAIL IS ONE CARRIER'S REPORT, declared
+-- 1170_report_kind_ma_kpi_mtd_email.sql — THE MTD PERFORMANCE EMAIL IS ONE CARRIER'S REPORT, declared
 -- (index §COMMCALC-135).
 --
 -- OWNER DIRECTIVE 2026-12-17, verbatim: "it shoudl not say import paramount email in cellfonz ru s,
@@ -54,4 +54,4 @@ UPDATE commcalc.report_kind
    SET upload_path = '/commcalc/kpi', default_cadence = 'monthly', required = false
  WHERE org_id = '00000000-0000-0000-0000-000000000001' AND key = 'ma_kpi_mtd_email';
 
-SELECT 'Migration 1169 complete — report_kind ma_kpi_mtd_email seeded (carrier-scoped). No existing row touched, no money moved.' AS status;
+SELECT 'Migration 1170 complete — report_kind ma_kpi_mtd_email seeded (carrier-scoped). No existing row touched, no money moved.' AS status;

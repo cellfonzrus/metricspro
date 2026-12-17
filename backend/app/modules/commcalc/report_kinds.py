@@ -63,7 +63,7 @@ MIGRATION = "1010_report_kind_registry.sql"
 # kind is a NEW numbered migration (never an edit of an earlier seed) and a row appended here
 SEED_MIGRATIONS = (MIGRATION, "1012_sales_by_invoice.sql", "1022_franchise_royalty_cost_profit_centers.sql",
                    "1121_report_kind_processor_transaction_detail.sql",
-                   "1169_report_kind_ma_kpi_mtd_email.sql")
+                   "1170_report_kind_ma_kpi_mtd_email.sql")
 # THE VERTICAL AXIS (mig 1022, index §37.2): `applies_to_vertical` — the tenant verticals (core/verticals, mig 1020) a
 # kind applies to; '{}' = any, so every kind seeded before it is unchanged. It is NOT one of `_COLS` (the 1010-shaped
 # seed INSERTs carry 18 columns): a house kind's vertical scope is seeded by an UPDATE in the migration that adds the
@@ -265,13 +265,13 @@ HOUSE_KINDS = [
        recognisable_columns=["TransactionID", "TerminalID", "SettlementDate", "ProductTitle", "Retail", "Commission"],
        source_hint="from the processor back office", landing="bill_payments", layout="epay_daily_tx",
        requires_columns=["TerminalID"], upload_types=["epay_daily_tx"], sort_order=85),
-    # ── mig 1169 (OWNER DIRECTIVE 2026-12-17) ────────────────────────────────────────────────────
+    # ── mig 1170 (OWNER DIRECTIVE 2026-12-17) ────────────────────────────────────────────────────
     # The master agent's month-to-date store performance report, which arrives as the BODY of an
     # email rather than as a file: the KPI page takes it as a paste. It had no registry row, so the
     # one question this registry exists to answer — which tenants is this feed for — had no answer
     # for it, and the page therefore offered it to every tenant on every carrier. It is the master-
     # agent family's report, so it carries the same carrier scope as that family's other rows.
-    # Landing 'module' (its own page, no upload route); mig 1169 also sets `upload_path` to that page.
+    # Landing 'module' (its own page, no upload route); mig 1170 also sets `upload_path` to that page.
     _k(key="ma_kpi_mtd_email", label="Master-agent MTD store performance report (email body)",
        what_in_it="The master agent's month-to-date performance report for each door: the activation, "
                   "attach, loyalty and quality percentages the KPI gates read. It comes as the body of "
