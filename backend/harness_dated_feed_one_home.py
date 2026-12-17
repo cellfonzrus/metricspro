@@ -147,10 +147,27 @@ check("B1 NO store-naming or settlement COLUMN LITERAL survives in the two decla
       % (", ".join(offenders) or "none"),
       not offenders)
 
+#: The store-naming and settlement columns the registry declares TODAY, written out by hand. §B1
+#: derives its needle list from the registry so a column declared tomorrow is forbidden with no edit
+#: here; this equality is the other half of that bargain. A bare count would stay green while a
+#: column silently LEFT the derived set, taking its own ban with it (§CORE-10) — so the set is
+#: declared, and a column that joins or leaves names itself here.
+FORBIDDEN_DECLARED = {
+    "account_id",           # raw_ma_daily_tx's store column — a PROCESSOR ACCOUNT, not a store
+    "business_address",     # raw_payment_detail / raw_comp_report / raw_ma_fulfillment
+    "due_date",             # raw_ma_daily_tx's settlement stamp — the carrier's own pay-by date
+    "merchant_account_id",  # raw_ma_commission's store column — also an account, not a store
+    "store",                # the plain store column most of our own feeds carry
+    "store_code",           # raw_dlar_store / portal_metric_day / trade_in_return / clock punches
+}
+
 check("B2 and the list this scans is DERIVED from the registry, not typed here — so a column "
-      "declared tomorrow is forbidden tomorrow with no edit to this lock",
-      "business_address" in FORBIDDEN and "merchant_account_id" in FORBIDDEN
-      and "due_date" in FORBIDDEN and len(FORBIDDEN) >= 6)
+      "declared tomorrow is forbidden tomorrow with no edit to this lock. It must equal the "
+      "declared set exactly, so a column LEAVING the registry cannot quietly drop its own ban. "
+      "Derived-only: %s | declared-only: %s"
+      % (", ".join(sorted(set(FORBIDDEN) - FORBIDDEN_DECLARED)) or "none",
+         ", ".join(sorted(FORBIDDEN_DECLARED - set(FORBIDDEN))) or "none"),
+      set(FORBIDDEN) == FORBIDDEN_DECLARED)
 
 check("B3a and both scanned files really exist and were read, so the scan cannot pass by finding "
       "nothing to look at",
@@ -230,10 +247,23 @@ check("D2 and a SETTLEMENT COLUMN answer, so the stamped cadence can never be of
       "that could not honour it. Missing: %s" % (", ".join(missing_settle) or "none"),
       not missing_settle)
 
+#: Every feed a tenant may declare as a receipt source TODAY, written out by hand — the other half
+#: of the bargain §D1/§D2 make by deriving their subjects. A bare count would stay green while a
+#: feed LEFT the day-column map, taking its store and settlement assertions with it (§CORE-10).
+CANDIDATES_DECLARED = {
+    "asset_ledger", "daily_sales_feed", "inventory_value", "portal_metric_day",
+    "pos_tender_summary", "raw_comp_report", "raw_dlar_rep", "raw_dlar_store",
+    "raw_ma_commission", "raw_ma_daily_tx", "raw_ma_fulfillment", "raw_payment_detail",
+    "raw_sales", "raw_sales_invoice", "raw_sales_invoice_tender", "storeops.raw_clock_punch",
+    "trade_in_return",
+}
+
 check("D3 the candidate set is DERIVED from the day-column map and is the same set the endpoint "
-      "offers — a lock reading a hand-typed list would go stale the first time a feed is added",
-      len(CANDIDATES) >= 10 and "raw_ma_commission" in CANDIDATES
-      and "raw_payment_detail" in CANDIDATES and "raw_mi" not in CANDIDATES)
+      "offers — a lock reading a hand-typed list would go stale the first time a feed is added, "
+      "and a bare count would stay green when one LEFT. Derived-only: %s | declared-only: %s"
+      % (", ".join(sorted(set(CANDIDATES) - CANDIDATES_DECLARED)) or "none",
+         ", ".join(sorted(CANDIDATES_DECLARED - set(CANDIDATES))) or "none"),
+      set(CANDIDATES) == CANDIDATES_DECLARED and "raw_mi" not in CANDIDATES)
 
 check("D4 ARMED — the completeness check really goes red for an undeclared candidate",
       bool([t for t in list(CANDIDATES) + ["raw_planted_candidate"]
