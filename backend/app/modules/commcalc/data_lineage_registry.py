@@ -1009,6 +1009,168 @@ DATA_DATE_COLUMN_BY_TABLE = {
     "ma_overview_upload": None,
 }
 
+# ── WHICH COLUMN OF A FEED NAMES ITS STORE, AND WHAT KIND OF KEY THAT COLUMN HOLDS ────────────────
+# THE DEFECT THIS CLOSES (index §PAYABLES-03, measured live 2026-12-17). The inbound half of the cash
+# calendar asked every declared feed for a column called `business_address`, as a DEFAULT. That column
+# belongs to ONE org's feed (`raw_payment_detail`); the processor-fed tenant's feed names its store
+# `merchant_account_id`. So all twelve of that tenant's declarations answered
+# `column raw_ma_commission.business_address does not exist`, the whole inbound half reported a setup
+# fault, and because an unmeasured side correctly refuses to net, the OWED half was blanked with it —
+# a completely empty cash calendar on a tenant with $1.6M of dated purchases and half a million
+# dollars a month of credits. The house org's calendar worked throughout.
+#
+# THE CLASS, not the instance. "Which column of this feed names a store" is a fact about the FEED,
+# exactly like "which column dates a row" above, and it had no home — so each caller carried its own
+# answer and the one that mattered was a default carrying one tenant's vocabulary. That is the
+# per-tenant default CLAUDE.md's "Every feature is for EVERY tenant" rule names in so many words: a
+# house default is right for a POLICY and wrong for a tenant's own words. It is also why the defect
+# shipped green — the integration fixture SEEDED `business_address` onto `raw_ma_commission`, a column
+# the real table has never had, and the in-memory double validates no columns.
+#
+# TWO KINDS OF KEY, KEPT APART BECAUSE THEY ARE DIFFERENT EVIDENCE. A column may hold the store ITSELF
+# (a code or an address, comparable with the roster) or a PROCESSOR ACCOUNT, which names a store only
+# through the account→store index (`account/ma_store_pnl.canonical_store_index`, THE one answer since
+# mig 314). Comparing an account number against store spellings matches nothing and reads as "this
+# store sold none" — a plausible-looking zero, which is the shape that hides.
+#
+# `None` means the feed NAMES NO STORE AT ALL, and that is a declaration, not a gap: an order placed
+# against the dealer account has no store on it, which `payables/owed_read` already says in words on
+# the outbound side. A table ABSENT from this map is one nobody has stated anything about, and is
+# refused rather than guessed — the same contract DATA_DATE_COLUMN_BY_TABLE keeps.
+STORE_KEY_STORE = "store"        # the column holds the store itself (a code or an address)
+STORE_KEY_ACCOUNT = "account"    # the column holds a processor account, resolved through mig 314
+
+STORE_COLUMN_BY_TABLE = {
+    # sales — the POS feeds name the store directly
+    LIVE_SALES_FEED: ("store", STORE_KEY_STORE),
+    MONTHLY_SALES: ("store", STORE_KEY_STORE),
+    "raw_sales_invoice": ("store", STORE_KEY_STORE),
+    "raw_sales_invoice_tender": ("store", STORE_KEY_STORE),
+    # carrier / processor money feeds
+    PAYMENT_DETAIL: ("business_address", STORE_KEY_STORE),
+    COMP_REPORT: ("business_address", STORE_KEY_STORE),
+    # The commission SHEET names the processor account, never the store (verified live 2026-12-17:
+    # the table has no address column of any spelling). This single entry is the blank calendar.
+    MA_COMMISSION: ("merchant_account_id", STORE_KEY_ACCOUNT),
+    MA_DAILY_TX: ("account_id", STORE_KEY_ACCOUNT),
+    "raw_ma_fulfillment": ("business_address", STORE_KEY_STORE),
+    # day-grain operational feeds
+    DLAR_REP: ("store", STORE_KEY_STORE),
+    DLAR_STORE: ("store_code", STORE_KEY_STORE),
+    "pos_tender_summary": ("store", STORE_KEY_STORE),
+    INVENTORY_VALUE_SNAPSHOT: ("store", STORE_KEY_STORE),
+    ASSET_LEDGER: ("store", STORE_KEY_STORE),
+    "portal_metric_day": ("store_code", STORE_KEY_STORE),
+    "trade_in_return": ("store_code", STORE_KEY_STORE),
+    # The clock feed is in the storeops schema and can never be a receipt source (the receipt read is
+    # commcalc-scoped), but it carries a day column and is therefore OFFERED as a candidate — so it
+    # gets a real answer rather than being left out of the map it is measured against.
+    "storeops.raw_clock_punch": ("store_code", STORE_KEY_STORE),
+    # Period-keyed snapshots and unpopulated feeds: declared as naming no store rather than left out,
+    # so the absence is a statement. None of these can be a receipt source anyway (no day column).
+    MI_RESIDUAL: None,
+    COMMISSION_PER_DEVICE_FEED: None,
+    EPAY_DAILY: None,
+}
+
+
+def store_column(source_table):
+    """Which column of `source_table` names its store, and what kind of key that column holds.
+
+    Returns `(column, kind)` where kind is `STORE_KEY_STORE` or `STORE_KEY_ACCOUNT`, or **None** for
+    a feed declared to name no store AND for a relation this registry has never heard of. The two
+    cases are deliberately one answer HERE and must be told apart by the caller through
+    `declares_store_column`: a caller only needs to know whether it can narrow by store, while a
+    SURFACE needs to say which of the two it is.
+
+    A caller that fell back to a literal column name would be the copy this function exists to
+    prevent (§PAYABLES-03). There is no default, and there is no house column.
+    """
+    tbl = str(source_table or "").strip()
+    if not tbl:
+        return None
+    got = STORE_COLUMN_BY_TABLE.get(tbl)
+    if not got:
+        return None
+    col, kind = got
+    return (col, kind) if col else None
+
+
+def declares_store_column(source_table) -> bool:
+    """Has anybody STATED whether this feed names a store? Distinguishes "declared: no store on this
+    feed" from "nobody has said", which read identically through `store_column` alone and must never
+    read identically on a screen."""
+    return str(source_table or "").strip() in STORE_COLUMN_BY_TABLE
+
+
+# ── WHICH COLUMN CARRIES THE FEED'S OWN STATEMENT OF WHEN THE MONEY SETTLES ───────────────────────
+# A THIRD DATE, AND IT IS NOT EITHER OF THE TWO ABOVE. FRESHNESS_COLUMN_BY_TABLE says when a row
+# ARRIVED; DATA_DATE_COLUMN_BY_TABLE says what day the row is ABOUT — for a money feed, the day the
+# money was EARNED or posted. Neither says when the money actually MOVES, and a carrier that stamps
+# its own settlement date on every row is answering a question the platform could not read.
+#
+# WHY THIS IS NOT AN OPTIONAL EXTRA. `receipt_schedule`'s `statement_date` cadence exists precisely
+# for "the feed itself stamps the day the money was paid", and it is the only honest cadence for a
+# wallet that settles continuously rather than on a pay day. But it had no column to read: the
+# receipt read dereferenced the DATA-DATE column for every cadence alike, so declaring
+# `statement_date` placed the money on the EARNING day and called it a statement date. Measured live
+# 2026-12-17: the processor's wallet feed carries a populated `due_date` on every one of its rows —
+# the carrier's own answer, for both the money it charges us and the money it credits us — and no
+# reader could reach it on the inbound side. Deriving it instead ("earning date plus the average lag
+# we have seen") would be §COMMCALC-26.3's defect: a carrier's commercial arrangement computed out of
+# a sale date.
+#
+# `None` means the feed states no settlement date of its own. That is a DECLARATION: such a feed can
+# still be declared with any of the four DERIVED cadences, and `statement_date` is refused on it
+# rather than silently falling back to the earning day. A table absent from this map is one nobody
+# has stated anything about, and is refused for the same reason.
+SETTLEMENT_DATE_COLUMN_BY_TABLE = {
+    # The processor's wallet ledger: `tx_date` is the day the line POSTED, `due_date` is the day it
+    # settles. Both are populated on every row (verified live 2026-12-17 over ~130,000 rows).
+    MA_DAILY_TX: "due_date",
+    # The monthly commission SHEET records what was EARNED at activation and states no payment date.
+    MA_COMMISSION: None,
+    # The carrier statement's `payment_date` is already its data date, so it has no SECOND date to
+    # declare. Declaring it here as well would be two homes for one column.
+    PAYMENT_DETAIL: None,
+    COMP_REPORT: None,
+    LIVE_SALES_FEED: None,
+    MONTHLY_SALES: None,
+    "raw_sales_invoice": None,
+    "raw_sales_invoice_tender": None,
+    "raw_ma_fulfillment": None,
+    DLAR_REP: None,
+    DLAR_STORE: None,
+    "pos_tender_summary": None,
+    INVENTORY_VALUE_SNAPSHOT: None,
+    ASSET_LEDGER: None,
+    "portal_metric_day": None,
+    "trade_in_return": None,
+    "storeops.raw_clock_punch": None,
+    MI_RESIDUAL: None,
+    COMMISSION_PER_DEVICE_FEED: None,
+    EPAY_DAILY: None,
+}
+
+
+def settlement_date_column(source_table):
+    """Which column carries this feed's OWN statement of when the money settles, or None.
+
+    None for a feed that states no such date and for a relation nobody has declared. A caller that
+    substituted the data-date column here would be saying "earned" where the carrier said "paid"
+    (§PAYABLES-03), which is the whole defect this map closes.
+    """
+    tbl = str(source_table or "").strip()
+    if not tbl:
+        return None
+    return SETTLEMENT_DATE_COLUMN_BY_TABLE.get(tbl) or None
+
+
+def states_its_own_settlement_date(source_table) -> bool:
+    """Can this feed answer the `statement_date` cadence at all? A surface asks this before OFFERING
+    that cadence, so a tenant cannot declare a rhythm its feed could never honour."""
+    return settlement_date_column(source_table) is not None
+
 # ── DAY GRAIN vs PERIOD GRAIN — WHICH MONTH A ROW BELONGS TO, AND WHAT AN UPLOAD REPLACES ─────────
 # THE DEFECT THIS CLOSES (house org, measured 2026-10-05). `commcalc.raw_payment_detail` is stamped
 # with the period an operator PICKS at upload, and replaced per (org, period). The ePay portal serves

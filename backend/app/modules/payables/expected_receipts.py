@@ -114,6 +114,82 @@ def earning_date_field(source_table):
     return _lineage.DATA_DATE_COLUMN_BY_TABLE.get(tbl) or None
 
 
+def settlement_date_field(source_table):
+    """Which column carries this feed's OWN statement of when the money settles — DEREFERENCED from
+    the lineage registry (§PAYABLES-03), which is that fact's one home.
+
+    NOT the same column as `earning_date_field`, and the whole defect was that it used to be. The
+    earning column says what day the money was made; this one says what day it moves. A feed that
+    states no settlement date answers None, and the `statement_date` cadence is then REFUSED on it
+    rather than quietly reading the earning day and calling it a payment date.
+    """
+    return _lineage.settlement_date_column(source_table)
+
+
+def store_naming_field(source_table):
+    """Which column of this feed names its store, and what KIND of key it holds — DEREFERENCED from
+    the lineage registry (§PAYABLES-03). `(column, kind)` or None.
+
+    ★ THERE IS NO DEFAULT, AND THE DEFAULT IS WHAT BROKE ★. This module used to take
+    `store_field="business_address"` as a keyword default and select that column from whatever feed
+    a tenant declared. `business_address` is a column of ONE org's feed; the processor-fed tenant's
+    commission sheet names its store `merchant_account_id` and has no address column of any spelling,
+    so all twelve of that tenant's declarations failed to read with
+    `column raw_ma_commission.business_address does not exist`, the inbound half reported a setup
+    fault, and the measured OWED half was blanked with it because an unmeasured side refuses to net.
+    Its calendar had been empty since the day it was declared; the house org's worked throughout.
+    That is a house default carrying ONE TENANT'S VOCABULARY, which `CLAUDE.md` bans outright: a
+    default is right for a POLICY and wrong for a tenant's own words.
+    """
+    return _lineage.store_column(source_table)
+
+
+def moves_money_in(amount, convention) -> bool:
+    """Is this amount, AFTER the tenant's declared sign convention is applied, money ARRIVING?
+
+    THE ORDER MATTERS AND IS THE POINT. The direction test runs on the SIGNED amount, never on the
+    column as written, or it would be answering about the file's spelling instead of about the money.
+
+    THE DEFECT (measured live 2026-12-17). An inbound source summed its declared column whatever the
+    sign, and one declared column on the processor-fed tenant is a FUNDING line — money the dealer
+    puts IN to the wallet. Under that tenant's declared `payout_negative` convention November's
+    funding read as **minus $44,916.65 of expected income**, on the one report whose entire purpose
+    is to say what is arriving. Money moving the other way on an inbound source is a real fact and is
+    REPORTED beside the receipts (`outbound_amount`), never netted into them and never dropped.
+
+    ZERO IS NOT MONEY IN. A line that moves nothing belongs on no cash calendar — the same ruling
+    `vendor_invoice.is_credit_line` makes for the wallet's own zero-value rows.
+
+    `convention` is a `commission_ledger` convention NAME or the resolved dict; a name is resolved
+    through that home's own `convention_named` rather than being re-parsed here. The arithmetic is
+    `signed_amount` and is not restated.
+    """
+    conv = (_ledger.convention_named(convention) if isinstance(convention, str) else convention)
+    signed = _ledger.signed_amount(amount, conv)
+    try:
+        return float(signed or 0) > 0
+    except (TypeError, ValueError):
+        return False
+
+
+#: WHAT THE SURFACE SAYS when a declared source names a store by a key this read cannot compare with
+#: a store. Said in words rather than silently returning everything (which would ignore the filter) or
+#: nothing (which would read as "this store has nothing coming").
+NO_STORE_COLUMN_NOTE = ("This feed names no store — the carrier bills and pays the dealer account, "
+                        "not a door — so a store or market filter cannot narrow it. Its money is "
+                        "shown in full and belongs to the company rather than to one store.")
+UNDECLARED_STORE_COLUMN_NOTE = ("Nobody has declared which column of this feed names a store, so a "
+                                "store or market filter cannot be applied to it. Its money is shown "
+                                "in full; register the feed's store column to narrow it.")
+ACCOUNT_KEYED_NOTE = ("This feed names a processor ACCOUNT rather than a store. Accounts are "
+                      "resolved to stores through the account-to-store index; an account that index "
+                      "does not carry is reported rather than filed under no store.")
+OUTBOUND_ON_INBOUND_NOTE = ("Some rows on a declared inbound source move money the OTHER way (a "
+                            "funding or a clawback line). They are reported separately and are not "
+                            "netted into the expected receipts, because a negative receipt is not a "
+                            "receipt.")
+
+
 #: Every column a declaration is read with, and the subset that existed before migration 1133. TWO
 #: LISTS ON PURPOSE: a landed migration number says nothing about the one below it (the 1093/1094
 #: lesson), so this read asks for the newer columns and, if the schema has not caught up, falls back
@@ -171,12 +247,19 @@ def declared_sources(client, org_id):
             "error": None, "table_missing": False, "schema_behind": behind}
 
 
-def _source_rows(client, org_id, src, win, date_field):
+def _source_rows(client, org_id, src, win, date_field, extra_fields=()):
     """Every row of ONE declared source inside the window, paged. Raises on a bad declaration, which
-    the caller turns into a reported setup fault."""
+    the caller turns into a reported setup fault.
+
+    `extra_fields` are the OTHER columns this read needs — the feed's own store-naming column and its
+    settlement column, both DEREFERENCED by the caller from the lineage registry. A literal column
+    name stood here and selected one org's address column from every tenant's feed (§PAYABLES-03);
+    an empty `extra_fields` now means "this feed carries neither", which is a true statement about
+    the feed rather than a column request that cannot be served.
+    """
     table = str(src.get("source_table") or "").strip()
     amount_field = str(src.get("amount_field") or "").strip()
-    cols = ",".join(sorted({date_field, amount_field, "business_address"}))
+    cols = ",".join(sorted({date_field, amount_field} | {f for f in extra_fields if f}))
     out, page, truncated = [], 0, False
     while True:
         q = (client.schema("commcalc").table(table).select(cols).eq("org_id", org_id))
@@ -194,7 +277,7 @@ def _source_rows(client, org_id, src, win, date_field):
 
 
 def dated_receipts(client, org_id, win, *, want_store=None, want_markets=None, market_of=None,
-                   store_field="business_address"):
+                   store_of=None):
     """The money expected to come IN, grouped onto the DAYS the declared payout cycle says it lands.
 
     Returns {days, total, source, sources, grain, declared, measured, error, note, unplaced_rows,
@@ -207,6 +290,13 @@ def dated_receipts(client, org_id, win, *, want_store=None, want_markets=None, m
     ORG-SCOPED ON EVERY READ, including the declaration itself. The cross-tenant leak this guards
     against is not hypothetical: two tenants' rows sit in the same physical tables, so an unscoped
     read of a declared source would hand one tenant another's money.
+
+    ★ NO `store_field` ARGUMENT, AND THAT IS THE FIX ★ (§PAYABLES-03). Which column names a feed's
+    store is a fact ABOUT THE FEED and is dereferenced per source from the lineage registry. It used
+    to be a keyword default holding one org's column name, which made this read unserviceable for
+    every tenant whose feed spells it differently. `store_of` is the CALLER'S resolver for turning a
+    processor ACCOUNT into a store, injected exactly as `want_store` and `market_of` are, so the
+    account-to-store index keeps its own home (mig 314) instead of gaining a copy here.
     """
     dec = declared_sources(client, org_id)
     blank = {"days": [], "total": None, "source": None, "sources": [], "grain": None,
@@ -222,6 +312,8 @@ def dated_receipts(client, org_id, win, *, want_store=None, want_markets=None, m
 
     by_day, bases, errors, notes = {}, {}, [], []
     answered, unplaced_n, unplaced_amt, truncated = [], 0, 0.0, False
+    outbound_n, outbound_amt = 0, 0.0
+    narrowing = bool(want_store) or want_markets is not None
 
     for src in dec["rows"]:
         table = str(src.get("source_table") or "").strip()
@@ -233,35 +325,85 @@ def dated_receipts(client, org_id, win, *, want_store=None, want_markets=None, m
         if not date_field:
             errors.append("%s: %s" % (table, NO_DATE_COLUMN_NOTE))
             continue
+        # BOTH EXTRA COLUMNS ARE THE REGISTRY'S ANSWER, NEVER A LITERAL (§PAYABLES-03). A feed that
+        # declares neither is read with neither, which is a true statement about the feed.
+        settle_field = settlement_date_field(table)
+        store_dec = store_naming_field(table)
+        store_col = store_dec[0] if store_dec else None
+        store_kind = store_dec[1] if store_dec else None
         try:
-            rows, trunc = _source_rows(client, org_id, src, win, date_field)
+            rows, trunc = _source_rows(client, org_id, src, win, date_field,
+                                       extra_fields=(store_col, settle_field))
         except Exception as exc:                  # noqa: BLE001 — §COMMCALC-29: reported, never swallowed
             errors.append("%s.%s could not be read: %s" % (table, amount_field, exc))
             continue
         truncated = truncated or trunc
 
+        # A FILTER THAT CANNOT BE APPLIED SAYS SO, in words, and narrows NOTHING. Dropping every row
+        # would read as "this store has nothing coming in" — a plausible-looking zero over a feed
+        # that simply does not name doors — and silently keeping them would let a reader believe the
+        # pick had been honoured. Which of the two refusals it is matters: a feed DECLARED to name no
+        # store is a fact about the carrier; an unregistered feed is a gap in the registry.
+        src_note = None
+        if narrowing and not store_col:
+            src_note = (NO_STORE_COLUMN_NOTE if _lineage.declares_store_column(table)
+                        else UNDECLARED_STORE_COLUMN_NOTE)
         kept = []
         for r in rows:
-            st = (r.get(store_field) or "").strip()
-            if want_store and not want_store(st):
-                continue
-            if want_markets is not None:
-                mkt = market_of(st) if market_of else None
-                if str(mkt or "").lower() not in want_markets:
+            if store_col:
+                raw = str(r.get(store_col) or "").strip()
+                # An ACCOUNT names a store only through the caller's index; with no index injected
+                # the account cannot be turned into a store and the row is not narrowed away on the
+                # strength of a comparison that was never possible.
+                if store_kind == _lineage.STORE_KEY_ACCOUNT:
+                    st = str((store_of(raw) if (store_of and raw) else "") or "").strip()
+                    if not st and narrowing and src_note is None:
+                        src_note = ACCOUNT_KEYED_NOTE
+                else:
+                    st = raw
+                if want_store and not want_store(st):
                     continue
+                if want_markets is not None:
+                    mkt = market_of(st) if market_of else None
+                    if str(mkt or "").lower() not in want_markets:
+                        continue
             kept.append(r)
 
         schedule = _rs.resolve_schedule(src)
         conv = amount_convention(src)
-        roll = _rs.roll_up(kept, schedule, date_field=date_field,
+
+        # ── THE DIRECTION SPLIT. An inbound source may carry lines moving money the OTHER way (a
+        # wallet funding, a clawback). They are REPORTED beside the receipts, never netted into
+        # them: a negative receipt is not a receipt, and one live declaration turned a tenant's own
+        # funding into minus $44,916.65 of "expected income" (§PAYABLES-03).
+        coming_in, going_out = [], []
+        for r in kept:
+            (coming_in if moves_money_in(r.get(amount_field), conv) else going_out).append(r)
+        for r in going_out:
+            moved = _ledger.signed_amount(r.get(amount_field), conv)
+            try:
+                moved = float(moved or 0)
+            except (TypeError, ValueError):
+                moved = 0.0
+            if moved:                              # a zero line moves nothing and is reported as nothing
+                outbound_n += 1
+                outbound_amt += abs(moved)
+
+        roll = _rs.roll_up(coming_in, schedule, date_field=date_field,
+                           settlement_field=settle_field,
                            amount_of=lambda r, _f=amount_field, _c=conv:
                            _ledger.signed_amount(r.get(_f), _c))
         answered.append({"label": str(src.get("label") or table), "source_table": table,
                          "cadence": roll["cadence"], "cadence_declared": roll["cadence_declared"],
                          "total": roll["total"], "measured": roll["measured"],
-                         "unplaced_amount": roll["unplaced_amount"], "note": roll["note"]})
+                         "unplaced_amount": roll["unplaced_amount"],
+                         "store_column": store_col, "store_key_kind": store_kind,
+                         "settlement_column": settle_field,
+                         "note": roll["note"] or src_note})
         if roll["note"]:
             notes.append(roll["note"])
+        if src_note:
+            notes.append(src_note)
         unplaced_n += roll["unplaced_rows"]
         unplaced_amt += roll["unplaced_amount"]
         for b, n in roll["bases"].items():
@@ -303,4 +445,7 @@ def dated_receipts(client, org_id, win, *, want_store=None, want_markets=None, m
             "declared": True, "measured": any(s["measured"] for s in answered),
             "table_missing": False, "schema_behind": bool(dec.get("schema_behind")),
             "error": ("; ".join(errors) if errors else None), "note": note,
-            "unplaced_rows": unplaced_n, "unplaced_amount": round(unplaced_amt, 2), "bases": bases}
+            "unplaced_rows": unplaced_n, "unplaced_amount": round(unplaced_amt, 2), "bases": bases,
+            # MONEY MOVING THE OTHER WAY ON AN INBOUND SOURCE — named, never netted, never dropped.
+            "outbound_rows": outbound_n, "outbound_amount": round(outbound_amt, 2),
+            "outbound_note": (OUTBOUND_ON_INBOUND_NOTE if outbound_n else None)}

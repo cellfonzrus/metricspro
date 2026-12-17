@@ -257,16 +257,36 @@ check("C9 a zero lag is a DECLARED same-day payment, not an undeclared one",
 
 stamped = rs.resolve_schedule({"payout_cadence": rs.CADENCE_STATEMENT_DATE})
 check("C10 STATEMENT DATE takes the date the feed itself stamped and NEVER recomputes one — the "
-      "carrier's own answer wins, exactly as the outbound stamped period does",
-      rs.receipt_date_of_row({"paid_on": "2026-11-21"}, stamped, date_field="paid_on")["date"]
+      "carrier's own answer wins, exactly as the outbound stamped period does. ★ AND IT READS THE "
+      "SETTLEMENT COLUMN, NOT THE EARNING ONE ★ (§PAYABLES-03): these were one argument, so "
+      "declaring this cadence placed money on the day it was EARNED and called that the carrier's "
+      "statement date",
+      rs.receipt_date_of_row({"tx_date": "2026-11-01", "paid_on": "2026-11-21"}, stamped,
+                             date_field="tx_date", settlement_field="paid_on")["date"]
       == "2026-11-21"
-      and rs.receipt_date_of_row({"paid_on": "2026-11-21"}, stamped,
-                                 date_field="paid_on")["basis"] == rs.BASIS_STATEMENT_FIELD)
+      and rs.receipt_date_of_row({"tx_date": "2026-11-01", "paid_on": "2026-11-21"}, stamped,
+                                 date_field="tx_date",
+                                 settlement_field="paid_on")["basis"] == rs.BASIS_STATEMENT_FIELD)
+check("C10b A FEED THAT STATES NO SETTLEMENT DATE CANNOT ANSWER THIS CADENCE AT ALL, and refuses "
+      "rather than falling back to the earning day — a different refusal from one row missing a "
+      "stamp the feed does carry, and the two must not read alike",
+      rs.receipt_date_of_row({"tx_date": "2026-11-01"}, stamped,
+                             date_field="tx_date", settlement_field=None)["basis"]
+      == rs.BASIS_NO_SETTLEMENT_COLUMN
+      and not rs.is_measured(rs.BASIS_NO_SETTLEMENT_COLUMN)
+      and rs.BASIS_NO_SETTLEMENT_COLUMN != rs.BASIS_NO_DATE)
+check("C10c ARMED: a derived cadence must NOT peek at the settlement column, or it becomes a second "
+      "statement-date reading that no basis names",
+      rs.receipt_date_of_row({"tx_date": "2026-11-09", "paid_on": "2026-11-21"}, weekly_fri,
+                             date_field="tx_date", settlement_field="paid_on")["date"]
+      == "2026-11-13")
 check("C11 and a statement-dated row with no stamp is NOT dated by any other rule — the cadence "
       "said the feed answers, so an unstamped row is unmeasured rather than estimated",
-      rs.receipt_date_of_row({"paid_on": None}, stamped, date_field="paid_on")["date"] is None
-      and not rs.receipt_date_of_row({"paid_on": None}, stamped,
-                                     date_field="paid_on")["measured"])
+      rs.receipt_date_of_row({"tx_date": "2026-11-01", "paid_on": None}, stamped,
+                             date_field="tx_date", settlement_field="paid_on")["date"] is None
+      and not rs.receipt_date_of_row({"tx_date": "2026-11-01", "paid_on": None}, stamped,
+                                     date_field="tx_date",
+                                     settlement_field="paid_on")["measured"])
 
 check("C12 a derived cadence still reads the row's EARNING date through the field it was given, so "
       "a feed that names its day differently needs no code change",
@@ -317,7 +337,13 @@ check("D5 and the roll-up says WHY in words rather than leaving the reader to in
 check("D6 `can_date` answers whether a DECLARATION could place a dollar at all — complete cadences "
       "can, an undeclared one cannot, and a cadence declared with its day left blank cannot either",
       rs.can_date(weekly_fri) and rs.can_date(monthly_15) and rs.can_date(semi)
-      and rs.can_date(net21) and rs.can_date(stamped)
+      and rs.can_date(net21)
+      # ★ AND THE STAMPED CADENCE NOW ASKS THE FEED ★ (§PAYABLES-03). It used to answer True
+      # unconditionally, on the reasoning that "its answer is on the row" — true only where the feed
+      # HAS such a column. It fails CLOSED: a caller that has not asked the registry gets "cannot
+      # date", never a confident payment day.
+      and rs.can_date(stamped, states_settlement_date=True)
+      and not rs.can_date(stamped)
       and not rs.can_date(blank)
       and not rs.can_date(rs.resolve_schedule({"payout_cadence": rs.CADENCE_WEEKLY}))
       and not rs.can_date(rs.resolve_schedule({"payout_cadence": rs.CADENCE_MONTHLY}))
@@ -419,8 +445,13 @@ STORE = {"commcalc": {
         {"org_id": LUXE, "payment_date": "2026-11-03", "amount": 7777.0, "business_address": "L-1"},
     ],
     lineage.MA_COMMISSION: [
-        {"org_id": LUXE, "tx_date": "2026-11-01", "total_commission": -250.0, "business_address": "L-1"},
-        {"org_id": HOUSE, "tx_date": "2026-11-01", "total_commission": -3333.0, "business_address": "B-1"},
+        # THE REAL COLUMN (§PAYABLES-03): the commission sheet names a processor ACCOUNT and has no
+        # address column of any spelling. This fake carried `business_address` because the read
+        # DEFAULTED to it, so the fixture agreed with the defect instead of with the database.
+        {"org_id": LUXE, "tx_date": "2026-11-01", "total_commission": -250.0,
+         "merchant_account_id": "170405"},
+        {"org_id": HOUSE, "tx_date": "2026-11-01", "total_commission": -3333.0,
+         "merchant_account_id": "acct-house"},
     ],
 }}
 

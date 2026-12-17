@@ -67,6 +67,22 @@ def is_debt_line(row) -> bool:
     return amt is not None and amt > 0
 
 
+# ── THE COMPLEMENT WAS CONSIDERED AND DECLINED, and the reason is recorded rather than re-derived.
+# §PAYABLES-03 needed "is this line money ARRIVING" for the inbound half of the same wallet feed, and
+# an `is_credit_line` was written here beside `is_debt_line` before being removed. It would have been
+# a SECOND copy of a question that already has a home: on the inbound side the money column and its
+# sign are the TENANT'S declaration (`receipt_source_map.amount_sign_convention`), and
+# `payables/expected_receipts.moves_money_in` answers the direction on the SIGNED amount, after
+# `commission_ledger.signed_amount` has applied that declaration. A fixed `retail_cost < 0` here
+# would have answered about one feed's spelling instead of about the money, and would have disagreed
+# with the declaration the moment a tenant stated a different convention.
+#
+# The two halves therefore agree WITHOUT sharing a function, and zero is in neither: this one's
+# `> 0` and the declared convention's `> 0` on the signed amount cannot both claim a line or both
+# drop one for the same feed. If a THIRD reading of this column's sign is ever needed, factor these
+# two rather than adding to them.
+
+
 def group_invoices(rows, date_from="", date_to="") -> list:
     """PURE: feed rows -> one entry per (invoice number, due date), newest due date first.
 

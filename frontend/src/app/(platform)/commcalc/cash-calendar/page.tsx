@@ -68,7 +68,10 @@ type Report = {
   note: string | null
   window: { start?: string; end?: string } | null
   expected_source: string | null
-  expected_sources: Array<{ label: string; source_table: string; cadence: string | null; cadence_declared: boolean; total: number | null; measured: boolean; note: string | null }>
+  // `store_column` / `store_key_kind` / `settlement_column` are each source's own dereferenced
+  // answer, printed so a reader can tell an ACCOUNT-keyed feed (which names no door and narrows only
+  // through the account index) from a store-keyed one without opening the setup screen.
+  expected_sources: Array<{ label: string; source_table: string; cadence: string | null; cadence_declared: boolean; total: number | null; measured: boolean; note: string | null; store_column?: string | null; store_key_kind?: string | null; settlement_column?: string | null }>
   expected_declared: boolean
   expected_table_missing: boolean
   expected_error: string | null
@@ -76,6 +79,13 @@ type Report = {
   expected_bases: Record<string, number>
   expected_unplaced_amount: number
   expected_unplaced_rows: number
+  // §PAYABLES-03 — money moving the OTHER way on a declared inbound source. Named on the face of the
+  // report, never netted into the receipts: a negative receipt is not a receipt, and one live
+  // declaration had been reading a tenant's own wallet funding as minus $44,916.65 of expected
+  // income on the one report whose purpose is to say what is arriving.
+  outbound_rows: number
+  outbound_amount: number
+  outbound_note: string | null
   owed_source: string | null
   owed_grain: string | null
   owed_note: string | null
@@ -189,6 +199,9 @@ function CashCalendarPageBody() {
     if (report && !report.out_measured) parts.push('What is owed could not be measured, so no net position is shown.')
     if (report?.span_truncated) parts.push('The date span asked for was longer than one calendar can carry and was cut short.')
     if (report?.expected_unplaced_amount) parts.push(`${money(report.expected_unplaced_amount)} of expected money could not be placed on any day (${report.expected_unplaced_rows} rows) and is reported beside the calendar rather than folded into it.`)
+    // SAID IN THE SERVER'S OWN WORDS, not re-spelled here — the figure is the server's too, so a
+    // reader cannot be shown a total the payload does not carry (§PAYABLES-03).
+    if (report?.outbound_amount && report?.outbound_note) parts.push(`${report.outbound_note} ${money(report.outbound_amount)} over ${report.outbound_rows} rows.`)
     if (report?.owed_note) parts.push(report.owed_note)
     return parts.length ? parts.join(' ') : undefined
   }, [report])

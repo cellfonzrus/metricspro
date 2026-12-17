@@ -86,6 +86,11 @@ BASIS_NET_DAYS = "net_days_declared"
 BASIS_UNDECLARED = "cadence_undeclared"        # nobody said when this carrier pays
 BASIS_DAY_UNDECLARED = "day_undeclared"        # a cadence was declared; its day was not
 BASIS_NO_DATE = "no_date"                      # the row carries no earning date at all
+#: The cadence says the FEED stamps the pay day, and the feed states no such column at all. A
+#: different refusal from BASIS_NO_DATE, which is one ROW missing a stamp the feed does carry
+#: (§PAYABLES-03). Conflating them would report a feed that can never answer as a feed having a
+#: quiet month.
+BASIS_NO_SETTLEMENT_COLUMN = "no_settlement_column"
 
 #: THE ALLOWLIST (§66). A basis absent from this tuple is not a measurement.
 MEASURED_BASES = (BASIS_STATEMENT_FIELD, BASIS_WEEKLY, BASIS_SEMI_MONTHLY,
@@ -103,6 +108,10 @@ DAY_UNDECLARED_NOTE = ("A payout cycle is declared for this carrier but the day 
                        "so the money is shown without a date. Declare the day to place it.")
 STATEMENT_UNSTAMPED_NOTE = ("This carrier's payout cycle says its own statement carries the payment "
                             "date. The rows below have no such date yet, so none was derived.")
+NO_SETTLEMENT_COLUMN_NOTE = ("This carrier's payout cycle says its own feed stamps the day the money "
+                             "settles, but that feed states no settlement date at all — so no "
+                             "payment day could be read from it. Either declare a cycle this "
+                             "platform can derive, or name a feed that carries its own pay date.")
 
 BASIS_WORDS = {
     BASIS_STATEMENT_FIELD: "the carrier's own statement date",
@@ -113,10 +122,11 @@ BASIS_WORDS = {
     BASIS_UNDECLARED: "not measured — no payout cycle declared",
     BASIS_DAY_UNDECLARED: "not measured — the pay day is not declared",
     BASIS_NO_DATE: "not measured — the row carries no date",
+    BASIS_NO_SETTLEMENT_COLUMN: "not measured — this feed states no settlement date",
 }
 
 
-def can_date(schedule=None) -> bool:
+def can_date(schedule=None, *, states_settlement_date=False) -> bool:
     """Is this declaration COMPLETE enough to place a dollar on a day at all?
 
     NOT the same question as "did it place any" — and conflating the two is a defect this module's
@@ -127,8 +137,11 @@ def can_date(schedule=None) -> bool:
     pointing the other way — and a store with genuinely nothing coming in would look like a setup
     fault forever.
 
-    `statement_date` can always date in principle (its answer is on the row), so the question for it
-    is only whether the cadence was declared.
+    `statement_date`'s answer is ON THE ROW, so for that cadence the question is whether the feed
+    carries a settlement column at all — which only the caller can know, from the lineage registry
+    (§PAYABLES-03). `states_settlement_date` therefore defaults to **False and fails CLOSED**: a
+    caller that has not asked the registry gets "cannot date", never a confident payment day. This
+    module still names no column and reads no registry of its own.
     """
     cfg = _cfg(schedule)
     if cfg["cadence"] is None:
@@ -139,7 +152,9 @@ def can_date(schedule=None) -> bool:
         return bool(cfg["days"])
     if cfg["cadence"] == CADENCE_NET_DAYS:
         return cfg["net_days"] is not None
-    return cfg["cadence"] == CADENCE_STATEMENT_DATE
+    if cfg["cadence"] == CADENCE_STATEMENT_DATE:
+        return bool(states_settlement_date)
+    return False
 
 
 def is_measured(basis) -> bool:
@@ -324,30 +339,44 @@ def receipt_date(earned_on, schedule=None):
             "label": basis_word(BASIS_NO_DATE)}
 
 
-def receipt_date_of_row(row, schedule=None, date_field="payment_date"):
+def receipt_date_of_row(row, schedule=None, date_field="payment_date", settlement_field=None):
     """The receipt date for one row, reading the feed's OWN stamp where the carrier declares one.
 
     THE STAMPED DATE WINS AND IS NEVER RECOMPUTED, the same rule `billing_period.period_of_row`
     obeys for the outbound period. A derived date that disagreed with the carrier's own would move a
     figure the commission surfaces reconcile against.
 
-    `date_field` is the column holding the row's date, and the CALLER supplies it from the lineage
-    registry — this module declares no column name of its own, so "which column dates this feed"
-    keeps the one home it already has.
+    `date_field` is the column holding the row's EARNING date and `settlement_field` the column
+    holding the feed's own statement of when the money SETTLES. The CALLER supplies both from the
+    lineage registry — this module declares no column name of its own, so "which column dates this
+    feed" keeps the one home it already has.
+
+    ★ THE TWO ARE DIFFERENT COLUMNS AND USED TO BE ONE ★ (§PAYABLES-03). This function read
+    `date_field` for the stamped cadence, so declaring "the feed states the pay day" placed the money
+    on the day it was EARNED and reported that as the carrier's own statement date — measured live
+    2026-12-17, where the earning date is an activation date and the real settlement date sat
+    unread in a neighbouring column on every row. A cadence that cannot be answered now REFUSES
+    (`BASIS_NO_SETTLEMENT_COLUMN`) instead of answering with the wrong date.
     """
     cfg = _cfg(schedule)
     r = row or {}
     if cfg["cadence"] == CADENCE_STATEMENT_DATE:
-        stamped = _date(r.get(date_field))
+        if not settlement_field:
+            return {"date": None, "basis": BASIS_NO_SETTLEMENT_COLUMN, "measured": False,
+                    "label": basis_word(BASIS_NO_SETTLEMENT_COLUMN)}
+        stamped = _date(r.get(settlement_field))
         if stamped is None:
             return {"date": None, "basis": BASIS_NO_DATE, "measured": False,
                     "label": basis_word(BASIS_NO_DATE)}
         return {"date": stamped.isoformat(), "basis": BASIS_STATEMENT_FIELD, "measured": True,
                 "label": stamped.isoformat()}
+    # EVERY DERIVED CADENCE IGNORES THE SETTLEMENT COLUMN. Letting one peek at it would make a
+    # second, undeclared statement-date reading that no basis names.
     return receipt_date(r.get(date_field), cfg)
 
 
-def roll_up(rows, schedule=None, *, date_field="payment_date", amount_of=None, count_of=None):
+def roll_up(rows, schedule=None, *, date_field="payment_date", settlement_field=None,
+            amount_of=None, count_of=None):
     """PURE: dated rows grouped onto the DAYS the money is expected, plus what could not be placed.
 
     Returns {days, total, unplaced_rows, unplaced_amount, bases, note, measured, cadence,
@@ -374,7 +403,7 @@ def roll_up(rows, schedule=None, *, date_field="payment_date", amount_of=None, c
             n = int(count_of(r) or 0)
         except (TypeError, ValueError):
             n = 0
-        got = receipt_date_of_row(r, cfg, date_field)
+        got = receipt_date_of_row(r, cfg, date_field, settlement_field)
         bases[got["basis"]] = bases.get(got["basis"], 0) + 1
         if not got["date"] or not got["measured"]:
             unplaced_n += n
@@ -392,6 +421,8 @@ def roll_up(rows, schedule=None, *, date_field="payment_date", amount_of=None, c
         note = UNDECLARED_NOTE
     elif BASIS_DAY_UNDECLARED in bases:
         note = DAY_UNDECLARED_NOTE
+    elif cfg["cadence"] == CADENCE_STATEMENT_DATE and not settlement_field:
+        note = NO_SETTLEMENT_COLUMN_NOTE
     elif cfg["cadence"] == CADENCE_STATEMENT_DATE and BASIS_NO_DATE in bases and not days:
         note = STATEMENT_UNSTAMPED_NOTE
     return {"days": days, "total": round(sum(d["amount"] for d in days), 2),
@@ -401,5 +432,5 @@ def roll_up(rows, schedule=None, *, date_field="payment_date", amount_of=None, c
             # where it happened to date one. An empty result under a complete declaration is a real
             # zero (nothing was there); an empty result under no declaration is an absence. Reading
             # row count as measurement would print "not measured" over an honest $0.00.
-            "measured": can_date(cfg),
+            "measured": can_date(cfg, states_settlement_date=bool(settlement_field)),
             "cadence": cfg["cadence"], "cadence_declared": cfg["declared"]}
