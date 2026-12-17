@@ -8,6 +8,7 @@ import { api } from '@/lib/client'
 import { notSavedNote } from '@/lib/rowSave'
 import { sel, cell, EMP_EDIT_FIELDS, isDirty, PHONE_EG, cleanPhone } from '../lib'
 import ScreenLink from '@/components/ScreenLink'
+import SetupNextSteps from '@/components/SetupNextSteps'
 import { INACTIVE_LABEL, inactiveCount, visibleRoster } from '@/lib/roster-visibility'
 
 export default function EmployeeSetupPage() {
@@ -18,6 +19,8 @@ export default function EmployeeSetupPage() {
   const [bulkBusy, setBulkBusy] = useState(false)
   const [loading, setLoading] = useState(true)
   const [msg, setMsg] = useState('')
+  // The employee just added, so the ONE setup panel (§CORE-99) can say what they still need.
+  const [addedEmp, setAddedEmp] = useState('')
   const [search, setSearch] = useState('')
   const [showInactive, setShowInactive] = useState(false)
   const [upBusy, setUpBusy] = useState(false)
@@ -109,6 +112,10 @@ export default function EmployeeSetupPage() {
       // here). Pay is set on HR → Employees & Pay; the reply still says if a field was not written (§19.44).
       const res = await api('/api/v1/storeops/employees', { method: 'POST', body: JSON.stringify({ ...newEmp, phone: ph }) })
       setMsg(`Added ${newEmp.name}${notSavedNote(res)}`)
+      // §CORE-99: hand the new person into the guided employee flow instead of leaving them to
+      // find it. The steps come from core/workflow_index through the registry, never from here.
+      setAddedEmp(String((res as { employee_id?: string } | null)?.employee_id
+                         || newEmp.employee_id || ''))
       setNewEmp({ name: '', employee_id: '', home_store: '', email: '', phone: '' })
       await loadAll()
     } catch (err: any) { setMsg('Add failed: ' + (err?.message || err)) }
@@ -175,6 +182,8 @@ export default function EmployeeSetupPage() {
       </div>
 
       {msg && <div style={{ fontSize: 13, marginBottom: 12 }}>{msg}</div>}
+      {addedEmp ? <SetupNextSteps kind="employee" itemId={addedEmp}
+        onDismiss={() => setAddedEmp('')} /> : null}
 
       {loading ? <div style={{ padding: 40, color: 'var(--text3)' }}>Loading…</div> : (
         <>
