@@ -400,8 +400,14 @@ FEED_METRIC_KEYS = tuple(sorted(set(REP_DLAR_COLUMNS) | set(STORE_KPI_COLUMNS) |
 
 def _metric_key_norm(key):
     """A metric key reduced to the letters and digits a person meant — case, spaces, hyphens and
-    underscores dropped. PURE. The comparison form ONLY; never stored, never scored on."""
-    return "".join(ch for ch in str(key or "").lower() if ch.isalnum())
+    underscores dropped. PURE. The comparison form ONLY; never stored, never scored on.
+
+    THE ACCENTS COME OFF IN THE ONE HOME FIRST (`account.store_identity.fold_accents`). `isalnum()`
+    is TRUE for 'í', so an alnum-only fold of its own would keep an accented spelling apart from its
+    plain twin for ever — the measured defect that fold exists for. A metric key is a different
+    subject from a store name, but it is the same fold, so it reads the same answer."""
+    from app.modules.account.store_identity import fold_accents as _fold_accents
+    return "".join(ch for ch in _fold_accents(str(key or "")).lower() if ch.isalnum())
 
 
 def canonical_metric_key(metric_key):
