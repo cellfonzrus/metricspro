@@ -3,34 +3,28 @@ import { useState, useEffect } from 'react'
 import { api, ORG_ID } from '@/lib/client'
 import { usePeriod } from '@/lib/period-context'
 import { ExportButtons, ExportPayload, ExportColumn } from '@/lib/export'
+import { formatKpiValue, kpiTargetLabel, repKpiColumns, type KpiDefinition } from '@/lib/kpi-columns'
 import { SendReportButton } from '@/lib/send-report'
 import { useReportKinds } from '@/lib/report-kinds'
 import type { ReportKindRow } from '@/lib/carrier-scope'
 
-// KPI definitions AT REP GRAIN. repKey = key inside rep_commissions.kpi_values. All values are
-// whole-number percents (e.g. 70.6), compared directly to the target.
+// THE REP-GRAIN KPI ARRAY USED TO BE HERE, and it was the copy that decided what a person could
+// see. Seven entries, each naming a label, its `kpi_values` key and its target config column
+// (`{ k: 'atu', label: 'ATU %', repKey: 'atu', tcfg: 'kpi_atu_target', def: 55 }`). It is deleted,
+// for the same reason the `storeKey` map beside it was deleted in November (§COMMCALC-60).
 //
-// SEVEN, not six (owner 2026-09-24: "what are the seven kpis, it shows only 6"). The commission tier
-// is scored over the seven in calculator.py's KPI dict — the same seven the Settings → KPI tab edits
-// and mig 002 stores as kpi_*_target — so a rep read "4/7" against six columns and could not see
-// which one they missed. `boostapp` was the missing one.
+// THE REPORTED DEFECT, owner 2026-12-17: KPI Metrics did not show trade-ins and could not have. The
+// December advocate report carries the figures, migrations 1157/1159 are applied, and the pay engine
+// already scores `tradein` — but a KPI absent from that array was invisible however it was declared,
+// fed, scored or paid. The columns now come from `GET /carrier-kpi-metrics`, whose `scored` list is
+// the pay engine's OWN resolution for this period, so declaring a KPI once puts it on the screen, in
+// the export and in the Send bar, for every tenant. `backend/harness_dlar_metric_catalog.py` §D
+// fails the build if either hand-typed map comes back.
 //
-// THE STORE-GRAIN COLUMN MAP USED TO BE HERE TOO, as a `storeKey` on each row, and it was the FOURTH
-// copy of "which raw_dlar_store column carries which metric" (backend: dlar_sweep.STORE_FIELDS,
-// kpi_failing.STORE_KPI_COLUMNS, two select literals in commcalc/router.py). It is deleted: the store
-// view is built from `GET /dlar-store-catalog`, the one home (index §COMMCALC-60). That is why the 21
-// columns the carrier portal was already sending could sit unread for weeks — a column could be
-// declared, landed, and still invisible, because this array decided what a person could see.
-// `backend/harness_dlar_metric_catalog.py` fails the build if `storeKey` comes back.
-const KPIS = [
-  { k: 'atu',        label: 'ATU %',         repKey: 'atu',        tcfg: 'kpi_atu_target',        def: 55 },
-  { k: 'protect',    label: 'Protect %',     repKey: 'protect',    tcfg: 'kpi_protect_target',    def: 80 },
-  { k: 'boostapp',   label: 'Carrier App %', repKey: 'boostapp',   tcfg: 'kpi_boostapp_target',   def: 65 },
-  { k: 'byod',       label: 'BYOD %',        repKey: 'byod',       tcfg: 'kpi_byod_target',       def: 35 },
-  { k: 'familyplan', label: 'Family Plan %', repKey: 'familyplan', tcfg: 'kpi_familyplan_target', def: 45 },
-  { k: 'tmr3',       label: '3MR %',         repKey: 'tmr3',       tcfg: 'kpi_tmr3_target',       def: 70 },
-  { k: 'aal',        label: 'AAL %',         repKey: 'aal',        tcfg: 'kpi_aal_target',        def: 5 },
-]
+// SEVEN WAS NEVER THE NUMBER EITHER (owner 2026-09-24: "what are the seven kpis, it shows only 6").
+// The count is whatever the tenant has declared — eight on the house org from 2026-12-17, seventeen
+// on one tenant, twenty-nine on another. A literal count in a surface is the same defect as a literal
+// list of keys.
 
 // One entry of `GET /dlar-store-catalog`.metrics — the backend's own declaration, not a shape this
 // page invents. `scored` is the KPI metric_key when the column carries a scored KPI (so the target
@@ -99,6 +93,11 @@ export default function KPIPage() {
     { rows: [], out_of_scope: null, scope_note: null })
   const [repCatalog, setRepCatalog] = useState<{ metrics: StoreMetric[]; groups: string[]; has_rows: boolean; note: string | null }>(
     { metrics: [], groups: [], has_rows: true, note: null })
+  // WHICH KPIs THIS TENANT IS SCORED ON THIS MONTH, and which it has declared for a later one
+  // (§COMMCALC-136). The backend's own resolution, never a list in this file — see the note at the
+  // top of this module for the defect that cost.
+  const [kpiDefs, setKpiDefs] = useState<{ scored: KpiDefinition[]; pending: KpiDefinition[] }>(
+    { scored: [], pending: [] })
 
   useEffect(() => {
     setLoading(true)
@@ -111,19 +110,33 @@ export default function KPIPage() {
       api(`/api/v1/commcalc/dlar-store-catalog?org_id=${ORG_ID}`).catch(() => null),
       api(`/api/v1/commcalc/dlar-rep/${encodeURIComponent(period)}?org_id=${ORG_ID}`).catch(() => null),
       api(`/api/v1/commcalc/dlar-rep-catalog?org_id=${ORG_ID}`).catch(() => null),
-    ]).then(([comms, config, stores, cat, repRaw, repCat]) => {
+      // PERIOD-SCOPED on purpose: a metric the tenant dated to a later month must not be scored in
+      // this one, and must still be listed, which is what `pending` is for.
+      api(`/api/v1/commcalc/carrier-kpi-metrics?org_id=${ORG_ID}&period=${encodeURIComponent(period)}`).catch(() => null),
+    ]).then(([comms, config, stores, cat, repRaw, repCat, kdefs]) => {
       setRepData(comms || [])
       setCfg(config || {})
       setStoreData(stores || [])
       if (cat) setCatalog(cat)
       if (repRaw) setRepFeed(repRaw)
       if (repCat) setRepCatalog(repCat)
+      if (kdefs) setKpiDefs({ scored: kdefs.scored || [], pending: kdefs.pending || [] })
     }).catch(console.error).finally(() => setLoading(false))
   }, [period])
 
+  // The rep table's columns: the declared set, with this period's target on each. One derivation,
+  // shared by the table, the export and the Send bar, so what a person sees is what they send.
+  const kpiColumns = repKpiColumns(kpiDefs, cfg)
+  // A declared metric nothing fills reads as a column of dashes unless the surface says otherwise.
+  // MEASURED 2026-12-17: the house org's new `trade_in` row matched no feed column, so every rep
+  // resolved no_data — and no_data is excluded from the met-count, so nothing complained.
+  const unfedColumns = kpiColumns.filter(c => !c.autoFed)
+  // {metric_key → this period's target}, from the SAME derivation the columns come from, because the
+  // store view scores its own figures against the same declared targets and a second map would be a
+  // second answer. A metric with no target at all is simply absent, which every reader already
+  // handles — it used to fall back to a house default that was one tenant's number.
   const targets: Record<string, number> = Object.fromEntries(
-    KPIS.map(d => [d.k, Number(cfg[d.tcfg]) || d.def])
-  )
+    kpiColumns.filter(c => c.target !== null).map(c => [c.key, c.target as number]))
 
   // ── THE STORE VIEW'S COLUMNS, from the catalog ────────────────────────────────────────────────
   // A figure whose column the database has not been given yet is kept OUT of the grid and named
@@ -156,18 +169,29 @@ export default function KPIPage() {
     }).length
   }
 
-  // KPI cell — value is a whole-number percent (e.g. 70.6) or undefined.
-  function KPICell({ val, target }: { val: number | undefined; target: number }) {
-    if (val == null || isNaN(val)) {
+  // ONE CELL, THE DECLARED UNIT, AND NO COLOUR IT CANNOT JUSTIFY (§COMMCALC-136).
+  //  · the value is formatted in the unit the backend declared — '70.6%' for a rate, '3' for a count.
+  //    Printing every KPI as a percentage is what made the eighth metric unshowable and what renders
+  //    other tenants' declared counts wrong today.
+  //  · pass/fail colouring needs a target AND a month that scores this metric. A metric declared for
+  //    a later month is REPORTED: its figure is shown plainly, because colouring it against a target
+  //    nobody is being held to yet says this person failed something that is not being measured.
+  //  · absent stays absent. A 0 here would say the person sold none (§19.26).
+  function KPICell({ val, col }: { val: unknown; col: { target: number | null; kind: 'count' | 'rate' | null; scored: boolean } }) {
+    const text = formatKpiValue(val, col.kind)
+    if (text === null) {
       return <td style={{ ...cellBase, color: 'var(--text3)' }}>—</td>
     }
-    const met = val >= target
+    const n = Number(val)
+    const judged = col.scored && col.target !== null
+    const met = judged && n >= (col.target as number)
+    const colour = !judged ? 'var(--text2)'
+      : met ? 'var(--green)' : n >= (col.target as number) * 0.8 ? 'var(--amber)' : 'var(--red)'
+    const targetText = col.scored ? kpiTargetLabel(col.target, col.kind) : 'not scored yet'
     return (
       <td style={cellBase}>
-        <span style={{ fontWeight: 600, fontSize: 13, color: met ? 'var(--green)' : val >= target * 0.8 ? 'var(--amber)' : 'var(--red)' }}>
-          {val.toFixed(1)}%
-        </span>
-        <div style={{ fontSize: 10, color: 'var(--text3)' }}>target {target}%</div>
+        <span style={{ fontWeight: 600, fontSize: 13, color: colour }}>{text}</span>
+        {targetText && <div style={{ fontSize: 10, color: 'var(--text3)' }}>{targetText}</div>}
       </td>
     )
   }
@@ -226,9 +250,12 @@ export default function KPIPage() {
         { header: 'Rep', get: r => r.storeops_name || r.epay_salesperson },
         { header: 'Store', get: r => r.store },
         { header: 'Tier %', align: 'right', get: r => Math.round((r.tier || 0) * 100) },
-        ...KPIS.map(d => ({
-          header: d.label, align: 'right' as const,
-          get: (r: any) => { const v = (r.kpi_values || {})[d.repKey]; const n = Number(v); return v == null || isNaN(n) ? '' : Math.round(n * 10) / 10 },
+        // THE EXPORT IS THE VIEW, from the same one derivation, so a figure a person can see is a
+        // figure they can send — and a KPI the tenant declares reaches the file with no change here.
+        ...kpiColumns.map((c): ExportColumn => ({
+          header: c.scored ? c.label : `${c.label} (from ${c.effectiveFrom || 'later'})`,
+          align: 'right' as const,
+          get: r => formatKpiValue((r.kpi_values || {})[c.key], c.kind) ?? '',
         })),
         { header: 'KPIs Met', align: 'right', get: r => `${r.kpis_met}/${r.total_kpis}` },
       ]
@@ -369,7 +396,16 @@ export default function KPIPage() {
             <thead>
               <tr>
                 <th>Rep</th><th>Store</th><th>Tier</th>
-                {KPIS.map(d => <th key={d.k} style={{ textAlign: 'right' }}>{d.label}</th>)}
+                {kpiColumns.map(c => (
+                  <th key={c.key} style={{ textAlign: 'right' }}>
+                    {c.label}
+                    {/* A column this month is not scored on says so in its own header, so nobody
+                        reads a reported figure as a missed target. */}
+                    {!c.scored && c.effectiveFrom && (
+                      <div style={{ fontSize: 10, fontWeight: 400, color: 'var(--text3)' }}>from {c.effectiveFrom}</div>
+                    )}
+                  </th>
+                ))}
                 <th style={{ textAlign: 'right' }}>KPIs Met</th>
               </tr>
             </thead>
@@ -384,9 +420,13 @@ export default function KPIPage() {
                     <td>
                       <span className={`badge ${tierPct >= 100 ? 'badge-green' : tierPct >= 75 ? 'badge-amber' : 'badge-red'}`}>{tierPct}%</span>
                     </td>
-                    {KPIS.map(d => <KPICell key={d.k} val={kv[d.repKey]} target={targets[d.k]} />)}
+                    {kpiColumns.map(c => <KPICell key={c.key} val={kv[c.key]} col={c} />)}
                     <td style={{ ...cellBase, fontWeight: 700 }}>
-                      <span style={{ color: r.kpis_met >= 7 ? 'var(--green)' : r.kpis_met >= 5 ? 'var(--amber)' : 'var(--red)' }}>
+                      {/* The tier thresholds are the TENANT'S (`payout_config` t100 / t75), not 7
+                          and 5 — those were this file's third copy of a declared fact, and an eighth
+                          scored metric makes them wrong for the house org too. The row's own tier is
+                          what was actually paid, so the colour follows it. */}
+                      <span style={{ color: (r.tier || 0) >= 1 ? 'var(--green)' : (r.tier || 0) >= 0.75 ? 'var(--amber)' : 'var(--red)' }}>
                         {r.kpis_met}/{r.total_kpis}
                       </span>
                     </td>
@@ -396,6 +436,20 @@ export default function KPIPage() {
             </tbody>
           </table>
         </div>
+          {/* A DECLARED METRIC NOTHING FILLS SAYS SO (§COMMCALC-136). MEASURED on the house org
+              2026-12-17: a Trade-Ins category was declared with a key no feed map carries, so every
+              rep resolved no_data — and no_data is left out of the met-count rather than failing, so
+              the category looked like a working KPI while nothing could ever fill it. A column of
+              dashes is not an answer; naming the metric and what it needs is. */}
+          {unfedColumns.length > 0 && (
+            <p style={{ fontSize: 12, color: 'var(--amber)', margin: '10px 0 0' }}>
+              {unfedColumns.length === 1 ? 'This KPI has' : 'These KPIs have'} no data source yet:{' '}
+              <b>{unfedColumns.map(c => c.label).join(', ')}</b>. Nothing fills{' '}
+              {unfedColumns.length === 1 ? 'it' : 'them'}, so every rep reads “—”. Map{' '}
+              {unfedColumns.length === 1 ? 'it' : 'them'} to a column of the imported report, or turn
+              on hand entry, on <b>KPI Definitions</b>.
+            </p>
+          )}
           {/* ── THE CARRIER'S OWN FIGURES, PER PERSON (owner 2026-12-10, §COMMCALC-118) ──────────
               A SEPARATE TABLE, DELIBERATELY, AND THIS IS THE WHOLE REASON. The table above is the
               commission snapshot; this one is the carrier's advocate report as it landed. Joining
@@ -493,7 +547,8 @@ export default function KPIPage() {
                     {shownMetrics.map(m => {
                       const v = storeVal(s, m.key)
                       if (m.scored) {
-                        return <KPICell key={m.key} val={v} target={targets[m.scored] ?? 0} />
+                        return <KPICell key={m.key} val={v}
+                          col={{ target: targets[m.scored] ?? null, kind: m.kind, scored: true }} />
                       }
                       return (
                         <td key={m.key} style={{ ...cellBase, fontSize: 13 }}>
@@ -608,6 +663,28 @@ type ManualMetric = { key: string; label: string }
 
 function ManualKpiSection({ period, stores }: { period: string; stores: any[] }) {
   const [metrics, setMetrics] = useState<ManualMetric[]>([])
+  // THE TENANT'S OWN STORES, not the ones the carrier happened to publish (owner 2026-12-17:
+  // *"if the manual option is there it is great but it does not let it enter any value"*).
+  //
+  // MEASURED, production, 2026-12-17: `commcalc.raw_dlar_store` has rows for ONE org — 246 for the
+  // house org and NONE for any other tenant. This grid listed its stores from that feed, so a tenant
+  // whose carrier publishes no store report had a hand-entry table with every column and NO ROWS:
+  // LuxeLink, with 20 stores and 17 hand-entered KPIs declared, and Vzone with 29, could not type a
+  // single value. The one feature that exists precisely for metrics no feed fills was reachable only
+  // where a feed already existed.
+  //
+  // So the roster decides, and the carrier's own addresses are UNIONED on top rather than replaced —
+  // a store that could be typed into yesterday must not lose its box because the roster spells it
+  // differently. `/commcalc/stores` is the existing per-org store list (no new endpoint).
+  const [roster, setRoster] = useState<Record<string, unknown>[]>([])
+  useEffect(() => {
+    api(`/api/v1/commcalc/stores?org_id=${ORG_ID}`)
+      .then((r: unknown) => {
+        const rows = Array.isArray(r) ? r : (r as { rows?: unknown } | null)?.rows
+        setRoster(Array.isArray(rows) ? (rows as Record<string, unknown>[]) : [])
+      })
+      .catch(() => setRoster([]))
+  }, [])
   const [modes, setModes] = useState<Record<string, string>>({})
   const [rows, setRows] = useState<any[]>([])
   const [edits, setEdits] = useState<Record<string, string>>({})   // `${entity}|${metric}` -> value
@@ -636,9 +713,26 @@ function ManualKpiSection({ period, stores }: { period: string; stores: any[] })
   }
   useEffect(load, [period])
 
-  const storeList = stores
-    .map(s => ({ code: String(s.store_code || s.address || ''), label: String(s.address || s.location || s.store_code || '') }))
-    .filter(s => s.code)
+  // The entity a typed value is filed under is the store ADDRESS, because that is the string the pay
+  // row carries and the engine looks the value up by (`calculator._rep_actuals`). KNOWN LIMIT,
+  // measured 2026-12-17 and NOT fixed here: that lookup is an exact string match, and on the house
+  // org only 19 of 26 pay-row store strings equal a roster address, so some stores' hand-entered
+  // values do not reach their reps. That is a store-IDENTITY defect (the `store_identity_index` one
+  // home resolves exactly this and is not wired into the KPI actuals path) and it predates this
+  // grid — it is reported, never papered over here.
+  const storeList = (() => {
+    const out: { code: string; label: string }[] = []
+    const seen = new Set<string>()
+    const add = (code: unknown, label: unknown) => {
+      const c = String(code || '').trim()
+      if (!c || seen.has(c)) return
+      seen.add(c)
+      out.push({ code: c, label: String(label || c) })
+    }
+    for (const s of roster) add(s.store_address, s.store_address || s.store_code)
+    for (const s of stores) add(s.address || s.store_code, s.address || s.location || s.store_code)
+    return out
+  })()
 
   async function setMode(metric: string, mode: string) {
     setModes(m => ({ ...m, [metric]: mode }))
@@ -704,7 +798,7 @@ function ManualKpiSection({ period, stores }: { period: string; stores: any[] })
             </tr>
           </thead>
           <tbody>
-            {storeList.length === 0 && <tr><td colSpan={1 + metrics.length} style={{ padding: 12, color: 'var(--text3)' }}>No stores for this period yet.</td></tr>}
+            {storeList.length === 0 && <tr><td colSpan={1 + metrics.length} style={{ padding: 12, color: 'var(--text3)' }}>This company has no stores on its roster yet, so there is nothing to enter a value against. Add stores under Store Setup.</td></tr>}
             {storeList.map(s => (
               <tr key={s.code} style={{ borderTop: '1px solid var(--border)' }}>
                 <td style={{ padding: '4px 8px' }}>{s.label.substring(0, 40)}</td>

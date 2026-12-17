@@ -110,7 +110,14 @@ def call_sites(src, name):
 
 ROUTER = read("modules/commcalc/router.py")
 KPIF = read("modules/commcalc/kpi_failing.py")
-DEFS = body_of(ROUTER, "_kpi_defs")
+# THE BODY THAT DECIDES THIS, re-pointed 2026-12-17 (§COMMCALC-136). `_kpi_defs` kept its NAME and
+# every caller, and its body moved to `_kpi_defs_split`, which answers the same registry read as two
+# sets — scored this month, and declared for a later one. The facts below (tolerant read, fallback
+# before the filter, period=None means no filter) are properties of THAT body, so they are checked
+# there; b0 pins that the named reader is a dereference of it and nothing else, which is what stops
+# the two from ever answering differently.
+DEFS = body_of(ROUTER, "_kpi_defs_split")
+NAMED = body_of(ROUTER, "_kpi_defs")
 GATHER = body_of(ROUTER, "_calc_inputs")
 TABLE = "carrier_kpi_metric"
 COL = "effective_from"
@@ -141,7 +148,8 @@ _fns = [n.name for n in ast.walk(ast.parse(ROUTER))
         and TABLE in (ast.get_source_segment(ROUTER, n) or "")
         and re.search(r"(?<![a-z_])%s" % COL, ast.get_source_segment(ROUTER, n) or "")]
 ok("a5 exactly the reader, the saver and the screen's probe name it in the router",
-   sorted(_fns) == sorted(["_kpi_defs", "list_carrier_kpi_metrics", "save_carrier_kpi_metric"]), _fns)
+   sorted(_fns) == sorted(["_kpi_defs_split", "_kpi_definition_sets", "list_carrier_kpi_metrics",
+                           "save_carrier_kpi_metric"]), _fns)
 ok("a6 the home compares through the period-spelling home, never as text",
    "period_sort_key" in body_of(KPIF, "metric_in_force")
    and not re.search(r"effective_from\s*[<>]", KPIF))
@@ -151,10 +159,13 @@ ok("a7 the home grows no month-name table of its own",
 # ══════════════════════════════════════════════════════════════════════════════════════════════════
 print("\n(b) THE READER DEREFERENCES IT — and a dated declaration is not answered with the house set")
 # ══════════════════════════════════════════════════════════════════════════════════════════════════
-ok("b1 _kpi_defs takes a period", re.search(r"def _kpi_defs\([^)]*period", DEFS) is not None)
+ok("b1 _kpi_defs takes a period", re.search(r"def _kpi_defs\([^)]*period", NAMED) is not None)
 ok("b2 it defaults to None, so every pre-existing caller is unmoved",
-   re.search(r"def _kpi_defs\([^)]*period\s*=\s*None", DEFS) is not None)
-ok("b3 it dereferences the home rather than filtering itself", "defs_in_force(" in DEFS)
+   re.search(r"def _kpi_defs\([^)]*period\s*=\s*None", NAMED) is not None
+   and re.search(r"def _kpi_defs_split\([^)]*period\s*=\s*None", DEFS) is not None)
+ok("b0 the named reader is a dereference of the split, with no filter of its own",
+   "_kpi_defs_split(" in NAMED and COL not in NAMED and "defs_in_force" not in NAMED)
+ok("b3 it dereferences the home rather than filtering itself", "defs_split(" in DEFS)
 ok("b4 it writes no comparison of its own",
    not re.search(r"period_sort_key|%s\s*[<>]" % COL, DEFS))
 ok("b5 it reads the column tolerantly (absent before the migration, never probed into a 400)",
@@ -168,7 +179,11 @@ ok("b6 the fallback is decided BEFORE the filter, never after",
 ok("b7 the fallback still stands in when the tenant has declared nothing",
    "return ACTION_KPI_DEFS" in DEFS)
 ok("b8 no period asked → the list comes back whole, by construction",
-   re.search(r"if period is None:\s*\n\s*return out", DEFS) is not None)
+   re.search(r"if period is None:\s*\n\s*return out, \[\]", DEFS) is not None)
+# ...AND NOTHING IS PENDING WHEN NO MONTH WAS NAMED. "Declared for later" is a claim ABOUT a month,
+# so a caller that named none must not be handed one (§COMMCALC-136).
+ok("b9 no period asked → nothing is reported as declared-for-later",
+   kf.defs_split((("k", "K", "c", 1.0),), {"k": "January 2027"}, None)[1] == ())
 
 # ══════════════════════════════════════════════════════════════════════════════════════════════════
 print("\n(c) THE MONEY PATH ASKS THE QUESTION")
@@ -178,7 +193,11 @@ ok("c1 _calc_inputs passes the period being calculated",
    len(_MONEY) == 1 and _MONEY[0].rstrip().endswith("period"), _MONEY)
 # EVERY OTHER CALLER, by name. A caller with a period in scope that does not pass it shows a set the
 # pay engine did not score — the divergence §19.28 closed, in its dated form.
-CALLS = call_sites(ROUTER, "_kpi_defs")
+# BOTH SPELLINGS OF THE READER (§COMMCALC-136). `_kpi_defs` is the dereference every older caller
+# uses and `_kpi_defs_split` is the body; a caller of either is a reader of the registry and owes the
+# same answer to "does it know its month", so both are gathered here rather than one being a blind
+# spot the other's name hides.
+CALLS = call_sites(ROUTER, "_kpi_defs") + call_sites(ROUTER, "_kpi_defs_split")
 _undated = [fn for fn, a in CALLS if len(a.split(",")) < 3]
 ok("c2 every router call site passes a period", not _undated, _undated)
 # THE DECLARED SET, not a count. A bare lower bound (`len(CALLS) >= 5`) is how a guard goes blind:
@@ -194,7 +213,15 @@ KPI_DEFS_READERS = {
     # metrics the engine scores, not the registry as stored (which is empty for a tenant that has
     # declared none and is still scored on the built-in set). Its `period` is optional: the KPI
     # definitions editor asks for the whole set, the gate's picker asks for one month's.
-    "list_carrier_kpi_metrics":  "the gate's KPI picker — the month being declared",
+    # RE-POINTED 2026-12-17 (§COMMCALC-136): the KPI-definitions endpoint no longer reads the
+    # resolver itself. `_kpi_definition_sets` does, once, and BOTH KPI surfaces read that — the
+    # admin screen and the rep's own dashboard, which until today each carried their own list of
+    # seven metrics and the house targets. One builder is why they cannot name different sets.
+    "_kpi_definition_sets":      "every KPI surface — the month being shown",
+    # The named dereference itself (§COMMCALC-136). `_kpi_defs` is one line — it calls the split and
+    # returns its first half — and it is listed because it IS a call site: leaving it out would mean
+    # the lock could not tell this dereference from a reader that had grown a filter of its own.
+    "_kpi_defs":                 "the named reader — passes the month straight through",
     # SEVENTH, added with the achievement award (§COMMCALC-122). The SAVE validates that an award
     # names a metric this tenant is measured on — the tenant's own vocabulary, never a house list
     # (owner directive 2026-10-30). It passes NO period ON PURPOSE: an award may be declared now and
@@ -324,11 +351,15 @@ def fires(label, broken_cond):
 
 
 fires("the reader dropping the dereference",
-      "defs_in_force(" in DEFS.replace("defs_in_force(", "_mine("))
+      "defs_split(" in DEFS.replace("defs_split(", "_mine("))
 fires("the reader answering a dated declaration with the house set",
-      not re.search(r"defs_in_force\([^\n]*\)\s*or\s*ACTION_KPI_DEFS",
-                    DEFS.replace("return list(_kpi_failing.defs_in_force(out, starts, period))",
-                                 "return _kpi_failing.defs_in_force(out, starts, period) or ACTION_KPI_DEFS")))
+      not re.search(r"defs_split\([^\n]*\)[\s\S]{0,80}or\s*ACTION_KPI_DEFS",
+                    DEFS.replace("    in_force, pending = _kpi_failing.defs_split(out, starts, period)",
+                                 "    in_force, pending = _kpi_failing.defs_split(out, starts, period) or ACTION_KPI_DEFS")))
+# ...AND THE NAMED READER GROWING A FILTER OF ITS OWN, which is how two answers to "is this metric
+# scored this month" come back (§COMMCALC-136).
+fires("the named reader filtering instead of dereferencing the split",
+      "_kpi_defs_split(" in NAMED.replace("_kpi_defs_split(", "_mine("))
 fires("the money path dropping the period",
       re.search(r"'kpi_defs':\s*_kpi_defs\([^)]*,\s*period\)",
                 GATHER.replace(", period)", ")")) is not None)

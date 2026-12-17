@@ -16,6 +16,7 @@ import MyChargebacks from '@/components/MyChargebacks'
 import ScreenLink from '@/components/ScreenLink'
 import { punchLocation } from '@/lib/punchLocation'
 import type { RepTierStanding } from '@/lib/tierDisplay'
+import { type KpiDefinitionSets } from '@/lib/kpi-columns'
 
 // Employee kiosk (Part B / B4 + B2): mobile-first, standalone (no platform chrome). Now GUARDED by a
 // real login — an employee signs in with their email + password, so a punch is locked to the
@@ -81,6 +82,9 @@ export default function PortalPage() {
   const [repTargets, setRepTargets] = useState<any>(null)
   // this rep's own row from /rep-tier-targets (§COMMCALC-116)
   const [tierStanding, setTierStanding] = useState<RepTierStanding | null>(null)
+  // ...and the tenant's declared KPI set from the SAME read (§COMMCALC-136), so the rep's KPI bars
+  // are the KPIs this company measures rather than seven written into the widget.
+  const [kpiMetrics, setKpiMetrics] = useState<KpiDefinitionSets>(null)
 
   // tabs + manager span (the "My Team" tab only shows if this employee manages an org unit)
   const [tab, setTab] = useState<'dashboard' | 'closing' | 'team' | 'reports' | 'helpdesk' | 'onboarding'>('dashboard')
@@ -392,8 +396,11 @@ export default function PortalPage() {
         // so the name below only narrows a manager's read. A failure leaves the badge as a dash with
         // the server's own sentence — never the 100% the owner was shown.
         if (nm && per) api(`/api/v1/commcalc/rep-tier-targets/${encodeURIComponent(per)}?org_id=${ORG_ID}&rep=${encodeURIComponent(nm)}`)
-          .then((t: { reps?: RepTierStanding[] }) => setTierStanding((t?.reps || [])[0] || null))
-          .catch(() => setTierStanding(null))
+          .then((t: { reps?: RepTierStanding[]; kpi_metrics?: KpiDefinitionSets }) => {
+            setTierStanding((t?.reps || [])[0] || null)
+            setKpiMetrics(t?.kpi_metrics || null)
+          })
+          .catch(() => { setTierStanding(null); setKpiMetrics(null) })
       }).catch((e: any) => { setDash(null); setDashErr(e?.message || 'Could not load your dashboard.') })
   }, [empId])
 
@@ -876,7 +883,7 @@ export default function PortalPage() {
 
       {tab === 'dashboard' && (dash
         ? <>
-            <EmployeeWidgets data={dash} coach={coach} repTargets={repTargets} tierStanding={tierStanding} />
+            <EmployeeWidgets data={dash} coach={coach} repTargets={repTargets} tierStanding={tierStanding} kpiMetrics={kpiMetrics} />
             <MyChargebacks token={token} />
           </>
         : dashErr

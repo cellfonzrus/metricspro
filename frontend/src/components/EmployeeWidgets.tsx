@@ -9,8 +9,9 @@
 import dynamic from 'next/dynamic'
 
 import type { RepTierStanding } from '@/lib/tierDisplay'
+import { type KpiDefinitionSets } from '@/lib/kpi-columns'
 
-export type EmployeeWidgetsProps = { data: any; coach: any; repTargets: any; tierStanding?: RepTierStanding | null }
+export type EmployeeWidgetsProps = { data: any; coach: any; repTargets: any; tierStanding?: RepTierStanding | null; kpiMetrics?: KpiDefinitionSets }
 
 const EmployeeWidgets = dynamic<EmployeeWidgetsProps>(() => import('./EmployeeWidgets.impl'), {
   ssr: false,

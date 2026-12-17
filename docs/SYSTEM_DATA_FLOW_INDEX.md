@@ -246,6 +246,7 @@ Primary code homes:
 | COMMCALC-133 | **WHAT THE CARRIER PAID FOR UPGRADES, THE MONTHS IT NEVER PAID, AND THE CLAIM FILE IN THE CARRIER'S OWN COLUMNS** | *"I'm curious to see what total pays for upgrades , is it for upgrades on edge ? Since they don't declare any commission on upgrade"* · *"1179 paid at activation then over again should be a part of the flag with details to be drilled in"* · *"803 paid with no residual … make the dashboard for these lines where we never got paid the second to the 7 mo th commision witha checkbox agains it"* · *"If any line is active at any point both residual is due and commission is due"* (owner 2026-12-16). **★ THE OWNER'S RULING IS THE DETECTION RULE, AND THE WIDENING IS COUNTED.** `residual_gap.ever_live` is a SECOND predicate beside `line_live`, and the rung whose meaning it INVERTS is the point: an END DATE made a line not-live-now and therefore explained its missing residual, and under the owner's ruling it is evidence the line RAN — an end date cannot be put on a line that never existed. Both verdicts now gate on `ever` and `assess` carries `widened_by_ever_live`, so a detector that quietly starts matching more lines is a NUMBER on the screen. There is NO `False`: "never active" is a claim these feeds cannot support. **★ THE UPGRADE REPORT IS PERIOD GRAIN AND CAN NEVER BE LINE GRAIN — MEASURED FIRST.** 538 upgrade EVENTS and 330 upgrade PAYMENTS worth **$9,245.14** on the one tenant whose feed carries them, and the intersection of their order numbers is **ZERO**, so there is no join to make and `GRAIN_NOTE` says so on the screen. **THE DECLARATION ALREADY EXISTED** — `ma_product_class_map` (mig 254) has been the one home for "what kind of money is this product-name line" since 2026-08, exact-match, per org, with `unmapped` loud; it gains THREE nullable columns (`product_key`, `component_role`, `ladder_month`) and NO new table, and a tenant that declares nothing is TOLD so rather than shown a zero. **★ REPORTED, NOT REPAIRED: 53 of the 538 sale lines carry money of their own (+$823.32, against us)** — shown as its own figure and never netted into what the carrier paid; and only 2 of the 7 upgrade payment families are mapped at all for that tenant, one of them under a family that is not what it pays. **THE CHECK-OFF IS NOT AN APPEAL**: `commcalc.line_payment_verification` (mig `1167`, SURFACED AND UNAPPLIED) records whether anybody has LOOKED in the carrier portal and what they found, which is a PREREQUISITE to a claim — recording "the customer never paid, so nothing is owed" as `appeal_denied` would say the carrier refused a claim nobody made, so `discrepancy_appeals` is untouched. A checked, qualifying line is priced from `carrier_expected_comp.resolve` and **a month nothing is declared for prices `None` and SORTS LAST, never 0.00** — and this is the FIRST reader of the `duration_months` §COMMCALC-130 recorded as declared and read by nobody. **THE CARRIER'S CLAIM COLUMNS ARE `commcalc.column_mapping` ROWS**, under one reserved outbound report key, which is mig `1006`'s own precedent (*"a fact about ONE COLUMN OF ONE FILE"*) and therefore NO second mapping table; a column of theirs we hold no value for is KEPT and exported empty. No sample file was supplied, so the upload slot ships beside a default layout that every surface NAMES as a default. Locked by `harness_product_pay_vs_event.py`, `harness_never_paid_months.py`, `harness_claim_export_layout.py` and `harness_residual_gap.py` §J/§K; cross-tenant tests assert each shape produces its answer and that no tenant's declaration leaks into another's read. Route pin 1911 → **1919** (measured after merging `main`, which brought §CORE-93). |
 | COMMCALC-134 | **COMMISSION DISCREPANCY — a bill payment the store remitted that the settlement report never carried** | *"for commission not received but store made the payment"* (owner 2026-12-15), answered by the owner on **2026-12-16: "The store paid the carrier"** — the store remitted a bill payment and nothing came back. **A BILL PAYMENT EARNS NO ACTIVATION COMMISSION**, so this is a remittance-vs-settlement recon, and that recon ALREADY EXISTED: the detector (`commcalc/billpay_settlement_gap.py`, pure) READS the rows of the mig-`944` three-way bill-pay recon and derives nothing — it touches no client, table or feed in executable code and the lock proves it. **THE GRAIN DECIDED WHERE THE VERDICT WENT**: `residual_gap._VERDICT_RULES` invites a third verdict, but its rules are predicates over a per-LINE record and a remittance has no line — the recon is keyed on (store, day), so the finding is `store_period` and lives in a module beside it rather than inventing a grain the feeds do not produce. **What the two share was FACTORED, not copied**: "can this company's records answer this at all, and what sentence replaces the zero" is now `commcalc/flag_answerability.py`, dereferenced by both. **BOTH DECLARATIONS ARE REQUIRED AND NEITHER HAS A HOUSE DEFAULT** — which POS lines are bill payments (the org's OWN `exec_metric_config` row; a house preset is NOT a declaration) and which report settles them (`data_lineage_registry.billpay_processor_feed`) — and `assess`'s `shape` is a required keyword with no default, so a caller that has not asked the org cannot answer. Four shapes, all reachable, measured per tenant 2026-12-16: 82,800 POS lines vs 12,578 settlement rows, 34,758 vs its own feed, one tenant `applicable: false`, one declaring nothing — **three of four would be lied to by a zero**. Ruled **IN** (`commission_discrepancy: True`): taking a bill payment is a transaction the carrier pays the dealer for, and the settlement report is the only record of it. Also FIXED in the one home: the recon's Leg A was a fake $0.00 when no closing sheet existed, and is now honest like its two siblings. Locked by `harness_billpay_settlement_gap.py` (89) + `harness_flag_label_one_home.py`. **No migration, no new endpoint, no new page, no new cron line, no money moved.** |
 | COMMCALC-135 | **AN IMPORT DOOR IS ONE CARRIER'S DOOR — the registry answers for a single key, not only for a list** | *"it shoudl not say import paramount email in cellfonz ru s, paramaount is total not boost under the kpi metrics"* (owner 2026-12-17, of the KPI metrics page on the Boost estate). The master agent's MTD performance report arrives as an EMAIL BODY and was pasted on a panel the KPI page drew for **every tenant**, with a route that took anybody's paste — so a company on another carrier was invited to import another carrier's report, and those door numbers would have landed as its own KPI values. **THE CLASS**: the report-kind registry has answered "which tenants is this feed for" since mig `1010` — for every LIST of kinds — and a surface holding ONE door had no way to ask it, so each such door simply opened. Two facts were missing, both declarations: the feed had **no registry row at all** (it is not a file, so nobody added one) and there was **no single-key reader**. Mig `1170` seeds the row, carrier-scoped as DATA beside the master-agent family's other rows; `report_kinds.offer` / `offer_for_org` is the single-key answer, **defined in terms of `visible_kinds` + `hidden_kinds`** so there is no third rule to drift, and a refusal carries the registry's own sentence. **BOTH the page and the route dereference it**, so a door can never be drawn that the server will not open — the panel is a courtesy, the 403 is the control. Also fixed in the loader: a house kind declared in the mirror but **not yet seeded** read as "no such kind", because the table was non-empty and the mirror was never consulted — the tenant the feed belongs to was told it was not theirs between the merge and the migration. **Siblings named and measured, not silently skipped**: `upload_file` (the shared choke point for ~15 route keys and both sweeps — a refusal there drops a feed that arrives today) and `royalty_import` (the other paste door, business-type scoped, routed to the finance agent) are DECLARED in the lock with their reasons. Locked by `harness_paramount_kpi_lock.py` §h/§h2 (13 new checks, 3 negative controls). Tests: `tests/unit/test_report_kind_offer.py` (10) + `tests/integration/test_kpi_email_import_is_carrier_scoped.py` (12), **9 of 12 red before the code**. Migration `1170` surfaced, NOT applied. |
+| COMMCALC-136 | **A DECLARED KPI REACHES ITS DATA — the surfaces read the tenant's declaration, a new KPI is mapped to a pulled column, and manual entry works on every tenant** | The owner declared trade-ins as a KPI and it did not appear: *"the kpi metrics dont show the total store trade in from the imported report in Carrier figures by advocate and also does not include in teh kpi metrics the category is also missing and so is the data"*, then *"if the system pull the trade in report then it shoudl ask teh user to map the new kpi added to data being pulled"* and *"if the manual option is there it is great but it does not let it enter any value"* (owner 2026-12-17). **FOUR KPI SURFACES EACH CARRIED THEIR OWN COPY OF THE SEVEN-KPI DECLARATION**, so a declared eighth could not be shown by any of them; the declaration's key was stored `trade_in` while the feed map spells it `tradein`, so every rep read `no_data` in silence; and manual KPI entry listed its stores from a feed that has rows on one tenant only. One builder (`router._kpi_definition_sets`) now answers what a KPI surface needs, `dlar_metric_catalog.effective_column_maps` folds each tenant's declared `feed_column` over the house maps, and `kpiSetupStep` names the next step (map the column, enter it by hand, or set up the email import) rather than a silent blank. Migration `1170` adds `carrier_kpi_metric.feed_column`, SURFACED AND UNAPPLIED; a pending metric is REPORTED and never scored, so December's figure is visible without December's pay moving. |
 | COMMCALC-76 | **A weekly review pack is one fold, read from the reports that own its figures** | The owner asked for the LuxeLink performance deck as an in-app report on the Management tile, admins only, one report per market plus a consolidated one, with inventory aging per carrier among its items, generated at the end of each week for the Monday review with the DMs — and on demand. It derives nothing: profit, commission, the accessory gap, growth, the reps behind, aging and payroll are each QUOTED from the surface that already owns them, and the fold is pure, so a second derivation cannot grow beside the report it quotes. An item nobody measured carries no figure and says why in words; a store no market claims gets its own named scope rather than vanishing between the market packs and the company one; and the market vocabulary is a required argument, so nothing declared means nothing identified. The gate is the server's on every door — a company-wide reporting scope is not an administrator. **Extended 2026-11-30 (§COMMCALC-76.3):** two tiers. An administrator keeps every scope, the config write and the stored run; a manager at market level or wider opens one pack per market they are ASSIGNED to manage (explicit `org_managers` rows, never a placement and never a market pin) beside the consolidated company pack, never another manager's market pack. The scope authority and the coverage read are both dereferenced, the assignment is applied before any requested filter, and a manager with no assignment is refused in words rather than handed an empty review. |
 | COMMCALC-80 | **Money we could not classify is still the day's revenue** | A day's revenue was the sum of the categories we could place — but whether WE can classify a line says nothing about whether the store sold it. $22,653.31 of one tenant's October sat on lines no declared category claimed, in a label-keyed bag with no date on it, so a revenue gate failed on days the store had in fact cleared. Does unclassified money count, and may it ever pay a category? |
 | COMMCALC-81 | **A missed gate is not a zero** | A day that missed its qualifying threshold rendered as $0.00 with no reason, so a day two sales short of a five-sale gate looked identical to a day that sold nothing. And a gate withholds the pay not on the units you were short of but on every unit you already sold. How far short was this day, what did the gate cost, and is that a coaching moment or an admin's unfinished rule? |
@@ -28426,6 +28427,7 @@ status word rather than a blank that reads as nil.
 | COMMCALC-133 | commcalc |
 | COMMCALC-134 | commcalc |
 | COMMCALC-135 | commcalc |
+| COMMCALC-136 | commcalc |
 | PAYABLES-02 | payables |
 | POS-01 | pos |
 | POS-02 | pos |
@@ -71892,6 +71894,91 @@ practice.
   posts no check run, so nothing on any PR says the gate did not run.
 * **`IMEI_FRAUD` is written to `commcalc.flags` and is not registered** — 5 live rows landing in
   `Unclassified`; counted and named by `flag_registry.unregistered_types`, working as designed.
+
+## §COMMCALC-136 A DECLARED KPI REACHES ITS DATA (owner report 2026-12-17)
+
+**Owner, verbatim:** *"the kpi metrics dont show the total store trade in from the imported report in
+Carrier figures by advocate and also does not include in teh kpi metrics the category is also missing
+and so is the data"*, then *"carrier report for december does show just need to add that into the kpi
+metrics"*, then *"if the system pull the trade in report then it shoudl ask teh user to map the new
+kpi added to data being pulled for the kpi so it is easy and we dont land in to the manual issue, if
+the manual option is there it is great but it does not let it enter any value, also for email it
+should give a link to set up the email import path"*.
+
+**DUPLICATE CHECK (build gate).** Searched the index for an existing mechanism answering "which KPIs
+is this tenant scored on": `router._kpi_defs` (§COMMCALC-119) and `GET /carrier-kpi-metrics` already
+do, and `dlar_metric_catalog` (§COMMCALC-60/118) already answers "which column is which figure". BOTH
+were EXTENDED and nothing sibling was built — no new endpoint, no second catalog, no second resolver.
+`GET /commcalc/stores` was reused for the roster rather than adding a store list.
+
+**§COMMCALC-136.1 — what was measured, before any code.** House org, read-only, 2026-12-17:
+`raw_dlar_rep` December carries 76 trade-ins over 36 advocates and `raw_dlar_store` 76 over 26 doors;
+migrations 1157/1159 are applied; `kpi_failing.REP_DLAR_COLUMNS["tradein"] = ("trade_ins",)` already
+scores it. **The data, the column and the pay engine were all present.** Four surfaces could not say
+so, and each had its own copy of the declaration:
+
+| surface | its own copy | consequence |
+| --- | --- | --- |
+| `commcalc/kpi/page.tsx` "By Rep" | a 7-entry `KPIS` array (key, label, `repKey`, `tcfg`, default) | an 8th KPI is invisible however it is declared, fed or paid |
+| `EmployeeWidgets.impl.tsx` rep bars | a 7-entry `KPIS` array with the HOUSE targets | same, plus a tenant that moved a target was shown the platform's number |
+| the same page's KPI cell | `value.toFixed(1) + '%'` for every metric | a COUNT renders as a percentage — already wrong for the `acts`/`quota`/`tablets` counts two tenants declare |
+| the same page's met-count colour | literals `>= 7` / `>= 5` | the tenant's own `t100`/`t75` ignored; an 8th metric makes 7-of-8 a different bar |
+
+**§COMMCALC-136.2 — the second defect, measured at 16:42:35Z the same day.** The owner declared the
+metric on KPI Definitions and the screen stored `trade_in` (it normalises a typed name to snake_case)
+while the feed map spells it `tradein`. The declaration matched no column, every rep resolved
+`no_data` — and `score()` leaves `no_data` OUT of the met-count rather than failing it, so **no payout
+moved and nothing anywhere complained.** A category that cannot fill, in silence. Same class as §69.7
+(*a ruling the owner cannot spell is a ruling he cannot make*).
+
+**§COMMCALC-136.3 — the third, and it is every tenant but one.** `raw_dlar_store` has rows for ONE
+org (246, house; zero for every other tenant). The Manual KPI entry grid listed its stores from that
+feed, so **LuxeLink (20 stores, 17 hand-entered KPIs declared) and Vzone (29) had every column and no
+rows** — the feature that exists precisely for metrics no feed fills was reachable only where a feed
+already existed. The roster decides now (`GET /commcalc/stores`), with the carrier's addresses
+unioned on top so no store loses a box it had.
+
+**§COMMCALC-136.4 — the mechanism.**
+
+| fact | ONE home | dereferenced by |
+| --- | --- | --- |
+| scored this month vs DECLARED FOR LATER | `kpi_failing.defs_split` (`defs_in_force` is now its first half) | `router._kpi_defs_split` |
+| the registry read + the house fallback | `router._kpi_defs_split` (`_kpi_defs` is a one-line dereference) | `_kpi_definition_sets`, `_calc_inputs`, 5 report readers |
+| what a KPI surface needs (label, unit, grain, auto_fed, start month) | `router._kpi_definition_sets` | `GET /carrier-kpi-metrics`, `GET /rep-tier-targets/{period}` |
+| COUNT or RATE | `dlar_metric_catalog.metric_kind` | the cell, the export, the picker |
+| which column fills a KPI, with this org's own mapping on top | `dlar_metric_catalog.effective_column_maps` | `calculator` (both `rep_kpi_values` call sites), `auto_fed`, `metric_kind` |
+| which columns a KPI may be mapped TO | `dlar_metric_catalog.mappable_columns` (the catalog itself) | the KPI Definitions picker |
+| what still has to happen before a KPI carries a figure | `frontend/src/lib/kpi-columns.kpiSetupStep` | KPI Definitions |
+| the columns a rep table shows, and their bars | `frontend/src/lib/kpi-columns.repKpiColumns` | the KPI page, the rep's own widget |
+
+**A pending metric is REPORTED, never scored.** The owner's 2026-12-11 ruling scores trade-ins from
+January while December's figures are already landing: the column shows, headed *from January 2027*,
+with no target colouring and outside the met-count, so December's pay cannot move.
+
+**§COMMCALC-136.5 — migration 1171** adds `commcalc.carrier_kpi_metric.feed_column` (additive,
+idempotent, no grant needed — mig 060 already granted the table). NULL everywhere = the house maps
+decide, byte-identical. A column the feed does not carry is **refused on write** and, if it predates a
+feed change, reported in `mapping_ignored` and not obeyed.
+
+**§COMMCALC-136.6 — the lock.** `harness_dlar_metric_catalog.py` §D grew D3b–D14 (81 checks):
+neither surface may carry a `repKey:`/`tcfg:` map or spell a metric key as a literal, both must read
+the declaration, the pending set must reach the columns, the calculator must be handed the EFFECTIVE
+maps, and a metric nothing fills must be reportable as such. D3b is the armed control for the comment
+stripper — the note recording the deleted array quotes it verbatim, so a lock reading raw text fails
+on the comment that explains it. `harness_kpi_registry_lock` §(c) and
+`harness_kpi_dated_declaration` §a5/§b/§c3/§(f) were RE-POINTED, and §(c)'s claim is now the opposite
+and stronger one: the arrays must be ABSENT.
+
+**§COMMCALC-136.7 — reported, NOT fixed here.** `commcalc.kpi_actual` is looked up by an EXACT store
+string (`calculator._rep_actuals` → `_KPI_ACTUALS.get(str(rep['store']).strip())`). Measured on the
+house org for November: only **19 of 26** pay-row store strings equal a roster address (20 of 26 equal
+a DLAR address), so some stores' hand-entered values do not reach their reps. That is a store-IDENTITY
+defect — `scope.store_identity_index` (§ACCOUNT-04) is the one home that resolves exactly this and is
+not wired into the KPI-actuals path — it predates this change and is not papered over here.
+
+Also: the house org's `trade_in` row carries `target_default` 0, and `boost_terms.resolve_kpi_targets`
+treats a falsy target as NO target, so the metric is left out of the met-count entirely rather than
+being met by every value. It needs a real target before it can score anybody.
 
 ## §CORE-92 A BOOTSTRAP RUNG IS FOR WHEN THERE IS NOBODY ELSE (access probe, 2026-12-15)
 
