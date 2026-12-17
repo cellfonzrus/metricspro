@@ -146,8 +146,15 @@ check("E3 it does NO arithmetic of its own (no qty_on_hand expression)",
       not re.search(r"qty_on_hand[^\n]*[-+]\s*(int|float|\d)", ep))
 check("E4 it refuses a serial-tracked product (those land behind the IMEI guard)",
       '"serial"' in ep and "/pos/inventory/serial" in ep)
-check("E5 it is org-scoped and store-span checked",
-      '.eq("org_id", org_id)' in ep and "_caller_store_keyset(" in ep)
+# RE-AIMED 2026-12-17 (§POS-21), never relaxed. This asked for the source text
+# `_caller_store_keyset(` — the keyset resolver spelled INLINE in the handler. §POS-21 folded every
+# POS store decision into one raiser, `_require_record_store`, which resolves the same keyset and
+# compares it in the module's one home. Asking for the inline spelling would now fail on the
+# STRONGER wiring, which is how a source-text pin turns a refactor into a rewrite. The subject is
+# the same: does this handler ask the BOUND before it writes a typed store's stock.
+check("E5 it is org-scoped and store-span checked (through §POS-21's single raiser)",
+      '.eq("org_id", org_id)' in ep
+      and ("_require_record_store(" in ep or "_caller_store_keyset(" in ep))
 check("E6 it is permission-gated (receiving stock moves inventory)",
       'pos_inventory_adjust' in ep)
 check("E7 it reports before AND after, so a double entry is visible",

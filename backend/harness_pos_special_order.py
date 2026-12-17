@@ -26,7 +26,7 @@ What is actually at risk, and therefore what is tested here:
   8. INBOUND VENDOR API. A vendor authenticates with its bearer token, sees ONLY its own vendor_key's
      queued orders (no PII / price / cost / margin), and can only set the vendor-settable statuses.
 """
-import sys, os, types, copy, hashlib
+import sys, os, types, copy, hashlib, uuid
 
 sys.path.insert(0, os.path.dirname(__file__))
 PASS, FAIL = [], []
@@ -92,7 +92,12 @@ class _Q:
                     hit = [e for e in rows if all(e.get(k) == r.get(k) for k in conflict)]
                     if hit:
                         hit[0].update(r); out.append(hit[0]); continue
-                r.setdefault("id", f"{self.name}-{len(rows) + len(out) + 1}")
+                # §CORE-71.5b: these id columns are Postgres `uuid`s, so a double minting
+                # "special_orders-1" hands the code under test an id the database could never
+                # hold — and every proof built on it walks past the shape refusal the real
+                # handler now applies. Deterministic, so a failure still names its row.
+                r.setdefault("id", str(uuid.uuid5(
+                    uuid.NAMESPACE_URL, f"{self.name}-{len(rows) + len(out) + 1}")))
                 out.append(r); rows.append(r)
             self.calls.append(("insert", self.name, list(self.f)))
             return self._done(copy.deepcopy(out))
@@ -133,6 +138,9 @@ import app.modules.pos.vendor_adapters as VA  # noqa: E402
 import app.modules.pos.vendor_api as VApi   # noqa: E402
 
 ORG = "00000000-0000-0000-0000-000000000001"
+# Real uuids: `pos.special_orders.id` is a Postgres uuid (§CORE-71.5b).
+O1 = "10000000-0000-4000-8000-000000000001"
+O2 = "10000000-0000-4000-8000-000000000002"
 
 
 def sha(t): return hashlib.sha256(t.encode()).hexdigest()
@@ -304,15 +312,15 @@ store["vendor_connector"].append({"id": "C2", "org_id": ORG, "vendor_key": "acme
                                   "integration_mode": "inbound_api", "is_active": True,
                                   "inbound_token_hash": sha("acme-tok")})
 store["special_orders"] = [
-    {"id": "O1", "org_id": ORG, "vendor": "acme", "status": "requested", "store_code": "S1",
+    {"id": O1, "org_id": ORG, "vendor": "acme", "status": "requested", "store_code": "S1",
      "ship_to_store": "S1", "product_id": "P1", "description": "Deluxe Widget", "qty": 1,
      "order_no": 1, "sale_price": 120.0, "captured_cost": 50.0, "customer_name": "Jane"},
-    {"id": "O2", "org_id": ORG, "vendor": "amazon", "status": "requested", "store_code": "S1",
+    {"id": O2, "org_id": ORG, "vendor": "amazon", "status": "requested", "store_code": "S1",
      "product_id": "P1", "qty": 1, "order_no": 2},
 ]
 wire(store)
 pulled = VApi.vendor_pull_orders(authorization="Bearer acme-tok")["orders"]
-ok(len(pulled) == 1 and pulled[0]["order_id"] == "O1",
+ok(len(pulled) == 1 and pulled[0]["order_id"] == O1,
    "H1 a vendor sees ONLY its own vendor_key's queued orders")
 o = pulled[0]
 ok(o.get("vendor_sku") == "ASIN123" and o.get("ship_to_address") == "1 Main St",
@@ -323,12 +331,12 @@ ok(raises(lambda: VApi.vendor_pull_orders(authorization="Bearer wrong"), "invali
    "H4 a bad token is rejected")
 ok(raises(lambda: VApi.vendor_pull_orders(authorization=""), "token required"),
    "H5 a missing token is rejected")
-upd = VApi.vendor_post_status("O1", {"status": "shipped", "tracking": "1Z", "order_ref": "AZ-1"},
+upd = VApi.vendor_post_status(O1, {"status": "shipped", "tracking": "1Z", "order_ref": "AZ-1"},
                               authorization="Bearer acme-tok")
 ok(upd["status"] == "shipped" and upd["tracking"] == "1Z", "H6 the vendor can post shipped + tracking")
-ok(raises(lambda: VApi.vendor_post_status("O1", {"status": "delivered"}, authorization="Bearer acme-tok"),
+ok(raises(lambda: VApi.vendor_post_status(O1, {"status": "delivered"}, authorization="Bearer acme-tok"),
           "status must be"), "H7 the vendor cannot set 'delivered' (that's the store handing to customer)")
-ok(raises(lambda: VApi.vendor_post_status("O2", {"status": "shipped"}, authorization="Bearer acme-tok"),
+ok(raises(lambda: VApi.vendor_post_status(O2, {"status": "shipped"}, authorization="Bearer acme-tok"),
           "not found"), "H8 a vendor cannot touch another vendor's order")
 
 print("\n=== I · Amazon Business adapter (Phase 5) — real when configured, honest no-op otherwise ===")
@@ -388,7 +396,7 @@ ok(r_ref.get("status") == "shipped" and r_ref.get("tracking") == "TBA2", "I9 ref
 
 print("\n=== J · HQ ops fulfillment queue (Phase 4) — vendor linkage, place, true-up ===")
 store = base_store()
-store["special_orders"] = [{"id": "O1", "org_id": ORG, "vendor": "amazon", "status": "requested",
+store["special_orders"] = [{"id": O1, "org_id": ORG, "vendor": "amazon", "status": "requested",
                             "store_code": "S1", "ship_to_store": "S1", "product_id": "P1",
                             "qty": 1, "sale_id": "sale-1", "captured_cost": 50.0, "sale_price": 120.0}]
 store["sale_items"] = [{"id": "SI1", "org_id": ORG, "sale_id": "sale-1", "product_id": "P1", "cost": 50.0}]
@@ -400,18 +408,18 @@ ok(len(q) == 1 and q[0]["vendor_linkage"]["vendor_sku"] == "ASIN123",
    "J1 the fulfillment queue exposes the vendor linkage (ASIN/sku) — HQ-only")
 ok(q[0]["connector"]["integration_mode"] == "manual" and q[0]["connector"]["auto_order"] is False,
    "J2 the queue reports the connector mode + whether auto-order is wired")
-placed = R.place_special_order("O1", org_id=ORG)
+placed = R.place_special_order(O1, org_id=ORG)
 ok(placed["placement"]["status"] == "requested" and store["special_orders"][0]["status"] == "requested",
    "J3 placing a manual-connector order just (re)confirms the queue state")
 
 # actual-cost true-up onto the sale line (COGS becomes exact; profit derives)
 import app.modules.pos.commcalc_feed as _FEED
 _FEED.get_pos_setup = lambda o: {"builtin_role": "off"}   # skip the (best-effort) period re-feed offline
-tu = R.true_up_special_order("O1", {"actual_cost": 47.5}, org_id=ORG)
+tu = R.true_up_special_order(O1, {"actual_cost": 47.5}, org_id=ORG)
 ok(store["sale_items"][0]["cost"] == 47.5, "J4 the true-up writes the ACTUAL cost onto the booked sale line")
 ok(store["special_orders"][0]["actual_cost"] == 47.5, "J5 the order records the actual cost")
 ok(tu["cost_synced"] is True, "J6 the true-up reports the sale-line reconciliation")
-ok(raises(lambda: R.true_up_special_order("O1", {"actual_cost": -1}, org_id=ORG), "actual_cost"),
+ok(raises(lambda: R.true_up_special_order(O1, {"actual_cost": -1}, org_id=ORG), "actual_cost"),
    "J7 a negative actual_cost is refused")
 
 # fulfillment endpoints are HQ-gated

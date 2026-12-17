@@ -298,7 +298,11 @@ ok("G6. no carrier, tenant or product is named in the module",
 ok("G7. editing has its own grant, not the void one",
    '"pos_amend"' in REGION and REGION.count('"pos_void"') == 0)
 ok("G8. all three routes are gated", REGION.count("_require_pos_perm(") == 3)
-ok("G9. every route is store-span scoped", REGION.count("_span_filter(") == 3)
+# RE-AIMED 2026-12-17 (§POS-21), not relaxed: the single-row span check these three routes spelled
+# inline is now the module's one raiser, so the pin follows the dereference rather than the old
+# expression. The question is unchanged — all three routes still bound the store before they read.
+ok("G9. every route is store-span scoped, through the ONE raiser",
+   REGION.count("_require_record_store(") == 3)
 ok("G10. every route is org-scoped", REGION.count('.eq("org_id", org_id)') >= 2)
 
 

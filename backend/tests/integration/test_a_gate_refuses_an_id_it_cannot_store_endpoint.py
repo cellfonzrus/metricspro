@@ -17,7 +17,12 @@ UNSTORABLE = "zzz-not-an-id"
 STORABLE = "55c5df6e-0f26-4cca-967b-485bd629c678"
 
 
-ID_COLUMNS = ("id", "channel_id", "message_id", "task_id")
+ID_COLUMNS = ("id", "channel_id", "message_id", "task_id",
+              # pos, added 2026-12-17 by access-probe run 352 (§POS-21): 16 of its 17 by-id
+              # reads answered a masked 500 on an unstorable id, measured as the non-confined
+              # admin the rep gate does not refuse. SAME class, SAME double, same file.
+              "customer_id", "activation_id", "sale_id", "transfer_id", "import_id",
+              "order_id")
 
 
 class _Query:
@@ -120,3 +125,84 @@ def test_the_guard_is_a_shape_check_and_not_a_new_gate(api_client, signed_in_rep
     assert any(v == STORABLE for _c, v in _Query.asked), (
         "a storable id was refused without ever asking the store — that is a lockout")
     assert r.status_code == 403
+
+
+# ── pos (index §POS-21, access-probe run 352) ────────────────────────────────────────────────────
+# Each entry is a by-id READ and the status ITS OWN "nothing found" answer already uses. The point of
+# listing the status per route rather than asserting a blanket 404 is that `/customers/{id}/notes`
+# answers `200 {"notes": []}` to an id that names nothing — it filters notes by the id and never asks
+# whether the customer exists — so a 404 there would be an answer only an unstorable id can produce,
+# which is the existence oracle this rule exists to close.
+POS_BY_ID = [
+    ("/api/v1/pos/sales/%s", 404),
+    ("/api/v1/pos/sales/%s/receipt", 404),
+    ("/api/v1/pos/sales/%s/amend-plan", 404),
+    ("/api/v1/pos/sales/%s/amendments", 404),
+    ("/api/v1/pos/activations/%s", 404),
+    ("/api/v1/pos/activations/%s/notes", 404),
+    ("/api/v1/pos/transfers/%s", 404),
+    ("/api/v1/pos/receipt-imports/%s", 404),
+    ("/api/v1/pos/receipt-imports/%s/print", 404),
+    ("/api/v1/pos/customers/%s", 404),
+    ("/api/v1/pos/customers/%s/notes", 200),
+    ("/api/v1/pos/special-orders/%s", 404),
+]
+
+
+@pytest.fixture
+def signed_in_pos(monkeypatch, app_module):
+    """A signed-in POS user of a tenant, pointed at a store that cannot be asked. The gate here is
+    `_require_pos_access` -> any signed-in member, so this is the caller the REP gate never refuses
+    — which is precisely why the pos masked-500s went unmeasured for eleven probe runs."""
+    from app.modules.pos import router as pos_router
+    app_module.dependency_overrides[pos_router._require_pos_access] = lambda: None
+    monkeypatch.setattr("app.modules.pos.router.get_supabase", lambda: _Store(), raising=False)
+    monkeypatch.setattr("app.modules.pos.router._caller_store_keyset", lambda *a, **k: None,
+                        raising=False)
+    monkeypatch.setattr("app.modules.pos.router._caller_ctx",
+                        lambda *a, **k: {"super_admin": True, "perms": {}, "role": "admin"},
+                        raising=False)
+    monkeypatch.setattr("app.modules.pos.router._caller_employee", lambda *a, **k: "E240",
+                        raising=False)
+    # pos imports `_require_member` BY NAME, so patching storeops' own attribute does not reach it —
+    # and that gate runs before the shape check on `/customers/{id}` (membership first is right: an
+    # unauthenticated caller learns nothing either way).
+    monkeypatch.setattr("app.modules.pos.router._require_member", lambda *a, **k: None,
+                        raising=False)
+    yield {"Authorization": TOKEN}
+    app_module.dependency_overrides.clear()
+
+
+@pytest.mark.parametrize("template,expected", POS_BY_ID)
+def test_a_pos_by_id_read_answers_an_unstorable_id(api_client, signed_in_pos, template, expected):
+    path = template.replace("%s", UNSTORABLE)
+    r = api_client.get(path, params={"org_id": ORG}, headers=signed_in_pos)
+    assert r.status_code != 500, f"{path} still asked the store: {r.text[:200]}"
+    assert r.status_code == expected, f"{path} -> {r.status_code} {r.text[:200]}"
+
+
+def test_a_pos_storable_id_is_still_put_to_the_store(api_client, signed_in_pos):
+    """NO LOCKOUT, proved by what the store was ASKED rather than by a status code — both answers
+    are 404 here, so only the record of the filter can tell a shape refusal from a real lookup."""
+    _Query.asked.clear()
+    api_client.get("/api/v1/pos/sales/%s" % UNSTORABLE, params={"org_id": ORG},
+                   headers=signed_in_pos)
+    assert not any(v == UNSTORABLE for _c, v in _Query.asked), (
+        "an id the column cannot hold was handed to the store anyway: %r" % (_Query.asked,))
+
+    _Query.asked.clear()
+    api_client.get("/api/v1/pos/sales/%s" % STORABLE, params={"org_id": ORG}, headers=signed_in_pos)
+    assert any(v == STORABLE for _c, v in _Query.asked), (
+        "a storable id was refused without ever asking the store — that is a lockout")
+
+
+def test_the_pos_shape_check_runs_BEFORE_the_caller_is_resolved(api_client, signed_in_pos,
+                                                                monkeypatch):
+    """§CORE-77's trap: resolve the caller first and a §CORE-71 404 becomes a 500. Pinned by making
+    the bound itself raise — an unstorable id must answer before anything reaches it."""
+    def _boom(*a, **k):
+        raise RuntimeError("the caller must not be resolved for an unstorable id")
+    monkeypatch.setattr("app.modules.pos.router._caller_store_keyset", _boom, raising=False)
+    r = api_client.get("/api/v1/pos/sales/%s" % UNSTORABLE, params={"org_id": ORG},
+                       headers=signed_in_pos)
+    assert r.status_code == 404, f"{r.status_code} {r.text[:200]}"

@@ -126,6 +126,7 @@ section("§D  LOCK — every caller dereferences the one home")
 
 HELPDESK = src("app/modules/helpdesk/router.py")
 HR = src("app/modules/hr/router.py")
+POS = src("app/modules/pos/router.py")
 
 # The EXACT subject set. A bare lower bound ("at least 3 callers") would be satisfied by adding a
 # sibling while one of these stopped asking — the exact set cannot be (harness_subject_set_lock B1).
@@ -137,17 +138,29 @@ CHOKEPOINTS = {
     ("app/modules/helpdesk/router.py", "_rows_by_id"),
     ("app/modules/hr/router.py", "_doc_row"),
     ("app/modules/hr/router.py", "_onboarding_row"),
+    # pos, added by access-probe run 352 (2026-12-17, index §POS-21). The 2026-12-06 sweep measured
+    # a CONFINED REP and pos refuses that caller at the door, so its sixteen masked 500s were
+    # invisible to it; they were measured as the non-confined admin the gate does NOT refuse. Two
+    # named guards, because one of these routes answers an unknown id with an empty list, not a 404.
+    ("app/modules/pos/router.py", "_stored_or_404"),
+    ("app/modules/pos/router.py", "_stored_or_empty"),
+    ("app/modules/pos/router.py", "_load_sale"),
+    ("app/modules/pos/router.py", "_sale_with_items"),
+    ("app/modules/pos/router.py", "_customer_row"),
+    ("app/modules/pos/router.py", "_customer_or_404"),
+    ("app/modules/pos/router.py", "_activation_row"),
 }
-ok(len(CHOKEPOINTS) == 7,
-   "D0 the subject set is exact — the six the sweep measured plus hr's shared row read — not a\n      lower bound a new sibling could satisfy while one of these stopped asking")
-_D_GUARDS = ("can_name_a_stored_row", "_onboarding_row", "_channel_row", "_rows_by_id")
+ok(len(CHOKEPOINTS) == 14,
+   "D0 the subject set is exact — the six the sweep measured, hr's shared row read and pos's two\n      guards with the five shared readers behind them — not a lower bound a new sibling could\n      satisfy while one of these stopped asking")
+_D_GUARDS = ("can_name_a_stored_row", "_onboarding_row", "_channel_row", "_rows_by_id",
+             "_stored_or_404", "_stored_or_empty")
 for rel, fn in sorted(CHOKEPOINTS):
     fn_src = body_of(src(rel), fn)
     ok(bool(fn_src), f"D1 {rel}::{fn} still exists (a renamed chokepoint is an un-wired one)")
     ok(any(g in fn_src for g in _D_GUARDS),
        f"D2 {rel}::{fn} ASKS the one home (directly or through a named guard that does)")
 
-for rel, source in (("chat", CHAT), ("helpdesk", HELPDESK), ("hr", HR)):
+for rel, source in (("chat", CHAT), ("helpdesk", HELPDESK), ("hr", HR), ("pos", POS)):
     ok("from app.core import stored_id" in source,
        f"D3 {rel} imports the one home at module level (not inside a branch)")
 
@@ -155,7 +168,7 @@ for rel, source in (("chat", CHAT), ("helpdesk", HELPDESK), ("hr", HR)):
 # ── §E the lock: no second copy, no by-id filter around the guard ───────────────────────────────
 section("§E  LOCK — no second copy of the cast, and no id filter outside a guarded function")
 
-for rel, source in (("chat", CHAT), ("helpdesk", HELPDESK), ("hr", HR)):
+for rel, source in (("chat", CHAT), ("helpdesk", HELPDESK), ("hr", HR), ("pos", POS)):
     ok("def _is_uuid" not in source,
        f"E1 {rel} holds no private copy of the cast")
     ok("invalid input syntax" not in source,
@@ -166,16 +179,28 @@ for rel, source in (("chat", CHAT), ("helpdesk", HELPDESK), ("hr", HR)):
 # calls a named guard that does. A text search of the FILE would pass vacuously once one guard
 # exists anywhere in it (a-check-must-read-the-file-it-asks-about), so this reads each function.
 GUARDS = ("can_name_a_stored_row", "_require_channel_member", "_rows_by_id", "_onboarding_row",
-          "_channel_row", "_doc_row", "_is_member")
+          "_channel_row", "_doc_row", "_is_member",
+          # pos's two guards and the shared readers that ask them, each pinned above as a chokepoint
+          "_stored_or_404", "_stored_or_empty", "_load_sale", "_sale_with_items", "_customer_row",
+          "_customer_or_404", "_activation_row")
 ID_FILTERS = (
     ('.eq("id", channel_id)', "chat"), ('.eq("channel_id", channel_id)', "chat"),
     ('.eq("id", message_id)', "chat"), ('.eq("message_id", message_id)', "chat"),
     ('.eq("id", tid)', "helpdesk"), ('.eq("id", aid)', "helpdesk"),
     ('.eq("ticket_id", tid)', "helpdesk"), ('.eq("task_id", task_id)', "hr"),
+    # pos: every id-column filter whose value is a caller-supplied path variable, reads AND the
+    # by-id writes the probe never sends. A write that crashes on an uncastable id is the same
+    # defect; it was found by sweeping the module rather than by measuring it, and says so.
+    ('.eq("id", sale_id)', "pos"), ('.eq("sale_id", sale_id)', "pos"),
+    ('.eq("id", act_id)', "pos"), ('.eq("activation_id", act_id)', "pos"),
+    ('.eq("id", customer_id)', "pos"), ('.eq("customer_id", customer_id)', "pos"),
+    ('.eq("id", transfer_id)', "pos"), ('.eq("transfer_id", transfer_id)', "pos"),
+    ('.eq("id", import_id)', "pos"), ('.eq("id", order_id)', "pos"),
 )
 FILES = {"chat": ("app/modules/chat/router.py", CHAT),
          "helpdesk": ("app/modules/helpdesk/router.py", HELPDESK),
-         "hr": ("app/modules/hr/router.py", HR)}
+         "hr": ("app/modules/hr/router.py", HR),
+         "pos": ("app/modules/pos/router.py", POS)}
 
 FN = re.compile(r"^def ([a-zA-Z_][\w]*)\(", re.M)
 checked = 0

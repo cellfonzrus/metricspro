@@ -1409,6 +1409,28 @@ FACTS: dict[str, dict] = {
             'app/modules/pos/router.py': ('_devcond',),
         },
     },
+    # ── §POS-21 (access probe 2026-12-17) — the store bound on a RECORD read ────────────────────
+    'pos_record_store_bound': {
+        "question": 'MAY THIS CALLER SEE THIS STORE\'S POS RECORD? POS already resolved the caller\'s '
+                    'reporting span and dropped the rows outside it — in the COLLECTION reads. Its '
+                    'by-id siblings answered from the id alone and did not even take an '
+                    '`authorization` parameter, so `GET /pos/sales` bounded the store and '
+                    '`GET /pos/sales/{sale_id}` did not, and the two disagreed about the same row. A '
+                    'bound wired into the list and not into the record is not a bound, it is a '
+                    'default sort order. Nine CORRECT answers were also written INLINE at their '
+                    'callers, which is the next divergence waiting. The store-key comparison itself '
+                    'is NOT respelled here — it is `core.scope.in_keyset` — and the NULL-store policy '
+                    'is a REQUIRED argument, because a POS record with no store at all is the live '
+                    'majority and refusing those to a store-scoped cashier is a lockout, not a fix.',
+        "homes": ('app/modules/pos/store_bound.py',),
+        "index": ('POS-21',),
+        "locks": ('harness_pos_store_bound.py',),
+        # SNAPSHOT — written BY HAND, never blessed (§50). The guard verifies it against the real
+        # import graph.
+        "callers": {
+            'app/modules/pos/router.py': ('_sbound',),
+        },
+    },
     'accessory_order_catalog': {
         "question": 'WHAT KINDS OF ACCESSORY CAN BE BOUGHT, and how is each one chosen? The '
                     'load-bearing distinction is SPLIT against ASSIGNED against STANDALONE: a case '
@@ -2556,7 +2578,12 @@ FACTS: dict[str, dict] = {
             'app/modules/core/onboarding.py': ('_cscope',),
             'app/modules/core/router.py': ('_cscope', '_omo', '_scope', '_tir_scope'),
             'app/modules/payables/router.py': ('_cscope',),
-            'app/modules/pos/router.py': ('_cscope', 'in_keyset'),
+            # §POS-21 2026-12-17: the store-key comparison moved OUT of `pos/router` and into the
+            # POS record-bound one home, which dereferences THIS home for it. So the router no
+            # longer binds `in_keyset` and `pos/store_bound.py` now does — the fact did not move,
+            # only the file that asks it. Hand-edited, not blessed.
+            'app/modules/pos/router.py': ('_cscope',),
+            'app/modules/pos/store_bound.py': ('in_keyset',),
             'app/modules/storeops/clock_variance_api.py': ('_cscope',),
             'app/modules/storeops/employee_setup_api.py': ('_cscope',),
             'app/modules/storeops/overhead_allocation.py': ('_market_by_code',),

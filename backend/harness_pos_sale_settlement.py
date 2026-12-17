@@ -388,9 +388,11 @@ ok("L5. _pos_settings_rows no longer interpolates the store code itself",
    and "or_(f" not in _SETTINGS_FN, len(_SETTINGS_FN))
 ok("L6. the ONLY place that builds this filter string is the one home",
    ROUTER.count("store_code.is.null,store_code.eq.") == 1)
+# RE-AIMED 2026-12-17 (§POS-21): the refusal and the comparison moved to `pos/store_bound` and the
+# module's one raiser. Same two assertions — it refuses, and it refuses BEFORE it reads.
 ok("L7. the report refuses a store outside the caller's span BEFORE it reads anything",
-   'raise HTTPException(403, "that store is outside your reporting span")' in REPORT
-   and REPORT.index("_span_filter([{\"store_code\": store_code}]") < REPORT.index('.table("sales")'))
+   "_require_record_store(" in REPORT
+   and REPORT.index("_require_record_store(") < REPORT.index('.table("sales")'))
 ok("L8. ...and resolves the span ONCE, rather than twice with a chance to differ",
    REPORT.count("_caller_store_keyset(") == 1)
 ok("L9. control: the charset really is the thing refusing, not a blanket no",

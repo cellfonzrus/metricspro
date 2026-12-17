@@ -94,6 +94,7 @@ Primary code homes:
 | POS-17 | **The cash / credit mismatch an edit or a void leaves behind** | "I need the POS Cash Register to have the ability to edit the sale from the prior day and create log of the cash or credit mismatch." Editing a sale moves what the customer owes and voiding one stops them owing it — so where does the money already taken go, who is told, and why was nothing comparing the two? |
 | POS-18 | **A pre-owned device is a different device** | "CPO is certified pre owned is a different device than new, IMEI is unique." Which device conditions exist, what does this feed call one, and why was a refurbished handset staying off the new one's order row only by accident? |
 | POS-20 | **A till's spelling of the checkout contract is checked by nothing** | "checkout failed as the register does not know tender blank where as cash was checked." Which keys does `pos.checkout` actually read, why had the phone register never recorded a correct sale, and what stops the next till inventing a field name? |
+| POS-21 | **The store bound was on the list and not on the record** | The access probe of 2026-12-17 (§CORE-42) measured the POS door shut to a stranger and to a confined rep, then asked who among a tenant's signed-in staff reaches these reads. `GET /pos/sales` applied the caller's store span; `GET /pos/sales/{sale_id}` took no `authorization` parameter at all and answered from the id alone. Which POS reads are bounded by the store a caller may see, and what does a record with no store at all mean? |
 | POS-19 | **What a customer still owes us, and which certificate lapses when** | "Build them" — the two reports the terms tender and the wholesale W-9 imply. A sale on terms is the platform's first receivable, and nothing measured it. Building it found that the mismatch log would have called every terms sale a $100 refund owed to the customer: "what was tendered" and "what the till has" were one figure until a tender settled later. Which sales are receivables at all, when is a balance late, and what does a report say about a payment the platform cannot yet record? |
 | 33 | **POS product filters** | "On the register's product picker and the product catalog, how do I narrow the products by department, category, system category, manufacturer, serial / standard and what is in stock here — and does it reach past the 500-row list?" |
 | 34 | **Vendor product pricing (UPS Store tenant, phase 1 kit)** | "Which of our supply vendors is cheaper for this item, is it in stock, and what would one order cost at each? How do the vendor logins, the catalog read and the cross-vendor match work, and where will it live in the app?" |
@@ -28449,6 +28450,7 @@ status word rather than a blank that reads as nil.
 | POS-18 | pos |
 | POS-20 | pos |
 | POS-19 | pos |
+| POS-21 | pos |
 | PAYABLES-01 | payables |
 | CORE-25 | core |
 | CORE-26 | core |
@@ -37113,6 +37115,179 @@ mutation pass said so.
 §POS-14 (which store a sale is for, and the server resolving the rate) · §POS-16 (the W-9 exemption
 that reads line tax) · §CORE-10 (a guard that goes blind fails CI) · §19.18 (one fact, one home,
 dereferenced — never copied, and §POS-20.4 on where this falls short of it).
+
+## §POS-21. THE STORE BOUND WAS ON THE LIST AND NOT ON THE RECORD (access probe 2026-12-17)
+
+The daily adversarial access probe (§CORE-42) took `pos` on its rotation. The module's **door is
+shut**, measured against the deployed build (`/health` = `cf6d101`): 51 plain POS reads and 17
+id-keyed ones, each sent three ways — a stranger with no credential answered **401 authentication
+required** on every one, and both NY LOGISTICS test reps **403 `not_your_access`** on every one, the
+GATE's own wording. No 200, no 5xx, and `rep_surface.api_allowed` declares 0 of 68 POS GETs reachable
+by a confined rep, so the 403s are the declaration obeyed and ★ NO LOCKOUT ★.
+
+The finding came from the question after: **who among a tenant's signed-in staff reaches these.** The
+router-level gate is `_require_pos_access` → `_require_member` — any signed-in member of the org —
+so the store boundary is decided endpoint by endpoint.
+
+### §POS-21.1 THE CLASS, not the instance
+
+**A collection read applies the caller's store bound; its by-id sibling answers from the id alone.**
+
+POS already had the rule and already had a resolver for it: `router._caller_store_keyset`
+(`storeops.scope_keyset`, failing CLOSED) with `router._span_filter`. It was wired into the LIST
+reads and not into their records:
+
+| the list | the record |
+|---|---|
+| `GET /pos/sales` — `_span_filter` applied | `GET /pos/sales/{sale_id}` — no bound, **no `authorization` parameter at all** |
+| `GET /pos/activations` — applied | `GET /pos/activations/{act_id}` — no bound; `/notes` likewise |
+| `GET /pos/transfers` — "either endpoint store", spelled INLINE | `GET /pos/transfers/{transfer_id}` — no bound |
+
+and the same on `GET /pos/sales/{id}/receipt` (the printed receipt IS the sale), `/pos/register/session`,
+`/pos/register/drawer-cash`, `/pos/receipt-imports` (the search, the record and the reprint — the
+module's PII read, carrying customer name, phone, device and total) and `/pos/purchase-orders`.
+
+A bound wired into the list and not into the record is not a bound, it is a default sort order. It is
+§COMMCALC-103.4's class one level down: there a caller's PICK stood in for the server's BOUND; here
+there is no pick at all, only an id. **And nine CORRECT answers were written INLINE at their callers**
+(three amend paths, the held-sale terminal, two typed-store checks, the transfer list, the trade-in
+parent lookup) — an inline correct answer is not a one home, it is the next divergence waiting.
+
+### §POS-21.2 The one home
+
+`backend/app/modules/pos/store_bound.py` — `record_verdict` / `record_verdict_any` / `rows_in_span` /
+`rows_in_span_any` / `allows` / `store_of`, each returning `{allowed, basis, store, refusal}`. The
+store-key comparison itself is NOT respelled: it is `app.core.scope.in_keyset`, the platform's
+canonical predicate, which is why a keyset holding a store's ADDRESS as well as its code still
+matches. DB-free and HTTP-free — it decides; it never reads and never raises.
+
+`router._span_filter` is now a **delegate** of `rows_in_span`, so the list and the record are decided
+by one function. The module holds exactly **two raisers** — `_require_record_store` and
+`_require_transfer_store` (a transfer names both ends and either one grants it) — and `REFUSAL` is
+the sentence POS already spelled in seven places, so no screen's wording changed.
+
+### §POS-21.3 ★ NO LOCKOUT ★ is why `null_store` is a REQUIRED argument
+
+A POS record with **no store at all** is the live majority, not an edge case: `pos.checkout` writes
+NULL whenever the caller omits it, which is how 4,603 of the 4,605 sales measured in §POS-17 came to
+exist. Refusing those to every store-scoped cashier would take receipt printing away from the people
+whose job it is — a defect of the same weight as a leak. Deciding it here for everybody would be a
+house default standing in for a POLICY nobody has set, so **every caller must state which it means**
+and the answer says which rung it used (`unrestricted` / `in_span` / `no_store` / `outside_span`).
+
+- The **record** reads ship `NULL_ALLOW` — today's behaviour exactly, so nothing a cashier can do
+  today stops working — while a record NAMING a store outside the span is refused, which is the
+  measured hole.
+- The **collection** reads keep `NULL_REFUSE`, which is what `_span_filter` has always done.
+- The three **amend** paths keep `NULL_REFUSE`, so that money path's answer is byte-identical.
+
+The asymmetry is deliberate and stated rather than hidden, and changing it is one argument in one
+place. **Whether a store-less record should be bounded at all is the owner's policy call**, and it was
+put to him on a decision card rather than decided here.
+
+### §POS-21.4 What the lock refuses
+
+`backend/harness_pos_store_bound.py` (stdlib only — it runs as a static step that installs no
+requirements, the §CORE-75 trap):
+
+- **§A** the home answers all six questions, touches no database, no `HTTPException` and no `Header`,
+  dereferences `core.scope.in_keyset`, and holds ONE refusal sentence naming no store. Its absence
+  checks read the **unparsed CODE**, never the prose — this file's own header names everything it
+  forbids (§19.x, "a lock that reads prose is not a lock").
+- **§B** every POS GET touching a store-keyed table (26 of them, 7 by-id) either DEREFERENCES the one
+  home or is named in an EXCUSED inventory **with a reason**: `list_customers`, `get_customer`,
+  `report_w9_status` (`pos.customers` carries no store column at all — a customer shops at any store,
+  so the record belongs to the org) and `vendor_pull_orders` (the inbound vendor API, whose caller is
+  a vendor token and not an employee).
+- **§C** exactly the two declared raisers, the refusal raised only by them from the home's own
+  verdict, `_span_filter` delegating, and the comparison respelled nowhere else in `pos/`.
+- **§D** every excuse non-stale (the function still exists, the reason is a sentence) and
+  `null_store` a required keyword with **no default** on all five entry points.
+
+**One excused COPY, with its premise reported stale rather than patched.**
+`working_store._in_keyset` is a declared second spelling of `core.scope.in_keyset`, pinned by §E of
+`harness_pos_working_store.py`, which RUNS both over the same rows — so it cannot silently diverge,
+and §C3b fails the build if that proof stops running. Its stated reason ("cannot import without
+dragging a Supabase client into a pure module") was **measured false on 2026-12-17**: `app.core.scope`
+imports with no Supabase, fastapi or pydantic installed. Folding it in is a §POS-14 change with §E/§H3
+to re-aim — they would otherwise compare a function with itself and pass vacuously — and reversing a
+locked ruling in another section is not a security pass's business. Reported, not done.
+
+**Four existing locks were RE-AIMED, never relaxed**, because they were SOURCE-TEXT pins on the inline
+expression this change folds away: `harness_pos_sale_amendment` G9, `harness_pos_sale_settlement` L7,
+`harness_pos_held_sale` G7, `harness_pos_receivable` J5. Each still asks its original question — the
+route bounds the store, and it bounds it BEFORE it reads — of the raiser instead of the old literal.
+
+### §POS-21.4b THE SECOND FINDING: an id the database cannot hold crashed instead of answering
+
+**Measured against production the same day, as a non-confined admin** — the caller the rep gate does
+NOT refuse, which is why eleven probe runs never saw this. **16 of this module's 17 by-id reads
+answered a masked `500 {"detail":"A system error occurred. Reference: …"}`** on `123` or
+`' or 1=1--`, while a well-formed uuid on the same path answered an honest `404 not found`. Clean:
+only `/pos/public/w9/{token}`, whose token is not a uuid column.
+
+This is **§CORE-71 arriving in a fifth module**, and the reason its 2026-12-06 sweep passed pos by is
+worth recording: that sweep measured a **confined rep**, and pos refuses a confined rep at the door,
+so every one of these routes answered `403` before reaching the store. *A defect behind a gate the
+measuring caller cannot pass is a defect the measurement cannot see.* The in-process proofs could not
+see it either — all of them pass a well-formed id, which is the one input that works.
+
+It **fails closed**: nothing leaks and nobody is let in. What is wrong is that **the gate did not
+answer**, and a refusal that depends on the store being reachable is a different refusal from the one
+the harnesses prove.
+
+- **The guards**, both in `pos/router.py`, both dereferencing `app/core/stored_id`:
+  `_stored_or_404(value, detail, status=404)` raises the CALLER'S OWN wording and status, so an
+  unstorable id and an absent row are byte-identical and there is no oracle between them; and
+  `_stored_or_empty(value, empty)` for `GET /customers/{id}/notes`, whose own answer to an id naming
+  nothing is `200 {"notes": []}` — a 404 there would be an answer only an unstorable id can produce,
+  which is the oracle the rule exists to close.
+- **The shape is asked BEFORE the row is read and before the store bound is resolved** (§CORE-77's
+  trap: resolve the caller first and a §CORE-71 404 becomes a 500). Pinned by a test that makes the
+  bound itself raise.
+- **Siblings fixed in the same change, found by sweeping rather than by measuring and stated as
+  such:** the module's eight by-id WRITES (`PATCH /special-orders/{id}`, `/place`, `/refresh`,
+  `/true-up`, `PATCH /customers/{id}`, `PATCH /activations/{id}`, `PUT /activations/{id}/trade-in`,
+  `POST /transfers/{id}/cancel`) and two shared readers (`_sale_payments`, `_w9_doc`). The probe
+  sends no writes, so **the writes are sweep-proved, not measured.** `cancel_transfer` carries
+  `status=409` because a **409** is what an unknown transfer already gets there.
+- **Locked** in the existing `harness_stored_id_shape.py` rather than a sibling lock: pos joins the
+  EXACT chokepoint set (7 → 14) and the per-function id-filter sweep. Disarm-verified — removing one
+  guard reds 6 checks.
+- **Tests** go in `tests/integration/test_a_gate_refuses_an_id_it_cannot_store_endpoint.py`, the
+  existing home of the class, because only its store double **raises on an uncastable filter the way
+  PostgREST does**. Asserting it against §POS-21's own double would pass with the guard removed: that
+  double accepts any id. 14 of its checks go red when the guard is disarmed.
+
+★ **Trap for the next person**: the §POS-21 endpoint tests originally minted ids like `"sale-mine"`.
+Every one of those columns is a Postgres `uuid`, so such a fixture proves the bound against an id the
+database could never hold — and walks straight past the shape refusal. The fixtures are real uuids
+now (§CORE-71.5b, same trap, fourth sighting).
+
+### §POS-21.5 Honest about what was NOT measured
+
+**The exposure is code-proved and test-proved, never demonstrated against production.** Both probe
+accounts are confined NY LOGISTICS reps, refused at the POS door, so no request could be sent as the
+caller this finding is about. Measuring it needs a **store-scoped, non-confined POS account** — the
+standing gap in §CORE-42's open items. The probe's `cross_tenant` persona remains unmeasured
+(§CORE-90), so `measured: False` stands for this run as for every run before it.
+
+### §POS-21.6 Files, locks, routes
+
+| | |
+|---|---|
+| one home | `backend/app/modules/pos/store_bound.py` |
+| raisers | `pos/router._require_record_store`, `pos/router._require_transfer_store` (the only two) |
+| wired | `GET /pos/sales/{id}`, `/sales/{id}/receipt`, `/activations/{act_id}`, `/activations/{act_id}/notes`, `/transfers/{transfer_id}`, `/transfers`, `/receipt-imports`, `/receipt-imports/{id}`, `/receipt-imports/{id}/print`, `/register/session`, `/register/drawer-cash`, `/purchase-orders`, `/reports/trade-ins`, plus the three amend paths and the held-sale terminal folded in |
+| lock | `backend/harness_pos_store_bound.py` (disarm-verified: putting the defect back on one endpoint reds §B2) |
+| tests | `tests/unit/test_pos_store_bound.py` (27) · `tests/integration/test_pos_record_store_bound_endpoint.py` (17, three tenant shapes; 5 go red when the defect is restored on two endpoints) · `tests/integration/test_a_gate_refuses_an_id_it_cannot_store_endpoint.py` (+14, the §CORE-71 half) |
+| migration | **none** |
+| money | **no money moves.** No stored row changes and no figure is restated; the amend paths keep a byte-identical answer. What changes is who is served a record they do not own |
+
+**Cross-refs:** §CORE-42 (the access probe that found it) · §POS-14 (the store a sale is for, and the
+excused copy) · §POS-17 (where the 4,603 store-less sales were measured) · §COMMCALC-103.4 (a pick
+standing in for a bound — the same class one level up) · §CORE-72 (a read keyed on something named in
+the request) · §19.18 (one fact, one home, dereferenced — never copied).
 
 ## §COMMCALC-20. A HANDSET THAT BOOKS A REBATE BOOKS A COST (owner report 2026-10-19)
 
