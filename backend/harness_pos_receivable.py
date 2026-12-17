@@ -359,9 +359,10 @@ ok("J3. the module reads no clock — the day is the caller's argument",
 ok("J4. ...and the same inputs give the same answer on any day",
    R.assess(sale(balance=5.0), [terms(due="2026-10-01")], as_of=dt.date(2026, 10, 2))["days_past_due"]
    == 1)
+# RE-AIMED 2026-12-17 (§POS-21): same question, asked of the one raiser the refusal now lives behind.
 ok("J5. the ENDPOINT checks the asked-for store against the caller's span BEFORE using it",
-   'raise HTTPException(403, "that store is outside your reporting span")' in BAL
-   and BAL.index('_span_filter([{"store_code": store_code}]') < BAL.index('.table("sales")'))
+   "_require_record_store(" in BAL
+   and BAL.index("_require_record_store(") < BAL.index('.table("sales")'))
 ok("J6. ...resolving the span once, rather than twice with a chance to differ",
    BAL.count("_caller_store_keyset(") == 1)
 ok("J7. every read in both reports is org-scoped",

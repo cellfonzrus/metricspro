@@ -189,8 +189,9 @@ check("G5 an empty cart CLEARS the hold instead of storing a row",
       "_held.is_empty(" in put_ep and "_delete_held(" in put_ep)
 check("G6 every endpoint is org-scoped",
       all('.eq("org_id", org_id)' in e for e in (get_ep, put_ep)) and '.eq("org_id", org_id)' in router.split("def _delete_held")[1][:600])
+# RE-AIMED 2026-12-17 (§POS-21): the terminal resolver asks the one raiser, which resolves the span.
 check("G7 the store span is checked before a cart is read or written",
-      "_caller_store_keyset(" in router.split("def _held_terminal")[1][:700])
+      "_require_record_store(" in router.split("def _held_terminal")[1][:700])
 check("G8 all three go through the one terminal resolver",
       all("_held_terminal(" in e for e in (get_ep, put_ep, del_ep)))
 check("G9 ADAPTIVE — a database without migration 1088 answers available: false, never a 500",

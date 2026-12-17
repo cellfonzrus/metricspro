@@ -28,6 +28,7 @@ from app.core import upload_format as _upload_format
 from app.modules.pos import held_sale as _held
 from app.modules.pos import stock_landing as _stock
 from app.modules.pos import working_store as _wstore
+from app.modules.pos import store_bound as _sbound     # THE one home for "may this caller see THIS store's record" (§POS-21)
 from app.modules.pos import tax_precedence as _taxrule
 from app.core import router_gate as _router_gate
 
@@ -1174,7 +1175,7 @@ def working_store(store_code: str = "", authorization: str = Header(default=""),
 
 
 def _span_filter(rows, keyset, field="store_code", allow_null=False):
-    """Keep rows whose store is inside the caller's span.
+    """Keep rows whose store is inside the caller's span — DELEGATED to `store_bound.rows_in_span`.
 
     `allow_null` controls what happens to rows with NO store, and defaults to EXCLUDING them.
     It previously let every such row through on the theory that they are "org-level records".
@@ -1183,12 +1184,59 @@ def _span_filter(rows, keyset, field="store_code", allow_null=False):
     NULLABLE store_code, and pos.checkout writes NULL whenever the caller omits it. So the
     writer, not the reader's role, decided who could see a record: post a sale with no
     store_code and every store-scoped manager in the tenant sees it. Pass allow_null=True only
-    for a table where a NULL store genuinely means org-wide."""
-    if keyset is None:
-        return rows
-    from app.core.scope import in_keyset
-    return [r for r in rows
-            if (allow_null if not r.get(field) else in_keyset(keyset, r.get(field)))]
+    for a table where a NULL store genuinely means org-wide.
+
+    ★ THE PREDICATE NO LONGER LIVES HERE (2026-12-17, index §POS-21). It was wired into the LIST
+    reads and not into their by-id siblings, which answered from the id alone, so the list and the
+    record disagreed about the same row. Both now ask `pos/store_bound`."""
+    return _sbound.rows_in_span(
+        rows, keyset, field,
+        null_store=_sbound.NULL_ALLOW if allow_null else _sbound.NULL_REFUSE)
+
+
+def _require_record_store(authorization, org_id, row, field="store_code", *,
+                          null_store=_sbound.NULL_ALLOW):
+    """THE record-level gate: 403 unless this caller may see the store THIS record names.
+
+    The single raiser for the whole module — `store_bound` decides (DB-free, no HTTP) and this turns
+    a refusing verdict into the refusal POS already spelled. A second raiser, or a record read that
+    stops calling this, fails the build (`harness_pos_store_bound.py`).
+
+    `null_store` defaults to ALLOW for a RECORD read and that is deliberate, not an oversight: a POS
+    record with no store at all is the live majority (`pos.checkout` writes NULL whenever the caller
+    omits it — 4,603 of the 4,605 sales measured in §POS-17), so refusing those would take receipt
+    printing away from the cashiers whose job it is. ★ NO LOCKOUT ★ carries the same weight as a
+    leak. What IS closed is the measured hole: a record NAMING a store outside the caller's span.
+    Whether the store-less rows should also be bounded is the owner's policy call, and changing it
+    is one argument in one place."""
+    v = _sbound.record_verdict(_caller_store_keyset(authorization, org_id), row, field,
+                              null_store=null_store)
+    if not v["allowed"]:
+        raise HTTPException(403, v["refusal"])
+    return v
+
+
+# The two store columns of a transfer, named once. A transfer is visible to EITHER end.
+TRANSFER_STORE_FIELDS = ("from_store_code", "to_store_code")
+
+
+def _require_transfer_store(authorization, org_id, row, *, null_store=_sbound.NULL_ALLOW):
+    """The multi-store form of `_require_record_store`, for a record that names both ends."""
+    v = _sbound.record_verdict_any(_caller_store_keyset(authorization, org_id), row,
+                                   TRANSFER_STORE_FIELDS, null_store=null_store)
+    if not v["allowed"]:
+        raise HTTPException(403, v["refusal"])
+    return v
+
+
+def _activation_row(org_id, act_id) -> dict:
+    """The parent activation of a child row, for the bound alone — 404 when there is none, so a
+    note cannot be read through an id that names no activation in this org."""
+    rows = (sb().schema("pos").table("activations").select("id,store_code")
+            .eq("org_id", org_id).eq("id", act_id).limit(1).execute().data) or []
+    if not rows:
+        raise HTTPException(404, "not found")
+    return rows[0]
 
 
 # ── Customers ──────────────────────────────────────────────────────────────────────────────────────
@@ -1477,9 +1525,11 @@ def receive_inventory_standard(body: dict, authorization: str = Header(default="
     store = (body.get("store_code") or "").strip()
     if not pid:
         raise HTTPException(400, "product_id required")
-    keyset = _caller_store_keyset(authorization, org_id)
-    if store and not _span_filter([{"store_code": store}], keyset):
-        raise HTTPException(403, "that store is outside your reporting span")
+    if store:
+        # A typed store is a PICK; this asks the BOUND (§POS-21 / §COMMCALC-103.4). Folded into the
+        # module's single raiser so the list and the record cannot word or decide it differently.
+        _require_record_store(authorization, org_id, {"store_code": store},
+                              null_store=_sbound.NULL_REFUSE)
     client = sb()
     prod = (client.schema("pos").table("products").select("id,short_name,inventory_type")
             .eq("org_id", org_id).eq("id", pid).limit(1).execute().data) or []
@@ -1834,12 +1884,18 @@ def list_sales(date_from: str = "", date_to: str = "", store_code: str = "",
 
 
 @router.get("/sales/{sale_id}")
-def get_sale(sale_id: str, org_id: str = ORG_ID):
+def get_sale(sale_id: str, authorization: str = Header(default=""), org_id: str = ORG_ID):
+    """ONE rung sale, with its lines and its tenders.
+
+    The store bound is asked HERE and not only on `GET /pos/sales` (§POS-21): this read took no
+    `authorization` parameter at all, so a cashier granted one store could type another store's
+    sale id and be served the sale, its items and its payments."""
     rows = (sb().schema("pos").table("sales").select("*")
             .eq("org_id", org_id).eq("id", sale_id).limit(1).execute().data) or []
     if not rows:
         raise HTTPException(404, "not found")
     sale = rows[0]
+    _require_record_store(authorization, org_id, sale)
     sale["items"] = (sb().schema("pos").table("sale_items").select("*")
                      .eq("sale_id", sale_id).order("created_at").execute().data) or []
     sale["payments"] = (sb().schema("pos").table("sale_payments").select("*")
@@ -2439,9 +2495,9 @@ def sale_amend_plan(sale_id: str, authorization: str = Header(default=""), org_i
     _require_pos_perm(authorization, org_id, "pos_amend")
     client = sb()
     sale, items = _sale_with_items(client, org_id, sale_id)
-    if not _span_filter([{"store_code": sale.get("store_code") or ""}],
-                        _caller_store_keyset(authorization, org_id)):
-        raise HTTPException(403, "that store is outside your reporting span")
+    # ONE raiser, one sentence (§POS-21). NULL_REFUSE keeps this path's answer byte-identical: an
+    # amend reaches the money, so a sale with no store recorded stays outside a bounded caller's span.
+    _require_record_store(authorization, org_id, sale, null_store=_sbound.NULL_REFUSE)
     # WHICH RUNG IS ASKING (§POS-12.9). Resolved once and passed in, both so the sentence can name
     # the way forward when an administrator could still do it and so the Sale Log can say which
     # window it is offering the button under.
@@ -2507,9 +2563,9 @@ def amend_sale_items(sale_id: str, body: dict, authorization: str = Header(defau
     _require_pos_perm(authorization, org_id, "pos_amend")
     client = sb()
     sale, items = _sale_with_items(client, org_id, sale_id)
-    if not _span_filter([{"store_code": sale.get("store_code") or ""}],
-                        _caller_store_keyset(authorization, org_id)):
-        raise HTTPException(403, "that store is outside your reporting span")
+    # ONE raiser, one sentence (§POS-21). NULL_REFUSE keeps this path's answer byte-identical: an
+    # amend reaches the money, so a sale with no store recorded stays outside a bounded caller's span.
+    _require_record_store(authorization, org_id, sale, null_store=_sbound.NULL_REFUSE)
     if not _amend_available(client, org_id):
         raise HTTPException(503, "editing a rung sale needs migration 1103 — it has not been "
                                  "applied, so the version this edit would supersede could not be "
@@ -2584,9 +2640,9 @@ def sale_amendments(sale_id: str, authorization: str = Header(default=""), org_i
     _require_pos_perm(authorization, org_id, "pos_amend")
     client = sb()
     sale, _items = _sale_with_items(client, org_id, sale_id)
-    if not _span_filter([{"store_code": sale.get("store_code") or ""}],
-                        _caller_store_keyset(authorization, org_id)):
-        raise HTTPException(403, "that store is outside your reporting span")
+    # ONE raiser, one sentence (§POS-21). NULL_REFUSE keeps this path's answer byte-identical: an
+    # amend reaches the money, so a sale with no store recorded stays outside a bounded caller's span.
+    _require_record_store(authorization, org_id, sale, null_store=_sbound.NULL_REFUSE)
     try:
         rows = (client.schema("pos").table("sale_amendments")
                 .select("revision,change_summary,total_before,total_after,reason,amended_by,created_at")
@@ -2601,7 +2657,12 @@ def sale_amendments(sale_id: str, authorization: str = Header(default=""), org_i
 
 # ── Register (cash drawer) sessions ────────────────────────────────────────────────────────────────
 @router.get("/register/session")
-def register_session(store_code: str, register_number: int = 1, org_id: str = ORG_ID):
+def register_session(store_code: str, register_number: int = 1,
+                     authorization: str = Header(default=""), org_id: str = ORG_ID):
+    """The open session on one register. The store comes from the REQUEST, so the bound is asked of
+    it before anything is read (§POS-21)."""
+    _require_record_store(authorization, org_id, {"store_code": store_code},
+                          null_store=_sbound.NULL_REFUSE)
     rows = (sb().schema("pos").table("register_sessions").select("*")
             .eq("org_id", org_id).eq("store_code", store_code)
             .eq("register_number", register_number).eq("status", "open")
@@ -2667,9 +2728,7 @@ def _held_terminal(store_code, register_number, authorization, org_id):
         t = _held.terminal(store_code, register_number)
     except _held.HeldSaleError as e:
         raise HTTPException(400, str(e)) from None
-    if not _span_filter([{"store_code": t["store_code"]}],
-                        _caller_store_keyset(authorization, org_id)):
-        raise HTTPException(403, "that store is outside your reporting span")
+    _require_record_store(authorization, org_id, t, null_store=_sbound.NULL_REFUSE)
     return t
 
 
@@ -3284,7 +3343,8 @@ _RECEIPT_KEYS = ("html", "layout", "layout_note", "layout_source", "paper_width_
 
 @router.get("/sales/{sale_id}/receipt")
 def sale_receipt(sale_id: str, org_id: str = ORG_ID, layout: str = "", paper_width_mm: str = "",
-                 destination: str = "", remit: str = ""):
+                 destination: str = "", remit: str = "",
+                 authorization: str = Header(default="")):
     """THE receipt of this sale as print-ready HTML, plus what the print and email screen must show:
     the formats and paper widths this store can print, which one this copy used and why, the printer
     the store declared, and the address the email would go to. The register prints this; it builds no
@@ -3296,6 +3356,10 @@ def sale_receipt(sale_id: str, org_id: str = ORG_ID, layout: str = "", paper_wid
     """
     client = sb()
     sale = _load_sale(client, org_id, sale_id)
+    # The printed receipt is the sale (§POS-21). Gating `GET /pos/sales/{id}` and leaving its receipt
+    # open would be the same defect wearing a hat. NULL_ALLOW, deliberately: the cashier printing a
+    # sale rung with no store recorded is the live majority and must not lose the Print button.
+    _require_record_store(authorization, org_id, sale)
     try:
         bundle = _receipt_bundle(client, org_id, sale, want_layout=layout, want_paper=paper_width_mm,
                                  want_destination=destination, want_remit=remit)
@@ -3414,7 +3478,8 @@ async def whatsapp_sale_receipt(sale_id: str, body: dict = None,
 
 
 @router.get("/register/drawer-cash")
-def register_drawer_cash(session_id: str, org_id: str = ORG_ID):
+def register_drawer_cash(session_id: str, authorization: str = Header(default=""),
+                         org_id: str = ORG_ID):
     """Cash currently in the drawer for an open session: opening float + cash payments on
     non-voided sales at that store since open. Drives the max_cash_in_drawer pre-checkout block."""
     rows = (sb().schema("pos").table("register_sessions").select("*")
@@ -3422,6 +3487,9 @@ def register_drawer_cash(session_id: str, org_id: str = ORG_ID):
     if not rows:
         raise HTTPException(404, "session not found")
     s = rows[0]
+    # The session NAMES its store, so the bound is asked of the record and not of a typed parameter
+    # (§POS-21). `register_sessions.store_code` is NOT NULL, so REFUSE is reachable and honest here.
+    _require_record_store(authorization, org_id, s, null_store=_sbound.NULL_REFUSE)
     sales = (sb().schema("pos").table("sales").select("id,status")
              .eq("org_id", org_id).eq("store_code", s["store_code"])
              .gte("created_at", s["opened_at"]).neq("status", "voided")
@@ -3525,12 +3593,14 @@ def list_activations(date_from: str = "", date_to: str = "", store_code: str = "
 
 
 @router.get("/activations/{act_id}")
-def get_activation(act_id: str, org_id: str = ORG_ID):
+def get_activation(act_id: str, authorization: str = Header(default=""), org_id: str = ORG_ID):
+    """ONE activation with its trade-in. Store-bounded like `GET /pos/activations` (§POS-21)."""
     rows = (sb().schema("pos").table("activations").select("*")
             .eq("org_id", org_id).eq("id", act_id).limit(1).execute().data) or []
     if not rows:
         raise HTTPException(404, "not found")
     act = rows[0]
+    _require_record_store(authorization, org_id, act)
     ti = (sb().schema("pos").table("trade_ins").select("*")
           .eq("org_id", org_id).eq("activation_id", act_id).limit(1).execute().data) or []
     act["trade_in"] = ti[0] if ti else None
@@ -3599,7 +3669,14 @@ def update_activation(act_id: str, body: dict, authorization: str = Header(defau
 
 
 @router.get("/activations/{act_id}/notes")
-def list_activation_notes(act_id: str, org_id: str = ORG_ID):
+def list_activation_notes(act_id: str, authorization: str = Header(default=""),
+                          org_id: str = ORG_ID):
+    """The notes on one activation.
+
+    `pos.activation_notes` carries NO store of its own, so the bound is asked of the PARENT
+    activation (§POS-21) — a child row inherits the reach of the record it hangs off, and reading it
+    through its own table is how a bounded read becomes an unbounded one."""
+    _require_record_store(authorization, org_id, _activation_row(org_id, act_id))
     rows = (sb().schema("pos").table("activation_notes").select("*")
             .eq("org_id", org_id).eq("activation_id", act_id)
             .order("created_at", desc=True).limit(200).execute().data) or []
@@ -3929,9 +4006,13 @@ def update_vendor(vendor_id: str, body: dict, org_id: str = ORG_ID):
 
 # ── Purchase orders (header-only, matching the standalone UI) ──────────────────────────────────────
 @router.get("/purchase-orders")
-def list_purchase_orders(org_id: str = ORG_ID):
+def list_purchase_orders(authorization: str = Header(default=""), org_id: str = ORG_ID):
+    """The org's purchase orders, newest first — store-bounded (§POS-21). `store_code` is NULLABLE
+    here and a PO raised for the company as a whole genuinely has no store, so a store-less row stays
+    visible (`allow_null=True`); a PO raised FOR another store does not."""
     rows = (sb().schema("pos").table("purchase_orders").select("*").eq("org_id", org_id)
             .order("created_at", desc=True).limit(100).execute().data) or []
+    rows = _span_filter(rows, _caller_store_keyset(authorization, org_id), allow_null=True)
     vendor_ids = sorted({r["vendor_id"] for r in rows if r.get("vendor_id")})
     names = {}
     if vendor_ids:
@@ -3969,12 +4050,10 @@ def create_purchase_order(body: dict, authorization: str = Header(default=""),
 def list_transfers(authorization: str = Header(default=""), org_id: str = ORG_ID):
     rows = (sb().schema("pos").table("store_transfers").select("*").eq("org_id", org_id)
             .order("created_at", desc=True).limit(200).execute().data) or []
-    ks = _caller_store_keyset(authorization, org_id)
-    if ks is not None:
-        # a transfer is visible when EITHER endpoint store is in the caller's span
-        from app.core.scope import in_keyset
-        rows = [r for r in rows
-                if in_keyset(ks, r.get("from_store_code")) or in_keyset(ks, r.get("to_store_code"))]
+    # A transfer is visible when EITHER endpoint store is in the caller's span — decided by the one
+    # home (§POS-21), the SAME function `get_transfer` asks, so the list and the record cannot differ.
+    rows = _sbound.rows_in_span_any(rows, _caller_store_keyset(authorization, org_id),
+                                    TRANSFER_STORE_FIELDS, null_store=_sbound.NULL_ALLOW)
     items = (sb().schema("pos").table("store_transfer_items").select("transfer_id")
              .eq("org_id", org_id).limit(5000).execute().data) or []
     counts = {}
@@ -3986,12 +4065,16 @@ def list_transfers(authorization: str = Header(default=""), org_id: str = ORG_ID
 
 
 @router.get("/transfers/{transfer_id}")
-def get_transfer(transfer_id: str, org_id: str = ORG_ID):
+def get_transfer(transfer_id: str, authorization: str = Header(default=""), org_id: str = ORG_ID):
+    """ONE store-to-store transfer with its lines. A transfer names BOTH ends, and a caller holding
+    either end may see it (§POS-21) — refusing the receiving store its own incoming transfer would be
+    a lockout."""
     rows = (sb().schema("pos").table("store_transfers").select("*")
             .eq("org_id", org_id).eq("id", transfer_id).limit(1).execute().data) or []
     if not rows:
         raise HTTPException(404, "not found")
     t = rows[0]
+    _require_transfer_store(authorization, org_id, t)
     items = (sb().schema("pos").table("store_transfer_items").select("*")
              .eq("transfer_id", transfer_id).order("created_at").execute().data) or []
     prods = {p["id"]: p for p in (sb().schema("pos").table("products")
@@ -4223,8 +4306,11 @@ def report_tender_mismatch(date_from: str = "", date_to: str = "", store_code: s
     # code also resolves this report's band, so an unchecked value would reach a config read for a
     # store the caller may not see.
     keyset = _caller_store_keyset(authorization, org_id)
-    if store_code and not _span_filter([{"store_code": store_code}], keyset):
-        raise HTTPException(403, "that store is outside your reporting span")
+    if store_code:
+        # A typed store is a PICK; this asks the BOUND (§POS-21 / §COMMCALC-103.4). Folded into the
+        # module's single raiser so the list and the record cannot word or decide it differently.
+        _require_record_store(authorization, org_id, {"store_code": store_code},
+                              null_store=_sbound.NULL_REFUSE)
     q = (client.schema("pos").table("sales")
          .select("id,transaction_id,created_at,total,balance,status,voided_at,revision,"
                  "amended_at,amended_by,customer_id,employee_id,store_code")
@@ -4327,8 +4413,11 @@ def report_open_balances(date_from: str = "", date_to: str = "", store_code: str
     # The store asked for is checked against the caller's span BEFORE it is used — the same posture
     # §POS-17's L7 pinned, and for the same reason: an unchecked value reaches a config read.
     keyset = _caller_store_keyset(authorization, org_id)
-    if store_code and not _span_filter([{"store_code": store_code}], keyset):
-        raise HTTPException(403, "that store is outside your reporting span")
+    if store_code:
+        # A typed store is a PICK; this asks the BOUND (§POS-21 / §COMMCALC-103.4). Folded into the
+        # module's single raiser so the list and the record cannot word or decide it differently.
+        _require_record_store(authorization, org_id, {"store_code": store_code},
+                              null_store=_sbound.NULL_REFUSE)
     today = _recv_as_of(as_of)
     ready = _terms_schema_ready(client)
     if not ready:
@@ -4511,9 +4600,11 @@ def report_trade_ins(date_from: str = "", date_to: str = "", employee_id: str = 
     # activation. Without this, every trade-in org-wide — device, serial, IMEI, credit amount and
     # customer name — was returned to a single-store manager.
     if ks is not None:
-        from app.core.scope import in_keyset
+        # Through the one home (§POS-21): the store is the PARENT activation's, and the comparison
+        # itself is never respelled here.
         rows = [r for r in rows
-                if in_keyset(ks, (acts.get(r.get("activation_id")) or {}).get("store_code"))]
+                if _sbound.allows(ks, acts.get(r.get("activation_id")) or {},
+                                  null_store=_sbound.NULL_REFUSE)]
     if employee_id:
         rows = [r for r in rows
                 if (acts.get(r.get("activation_id")) or {}).get("employee_id") == employee_id]
@@ -4852,7 +4943,8 @@ def receipt_import_create(body: dict, authorization: str = Header(default=""), o
 
 @router.get("/receipt-imports")
 def receipt_imports_list(q: str = "", imei: str = "", phone: str = "", customer: str = "",
-                         store_code: str = "", limit: int = 50, org_id: str = ORG_ID):
+                         store_code: str = "", limit: int = 50,
+                         authorization: str = Header(default=""), org_id: str = ORG_ID):
     """Search imported receipts by IMEI / phone / customer name (or a free-text q across all three
     + device). Powers the 'find that imported sale' lookup on both the app and desktop.
 
@@ -4893,15 +4985,23 @@ def receipt_imports_list(q: str = "", imei: str = "", phone: str = "", customer:
         query = query.or_(",".join(ors))
 
     rows = query.order("created_at", desc=True).limit(min(max(limit, 1), 200)).execute().data or []
+    # `store_code` above is the SEARCHER'S FILTER; this is the SERVER'S BOUND, and the two are
+    # different facts (§POS-21, the §COMMCALC-103.4 class). Omitting the filter asked for every
+    # store's imported receipts — name, phone and device on each — and got them.
+    rows = _span_filter(rows, _caller_store_keyset(authorization, org_id))
     return {"receipt_imports": [_receipt.decrypt_receipt_row(r) for r in rows]}
 
 
 @router.get("/receipt-imports/{import_id}")
-def receipt_imports_get(import_id: str, org_id: str = ORG_ID):
+def receipt_imports_get(import_id: str, authorization: str = Header(default=""),
+                        org_id: str = ORG_ID):
+    """ONE imported receipt, decrypted. Store-bounded (§POS-21) — the row carries a customer's name,
+    phone and device, so this is the PII read of the module, and it asked nothing about the caller."""
     rows = (sb().schema("pos").table("receipt_imports").select("*")
             .eq("org_id", org_id).eq("id", import_id).limit(1).execute().data) or []
     if not rows:
         raise HTTPException(404, "receipt import not found")
+    _require_record_store(authorization, org_id, rows[0])
     return {"receipt_import": _receipt.decrypt_receipt_row(rows[0])}
 
 
@@ -4980,14 +5080,18 @@ def receipt_import_update_document(import_id: str, body: dict, org_id: str = ORG
 
 
 @router.get("/receipt-imports/{import_id}/print")
-def receipt_import_print(import_id: str, editable: bool = False, org_id: str = ORG_ID):
+def receipt_import_print(import_id: str, editable: bool = False,
+                         authorization: str = Header(default=""), org_id: str = ORG_ID):
     """Reprint a stored receipt in its ORIGINAL layout — HTML, ready for the browser's Print → PDF.
     editable=true returns the same markup with contenteditable hooks for an in-place editor."""
     from fastapi.responses import HTMLResponse
-    rows = (sb().schema("pos").table("receipt_imports").select("document")
+    rows = (sb().schema("pos").table("receipt_imports").select("document,store_code")
             .eq("org_id", org_id).eq("id", import_id).limit(1).execute().data) or []
     if not rows or not rows[0].get("document"):
         raise HTTPException(404, "no printable document for this import")
+    # The bound is asked of the SAME row the document comes from (§POS-21); `store_code` is selected
+    # for that reason alone and never rendered.
+    _require_record_store(authorization, org_id, rows[0])
     return HTMLResponse(content=_rrender.render_html(rows[0]["document"], editable=bool(editable)))
 
 
