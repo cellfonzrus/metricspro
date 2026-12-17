@@ -163,3 +163,31 @@ export function buildPayFromScheduleWrite(employeeId: string, value: boolean | n
     body: { pay_from_schedule: value },
   }
 }
+
+/** The two words `storeops.employees.pay_allocation` may carry (mig 1168, index §STOREOPS-22), and
+ *  nothing else — the server refuses an unknown word and so does the database's own check. Spelled
+ *  once here so no page invents a third. */
+export const PAY_ALLOCATIONS = ['stores', 'company'] as const
+export type PayAllocation = (typeof PAY_ALLOCATIONS)[number]
+
+/** WHERE A SALARY BELONGS — `PATCH /storeops/employees/{employee_id}/pay-allocation` (mig 1168).
+ *
+ *  OWNER DIRECTIVE 2026-12-17: a market manager's pay is "company overhead, no store". THREE
+ *  values, as with the tick box above: `'stores'`, `'company'`, and `null` for the platform's own
+ *  ladder — an assigned store set, else the stores worked, else the home store. `null` is a real
+ *  answer and is what every row reads today, so nothing moves until somebody declares a row.
+ *
+ *  SAME KEY NOTE: the business `employee_id` ('E173'), never the numeric row `id`.
+ *
+ *  Pay visibility is re-checked SERVER-side: this moves money between a store and the company, so
+ *  it is gated exactly as seeing pay is.
+ */
+export function buildPayAllocationWrite(employeeId: string, value: PayAllocation | null) {
+  const id = String(employeeId || '').trim()
+  if (!id) return null
+  return {
+    path: `/api/v1/storeops/employees/${encodeURIComponent(id)}/pay-allocation`,
+    method: 'PATCH' as const,
+    body: { pay_allocation: value },
+  }
+}
