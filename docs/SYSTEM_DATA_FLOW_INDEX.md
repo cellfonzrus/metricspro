@@ -72433,3 +72433,93 @@ app's own route table with a tripwire against a vacuous sweep); **8 of them red 
 No migration, no schema change, no permission row, no money moved, and nothing written to
 production.
 
+
+## §CORE-99 THE SCROLL BAR IS ON THE SCREEN — one measured box for all 624 tables (owner 2026-12-17)
+
+OWNER REPORT, verbatim: *"also for all tabels which have employee data and it goes beyond the screen
+size the scroll bar should be seen on teh screen, right now we have to scroll down and moeve the bar
+from left to right ot top to bottom, first find all tables which need this and then apply that to all
+tables"*. PR #—, branch `claude/table-scroll-on-screen`. **No migration, no money, no new endpoint,
+no new table, and therefore no §16–18 row**: this registers a shared frontend mechanism and its lock.
+
+### §CORE-99.1 The instance, counted before anything was written
+
+624 `<table>` elements in 290 files. **93** sat inside the `.table-wrapper` class that answered this
+same report on 2026-09-24. **247** carried an `overflowX: 'auto'` of their own — which scrolls
+sideways but leaves the bar at the bottom of the WHOLE table, the thing being reported. **284** had
+nothing at all and simply ran off the right edge. By area: commcalc 32/133/153, storeops 15/11/21,
+accounts 0/26/21, **hr 0/7/1**, onboarding 0/1/22, pos 19/10/8, marketing 0/10/10, closing 14/10/7.
+The employee screens the owner named — HR payroll expenses, total comp, `storeops/setup/employees` —
+were all in the second and third groups.
+
+### §CORE-99.2 THE CLASS — an opt-in fix is a list of callers who will forget
+
+The 2026-09 answer was correct and unreachable: a page gets it only by writing
+`className="table-wrapper"`, and 531 of 624 never did. That is the duplicate/one-home defect in its
+"written once, dereferenced by a minority" shape. **So the selector is no longer a class a page asks
+for; it is an attribute a control puts on the box around EVERY table in the document.** No page opts
+in, and no page can forget. `.table-wrapper` survives as an ALIAS inside the same rule, so the 93
+pages that name it keep working and the two cannot drift.
+
+### §CORE-99.3 The second fact, and why a stylesheet cannot hold it
+
+All three previous attempts wrote a CONSTANT height — `.table-wrapper`'s `calc(100vh - 220px)`,
+`ReportShell`'s `70vh`, `DataGrid`'s `70vh` prop. Each is a guess about how far down the page a table
+starts, and the guess fails on exactly the busy pages the complaint comes from.
+**Measured in a real Chromium (1280×800), on a page shaped like this app's busiest — title, filter
+bar, four stat tiles, a chart, then a 24-column table:**
+
+| | box top | box bottom | window | bar on screen |
+|---|---|---|---|---|
+| page's own `overflow-x: auto` | 663 | **12421** | 800 | no |
+| `.table-wrapper`'s `100vh - 220px` | 663 | **1243** | 800 | no |
+| `ReportShell`'s `70vh` | 663 | **1223** | 800 | no |
+| measured (this change) | 663 | **786** | 800 | **yes**, sticky header too |
+| measured, after scrolling 420px | 253 | **786** | 800 | **yes** (box grew 121 → 531) |
+
+So the height is not in the stylesheet. `src/lib/table-scroll.ts` is the ONE home: `scrollBoxMaxHeight`
+is `viewport − the box's own top − a gutter`, re-measured on resize, on scroll and when rows arrive.
+
+### §CORE-99.4 ★ The three subtleties worth not re-deriving
+
+**The floor gives way to the window.** A 220px floor on that measured page would put the bar 85px
+BELOW the fold — the complaint again, smaller. `MIN_BOX_PX` is 96 (a sticky header, two rows and the
+bar), so at the top of a very busy page you get a short box whose bar you can reach, and it grows to
+a full screen as you scroll. Pretending a floor and a window can both be honoured is what produced
+three failed attempts.
+
+**The page's own ceiling must be remembered on the ELEMENT.** Once this control writes a height,
+`getComputedStyle` reports OUR value — so anything that asks the page's ceiling a second time reads
+its own answer back and the box can never grow again. Measured: held in a `WeakMap` that a remount
+replaced, a 121px box stayed 121px when 531px was available. It lives in
+`data-table-scroll-cap` on the box, which a remount cannot lose. §C5/§C6 of the lock.
+
+**This control may only ever SHORTEN a box.** A page that asked for a 260px preview of an upload, or
+a 420px picker, meant it. `effectiveMaxHeight` is a `min`, never a `max`.
+
+### §CORE-99.5 The duplicate check, and the copies deleted
+
+Nothing new was built: the question "does a table box scroll, and how tall is it" already had a home
+and the fix EXTENDS it. **310 per-page copies were deleted across 184 files** — 243
+`overflowX: 'auto'`, 67 redundant `overflow: 'auto'` and viewport-relative `maxHeight` guesses — plus
+`ReportShell`'s `70vh`, `DataGrid`'s `maxHeight` prop and its one caller. Five `overflowX` sites were
+left: four scroll something that is NOT a table (a kanban board, a tab strip, two chart strips) and
+one wraps a table COMPONENT, where the sweep reaches the real box at runtime.
+
+### §CORE-99.6 The lock
+
+`frontend/prove_table_scroll.mjs` — 45 checks, 6 negative controls, Node 22, no npm install, driving
+the REAL `src/lib/table-scroll.ts` through `ts_import.mjs` (no re-implementation). CI job
+**"Table scroll lock (the bar is on the screen, and no page keeps a box of its own)"** in
+`carrier-vocab-guard.yml`. It fails the build when: the geometry stops putting the bottom edge inside
+the window; a `<td>` is taken for a scroll box or a nested table gets a second one; the sweep stops
+being idempotent, or re-reads its own height as the page's ceiling; the control is mounted twice, or
+nowhere, or grows geometry of its own; it starts observing attributes (the write-wakes-its-own-
+observer loop); the stylesheet splits the attribute and the class into two rules or spells a height
+again; **or any page spells a table scroll box of its own** (§F, with an explicit allowlist that must
+be non-stale). §G6 proves the §F sweep does NOT fire on a scroll box with no table in it.
+Comments are stripped line-first — this file's own prose names the very literals §D and §F forbid
+(the comment-strip-order trap, §CORE-15.7 §I-G2).
+
+Depends on: §CORE-15 (the stylesheet is the one palette home), §CORE-15.7 (the element-level rule
+precedent — 788 call sites cannot each opt in), §CORE-54 (one control mounted once).

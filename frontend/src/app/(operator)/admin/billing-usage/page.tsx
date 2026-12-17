@@ -167,7 +167,7 @@ export default function BillingUsagePage() {
             </div>
           )}
 
-          <div className="card" style={{ padding: 0, overflowX: 'auto' }}>
+          <div className="card" style={{ padding: 0 }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
               <thead><tr style={{ background: 'var(--bg2)' }}>
                 {['Tenant', 'Plan', 'Billable calls', 'AI cost', 'AI billed', 'Total', '', ''].map((h, i) => (
@@ -208,7 +208,7 @@ export default function BillingUsagePage() {
             <div style={{ marginTop: 4, opacity: .85 }}>{grid.source}.</div>
           </div>
 
-          <div className="card" style={{ padding: 0, overflowX: 'auto' }}>
+          <div className="card" style={{ padding: 0 }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
               <thead><tr style={{ background: 'var(--bg2)' }}>
                 <th style={{ textAlign: 'left', padding: '8px 10px', fontSize: 11.5, color: 'var(--text3)' }}>MODULE</th>
@@ -289,7 +289,7 @@ export default function BillingUsagePage() {
                   <div style={{ marginTop: 8, fontSize: 12.5, color: AMBER.color }}>{stmt.complete_note}</div>)}
               </div>
 
-              <div className="card" style={{ padding: 0, overflowX: 'auto' }}>
+              <div className="card" style={{ padding: 0 }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
                   <thead><tr style={{ background: 'var(--bg2)' }}>
                     {['Item', 'Billable', 'Ours (free)', 'Rate', 'Amount'].map((h, i) => (

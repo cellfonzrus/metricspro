@@ -112,7 +112,7 @@ export default function StoreMatchPage() {
           </div>
 
           {/* resolution table */}
-          <div className="card" style={{ padding: 0, overflow: 'auto' }}>
+          <div className="card" style={{ padding: 0 }}>
             <div style={{ padding: '10px 14px', fontWeight: 700, fontSize: 13, borderBottom: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
               <span>{showAll ? `All POS store strings (${items.length})` : `Needs attention (${needsAttention.length})`}</span>
               <label style={{ fontSize: 12, fontWeight: 500, color: 'var(--text2)', display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -187,7 +187,7 @@ export default function StoreMatchPage() {
           </div>
 
           {/* existing explicit mappings */}
-          <div className="card" style={{ padding: 0, overflow: 'auto' }}>
+          <div className="card" style={{ padding: 0 }}>
             <div style={{ padding: '10px 14px', fontWeight: 700, fontSize: 13, borderBottom: '1px solid var(--border)' }}>
               Explicit mappings ({aliases.length})
             </div>

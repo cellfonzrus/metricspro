@@ -252,7 +252,7 @@ export default function OninvThreeWayReconPage() {
             <div style={{ padding: '14px 18px', borderBottom: '1px solid var(--border)', fontWeight: 600, fontSize: 14 }}>
               🏪 Per-Store Summary <span style={{ fontWeight: 400, color: 'var(--text3)', fontSize: 12 }}>— click a store to filter devices below</span>
             </div>
-            <div style={{ overflowX: 'auto' }}>
+            <div style={{  }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 980 }}>
                 <thead>
                   <tr style={{ background: 'var(--surface2)' }}>
@@ -309,7 +309,7 @@ export default function OninvThreeWayReconPage() {
                   onClick={() => { setClassFilter(''); setStoreFilter('') }}>✕ Clear device filter</button>
               )}
             </div>
-            <div style={{ overflowX: 'auto' }}>
+            <div style={{  }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 1100 }}>
                 <thead>
                   <tr style={{ background: 'var(--surface2)' }}>

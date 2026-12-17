@@ -58,7 +58,7 @@ export default function MyCheckins() {
         </ul>
       </div>
 
-      <div style={{ ...panel, padding: 0, overflowX: 'auto' }}>
+      <div style={{ ...panel, padding: 0 }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
           <thead><tr>
             <th style={th}>Event</th><th style={th}>Checked in</th><th style={th}>Result</th>

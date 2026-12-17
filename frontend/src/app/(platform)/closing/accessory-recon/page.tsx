@@ -125,7 +125,7 @@ export default function AccessoryReconPage() {
           {rows.length === 0 ? (
             <div className="card" style={{ padding: 24, textAlign: 'center', color: 'var(--text3)' }}>No closing accessory data for {date}.</div>
           ) : (
-            <div className="card" style={{ padding: 0, overflow: 'auto' }}>
+            <div className="card" style={{ padding: 0 }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 640 }}>
                 <thead><tr style={{ background: 'var(--surface2)', fontSize: 11, color: 'var(--text2)', textTransform: 'uppercase' }}>
                   <th style={{ textAlign: 'left', padding: '8px 14px' }}>Store</th>

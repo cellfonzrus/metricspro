@@ -412,7 +412,7 @@ export default function CommissionWithholdingPage() {
       )}
 
       {filtered.length > 0 && (
-        <div className="card" style={{ padding: 0, overflowX: 'auto', marginTop: 12 }}>
+        <div className="card" style={{ padding: 0,  marginTop: 12 }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 1280 }}>
             <thead>
               <tr>

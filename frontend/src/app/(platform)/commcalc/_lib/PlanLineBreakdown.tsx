@@ -115,7 +115,7 @@ export default function PlanLineBreakdown({ rows, compact, children, audience, c
       </div>
 
       {/* ── PER-CATEGORY BREAKDOWN (always visible; the selected chips only highlight, never hide it) ── */}
-      <div style={{ overflowX: 'auto' }}>
+      <div style={{  }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
           <thead><tr style={{ background: 'var(--surface2)' }}>
             {['Category (plan rule)', 'Transactions', 'Lines', 'Units', 'Line $'].map(h =>
@@ -171,7 +171,7 @@ export default function PlanLineBreakdown({ rows, compact, children, audience, c
       {visible.length === 0 ? (
         <div style={{ fontSize: 13, color: 'var(--text3)' }}>No lines in the selected category.</div>
       ) : (
-        <div style={{ overflowX: 'auto' }}>
+        <div style={{  }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
             <thead><tr style={{ background: 'var(--surface2)' }}>
               {COLS.map(h => <th key={h} style={{ ...th, textAlign: RIGHT.has(h) ? 'right' : 'left' }}>{h}</th>)}

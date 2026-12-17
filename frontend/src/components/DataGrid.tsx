@@ -42,14 +42,13 @@ function pinnedStyle(col: Column<any, unknown>, bg: string, z: number): CSSPrope
 }
 
 export default function DataGrid({
-  columns, rows, totalRow, totalLabel = 'TOTAL', pinFirst = true, maxHeight = '70vh', onRowClick, storageKey,
+  columns, rows, totalRow, totalLabel = 'TOTAL', pinFirst = true, onRowClick, storageKey,
 }: {
   columns: ExportColumn[]
   rows: any[]
   totalRow?: any                     // rendered as a pinned footer row (uses the same columns); omit to hide
   totalLabel?: string
   pinFirst?: boolean                 // keep the first column visible while scrolling sideways (default on)
-  maxHeight?: string
   onRowClick?: (row: any) => void
   storageKey?: string                // when set, the user's column show/hide choice persists under this key
 }) {
@@ -139,7 +138,8 @@ export default function DataGrid({
           </>
         )}
       </div>
-      <div className="table-wrapper" style={{ maxHeight, overflow: 'auto' }}>
+      {/* No height of its own — measured per table by TableScrollGuard (index §CORE-99). */}
+      <div className="table-wrapper">
         {/* width:auto + tableLayout:auto → columns fit their CONTENT (not a uniform fixed width, not
             stretched); a resized column pins its width via the colgroup, others stay content-fit. */}
         <table style={{ width: 'auto', borderCollapse: 'separate', borderSpacing: 0, tableLayout: 'auto' }}>

@@ -78,30 +78,44 @@ optgroup {
   background-color: var(--surface);
   color: var(--text);
 }
-/* TABLE SCROLLING (owner 2026-09-24: "we need to scroll all the way down to move to the right —
-   must have the headers fixed and the scroll bar on the page to move top to bottom and left to
-   right"). `overflow-x: auto` alone puts the horizontal bar at the bottom of the WHOLE table, so a
-   wide 300-row table can only be scrolled sideways from its last row. It also creates a scroll
-   container, which is why `position: sticky` on the header never stuck.
-   Both are fixed here, in the ONE class all 57 table pages already use, rather than per page:
-     • `overflow: auto` + a viewport-relative max-height makes the wrapper the scroll box, so the
-       horizontal bar sits at the bottom of what you can SEE and both axes move together.
-     • the header is sticky INSIDE that box, so it stays while the rows move.
-   A table shorter than the box is untouched: max-height only binds once the content exceeds it, so
-   short tables render exactly as before with no scrollbar and no sticky behaviour to notice. */
+/* ── TABLE SCROLLING — the box, not the page, is what scrolls ─────────────────────────────────────
+   OWNER 2026-09-24: "we need to scroll all the way down to move to the right — must have the headers
+   fixed and the scroll bar on the page to move top to bottom and left to right".
+   OWNER 2026-12-17, the same report again: "for all tabels which have employee data and it goes
+   beyond the screen size the scroll bar should be seen on teh screen".
+
+   It came back because the 2026-09 answer was a class a page had to ASK for by name, and on
+   2026-12-17 only 93 of this app's 624 tables asked. So the selector below is the ATTRIBUTE that
+   `TableScrollGuard` puts on the box around EVERY table in the document — no page opts in, and a
+   page cannot forget. `.table-wrapper` is kept as an alias of the same declarations so the 93 pages
+   that do name it keep working; it is one rule, not two, so the two cannot drift.
+
+   `overflow: auto` makes this element the scroll box, which is what puts the horizontal bar at the
+   bottom of what you can SEE and lets both axes move together. The HEIGHT is deliberately NOT here:
+   "how tall may this box be for its bottom edge to land inside the window" depends on how far down
+   the page the table starts, so it is measured per table in src/lib/table-scroll.ts. A constant
+   (`100vh - 220px`, `70vh`) is a guess, and the guess is wrong on exactly the busy pages that
+   prompted the report. A table shorter than its box is untouched: max-height binds only once the
+   content exceeds it. */
+[data-table-scroll],
 .table-wrapper {
   overflow: auto;
-  max-height: calc(100vh - 220px);
   border-radius: var(--radius);
   border: 1px solid var(--border);
+}
+/* Printing wants the whole table, not a window-sized slice of it. */
+@media print {
+  [data-table-scroll],
+  .table-wrapper { max-height: none !important; overflow: visible; }
 }
 table { width: 100%; border-collapse: collapse; font-size: 13px; }
 th { background: var(--surface2); color: var(--text2); font-weight: 650; padding: 10px 14px; text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: 0.045em; border-bottom: 1px solid var(--border); }
 /* Sticky needs its own opaque background (th already has one) or rows show through as they pass
    under, and a z-index above the cells. `border-collapse` stays COLLAPSE — switching it to separate
-   would restyle all 57 tables — so the header's bottom rule is redrawn as an inset shadow, which is
-   painted on the cell and therefore travels with it; a collapsed border belongs to the table and
+   would restyle every table here — so the header's bottom rule is redrawn as an inset shadow, which
+   is painted on the cell and therefore travels with it; a collapsed border belongs to the table and
    would scroll away. */
+[data-table-scroll] thead th,
 .table-wrapper thead th { position: sticky; top: 0; z-index: 2; box-shadow: inset 0 -1px 0 var(--border); }
 td { padding: 10px 14px; border-bottom: 1px solid var(--border); }
 tr:last-child td { border-bottom: none; }

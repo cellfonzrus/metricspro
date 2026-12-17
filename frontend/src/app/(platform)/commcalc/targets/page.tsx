@@ -337,7 +337,7 @@ export default function DailyTargetsPage() {
       </div>
 
       {/* ── All-stores summary ── */}
-      <div className="card" style={{ padding: 0, marginBottom: 24, overflowX: 'auto' }}>
+      <div className="card" style={{ padding: 0, marginBottom: 24 }}>
         <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--border)', fontWeight: 600, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           {/* THE PANEL NAMES THE GOAL IT IS REPORTING, AND THE GOAL IS PICKED (§COMMCALC-94).
               It used to read "Activations" because that is what the row read, by name. */}
@@ -653,7 +653,7 @@ export default function DailyTargetsPage() {
             const repCats = CATS.filter(c => storeReps.some(r => r[c.key] !== undefined)
               || storeReps.some(r => repGoalCell(c.key, r, repGoals[String(r.rep || '')]).goal !== null))
             return (
-              <div className="card" style={{ padding: 0, marginBottom: 24, overflowX: 'auto' }}>
+              <div className="card" style={{ padding: 0, marginBottom: 24 }}>
                 <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--border)', fontWeight: 600 }}>
                   Reps at this store <span style={{ fontWeight: 400, color: 'var(--text3)', fontSize: 12 }}>· MTD performance ({storeReps.length})</span>
                 </div>

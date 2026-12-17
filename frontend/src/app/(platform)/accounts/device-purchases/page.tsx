@@ -283,7 +283,7 @@ export default function DevicePurchasesPage() {
                       resolver the P&amp;L books with. A store nobody has assigned is shown as
                       <strong> {COMPANY_NOT_MAPPED}</strong> rather than folded into the default company — printing
                       the booking fallback would state a fact we do not have.</>}>
-            <div style={{ overflowX: 'auto' }}>
+            <div style={{  }}>
               <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                 <thead><tr><th style={th}>Company</th><th style={thr}>Stores</th><th style={thr}>Units (serialised)</th><th style={thr}>Units (line qty)</th><th style={thr}>Device purchases</th></tr></thead>
                 <tbody>
@@ -305,7 +305,7 @@ export default function DevicePurchasesPage() {
           <Card title="By store"
                 note={<>The distributor writes each store as a street address in its own house style; the
                       <em> matched by</em> column says how that address reached one of our stores.</>}>
-            <div style={{ overflowX: 'auto' }}>
+            <div style={{  }}>
               <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                 <thead><tr><th style={th}>Company</th><th style={th}>Store</th><th style={th}>Market</th><th style={thr}>Units</th><th style={thr}>Device purchases</th><th style={th}>Matched by</th></tr></thead>
                 <tbody>
@@ -338,7 +338,7 @@ export default function DevicePurchasesPage() {
                     loans rather than store purchases — so it is deliberately kept out of every store&rsquo;s figures
                     instead of being attributed to whichever store happens to share its street number.
                   </div>
-                  <div style={{ overflowX: 'auto' }}>
+                  <div style={{  }}>
                     <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                       <thead><tr><th style={th}>Location, exactly as the distributor wrote it</th><th style={thr}>Lines</th><th style={thr}>Units</th><th style={thr}>Amount</th></tr></thead>
                       <tbody>{unmapped.map((u: any) => (
@@ -351,7 +351,7 @@ export default function DevicePurchasesPage() {
               {noCompany.length > 0 && (
                 <div>
                   <div style={{ fontSize: 12.5, fontWeight: 700, marginBottom: 5 }}>{COMPANY_NOT_MAPPED} — the store is ours, but it has no company assignment</div>
-                  <div style={{ overflowX: 'auto' }}>
+                  <div style={{  }}>
                     <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                       <thead><tr><th style={th}>Store</th><th style={th}>Market</th><th style={thr}>Amount</th></tr></thead>
                       <tbody>{noCompany.map((r: any) => (
@@ -380,7 +380,7 @@ export default function DevicePurchasesPage() {
                       handsets only can separate them — nothing is silently excluded. A line counts as a device
                       because that product actually arrived as a serialised unit, never because its name looks
                       like a phone.</>}>
-            <div style={{ overflowX: 'auto', maxHeight: 420, overflowY: 'auto' }}>
+            <div style={{  maxHeight: 420, overflowY: 'auto' }}>
               <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                 <thead><tr><th style={th}>Product, as the distributor bills it</th><th style={thr}>Units</th><th style={thr}>Purchases</th></tr></thead>
                 <tbody>{products.map((p: any) => (
@@ -398,7 +398,7 @@ export default function DevicePurchasesPage() {
                         The serialised count is the headline, and it is the same population the
                         <strong> Device Payable</strong> report counts. <strong>The money is unaffected</strong> —
                         line amounts tie to the invoice totals and nothing here changes them.</>}>
-              <div style={{ overflowX: 'auto' }}>
+              <div style={{  }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                   <tbody>
                     <tr><td style={td}>Units that arrived serialised</td><td style={tdr}><strong>{num(urec.serialised_units)}</strong></td></tr>
@@ -424,7 +424,7 @@ export default function DevicePurchasesPage() {
                         purchase. Its money is listed here rather than simply absent, so what was billed still
                         reconciles to what is counted plus what was voided. The <strong>Device Payable</strong>
                         report excludes the same invoices under the same rule, so the two cannot disagree.</>}>
-              <div style={{ overflowX: 'auto' }}>
+              <div style={{  }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                   <thead><tr><th style={th}>Invoice</th><th style={th}>Location as billed</th><th style={thr}>Lines</th><th style={thr}>Units</th><th style={thr}>Device</th><th style={thr}>Non-device</th></tr></thead>
                   <tbody>{(voided.detail || []).map((v: any) => (
@@ -448,7 +448,7 @@ export default function DevicePurchasesPage() {
                       {' '}{distributor} billed in the window ({money(data.totals?.all_lines_amount)}). Invoice-level
                       shipping, other cost and tax are not device purchase price and are not in this report at all —
                       the P&amp;L already books them.</>}>
-            <div style={{ overflowX: 'auto' }}>
+            <div style={{  }}>
               <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                 <thead><tr><th style={th}>Line</th><th style={thr}>Lines</th><th style={thr}>Amount</th></tr></thead>
                 <tbody>{nonDevice.map((n: any) => (

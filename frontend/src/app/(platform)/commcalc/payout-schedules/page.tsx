@@ -503,7 +503,7 @@ export default function PayoutSchedulesPage() {
         </div>
         {preview?.note && <div style={{ fontSize: 13, color: 'var(--text3)' }}>{preview.note}</div>}
         {preview?.ledger?.length > 0 && (
-          <div style={{ overflowX: 'auto' }}>
+          <div style={{  }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 720 }}>
               <thead><tr style={{ background: 'var(--surface2)' }}>{['Subscriber', 'Rep', 'Store', 'Month', 'MRC', 'Amount', 'Status'].map(h => <th key={h} style={{ textAlign: 'left', padding: '6px 8px', fontSize: 11, color: 'var(--text2)' }}>{h}</th>)}</tr></thead>
               <tbody>

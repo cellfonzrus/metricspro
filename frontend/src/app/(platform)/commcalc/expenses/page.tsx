@@ -716,7 +716,7 @@ export default function ExpensesPage() {
       ) : visStores.length === 0 ? (
         <div className="card" style={{ textAlign: 'center', padding: 40, color: 'var(--text3)' }}>No stores match. (Add stores in StoreOps Admin.)</div>
       ) : (
-        <div style={{ overflowX: 'auto', background: 'var(--c-bg-ffffff)', border: '1px solid var(--border)', borderRadius: 12 }}>
+        <div style={{  background: 'var(--c-bg-ffffff)', border: '1px solid var(--border)', borderRadius: 12 }}>
           {cw.dirty && <div style={{ padding: '4px 10px', fontSize: 11, color: 'var(--text3)' }}><button className="btn" style={{ padding: '2px 8px', fontSize: 11 }} onClick={cw.resetAll}>↺ Reset column widths</button> <span>drag a column edge to resize · double-click to auto-fit</span></div>}
           <table style={{ borderCollapse: 'collapse', tableLayout: 'auto' }}>
             <colgroup>

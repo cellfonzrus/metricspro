@@ -408,7 +408,7 @@ export default function CommissionStructurePage() {
               </span>
             </div>
             {(mtd.by_rep || []).length ? (
-              <div style={{ overflowX: 'auto' }}>
+              <div style={{  }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, minWidth: 520 }}>
                   <thead><tr>{['Rep', 'Activations', 'Acc. Sales', 'Activation $', 'Accessory $', 'Commission'].map(h =>
                     <th key={h} style={{ textAlign: 'left', padding: '4px 8px', borderBottom: '1px solid var(--border, var(--c-bg-e2e8f0))' }}>{h}</th>)}</tr></thead>
@@ -644,7 +644,7 @@ export default function CommissionStructurePage() {
                 : <>Estimated total — {estRows.length} rep(s) on <b>{selected?.name}</b>: {fmt(Number(estTotal) || 0)}</>}
             </div>
             {estRows.length ? (
-              <div style={{ overflowX: 'auto' }}>
+              <div style={{  }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, minWidth: 480 }}>
                   <thead><tr>{['Rep', 'Store', 'Plan', 'Units', 'Payout'].map(h =>
                     <th key={h} style={{ textAlign: 'left', padding: '4px 8px', borderBottom: '1px solid var(--border, var(--c-bg-e2e8f0))' }}>{h}</th>)}</tr></thead>

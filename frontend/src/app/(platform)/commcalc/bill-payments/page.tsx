@@ -156,7 +156,7 @@ export default function BillPaymentsPage() {
         </div>
 
         {tab === 'days' && (
-          <div style={{ overflowX: 'auto' }}>
+          <div style={{  }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
               <thead><tr style={{ textAlign: 'left', color: 'var(--text3)' }}>
                 <th style={th}>Store</th><th style={th}>Day</th><th style={{ ...th, textAlign: 'right' }}>From sales</th><th style={{ ...th, textAlign: 'right' }}>Lines</th>
@@ -179,7 +179,7 @@ export default function BillPaymentsPage() {
         )}
 
         {tab === 'lines' && (
-          <div style={{ overflowX: 'auto' }}>
+          <div style={{  }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
               <thead><tr style={{ textAlign: 'left', color: 'var(--text3)' }}>
                 <th style={th}>Date</th><th style={th}>Store</th><th style={th}>Transaction</th><th style={th}>Rep</th><th style={th}>Department</th><th style={th}>Category</th><th style={th}>Product</th><th style={th}>Tender</th><th style={{ ...th, textAlign: 'right' }}>Amount</th><th style={th}>Matched by</th>

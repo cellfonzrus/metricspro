@@ -3,6 +3,7 @@ import { Inter } from 'next/font/google'
 import './globals.css'
 import { AuthProvider } from '@/lib/auth-context'
 import UnsafeLinkGuard from '@/components/UnsafeLinkGuard'
+import TableScrollGuard from '@/components/TableScrollGuard'
 import { siteUrl } from '@/lib/apiBase'
 import { DEFAULT_THEME, PRE_PAINT, THEME_ATTR } from '@/lib/theme'
 
@@ -41,8 +42,13 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           server's default and then repaint — on this app a white flash in front of a black page. */}
       <head><script dangerouslySetInnerHTML={{ __html: PRE_PAINT }} /></head>
       {/* UnsafeLinkGuard: app-wide `javascript:`/`vbscript:`/`data:text/html` click net (H6,
-          2026-08-05 audit). Renders nothing; see the component header for why it is a deny-list. */}
-      <body><AuthProvider><UnsafeLinkGuard />{children}</AuthProvider></body>
+          2026-08-05 audit). Renders nothing; see the component header for why it is a deny-list.
+          TableScrollGuard: the app-wide table scroll box (owner 2026-12-17, index §CORE-99). Also
+          renders nothing — it caps the box around every table so its horizontal scroll bar lands
+          inside the window instead of at the bottom of a 300-row table. Mounted here, once, because
+          624 tables in 290 files cannot each be asked to opt in; that is what the class it replaces
+          asked for, and 531 of them never did. */}
+      <body><AuthProvider><UnsafeLinkGuard /><TableScrollGuard />{children}</AuthProvider></body>
     </html>
   )
 }

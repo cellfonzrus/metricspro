@@ -360,7 +360,7 @@ export function UnmatchedExplorer({ period }: { period: string }) {
           )}
         </div>
 
-        <div style={{ overflowX: 'auto' }}>
+        <div style={{  }}>
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead><tr>{['Group', 'Lines', 'No plan', 'No rule', 'Reps', 'Ext price', 'GP', 'What to do'].map(h => <th key={h} style={th}>{h}</th>)}</tr></thead>
             <tbody>{(data.groups || []).map((g: any, i: number) => (
@@ -400,7 +400,7 @@ export function UnmatchedExplorer({ period }: { period: string }) {
             </span>
           )}
           {showLines && (
-            <div style={{ overflowX: 'auto', marginTop: 8 }}>
+            <div style={{  marginTop: 8 }}>
               <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                 <thead><tr>{['Why', 'Date', 'Rep', 'Store', 'Plan', 'Trans', 'Department', 'Category', 'Contract type', 'Product', 'Ext price', 'GP'].map(h => <th key={h} style={th}>{h}</th>)}</tr></thead>
                 <tbody>{(data.lines || []).map((l: any, i: number) => (
@@ -437,7 +437,7 @@ export function OrphanAssignments({ rows }: { rows: any[] }) {
         assignments attach to nobody.
       </div>
       {open && (
-        <div style={{ overflowX: 'auto' }}>
+        <div style={{  }}>
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead><tr>{['Assigned name', 'Plan', 'Why it never attaches'].map(h => <th key={h} style={th}>{h}</th>)}</tr></thead>
             <tbody>{rows.map((o: any, i: number) => (
@@ -468,7 +468,7 @@ export function StoreBridgePanel({ stores }: { stores: any }) {
         assignment.{stores.would_resolve_with_alias ? ' Switching Store resolution to “alias” is money-adjacent — it takes effect on the next Calculate.' : ''}
       </div>
       {open && (
-        <div style={{ overflowX: 'auto' }}>
+        <div style={{  }}>
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead><tr>{['POS store string', 'Lines', 'Market today', 'With alias', 'What to do'].map(h => <th key={h} style={th}>{h}</th>)}</tr></thead>
             <tbody>{rows.map((r: any, i: number) => (

@@ -874,7 +874,7 @@ export default function CommissionPlansPage() {
 
           {/* RULES */}
           <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 6 }}>Rules — which line items qualify + how they pay</div>
-          <div style={{ overflowX: 'auto', marginBottom: 8 }}>
+          <div style={{  marginBottom: 8 }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 920 }}>
               <thead><tr>{['Label', 'Match field', 'Op', 'Value', 'Qualifies', 'Payout', 'Amount / %', 'Pays', 'Applies to', 'Tiered', 'Sale minimum', ''].map(h => <th key={h} style={th}>{h}</th>)}</tr></thead>
               <tbody>
@@ -1068,7 +1068,7 @@ export default function CommissionPlansPage() {
 
           {/* TIERS */}
           <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 6 }}>Tiers — qualifying-unit count → multiplier {draft.base_tier_metric === 'none' && <span style={{ fontWeight: 400, color: 'var(--text3)' }}>(set a tier metric above to use)</span>}</div>
-          <div style={{ overflowX: 'auto', marginBottom: 8 }}>
+          <div style={{  marginBottom: 8 }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', maxWidth: 520 }}>
               <thead><tr>{['Metric', 'Min count', 'Multiplier', ''].map(h => <th key={h} style={th}>{h}</th>)}</tr></thead>
               <tbody>
@@ -1092,7 +1092,7 @@ export default function CommissionPlansPage() {
 
           {/* ASSIGNMENTS */}
           <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 6 }}>Assignments — who this plan applies to <span style={{ fontWeight: 400, color: 'var(--text3)' }}>(precedence employee &gt; role &gt; store &gt; market &gt; default — a more specific scope overrides a broader one)</span></div>
-          <div style={{ overflowX: 'auto', marginBottom: 8 }}>
+          <div style={{  marginBottom: 8 }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', maxWidth: 620 }}>
               <thead><tr>{['Scope', 'Value', 'Priority', ''].map(h => <th key={h} style={th}>{h}</th>)}</tr></thead>
               <tbody>
@@ -1162,7 +1162,7 @@ export default function CommissionPlansPage() {
               <div style={{ fontSize: 13, color: 'var(--text2)', marginBottom: 8 }}>
                 {preview.totals?.reps} reps · {fmt(preview.totals?.payout || 0)} total · {preview.totals?.sale_lines} sale lines · period {preview.period}
               </div>
-              <div style={{ overflowX: 'auto' }}>
+              <div style={{  }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                   <thead><tr>{['Rep', 'Store', 'Plan', 'Qual. units', 'Tier ×', 'Base', 'Tiered', 'Total'].map(h => <th key={h} style={th}>{h}</th>)}</tr></thead>
                   <tbody>
@@ -1261,7 +1261,7 @@ export default function CommissionPlansPage() {
               {mtd?.activation_source?.active && <> · activations from the Activation Details report</>}
             </div>
             {(mtd.by_rep || []).length ? (
-              <div style={{ overflowX: 'auto' }}>
+              <div style={{  }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                   <thead><tr>{['Rep', 'Activations', 'Acc. Sales', 'Activation $', 'Accessory $', 'Commission'].map(h =>
                     <th key={h} style={th}>{h}</th>)}</tr></thead>
@@ -1359,7 +1359,7 @@ export default function CommissionPlansPage() {
               {' '}{impact.by_rep?.length || 0} rep(s) move, {impact.reps_unchanged} unchanged.
             </div>
             {!!(impact.by_rep || []).length && (
-              <div style={{ overflowX: 'auto' }}>
+              <div style={{  }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
                   <thead><tr>{['Rep', 'Before', 'After', 'Delta'].map(h => <th key={h} style={th}>{h}</th>)}</tr></thead>
                   <tbody>
@@ -1628,7 +1628,7 @@ export default function CommissionPlansPage() {
             <div style={{ fontSize: 12.5, marginBottom: 4 }}>
               <b>Your own product descriptions in {period}</b>, ranked by the money they carry. Pick the one your POS uses — nothing is chosen for you.
             </div>
-            <div style={{ overflowX: 'auto' }}>
+            <div style={{  }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
                 <thead><tr>{['Product', 'Lines', 'Txns', 'Collected $', 'First', 'Last', ''].map(h => <th key={h} style={th}>{h}</th>)}</tr></thead>
                 <tbody>
@@ -1738,7 +1738,7 @@ export default function CommissionPlansPage() {
                 Expand a row (▸) to see exactly which bridge failed — the roster NAME match, an assignment
                 saved under a different spelling, or the store→market lookup — and fix it from there.
               </div>
-              <div style={{ overflowX: 'auto' }}>
+              <div style={{  }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                   <thead><tr>{['Rep', 'Store', 'Market', 'Role', 'Txns', 'Lines', 'Sales $', 'What to do'].map(h => <th key={h} style={th}>{h}</th>)}</tr></thead>
                   <tbody>{cov.coverage.unassigned_reps.map((u: any, i: number) => (
@@ -1753,7 +1753,7 @@ export default function CommissionPlansPage() {
           {(cov.by_rep || []).length > 0 && (
             <div>
               <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 4 }}>Covered reps — tier attainment + unmatched lines</div>
-              <div style={{ overflowX: 'auto' }}>
+              <div style={{  }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                   <thead><tr>{['Rep', 'Plan', 'Tier count', 'Basis', 'Tier ×', 'Total', 'Lines no rule matched', '$ unmatched'].map(h => <th key={h} style={th}>{h}</th>)}</tr></thead>
                   <tbody>{cov.by_rep.map((r: any, i: number) => (
@@ -1848,7 +1848,7 @@ export default function CommissionPlansPage() {
             <div style={{ padding: '8px 12px', borderBottom: '1px solid var(--border)', fontSize: 12, color: 'var(--text2)' }}>
               {filteredPeople.length} of {roster.people.length} people{fMarkets.length || fRoles.length || nameQuery ? ' (filtered)' : ''}
             </div>
-            <div style={{ overflowX: 'auto' }}>
+            <div style={{  }}>
               <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                 <thead>
                   <tr>

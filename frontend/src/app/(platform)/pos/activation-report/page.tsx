@@ -121,7 +121,7 @@ export default function ActivationReportPage() {
 
           {/* families */}
           <h2 style={{ fontSize: 15, fontWeight: 700, margin: '10px 0 6px' }}>Line families</h2>
-          <div style={{ overflowX: 'auto', marginBottom: 16 }}>
+          <div style={{  marginBottom: 16 }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
               <thead><tr><th style={th}>Product Name</th><th style={th}>Treated as</th><th style={{ ...th, textAlign: 'right' }}>Count</th><th style={{ ...th, textAlign: 'right' }}>Unit Rebate $</th></tr></thead>
               <tbody>
@@ -139,7 +139,7 @@ export default function ActivationReportPage() {
 
           {/* per store / period */}
           <h2 style={{ fontSize: 15, fontWeight: 700, margin: '10px 0 6px' }}>By store &amp; month (P&amp;L)</h2>
-          <div style={{ overflowX: 'auto', marginBottom: 16 }}>
+          <div style={{  marginBottom: 16 }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
               <thead><tr><th style={th}>Store</th><th style={th}>Period</th><th style={{ ...th, textAlign: 'right' }}>Activations</th><th style={{ ...th, textAlign: 'right' }}>Commission → carrier_comm</th><th style={{ ...th, textAlign: 'right' }}>Rebate → device_rebate</th></tr></thead>
               <tbody>

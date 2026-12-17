@@ -1005,7 +1005,7 @@ function ReportLinksSection({ links, busy, pairKey, setPairKey, loadLinks }: {
           {mx.note && <div style={{ ...note, marginBottom: 8 }}>{mx.note}</div>}
           {mx.skipped.length > 0 && <div style={{ ...note, fontSize: 11, marginBottom: 8 }}>not linked (could not be re-read): {mx.skipped.map(s => `${s.label} — ${s.note || 'no rows'}`).join(' · ')}</div>}
           {sources.length > 1 && (
-            <div style={{ overflowX: 'auto', marginBottom: 12 }}>
+            <div style={{  marginBottom: 12 }}>
               <table style={{ fontSize: 12, borderCollapse: 'collapse' }}>
                 <thead><tr style={{ color: 'var(--text2)' }}><th align="left" style={{ padding: '4px 6px' }}>rows ↓ / cols →</th>
                   {sources.map(c => <th key={c.instance_key} align="left" style={{ padding: '4px 6px', maxWidth: 160 }}>{c.label}<div style={{ ...note, fontSize: 10, fontWeight: 400 }}>{num(c.lines)} lines · linked to {c.linked_to}</div></th>)}</tr></thead>

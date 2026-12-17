@@ -189,7 +189,7 @@ export default function CommissionImportWizard() {
             </div>
           )}
 
-          <div className="card" style={{ padding: 0, overflow: 'auto' }}>
+          <div className="card" style={{ padding: 0 }}>
             <table style={{ borderCollapse: 'collapse', fontSize: 13, width: '100%' }}>
               <thead><tr style={{ background: 'var(--surface2)' }}>
                 <th style={th}>Column in your file</th><th style={th}>Sample values</th><th style={th}>Maps to category</th>

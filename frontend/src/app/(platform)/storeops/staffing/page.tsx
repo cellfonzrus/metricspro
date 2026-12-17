@@ -93,7 +93,7 @@ export default function StaffingHeatmapPage() {
       {msg && <div style={{ fontSize: 12.5, color: 'var(--text2)', background: 'var(--surface2)', borderRadius: 8, padding: '8px 12px', marginBottom: 12 }}>{msg}</div>}
 
       {data && (
-        <div className="card" style={{ padding: 14, overflowX: 'auto' }}>
+        <div className="card" style={{ padding: 14 }}>
           <table style={{ borderCollapse: 'collapse', fontSize: 11 }}>
             <thead>
               <tr>

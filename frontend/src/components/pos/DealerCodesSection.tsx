@@ -296,7 +296,7 @@ export default function DealerCodesSection({ stores }: Props) {
           or add them by hand.
         </div>
       ) : (
-        <div style={{ overflowX: 'auto' }}>
+        <div style={{  }}>
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead>
               <tr style={{ background: 'var(--surface2)' }}>

@@ -320,7 +320,7 @@ export default function SalesReconPage() {
             </div>
           )}
 
-          <div style={{ background: 'var(--c-bg-ffffff)', border: '1px solid var(--c-bg-e5e7eb)', borderRadius: 12, overflow: 'auto' }}>
+          <div style={{ background: 'var(--c-bg-ffffff)', border: '1px solid var(--c-bg-e5e7eb)', borderRadius: 12 }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
               <thead><tr style={{ background: 'var(--c-bg-f9fafb)', textAlign: 'left', position: 'sticky', top: 0 }}>
                 <th style={{ padding: '8px 12px' }}>Trans ID</th>

@@ -336,7 +336,7 @@ export default function CommissionLegsPage() {
 
               {drill.panel && <DrillDownPanel panel={drill.panel} extraColumns={CELL_DRILL_COLUMNS} />}
 
-              <div className="table-wrapper" style={{ border: '1px solid var(--border)', borderRadius: 10, overflowX: 'auto', marginBottom: 14 }}>
+              <div className="table-wrapper" style={{ border: '1px solid var(--border)', borderRadius: 10,  marginBottom: 14 }}>
                 <table style={{ borderCollapse: 'collapse', width: '100%' }}>
                   <thead>
                     <tr>

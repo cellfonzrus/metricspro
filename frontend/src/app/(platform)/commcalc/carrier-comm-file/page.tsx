@@ -83,7 +83,7 @@ export default function CarrierCommFilePage() {
       </div>
 
       {sheet && (
-        <div className="card" style={{ padding: 0, overflow: 'auto' }}>
+        <div className="card" style={{ padding: 0 }}>
           <div style={{ padding: '8px 12px', fontWeight: 700, fontSize: 13, borderBottom: '1px solid var(--border)' }}>
             {sheet.name} — {body.length} rows × {header.length} cols {body.length > 300 ? '(showing first 300)' : ''}
           </div>

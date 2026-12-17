@@ -571,7 +571,7 @@ export default function PosActivationsPage() {
       {loading ? (
         <div style={{ display: 'flex', justifyContent: 'center', padding: 60 }}><div className="spinner" /></div>
       ) : (
-        <div className="table-wrapper" style={{ overflowX: 'auto' }}>
+        <div className="table-wrapper" style={{  }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 1200, fontSize: 13 }}>
             <thead><tr style={{ background: 'var(--surface2)' }}>
               {['Activation #', 'Customer', 'Carrier', 'Activation Date', 'Serv. Plan Date', 'Cell Number', 'Monthly Fee', 'Inc. Min', 'Plan Description', 'Plan Code', 'Service Area', 'Phone Serial', 'Promotion', 'Status'].map(h =>

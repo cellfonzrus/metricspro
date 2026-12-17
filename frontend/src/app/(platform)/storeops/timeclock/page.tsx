@@ -354,7 +354,7 @@ export default function TimeClockAdminPage() {
         </div>
       )}
 
-      <div className="card" style={{ padding: 0, overflowX: 'auto', marginBottom: 18 }}>
+      <div className="card" style={{ padding: 0,  marginBottom: 18 }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 980 }}>
           <thead><tr style={{ background: 'var(--surface2)' }}>
             {screenCols.slice(0, SCREEN_COL_COUNT).map(c =>

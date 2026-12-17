@@ -402,7 +402,7 @@ export default function TenderRecon3WayPage() {
                 </div>
               )}
               {storesForDay.map((s) => (
-                <div key={`${d}-${s.store_code}`} className="card" style={{ padding: 0, overflow: 'auto' }}>
+                <div key={`${d}-${s.store_code}`} className="card" style={{ padding: 0 }}>
                   <div style={{ padding: '10px 14px', borderBottom: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
                     <span style={{ fontWeight: 700, fontSize: 14 }}>{s.store_address}</span>
                     <span style={{ fontSize: 12, color: 'var(--text3)' }}>
@@ -536,7 +536,7 @@ function DrillModal({ drill, onClose }: { drill: Drill; onClose: () => void }) {
   }, [drill])
   return (
     <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.4)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 50, padding: 16 }}>
-      <div onClick={e => e.stopPropagation()} className="card" style={{ padding: 0, maxWidth: 820, width: '100%', maxHeight: '85vh', overflow: 'auto' }}>
+      <div onClick={e => e.stopPropagation()} className="card" style={{ padding: 0, maxWidth: 820, width: '100%' }}>
         <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div>
             <div style={{ fontWeight: 700, fontSize: 15 }}>{drill.label} — {drill.storeName}</div>

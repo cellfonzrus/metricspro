@@ -647,7 +647,7 @@ export default function PosImportPage() {
           </div>
 
           <div style={{ ...panel, padding: 0, overflow: 'hidden', marginBottom: 14 }}>
-            <div style={{ overflowX: 'auto' }}>
+            <div style={{  }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
                 <thead>
                   <tr style={{ background: 'var(--surface2)' }}>
@@ -715,7 +715,7 @@ export default function PosImportPage() {
             <div style={{ padding: '10px 14px', borderBottom: '1px solid var(--border)', fontSize: 12, color: 'var(--text3)' }}>
               Preview — first {Math.min(20, rows.length)} of {rows.length} rows
             </div>
-            <div style={{ overflowX: 'auto' }}>
+            <div style={{  }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
                 <thead>
                   <tr style={{ background: 'var(--surface2)' }}>

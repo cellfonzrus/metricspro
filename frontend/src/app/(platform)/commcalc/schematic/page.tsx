@@ -91,7 +91,7 @@ export default function SchematicPage() {
               <code style={{ ...mono }}>{src}</code>
               <span style={{ fontSize: 11, color: 'var(--text3)' }}>· {edges.length} link{edges.length === 1 ? '' : 's'}</span>
             </div>
-            <div style={{ overflowX: 'auto' }}>
+            <div style={{  }}>
               <table style={{ borderCollapse: 'collapse', width: '100%', minWidth: 820 }}>
                 <thead><tr>
                   <th style={th}>Affects</th><th style={th}>Where</th><th style={th}>Kind</th>

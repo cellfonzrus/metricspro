@@ -162,7 +162,7 @@ export default function PayrollTaxPage() {
         storeLabel="Stores…" repLabel="Employees…"
       />
 
-      <div className="card" style={{ padding: 0, overflowX: 'auto' }}>
+      <div className="card" style={{ padding: 0 }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 1000 }}>
           <thead><tr style={{ background: 'var(--surface2)' }}>
             {['Employee', 'Hrs (reg/OT)', 'Rate', 'Gross', 'SS', 'Medicare', 'Federal', 'State', 'Net', 'W-4', ''].map(h =>

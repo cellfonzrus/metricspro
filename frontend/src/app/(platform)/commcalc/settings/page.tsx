@@ -990,7 +990,7 @@ export default function SettingsPage() {
               </div>
             )}
             {!historyLoading && history.length > 0 && (
-              <div style={{ overflowX: 'auto' }}>
+              <div style={{  }}>
                 <table style={{ width: '100%', fontSize: 13 }}>
                   <thead>
                     <tr>

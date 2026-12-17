@@ -120,7 +120,7 @@ function RowTable({ rows, accent }: { rows: Row[]; accent: string }) {
     setSaving(s => ({ ...s, [imei]: false }))
   }
   return (
-    <div style={{ overflowX: 'auto' }}>
+    <div style={{  }}>
       <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 940 }}>
         <thead>
           <tr style={{ background: 'var(--surface2)' }}>
@@ -181,7 +181,7 @@ function RowTable({ rows, accent }: { rows: Row[]; accent: string }) {
 function ByModelTable({ rows, meta }: { rows: ByModel[]; meta: { total_models: number; shown: number; omitted: number } }) {
   if (!rows.length) return <div style={{ padding: 18, color: 'var(--text3)', fontSize: 13 }}>No devices for this filter.</div>
   return (
-    <div style={{ overflowX: 'auto' }}>
+    <div style={{  }}>
       <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 640 }}>
         <thead>
           <tr style={{ background: 'var(--surface2)' }}>

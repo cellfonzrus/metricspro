@@ -138,7 +138,7 @@ export default function MarketingDashboard() {
       {(data?.needs_attention?.length || 0) > 0 && (
         <section style={{ marginBottom: 20 }}>
           <h2 style={{ fontSize: 16, fontWeight: 700, margin: '0 0 8px' }}>Needs a human</h2>
-          <div style={{ ...panel, padding: 0, overflowX: 'auto' }}>
+          <div style={{ ...panel, padding: 0 }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
               <thead><tr>
                 <th style={th}>Event</th><th style={th}>When</th><th style={th}>Venue</th>
@@ -153,7 +153,7 @@ export default function MarketingDashboard() {
 
       <section style={{ marginBottom: 20 }}>
         <h2 style={{ fontSize: 16, fontWeight: 700, margin: '0 0 8px' }}>Upcoming</h2>
-        <div style={{ ...panel, padding: 0, overflowX: 'auto' }}>
+        <div style={{ ...panel, padding: 0 }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
             <thead><tr>
               <th style={th}>Event</th><th style={th}>When</th><th style={th}>Venue</th>
@@ -173,7 +173,7 @@ export default function MarketingDashboard() {
 
       <section>
         <h2 style={{ fontSize: 16, fontWeight: 700, margin: '0 0 8px' }}>Recently run</h2>
-        <div style={{ ...panel, padding: 0, overflowX: 'auto' }}>
+        <div style={{ ...panel, padding: 0 }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
             <thead><tr>
               <th style={th}>Event</th><th style={th}>When</th><th style={th}>Venue</th>

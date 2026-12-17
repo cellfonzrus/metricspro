@@ -80,7 +80,7 @@ function QueueTable({ title, rows, empty, danger }: { title: string; rows: Refer
     <div style={{ ...panel, marginBottom: 16, ...(danger ? { borderColor: 'var(--c-bg-dc2626)' } : {}) }}>
       <div style={{ fontWeight: 600, marginBottom: 8 }}>{title} <span style={{ color: 'var(--text2)', fontWeight: 400 }}>({rows.length})</span></div>
       {rows.length === 0 ? <div style={{ fontSize: 13, color: 'var(--text2)' }}>{empty}</div> : (
-        <div style={{ overflowX: 'auto' }}>
+        <div style={{  }}>
           <table style={{ borderCollapse: 'collapse', width: '100%', fontSize: 13 }}>
             <thead><tr>
               <th style={th}>#</th><th style={th}>Referrer</th><th style={th}>Customer</th>

@@ -129,7 +129,10 @@ FILES = {}
 for dp, dirs, fs in os.walk(FE):
     dirs[:] = [d for d in dirs if d not in ("node_modules", ".next")]
     for f in fs:
-        if f.endswith((".tsx", ".ts")):
+        # A TEST'S FIXTURE TABLE IS NOT A SHIPPED DATA TABLE (2026-12-17). A `<table>` written inside
+        # a *.test.tsx exists to be measured by that test — giving it a sort header would prove
+        # nothing and listing it as debt would make the ratchet count work that nobody will ever do.
+        if f.endswith((".tsx", ".ts")) and ".test." not in f:
             rel = os.path.relpath(os.path.join(dp, f), FE).replace(os.sep, "/")
             FILES[rel] = read(os.path.join(dp, f))
 

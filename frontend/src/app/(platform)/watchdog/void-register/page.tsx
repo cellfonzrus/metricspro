@@ -264,7 +264,7 @@ export default function VoidRegisterPage() {
                 carried {c.countable ?? 0} counted sale lines, so this is a measured clean period.
               </p>
             ) : (
-              <div style={{ overflowX: 'auto' }}>
+              <div style={{  }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
                   <thead>
                     <tr style={{ textAlign: 'left', color: 'var(--text2)', fontSize: 11.5,
@@ -308,7 +308,7 @@ export default function VoidRegisterPage() {
           )}
 
           {(view === 'rep' || view === 'store') && (
-            <div style={{ overflowX: 'auto' }}>
+            <div style={{  }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
                 <thead>
                   <tr style={{ textAlign: 'left', color: 'var(--text2)', fontSize: 11.5,

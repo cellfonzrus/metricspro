@@ -309,7 +309,7 @@ function DepositSection({ section, categories, rows, stores, dateFrom, dateTo, o
           No deposits recorded in this section for this range.
         </div>
       ) : (
-        <div className="card" style={{ padding: 0, marginTop: 10, overflowX: 'auto' }}>
+        <div className="card" style={{ padding: 0, marginTop: 10 }}>
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead><tr style={{ background: 'var(--surface2)' }}>
               {['Date', 'Store', 'Category', 'Expected', 'Deposited', 'Variance', 'Status'].map((h, i) =>

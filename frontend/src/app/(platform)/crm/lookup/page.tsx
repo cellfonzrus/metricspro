@@ -197,7 +197,7 @@ export default function CustomerLookupPage() {
                 {!sec.available && <div style={{ fontSize: 12, color: 'var(--text2)' }}>{sec.reason}</div>}
                 {sec.available && sec.rows.length === 0 && <div style={{ fontSize: 12, color: 'var(--text2)' }}>Nothing on record.</div>}
                 {sec.available && sec.rows.length > 0 && (
-                  <div style={{ overflowX: 'auto' }}>
+                  <div style={{  }}>
                     <table style={{ width: '100%', fontSize: 12, borderCollapse: 'collapse' }}>
                       <thead><tr>{cols.filter(([c]) => !sec.withheld.includes(c)).map(([c, l]) => <th key={c} style={th}>{l}</th>)}</tr></thead>
                       <tbody>

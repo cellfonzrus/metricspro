@@ -79,7 +79,7 @@ function PivotTable({ table }: { table: DataTable }) {
           {table.col_by ? ` · by ${table.col_by}` : ''}
         </div>
       )}
-      <div style={{ overflowX: 'auto' }}>
+      <div style={{  }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
           <thead>
             <tr style={{ background: 'var(--surface2)' }}>

@@ -547,7 +547,7 @@ function ParamountImport({ period }: { period: string }) {
         {msg && <span style={{ fontSize: 12 }}>{msg}</span>}
       </div>
       {preview && preview.length > 0 && (
-        <div style={{ overflowX: 'auto', marginTop: 10 }}>
+        <div style={{  marginTop: 10 }}>
           <table style={{ fontSize: 12, borderCollapse: 'collapse' }}>
             <thead><tr>{['Door', 'Zulu%', '3MR%', 'TWP%'].map(h => <th key={h} style={{ textAlign: 'left', padding: '3px 12px 3px 0' }}>{h}</th>)}</tr></thead>
             <tbody>{preview.map((p: any) => (
@@ -654,7 +654,7 @@ function ManualKpiSection({ period, stores }: { period: string; stores: any[] })
         metric to <b>Email</b> once its import is wired — both sources are kept, so switching never loses data. The
         Management-Incentive Pull reads these for the qualification gate. Add or remove metrics on <b>KPI Definitions</b>.
       </p>
-      <div style={{ overflowX: 'auto' }}>
+      <div style={{  }}>
         <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
           <thead>
             <tr>

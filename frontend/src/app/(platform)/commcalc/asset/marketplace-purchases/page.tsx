@@ -256,7 +256,7 @@ export default function MarketplacePurchasesPage() {
               No marketplace orders match these filters.
             </div>
           ) : (
-            <div className="card" style={{ padding: 0, overflow: 'auto' }}>
+            <div className="card" style={{ padding: 0 }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 980 }}>
                 <thead>
                   <tr style={{ background: 'var(--surface2)', fontSize: 11, color: 'var(--text2)', textTransform: 'uppercase' }}>

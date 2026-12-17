@@ -76,7 +76,7 @@ export default function MissingPhonesPage() {
               No phones flagged missing. Tick &quot;Missing?&quot; on a device in Inventory Aging to add it here.
             </div>
           ) : (
-            <div className="card" style={{ padding: 0, overflow: 'auto' }}>
+            <div className="card" style={{ padding: 0 }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 820 }}>
                 <thead><tr style={{ background: 'var(--surface2)', fontSize: 11, color: 'var(--text2)', textTransform: 'uppercase' }}>
                   {['Store','Device','IMEI/ESN','Acquired','Owed','Remark','Flagged by'].map(h =>
