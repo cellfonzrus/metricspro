@@ -36905,8 +36905,18 @@ def import_paramount_mtd(body: ImportParamountMtdIn, org_id: str = ORG_ID):
     This writes EVERY key the parser returns — adding a column is a one-line change in
     paramount_kpi.QUALIFIER_COLUMNS and nothing here. A whitelist re-introduced below fails
     harness_paramount_kpi_lock. Feeds KPI display and the qualifier gates; component counts stay on
-    the rep-pay basis (owner decision 2026-08-15)."""
-    from app.modules.commcalc.paramount_kpi import parse_paramount_mtd_kpis
+    the rep-pay basis (owner decision 2026-08-15).
+
+    THIS DOOR BELONGS TO ONE CARRIER'S TENANTS (owner 2026-12-17, index §COMMCALC-135). Which ones is
+    the registry row's own `applies_to_carrier`, asked through `report_kinds.offer_for_org` — the same
+    answer the page reads, so a door can never be drawn that this route will not open. The server is
+    the gate: a hidden panel is a courtesy, not a control."""
+    from app.modules.commcalc.paramount_kpi import parse_paramount_mtd_kpis, REPORT_KIND_KEY
+    require_org(org_id)
+    client = sb()
+    _offer = _report_kinds.offer_for_org(client, org_id, REPORT_KIND_KEY, _intake_caps(client, org_id))
+    if not _offer["offered"]:
+        raise HTTPException(403, f"This report is not offered to this tenant — {_offer['why']}.")
     period = (body.period or "").strip()
     html = body.html or ""
     if not period or not str(html).strip():

@@ -241,11 +241,79 @@ check("(g) a caller that re-introduces a whitelist → RED",
 check("(g) a caller that stops writing what it parsed → RED",
       bool(scan_caller(ENDPOINT.replace("for mk, val in mets.items()", "for mk in ('zulu',)"))))
 
+# ── (h) THE DOOR IS THIS CARRIER'S DOOR, server-side and in the page (index §COMMCALC-135) ────────
+#
+# OWNER DIRECTIVE 2026-12-17: the paste panel for this report was drawn on EVERY tenant, so a company
+# on another carrier was invited to import a report that is not its own — and the route behind it took
+# the paste. THE CLASS: a surface holding ONE door could not ask the registry "is this feed mine?",
+# because the registry answered only for LISTS of kinds; so each such door opened. The answer now has a
+# single-key reader (`report_kinds.offer` / `offer_for_org`) defined in terms of the two existing
+# visibility functions, and BOTH the page and the route dereference it.
+KPI_PAGE_ABS = os.path.join(ROOT, "frontend", "src", "app", "(platform)", "commcalc", "kpi", "page.tsx")
+PAGE = read(KPI_PAGE_ABS) if os.path.exists(KPI_PAGE_ABS) else ""
+RK_SRC = read(os.path.join(BE_APP, "modules", "commcalc", "report_kinds.py"))
+KEY = getattr(_PK, "REPORT_KIND_KEY", "")
+
+check("(h) the parser declares WHICH registry row this feed is — one home for its scope",
+      bool(KEY) and ("'%s'" % KEY in RK_SRC or '"%s"' % KEY in RK_SRC),
+      KEY)
+check("(h) that row is CARRIER-SCOPED in the mirror — the scope is data on the row, not a branch in code",
+      bool([r for r in __import__("app.modules.commcalc.report_kinds", fromlist=["x"]).HOUSE_KINDS
+            if r["key"] == KEY and r.get("applies_to_carrier")]))
+check("(h) the import route asks the ONE single-key reader and refuses when it says no",
+      "offer_for_org(" in ENDPOINT and "REPORT_KIND_KEY" in ENDPOINT and "403" in ENDPOINT, ENDPOINT[-600:])
+check("(h) the single-key reader is DEFINED IN TERMS OF the two visibility functions — no third rule",
+      all(fn in fn_body(RK_SRC, "offer") for fn in ("visible_kinds(", "hidden_kinds(")))
+check("(h) the page renders the panel only when the registry says the kind is DEFINED for this tenant",
+      ("feedFor(" in PAGE and KEY in PAGE
+       and re.search(r"applies === 'defined'[^\n]*\n?[^\n]*MtdEmailImport", PAGE) is not None), bool(PAGE))
+check("(h) the panel's words are the REGISTRY ROW'S words — the page spells no vendor in its copy",
+      "{kind.label}" in PAGE and "kind.what_in_it" in PAGE)
+# NEGATIVE CONTROLS — each (h) guard must be able to go red.
+check("(h/neg) a route that stops asking the reader → RED",
+      "offer_for_org(" not in ENDPOINT.replace("offer_for_org(", "x("))
+check("(h/neg) a page that renders the panel unconditionally → RED",
+      re.search(r"applies === 'defined'[^\n]*\n?[^\n]*MtdEmailImport",
+                PAGE.replace("mtdEmail.applies === 'defined' && mtdEmail.kind && (", "true && (")) is None)
+check("(h/neg) a reader that grew its own rule instead of calling the two → RED",
+      not all(fn in fn_body(RK_SRC, "offer").replace("hidden_kinds(", "my_own_reason(")
+              for fn in ("visible_kinds(", "hidden_kinds(")))
+
+# ── (h2) THE SIBLINGS — every other single-door ingest surface, DECLARED, so a new one cannot be
+#        added silently. `True` = it dereferences the single-key reader; `False` = excused here, with
+#        the reason, as CLAUDE.md requires ("fixed or explicitly excused").
+ACCOUNT_RT = read(os.path.join(BE_APP, "modules", "account", "royalty_router.py"))
+SINGLE_DOOR_SURFACES = {
+    # route handler                  gated?  why, when not
+    "import_paramount_mtd":         (True,  ""),
+    "upload_file":                  (False, "the shared upload choke point for ~15 registry route keys, "
+                                            "including the email and FTP sweeps that call it directly: "
+                                            "a refusal there DROPS A FEED THAT ARRIVES TODAY rather than "
+                                            "hiding a panel. Named and measured 2026-12-17; gating it is "
+                                            "its own change, with a trace-only pass first."),
+    "royalty_import":               (False, "the other paste door, scoped by business type rather than "
+                                            "carrier. Owner directive 2026-09-02 routes royalty work to "
+                                            "the finance agent; named and measured 2026-12-17."),
+}
+SURFACE_SRC = {"import_paramount_mtd": RT, "upload_file": RT, "royalty_import": ACCOUNT_RT}
+for _name, (_gated, _why) in SINGLE_DOOR_SURFACES.items():
+    _body = fn_body(SURFACE_SRC[_name], _name) or fn_body(SURFACE_SRC[_name], "async def " + _name)
+    if _gated:
+        check("(h2) %s dereferences the single-key reader" % _name, "offer_for_org(" in _body)
+    else:
+        check("(h2) %s is excused IN WRITING, not by omission" % _name, len(_why) > 40)
+check("(h2) every declared single-door surface still exists (a renamed handler must be re-declared)",
+      all(_name in SURFACE_SRC[_name] for _name in SINGLE_DOOR_SURFACES), 
+      [n for n in SINGLE_DOOR_SURFACES if n not in SURFACE_SRC[n]])
+
 # ── the lock is wired into CI, or it is not a lock ────────────────────────────────────────────────
 wf = read(WORKFLOW) if os.path.exists(WORKFLOW) else ""
 check("(wired) this lock runs in carrier-vocab-guard.yml", "harness_paramount_kpi_lock.py" in wf)
 check("(wired) the guard re-runs when the parser or its caller changes",
       "backend/app/modules/commcalc/paramount_kpi.py" in wf)
+check("(wired) … and when the registry or the page that draws the door changes",
+      "backend/app/modules/commcalc/report_kinds.py" in wf
+      and "frontend/src/app/(platform)/commcalc/kpi/page.tsx" in wf)
 
 print("\n%d passed, %d failed" % (P, F))
 if F:
