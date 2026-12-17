@@ -342,7 +342,7 @@ function PivotView({ pivot }: { pivot: Pivot }) {
           coarser column field.
         </div>
       )}
-      <div style={{ overflowX: 'auto' }}>
+      <div style={{  }}>
         <table style={{ borderCollapse: 'collapse', minWidth: '100%' }}>
           <thead><tr>
             <th style={{ ...th, textAlign: 'left', position: 'sticky', left: 0, background: 'var(--surface)' }}>{pivot.row_field}</th>

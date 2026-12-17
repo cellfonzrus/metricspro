@@ -200,7 +200,7 @@ export default function HotsheetReconPage() {
           {data.by_type.length > 0 && (
             <div className="card" style={{ padding: 0, marginBottom: 22 }}>
               <div style={{ padding: '10px 14px', fontSize: 12, fontWeight: 700, color: 'var(--text2)', textTransform: 'uppercase' }}>By promo type</div>
-              <div style={{ overflowX: 'auto' }}>
+              <div style={{  }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 640 }}>
                   <thead><tr style={{ background: 'var(--surface2)' }}>
                     {['Promo Type', 'Devices', 'Expected', 'Reimbursed', 'Variance', 'Underpaid'].map((h, i) => (
@@ -235,7 +235,7 @@ export default function HotsheetReconPage() {
               </select>
               <span style={{ fontSize: 12, color: 'var(--text3)' }}>{items.length.toLocaleString()} shown</span>
             </div>
-            <div style={{ overflowX: 'auto' }}>
+            <div style={{  }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 1000 }}>
                 <thead><tr style={{ background: 'var(--surface2)' }}>
                   {['Store', 'Device', 'IMEI/ESN', 'Contract Type', 'Promo', 'Acquired', 'Hotsheet Eff.', 'Expected', 'Reimbursed', 'Variance'].map((h, i) => (

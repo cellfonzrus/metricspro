@@ -1724,7 +1724,7 @@ export default function EmailImportsPage() {
       {/* ── Custom-sheet → standard-report mapper (header-at-setup wiring) ── */}
       {mapper && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 50 }} onClick={() => { setMapper(null); setMapData(null) }}>
-          <div className="card" style={{ padding: 18, width: 820, maxWidth: '94vw', maxHeight: '88vh', overflow: 'auto' }} onClick={e => e.stopPropagation()}>
+          <div className="card" style={{ padding: 18, width: 820, maxWidth: '94vw' }} onClick={e => e.stopPropagation()}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
               <div style={{ fontWeight: 700, fontSize: 15 }}>🔗 Map “{mapper.label}” to a standard report</div>
               <div style={{ flex: 1 }} />
@@ -1814,7 +1814,7 @@ export default function EmailImportsPage() {
       {/* ── Custom-sheet data viewer ── */}
       {viewer && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 50 }} onClick={() => setViewer(null)}>
-          <div className="card" style={{ padding: 18, width: 900, maxWidth: '94vw', maxHeight: '86vh', overflow: 'auto' }} onClick={e => e.stopPropagation()}>
+          <div className="card" style={{ padding: 18, width: 900, maxWidth: '94vw' }} onClick={e => e.stopPropagation()}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
               <div style={{ fontWeight: 700, fontSize: 15 }}>👁 {viewer.label} <span style={{ color: 'var(--text3)', fontWeight: 400, fontSize: 12 }}>({viewer.report_key})</span></div>
               <div style={{ flex: 1 }} />
@@ -1824,7 +1824,7 @@ export default function EmailImportsPage() {
               : viewData.error ? <div style={{ color: 'var(--c-fg-dc2626)', fontSize: 13 }}>❌ {viewData.error}</div>
               : (viewData.rows || []).length === 0 ? <div style={{ color: 'var(--text3)', fontSize: 13 }}>No data captured yet for this sheet. Add a matching filename pattern above and run the sweep.</div>
               : (
-                <div style={{ overflowX: 'auto' }}>
+                <div style={{  }}>
                   <div style={{ fontSize: 12, color: 'var(--text3)', marginBottom: 6 }}>{viewData.count} row(s){viewData.periods?.length ? ` · periods: ${viewData.periods.join(', ')}` : ''} · showing first 500</div>
                   <table style={{ borderCollapse: 'collapse', fontSize: 12, minWidth: '100%' }}>
                     <thead><tr style={{ background: 'var(--surface2)' }}>{(viewData.columns || []).map((c: string) => <th key={c} style={{ textAlign: 'left', padding: '5px 8px', whiteSpace: 'nowrap', borderBottom: '1px solid var(--border)' }}>{c}</th>)}</tr></thead>
@@ -2051,7 +2051,7 @@ export default function EmailImportsPage() {
         const navs: any[] = (d?.probe?.nav_links || [])
         return (
           <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 60 }} onClick={() => setPullDiag(null)}>
-            <div className="card" style={{ padding: 18, width: 880, maxWidth: '94vw', maxHeight: '90vh', overflow: 'auto' }} onClick={e => e.stopPropagation()}>
+            <div className="card" style={{ padding: 18, width: 880, maxWidth: '94vw' }} onClick={e => e.stopPropagation()}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
                 <div style={{ fontWeight: 700, fontSize: 15 }}>🔧 What the pull saw — <span style={{ fontWeight: 400 }}>{pullDiag.label}</span></div>
                 {pullDiag.at && <span style={{ color: 'var(--text3)', fontSize: 12 }}>{new Date(pullDiag.at).toLocaleString()}</span>}

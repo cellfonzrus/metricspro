@@ -625,7 +625,7 @@ export default function MaOverviewReconPage() {
             from our data. Editing this changes what the cross-check compares — it changes no payout.
             {mapping?.source === 'code_default' && ' These are the built-in defaults; saving any tile creates this tenant’s own rows.'}
           </div>
-          <div style={{ overflowX: 'auto' }}>
+          <div style={{  }}>
             <table style={{ borderCollapse: 'collapse', width: '100%' }}>
               <thead><tr>
                 {['Tile', 'Source table', 'Agg', 'Money columns', 'Sign', 'Filter', 'Report column', 'Header aliases', ''].map(h =>

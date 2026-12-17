@@ -70,7 +70,7 @@ function MetricTable({ pack, metricKey }: { pack: MonthReviewPack; metricKey: st
   const openPanel = openMonth ? drillFor(pack, openMonth, metricKey) : null
   const refused = drillRefusal(pack, metricKey)
   return (
-    <div className="card" style={{ ...card, overflowX: 'auto' }}>
+    <div className="card" style={{ ...card }}>
       <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 2 }}>{metric.label}</div>
       <div style={{ fontSize: 11, color: 'var(--text3)', marginBottom: 8 }}>
         {metric.source === 'pl'

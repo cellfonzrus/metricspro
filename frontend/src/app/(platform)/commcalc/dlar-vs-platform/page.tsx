@@ -241,7 +241,7 @@ export default function DlarVsPlatformPage() {
       </div>
 
       {loading ? <div style={{ fontSize: 13, color: 'var(--text2)' }}>Loading…</div> : (
-        <div style={{ overflowX: 'auto', border: '1px solid var(--border)', borderRadius: 10 }}>
+        <div style={{  border: '1px solid var(--border)', borderRadius: 10 }}>
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead>
               <tr>

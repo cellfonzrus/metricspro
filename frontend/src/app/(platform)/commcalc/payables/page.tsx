@@ -583,7 +583,7 @@ function PayablesPageBody() {
                     {' '}{fMeta.horizon ?? horizon} days. That is an answer, not an empty grid.
                   </div>
                 )}
-                <div style={{ overflowX: 'auto', marginBottom: 8 }}>
+                <div style={{  marginBottom: 8 }}>
                   <table style={{ borderCollapse: 'collapse', minWidth: '100%' }}>
                     <thead>
                       <tr>
@@ -873,7 +873,7 @@ function PayablesPageBody() {
 
       {drill && (
         <div onClick={() => setDrill(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 50 }}>
-          <div onClick={e => e.stopPropagation()} style={{ background: 'var(--surface)', borderRadius: 12, padding: 24, maxWidth: 560, width: '90%', maxHeight: '80vh', overflow: 'auto' }}>
+          <div onClick={e => e.stopPropagation()} style={{ background: 'var(--surface)', borderRadius: 12, padding: 24, maxWidth: 560, width: '90%' }}>
             <h3 style={{ margin: '0 0 4px' }}>What offsets what — {drill.device_model}</h3>
             <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 14 }}>IMEI {drill.imei} · {drill.store} · {drill.status}{drill.sold ? ` · sold ${drill.sold_date || ''}` : ' · unsold'}</div>
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>

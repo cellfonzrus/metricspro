@@ -155,7 +155,7 @@ export default function ImpersonationAuditPage() {
 
       {err && <div className="card" style={{ padding: 14, marginBottom: 16, color: 'var(--c-fg-b91c1c)' }}>{err}</div>}
 
-      <div className="card" style={{ padding: 0, overflowX: 'auto' }}>
+      <div className="card" style={{ padding: 0 }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
           <thead>
             <tr style={{ background: 'var(--surface)', textAlign: 'left' }}>

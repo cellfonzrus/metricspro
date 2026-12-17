@@ -353,7 +353,7 @@ export default function CoverageWizard(
                       {pickedReps.size} selected · {fmt(attachEligible)} of sales would become eligible
                     </span>
                   </div>
-                  <div style={{ overflowX: 'auto', maxHeight: 300, border: '1px solid var(--border)', borderRadius: 8 }}>
+                  <div style={{  maxHeight: 300, border: '1px solid var(--border)', borderRadius: 8 }}>
                     <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                       <thead><tr>{['', 'Rep', 'Store', 'Role', 'Lines', 'Sales $'].map((h, i) => <th key={i} style={th}>{h}</th>)}</tr></thead>
                       <tbody>{unassignedReps.map((u, i) => (

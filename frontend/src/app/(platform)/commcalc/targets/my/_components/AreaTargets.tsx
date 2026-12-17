@@ -280,7 +280,7 @@ export default function AreaTargets({ period, stores, collective, panels, scope,
           </div>
         </div>
         {msg && <div style={{ padding: '8px 14px', fontSize: 12, color: 'var(--text2)', borderBottom: '1px solid var(--border)' }}>{msg}</div>}
-        <div style={{ overflowX: 'auto' }}>
+        <div style={{  }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 760 }}>
             <thead>
               <tr style={{ borderBottom: '1px solid var(--border)' }}>

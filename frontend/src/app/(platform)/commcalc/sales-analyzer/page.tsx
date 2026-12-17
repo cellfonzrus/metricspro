@@ -159,7 +159,7 @@ export default function SalesAnalyzerPage() {
             <DrillDownPanel panel={anDrill.panel}
               extraColumns={REP_KEYS.includes(anDrill.open || '') ? REP_DRILL_COLUMNS : CHURN_DRILL_COLUMNS} />}
 
-          <div className="card" style={{ padding: 0, overflow: 'auto' }}>
+          <div className="card" style={{ padding: 0 }}>
             <div style={{ padding: '10px 14px', fontWeight: 700, fontSize: 13, borderBottom: '1px solid var(--border)' }}>By rep — click a row to see their churned transactions</div>
             <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 640 }}>
               <thead><tr style={{ fontSize: 11, color: 'var(--text2)', textTransform: 'uppercase' }}>
@@ -185,7 +185,7 @@ export default function SalesAnalyzerPage() {
             </table>
           </div>
 
-          <div className="card" style={{ padding: 0, overflow: 'auto' }}>
+          <div className="card" style={{ padding: 0 }}>
             <div style={{ padding: '10px 14px', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
               <span style={{ fontWeight: 700, fontSize: 13 }}>Churned transactions{selRep ? ` — ${reps.find((r: any) => r.rep_login === selRep)?.rep || selRep}` : ''} ({churned.length})</span>
               <span style={{ flex: 1 }} />

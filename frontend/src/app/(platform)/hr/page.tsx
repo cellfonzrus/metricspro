@@ -341,7 +341,7 @@ function HRPageBody() {
               <p style={{ fontSize: 12, color: 'var(--text3)', margin: '0 0 8px' }}>
                 Base salary = the period&apos;s hours × pay rate. Total comp = base + commission − chargebacks. Annualized = total comp × 12.
               </p>
-              <div className="card" style={{ padding: 0, overflowX: 'auto' }}>
+              <div className="card" style={{ padding: 0 }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 760 }}>
                   <thead><tr style={{ background: 'var(--surface2)' }}>
                     <th style={th}>Employee</th><th style={th}>Store</th>
@@ -392,7 +392,7 @@ function HRPageBody() {
                   <button className="btn btn-primary" style={{ fontSize: 12, padding: '4px 12px' }} disabled={rowBusy !== ''} onClick={saveAllRows}>💾 Save all</button>
                 </div>
               )}
-              <div className="card" style={{ padding: 0, overflowX: 'auto' }}>
+              <div className="card" style={{ padding: 0 }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 980 }}>
                   <thead><tr style={{ background: 'var(--surface2)' }}>
                     {['Name', ...(pfsAvailable ? ['Pay from schedule'] : []),
@@ -580,7 +580,7 @@ function HRPageBody() {
           )}
 
           {tab === 'payroll' && (
-            <div className="card" style={{ padding: 0, overflowX: 'auto' }}>
+            <div className="card" style={{ padding: 0 }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 760 }}>
                 <thead><tr style={{ background: 'var(--surface2)' }}>
                   <th style={th}>Employee</th><th style={th}>Store</th><th style={th}>Pay basis</th>
@@ -624,7 +624,7 @@ function HRPageBody() {
           )}
 
           {tab === 'timeoff' && (
-            <div className="card" style={{ padding: 0, overflowX: 'auto' }}>
+            <div className="card" style={{ padding: 0 }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 620 }}>
                 <thead><tr style={{ background: 'var(--surface2)' }}>
                   {['Employee', 'Type', 'Start', 'End', 'Status'].map(h => <th key={h} style={th}>{h}</th>)}

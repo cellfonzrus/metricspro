@@ -242,7 +242,7 @@ export default function XTenderReconPage() {
             </div>
           )}
 
-          <div className="card" style={{ padding: 0, overflow: 'auto' }}>
+          <div className="card" style={{ padding: 0 }}>
             <div style={{ padding: '10px 14px', borderBottom: '1px solid var(--border)', display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
               <span style={{ fontWeight: 700, fontSize: 13 }}>By store — {scope}</span>
               <span style={{ fontSize: 12, color: 'var(--text3)' }}>{rows.length} shown</span>

@@ -588,7 +588,7 @@ export default function PosInventoryPage() {
           {loadingSerial ? (
             <div style={{ display: 'flex', justifyContent: 'center', padding: 60 }}><div className="spinner" /></div>
           ) : (
-            <div className="table-wrapper" style={{ overflowX: 'auto' }}>
+            <div className="table-wrapper" style={{  }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 1100, fontSize: 13 }}>
                 <thead><tr style={{ background: 'var(--surface2)' }}>
                   {['Product', 'Serial #', 'IMEI', 'SIM Card', 'Store', 'Color', 'Storage', 'Condition', 'Status', 'Cost', 'Received', 'PO #'].map(h =>
@@ -649,7 +649,7 @@ export default function PosInventoryPage() {
           {loadingStd ? (
             <div style={{ display: 'flex', justifyContent: 'center', padding: 60 }}><div className="spinner" /></div>
           ) : (
-            <div className="table-wrapper" style={{ overflowX: 'auto' }}>
+            <div className="table-wrapper" style={{  }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 900, fontSize: 13 }}>
                 <thead><tr style={{ background: 'var(--surface2)' }}>
                   {['Product', 'Product #', 'Store', 'Retail', 'Qty On Hand', 'Qty On Order', 'Qty Reserved', 'Bin Location', 'Last Updated'].map(h =>
@@ -699,7 +699,7 @@ export default function PosInventoryPage() {
           {transfersLoading ? (
             <div style={{ display: 'flex', justifyContent: 'center', padding: 60 }}><div className="spinner" /></div>
           ) : (
-            <div className="table-wrapper" style={{ overflowX: 'auto' }}>
+            <div className="table-wrapper" style={{  }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 1000, fontSize: 13 }}>
                 <thead><tr style={{ background: 'var(--surface2)' }}>
                   {['Transfer #', 'From → To', 'Items', 'Status', 'Created', 'Shipped', 'Received', 'Actions'].map(h =>
@@ -812,7 +812,7 @@ export default function PosInventoryPage() {
           {poLoading ? (
             <div style={{ display: 'flex', justifyContent: 'center', padding: 60 }}><div className="spinner" /></div>
           ) : (
-            <div className="table-wrapper" style={{ overflowX: 'auto' }}>
+            <div className="table-wrapper" style={{  }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 800, fontSize: 13 }}>
                 <thead><tr style={{ background: 'var(--surface2)' }}>
                   {['PO #', 'Vendor', 'Date', 'Expected', 'Status', 'Total Cost'].map(h =>
@@ -908,7 +908,7 @@ export default function PosInventoryPage() {
       {/* New store transfer modal (draft item picking; save is atomic server-side) */}
       {showTransferForm && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.55)', zIndex: 200, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
-          <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, width: 760, maxHeight: '92vh', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+          <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, width: 760,  overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
             <div style={{ padding: '14px 20px', borderBottom: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <b style={{ fontSize: 14 }}>🚚 New Store Transfer</b>
               <button onClick={() => setShowTransferForm(false)} style={{ background: 'none', border: 'none', color: 'var(--text2)', fontSize: 20, cursor: 'pointer' }}>×</button>

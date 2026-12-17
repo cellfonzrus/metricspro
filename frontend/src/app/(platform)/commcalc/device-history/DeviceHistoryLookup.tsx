@@ -76,7 +76,7 @@ function FlagsSection({ flags }: { flags?: FlagsBlock }) {
         <div style={{ fontSize: 13, color: 'var(--text3)' }}>ⓘ {f.note}</div>
       ) : (
         <>
-          <div style={{ overflowX: 'auto' }}>
+          <div style={{  }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 560 }}>
               <tbody>
                 {rows.map((r, i) => (
@@ -134,7 +134,7 @@ function MaMoneySection({ money }: { money: any }) {
       <div style={{ fontSize: 11, color: 'var(--text3)', margin: '2px 0 6px' }}>
         Master-agent commission ({money?.carrier_label || 'processor data'}) · raw_ma_commission · shown paid-to-dealer
       </div>
-      <div style={{ overflowX: 'auto' }}>
+      <div style={{  }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 560 }}>
           <thead>
             <tr>

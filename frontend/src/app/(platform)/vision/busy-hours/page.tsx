@@ -264,7 +264,7 @@ export default function VisionBusyHoursPage() {
           {/* A table view, so the chart is never the only way to read this. */}
           <details style={{ ...panel }}>
             <summary style={{ cursor: 'pointer', fontSize: 13, fontWeight: 600 }}>Show the numbers</summary>
-            <div style={{ overflowX: 'auto', marginTop: 12 }}>
+            <div style={{  marginTop: 12 }}>
               <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                 <thead><tr><th style={th}>Hour</th>
                   <th style={th}>{indexed ? 'Share of day' : 'Sightings'}</th>

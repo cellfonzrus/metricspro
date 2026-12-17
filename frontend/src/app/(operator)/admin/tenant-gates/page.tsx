@@ -155,7 +155,7 @@ export default function TenantGatesPage() {
 
       {/* ── the board: every company, its posture and how much is on ────────────────────────── */}
       {view === 'company' && <>
-      <div className="card" style={{ padding: 0, overflowX: 'auto', marginBottom: 18 }}>
+      <div className="card" style={{ padding: 0,  marginBottom: 18 }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
           <thead><tr style={{ textAlign: 'left', color: 'var(--text3)' }}>
             <SortableTh field="name" sort={ts.sort} onSort={ts.toggle} style={th}>Company</SortableTh>
@@ -209,7 +209,7 @@ export default function TenantGatesPage() {
             const kr = rs.sorted.filter(r => r.kind === kind)
             if (!kr.length) return null
             return (
-              <div key={kind} className="card" style={{ padding: 0, overflowX: 'auto', marginBottom: 14 }}>
+              <div key={kind} className="card" style={{ padding: 0,  marginBottom: 14 }}>
                 <div style={{ padding: '8px 12px', fontWeight: 700 }}>
                   {KIND_LABEL[kind] || kind}
                   <span style={{ fontWeight: 400, color: 'var(--text3)', fontSize: 12, marginLeft: 8 }}>

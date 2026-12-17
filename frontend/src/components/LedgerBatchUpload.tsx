@@ -114,7 +114,7 @@ export default function LedgerBatchUpload({ source, carrierId = '', statementTyp
 
           {plan && (
             <>
-              <div style={{ overflowX: 'auto' }}>
+              <div style={{  }}>
                 <table style={{ borderCollapse: 'collapse', width: '100%' }}>
                   <thead><tr style={{ background: 'var(--surface2)' }}>
                     <th style={th}>File</th><th style={th}>Month</th><th style={{ ...th, textAlign: 'right' }}>Rows</th>

@@ -205,7 +205,7 @@ export default function DrillDownPanel({
           {emptyNote || 'No rows were recorded behind this figure.'}
         </div>
       ) : (
-        <div style={{ overflowX: 'auto', marginTop: 8 }}>
+        <div style={{  marginTop: 8 }}>
           <table style={{ borderCollapse: 'collapse', width: '100%' }}>
             <thead>
               <tr>

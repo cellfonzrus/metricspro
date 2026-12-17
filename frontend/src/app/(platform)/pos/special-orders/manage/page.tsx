@@ -261,7 +261,7 @@ export default function SpecialOrderManagePage() {
           {loading ? (
             <div style={{ display: 'flex', justifyContent: 'center', padding: 60 }}><div className="spinner" /></div>
           ) : (
-            <div className="table-wrapper" style={{ overflowX: 'auto' }}>
+            <div className="table-wrapper" style={{  }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 900, fontSize: 13 }}>
                 <thead><tr style={{ background: 'var(--surface2)' }}>
                   {['Item', 'Category', 'Retail', 'Vendor', 'Vendor SKU', 'Vendor cost', 'Lead', 'Active', ''].map(h =>
@@ -295,7 +295,7 @@ export default function SpecialOrderManagePage() {
             <span style={{ fontSize: 13, color: 'var(--text2)' }}>Dropship vendors behind the catalog. Adding one is a data change — no code needed for manual/inbound vendors.</span>
             <button className="btn btn-primary" onClick={openNewConn}>+ New vendor</button>
           </div>
-          <div className="table-wrapper" style={{ overflowX: 'auto' }}>
+          <div className="table-wrapper" style={{  }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 760, fontSize: 13 }}>
               <thead><tr style={{ background: 'var(--surface2)' }}>
                 {['Vendor key', 'Display name', 'Mode', 'API base', 'Credential ref', 'Active', ''].map(h =>
@@ -334,7 +334,7 @@ export default function SpecialOrderManagePage() {
           {foLoading ? (
             <div style={{ display: 'flex', justifyContent: 'center', padding: 60 }}><div className="spinner" /></div>
           ) : (
-            <div className="table-wrapper" style={{ overflowX: 'auto' }}>
+            <div className="table-wrapper" style={{  }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 1040, fontSize: 13 }}>
                 <thead><tr style={{ background: 'var(--surface2)' }}>
                   {['Order', 'Store → Ship-to', 'Item', 'Qty', 'Vendor / connector', 'Vendor SKU', 'Cost (capt. → actual)', 'Order ref / tracking', 'Status', 'Actions'].map(h =>

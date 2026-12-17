@@ -909,7 +909,7 @@ export default function GPReportPage() {
             </div>
           )}
           {npUnplaced.length > 0 && (
-            <div style={{ marginTop: 8, overflowX: 'auto' }}>
+            <div style={{ marginTop: 8 }}>
               <table style={{ fontSize: 12, borderCollapse: 'collapse', minWidth: 420 }}>
                 <thead>
                   <tr style={{ color: 'var(--text3)', textAlign: 'left' }}>
@@ -1554,7 +1554,7 @@ export default function GPReportPage() {
       {view === 'store' && loading ? (
         <div style={{ display: 'flex', justifyContent: 'center', padding: 60 }}><div className="spinner" /></div>
       ) : view === 'store' && (
-        <div style={{ overflow: 'auto', maxHeight: 'calc(100vh - 320px)', background: 'var(--c-bg-ffffff)', border: '1px solid var(--border)', borderRadius: 12 }}>
+        <div style={{   background: 'var(--c-bg-ffffff)', border: '1px solid var(--border)', borderRadius: 12 }}>
           {cw.dirty && <div style={{ padding: '4px 10px', fontSize: 11, color: 'var(--text3)' }}><button className="btn" style={{ padding: '2px 8px', fontSize: 11 }} onClick={cw.resetAll}>↺ Reset column widths</button> <span>drag a column edge to resize · double-click to auto-fit</span></div>}
           <table style={{ borderCollapse: 'collapse', tableLayout: 'auto' }}>
             <colgroup>

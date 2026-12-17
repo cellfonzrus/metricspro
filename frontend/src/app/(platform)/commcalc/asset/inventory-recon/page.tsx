@@ -242,7 +242,7 @@ export default function InventoryReconPage() {
           </div>
         </div>
       ) : (
-        <div className="card" style={{ padding: 0, overflowX: 'auto' }}>
+        <div className="card" style={{ padding: 0 }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 820 }}>
             <thead><tr style={{ background: 'var(--surface2)' }}>
               <th style={{ ...th, textAlign: 'left' }}>Store</th>

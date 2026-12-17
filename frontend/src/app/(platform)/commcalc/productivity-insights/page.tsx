@@ -94,7 +94,7 @@ export default function ProductivityInsightsPage() {
                 Peak hours ({data.peak_basis}): {(data.peak_hours || []).map((h: number) => fmtHr(h)).join(', ') || '—'} · {data.timezone}
               </div>
             </div>
-            <div style={{ overflowX: 'auto', marginTop: 10 }}>
+            <div style={{  marginTop: 10 }}>
               <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
                 <thead><tr>{['#', 'Rep', data.metric, 'Hours', 'Peak hrs', 'Peak share'].map(h => <th key={h} style={{ textAlign: h === 'Rep' ? 'left' : 'right', padding: '4px 12px 8px 0', color: 'var(--text3)' }}>{h}</th>)}</tr></thead>
                 <tbody>

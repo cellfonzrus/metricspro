@@ -291,7 +291,7 @@ export default function SalaryAdvancesPage() {
           support.)
         </div>
       ) : (
-        <div className="card" style={{ overflowX: 'auto', marginBottom: 18 }}>
+        <div className="card" style={{  marginBottom: 18 }}>
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead>
               <tr style={{ textAlign: 'left', fontSize: 12, color: 'var(--text3)' }}>

@@ -512,7 +512,7 @@ export default function PosCustomersPage() {
       {loading ? (
         <div style={{ display: 'flex', justifyContent: 'center', padding: 60 }}><div className="spinner" /></div>
       ) : (
-        <div className="table-wrapper" style={{ overflowX: 'auto', marginBottom: 14 }}>
+        <div className="table-wrapper" style={{  marginBottom: 14 }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 1000, fontSize: 13 }}>
             <thead><tr style={{ background: 'var(--surface2)' }}>
               {['Cust #','Account Type','Company Name','Last Name','MI','First Name','Primary Account No','DOB','Phone','Email'].map(h =>
@@ -564,7 +564,7 @@ export default function PosCustomersPage() {
                 {linesError && <div style={{ color: 'var(--c-fg-dc2626)', fontSize: 12, marginBottom: 10 }}>{linesError}</div>}
                 {linesWords.map(w => <div key={w} style={{ color: 'var(--text2)', fontSize: 12, marginBottom: 8 }}>{w}</div>)}
                 {lines.length > 0 && (
-                  <div className="table-wrapper" style={{ overflowX: 'auto' }}>
+                  <div className="table-wrapper" style={{  }}>
                     <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 900, fontSize: 13 }}>
                       <thead><tr style={{ background: 'var(--surface2)' }}>
                         {['', 'Phone #', 'IMEI', 'Device', 'Plan', 'First sale', 'Last sale', 'Sales', 'Notes'].map(h =>
@@ -664,7 +664,7 @@ export default function PosCustomersPage() {
                 {invoicesError && <div style={{ color: 'var(--c-fg-dc2626)', fontSize: 12, marginBottom: 10 }}>{invoicesError}</div>}
                 {invoicesWords.map(w => <div key={w} style={{ color: 'var(--text2)', fontSize: 12, marginBottom: 8 }}>{w}</div>)}
                 {invoices.length > 0 && (
-                  <div className="table-wrapper" style={{ overflowX: 'auto' }}>
+                  <div className="table-wrapper" style={{  }}>
                     <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 800, fontSize: 13 }}>
                       <thead><tr style={{ background: 'var(--surface2)' }}>
                         {['Date', 'Invoice #', 'Store', 'Total', 'Paid', 'Balance', 'How they paid', ''].map(h =>

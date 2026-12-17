@@ -223,7 +223,7 @@ export default function LiabilitiesDuePage() {
               : 'Handset-payable order types are not configured for this org (Accounting settings) — the balance-sheet snapshot lines below still show the distributor position where computed.'}>
             {dist.note && <div style={{ fontSize: 12.5, color: 'var(--c-fg-dc143c)', marginBottom: 8 }}>{dist.note}</div>}
             {outstanding && (
-              <div style={{ overflowX: 'auto' }}>
+              <div style={{  }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                   <thead><tr><th style={th}>Store</th><th style={th}>Market</th><th style={th}>Outstanding</th><th style={th}>Due this week</th></tr></thead>
                   <tbody>
@@ -275,7 +275,7 @@ export default function LiabilitiesDuePage() {
                   </div>
                 ))}
                 {payroll.current && (
-                  <div style={{ overflowX: 'auto' }}>
+                  <div style={{  }}>
                     <div style={{ fontSize: 12.5, color: 'var(--text2)', margin: '6px 0' }}>
                       Current period {payroll.current.start} → {payroll.current.end} (accruing; payday {payroll.current.payday}) — gross so far {fmt(payroll.current.gross_total)}, est. tax {fmt(payroll.current.tax?.total)}:
                     </div>
@@ -300,7 +300,7 @@ export default function LiabilitiesDuePage() {
                 {rents.note && <div style={{ fontSize: 12.5, color: 'var(--c-fg-dc143c)', marginBottom: 8 }}>{rents.note}</div>}
                 {rentRows.length === 0 && <div style={{ fontSize: 13, color: 'var(--text2)' }}>No store rent falls due this week.</div>}
                 {rentRows.length > 0 && (
-                  <div style={{ overflowX: 'auto' }}>
+                  <div style={{  }}>
                     <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                       <thead><tr><th style={th}>Store</th><th style={th}>Market</th><th style={th}>Month</th><th style={th}>Due window</th><th style={th}>Rent</th></tr></thead>
                       <tbody>
@@ -324,7 +324,7 @@ export default function LiabilitiesDuePage() {
             note="Insurance premiums recurring per each store’s premium frequency (annual / semiannual / quarterly / monthly) from the lease record.">
             {!insurance.allowed ? <Restricted what="Insurance data" /> : (
               insRows.length === 0 ? <div style={{ fontSize: 13, color: 'var(--text2)' }}>No premiums fall due this week.</div> : (
-                <div style={{ overflowX: 'auto' }}>
+                <div style={{  }}>
                   <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                     <thead><tr><th style={th}>Store</th><th style={th}>Market</th><th style={th}>Due</th><th style={th}>Company</th><th style={th}>Frequency</th><th style={th}>Premium</th></tr></thead>
                     <tbody>

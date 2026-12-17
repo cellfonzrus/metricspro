@@ -142,7 +142,7 @@ export default function SupplyComparePage() {
         {loading && <span style={{ fontSize: 12, color: 'var(--text2)' }}>Loading…</span>}
       </div>
       {msg && <div style={{ fontSize: 13, marginBottom: 10 }}>{msg}</div>}
-      <section style={{ ...panel, overflowX: 'auto' }}>
+      <section style={{ ...panel }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
           <thead><tr>
             <th style={th}></th><th style={th}>Product</th>

@@ -210,7 +210,7 @@ export default function AccessoryTargetsPage() {
           {/* ONE panel open at a time, below the strip — the shared renderer (§CORE-17.3m). */}
           {drill.panel && <div style={{ marginBottom: 16 }}><DrillDownPanel panel={drill.panel} extraColumns={STORE_DRILL_COLUMNS} /></div>}
 
-          <div className="card" style={{ padding: 0, overflow: 'auto' }}>
+          <div className="card" style={{ padding: 0 }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 980 }}>
               <thead><tr style={{ background: 'var(--surface2)', fontSize: 11, color: 'var(--text2)', textTransform: 'uppercase' }}>
                 {['Store', 'Target', 'Achieved', 'Set-up fee', 'Trending', '% to goal', 'Remaining', "Today's target", '$/day needed', 'Days left', 'Status'].map(h =>

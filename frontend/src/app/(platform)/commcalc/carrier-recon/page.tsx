@@ -89,7 +89,7 @@ function LineTable({ rows }: { rows: Record<string, any>[] }) {
   if (!rows.length) return <div style={{ padding: 14, fontSize: 13, color: 'var(--text3)' }}>No rows on this sheet.</div>
   const cols = Object.keys(rows[0])
   return (
-    <div style={{ overflowX: 'auto' }}>
+    <div style={{  }}>
       <table style={{ borderCollapse: 'collapse', width: '100%', minWidth: 640 }}>
         <thead>
           <tr style={{ borderBottom: '1px solid var(--border)' }}>
@@ -221,7 +221,7 @@ export default function CarrierReconPage() {
           </div>
 
           {tab === 'compare' && (
-            <div className="card" style={{ ...card, overflowX: 'auto' }}>
+            <div className="card" style={{ ...card }}>
               <table style={{ borderCollapse: 'collapse', width: '100%', minWidth: 900 }}>
                 <thead>
                   <tr style={{ borderBottom: '2px solid var(--border)' }}>

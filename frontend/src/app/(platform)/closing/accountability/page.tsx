@@ -213,7 +213,7 @@ export default function AccountabilityChainPage() {
             ))}
           </div>
 
-          <div style={{ overflowX: 'auto' }}>
+          <div style={{  }}>
             <table className="pg-table" style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
               <thead>
                 <tr>

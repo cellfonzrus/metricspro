@@ -177,7 +177,7 @@ export default function SupplyVendorsPage() {
       </p>
       {note && <div style={{ ...panel, borderColor: 'var(--c-bg-f39c12)', marginBottom: 12, fontSize: 13 }}>{note}</div>}
 
-      <section style={{ ...panel, marginBottom: 14, overflowX: 'auto' }}>
+      <section style={{ ...panel, marginBottom: 14 }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
           <thead><tr>
             <th style={th}>Vendor</th><th style={th}>Free shipping at</th><th style={th}>Fee below</th><th style={th}>Delivery</th>

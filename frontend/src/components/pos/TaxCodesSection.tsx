@@ -437,7 +437,7 @@ export default function TaxCodesSection({ stores, rows, onSettingsChanged }: Pro
             what the register actually uses once markets and the company default are taken into account.
             Type into any row and press Save.
           </div>
-          <div style={{ overflowX: 'auto', maxHeight: 420 }}>
+          <div style={{  maxHeight: 420 }}>
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead>
                 <tr style={{ background: 'var(--surface)' }}>
@@ -488,7 +488,7 @@ export default function TaxCodesSection({ stores, rows, onSettingsChanged }: Pro
       ) : taxCodes.length === 0 ? (
         <div style={{ padding: '24px 16px', textAlign: 'center', color: 'var(--text3)', fontSize: 13 }}>No tax codes yet — add one so registers can charge sales tax.</div>
       ) : (
-        <div style={{ overflowX: 'auto' }}>
+        <div style={{  }}>
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead>
               <tr style={{ background: 'var(--surface2)' }}>

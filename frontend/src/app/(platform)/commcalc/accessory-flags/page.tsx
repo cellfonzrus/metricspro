@@ -233,7 +233,7 @@ export default function AccessoryFlagsPage() {
         {msg && <span style={{ fontSize: 13 }}>{msg}</span>}
       </div>
 
-      <div className="card" style={{ padding: 0, overflowX: 'auto' }}>
+      <div className="card" style={{ padding: 0 }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 1000 }}>
           <thead><tr style={{ background: 'var(--surface2)' }}>
             {['', 'Date', 'Store', 'Rep', 'Item', 'SKU', 'Dept / Cat', 'Phone model', 'Sold $', 'Reason', 'Chargeback $', 'Receipt'].map(h =>
@@ -359,7 +359,7 @@ function ReceiptModal({ receipt, busy, onClose }: { receipt: Receipt | null; bus
   return (
     <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)', display: 'flex',
       alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: 16 }}>
-      <div onClick={e => e.stopPropagation()} className="card" style={{ maxWidth: 720, width: '100%', maxHeight: '85vh', overflowY: 'auto', padding: 18 }}>
+      <div onClick={e => e.stopPropagation()} className="card" style={{ maxWidth: 720, width: '100%',  overflowY: 'auto', padding: 18 }}>
         <div style={{ display: 'flex', alignItems: 'center', marginBottom: 10 }}>
           <div style={{ fontWeight: 700, fontSize: 16 }}>🧾 Receipt {receipt?.trans_id ? `#${receipt.trans_id}` : ''}</div>
           <span style={{ flex: 1 }} />

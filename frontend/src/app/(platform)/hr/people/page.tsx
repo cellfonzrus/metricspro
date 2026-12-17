@@ -231,7 +231,7 @@ export default function HRPeoplePage() {
           <ReportExportBar title="HR People" columns={cols} rows={people} />
           <button className="btn btn-secondary" style={{ fontSize: 12 }} onClick={() => bulkInvite()} title="Email a portal login + password to every employee who hasn't finished onboarding">📨 Invite all for onboarding</button>
         </div>
-        <div style={{ overflowX: 'auto' }}>
+        <div style={{  }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 760 }}>
             <thead><tr style={{ background: 'var(--surface2)' }}>
               {['Name', 'Email', 'Store', 'App role', 'Login', 'Onboarding'].map(h => <th key={h} style={{ textAlign: 'left', padding: '8px 12px', fontSize: 11, fontWeight: 600, color: 'var(--text2)', textTransform: 'uppercase' }}>{h}</th>)}

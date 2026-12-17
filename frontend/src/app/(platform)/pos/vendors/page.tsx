@@ -141,7 +141,7 @@ export default function PosVendorsPage() {
       {loading ? (
         <div style={{ display: 'flex', justifyContent: 'center', padding: 60 }}><div className="spinner" /></div>
       ) : (
-        <div className="table-wrapper" style={{ overflowX: 'auto' }}>
+        <div className="table-wrapper" style={{  }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 1200, fontSize: 13 }}>
             <thead><tr style={{ background: 'var(--surface2)' }}>
               {['BAN', 'Legal Name', 'Short Name', 'Street One', 'Street Two', 'City', 'State', 'Zip', 'Tax', 'Contact Name', 'Phone', 'Fax', 'E-mail', 'Website'].map(h =>

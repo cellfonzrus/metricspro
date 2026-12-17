@@ -224,7 +224,7 @@ export default function PosProductsPage() {
       {loading ? (
         <div style={{ display: 'flex', justifyContent: 'center', padding: 60 }}><div className="spinner" /></div>
       ) : (
-        <div className="table-wrapper" style={{ overflowX: 'auto' }}>
+        <div className="table-wrapper" style={{  }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 1000, fontSize: 13 }}>
             <thead><tr style={{ background: 'var(--surface2)' }}>
               {['Product #', 'UPC', 'Short Description', 'Department', 'Category', 'System Category', 'Manufacturer', 'Retail', 'Cost', 'Taxable', 'Type', 'Active'].map(h =>

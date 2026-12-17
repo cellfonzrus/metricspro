@@ -281,7 +281,7 @@ export default function OnInventoryByStorePage() {
 
           {/* Per-store table */}
           <div className="card" style={{ padding: 0 }}>
-            <div style={{ overflowX: 'auto' }}>
+            <div style={{  }}>
               <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 900 }}>
                 <thead>
                   <tr style={{ background: 'var(--surface2)' }}>

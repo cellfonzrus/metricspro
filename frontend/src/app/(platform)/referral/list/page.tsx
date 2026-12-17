@@ -57,7 +57,7 @@ export default function ReferralsListPage() {
 
       {msg && <div style={{ ...panel, borderColor: 'var(--c-bg-f39c12)', color: 'var(--text2)', marginBottom: 12, fontSize: 13 }}>{msg}</div>}
 
-      <div style={{ ...panel, padding: 0, overflowX: 'auto' }}>
+      <div style={{ ...panel, padding: 0 }}>
         <table style={{ borderCollapse: 'collapse', width: '100%', fontSize: 13 }}>
           <thead><tr>
             <th style={th}>#</th><th style={th}>Referrer</th><th style={th}>Customer</th>

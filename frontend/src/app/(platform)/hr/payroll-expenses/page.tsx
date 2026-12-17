@@ -286,7 +286,7 @@ export default function PayrollExpensesPage() {
           Unemployment Insurance and Workers Comp are seeded at $0/0% — set your real carrier rate. Add any
           other custom employer-burden item below.
         </p>
-        <div className="card" style={{ padding: 0, overflowX: 'auto', marginBottom: 12 }}>
+        <div className="card" style={{ padding: 0,  marginBottom: 12 }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 780 }}>
             <thead><tr style={{ background: 'var(--surface2)' }}>
               {['Name', 'Calc method', 'Rate / Amount', 'Wage cap', 'Scope', 'Enabled', ''].map(h => <th key={h} style={th}>{h}</th>)}
@@ -365,7 +365,7 @@ export default function PayrollExpensesPage() {
         {view?.last_run_at && <div style={{ fontSize: 12, color: 'var(--text3)', marginBottom: 8 }}>Last run: {new Date(view.last_run_at).toLocaleString()}</div>}
 
         {loadingView ? <div style={{ padding: 30, color: 'var(--text3)' }}>Loading…</div> : (
-          <div style={{ overflowX: 'auto' }}>
+          <div style={{  }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 900 }}>
               <thead><tr style={{ background: 'var(--surface2)' }}>
                 <th style={th}>Store</th><th style={th}>Wages</th>
