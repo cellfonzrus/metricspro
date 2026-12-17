@@ -2628,7 +2628,7 @@ FACTS: dict[str, dict] = {
         "locks": ('harness_paramount_kpi_lock.py',),
         # SNAPSHOT — regenerate with `python3 harness_module_graph_guard.py --bless`.
         "callers": {
-            'app/modules/commcalc/router.py': ('parse_paramount_mtd_kpis',),
+            'app/modules/commcalc/router.py': ('REPORT_KIND_KEY', 'parse_paramount_mtd_kpis'),
         },
     },
     'column_tolerance': {
