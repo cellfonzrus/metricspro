@@ -237,10 +237,10 @@ export default function KPIPage() {
         { header: 'Tier %', align: 'right', get: r => Math.round((r.tier || 0) * 100) },
         // THE EXPORT IS THE VIEW, from the same one derivation, so a figure a person can see is a
         // figure they can send — and a KPI the tenant declares reaches the file with no change here.
-        ...kpiColumns.map(c => ({
+        ...kpiColumns.map((c): ExportColumn => ({
           header: c.scored ? c.label : `${c.label} (from ${c.effectiveFrom || 'later'})`,
           align: 'right' as const,
-          get: (r: any) => formatKpiValue((r.kpi_values || {})[c.key], c.kind) ?? '',
+          get: r => formatKpiValue((r.kpi_values || {})[c.key], c.kind) ?? '',
         })),
         { header: 'KPIs Met', align: 'right', get: r => `${r.kpis_met}/${r.total_kpis}` },
       ]
@@ -648,10 +648,13 @@ function ManualKpiSection({ period, stores }: { period: string; stores: any[] })
   // So the roster decides, and the carrier's own addresses are UNIONED on top rather than replaced —
   // a store that could be typed into yesterday must not lose its box because the roster spells it
   // differently. `/commcalc/stores` is the existing per-org store list (no new endpoint).
-  const [roster, setRoster] = useState<any[]>([])
+  const [roster, setRoster] = useState<Record<string, unknown>[]>([])
   useEffect(() => {
     api(`/api/v1/commcalc/stores?org_id=${ORG_ID}`)
-      .then((r: any) => setRoster(Array.isArray(r) ? r : (r?.rows || [])))
+      .then((r: unknown) => {
+        const rows = Array.isArray(r) ? r : (r as { rows?: unknown } | null)?.rows
+        setRoster(Array.isArray(rows) ? (rows as Record<string, unknown>[]) : [])
+      })
       .catch(() => setRoster([]))
   }, [])
   const [modes, setModes] = useState<Record<string, string>>({})
