@@ -62,7 +62,8 @@ MIGRATION = "1010_report_kind_registry.sql"
 # mirror of their VALUES blocks concatenated (harness_report_kinds.py §A parses each back); a new house
 # kind is a NEW numbered migration (never an edit of an earlier seed) and a row appended here
 SEED_MIGRATIONS = (MIGRATION, "1012_sales_by_invoice.sql", "1022_franchise_royalty_cost_profit_centers.sql",
-                   "1121_report_kind_processor_transaction_detail.sql")
+                   "1121_report_kind_processor_transaction_detail.sql",
+                   "1169_report_kind_ma_kpi_mtd_email.sql")
 # THE VERTICAL AXIS (mig 1022, index §37.2): `applies_to_vertical` — the tenant verticals (core/verticals, mig 1020) a
 # kind applies to; '{}' = any, so every kind seeded before it is unchanged. It is NOT one of `_COLS` (the 1010-shaped
 # seed INSERTs carry 18 columns): a house kind's vertical scope is seeded by an UPDATE in the migration that adds the
@@ -91,6 +92,9 @@ PROV_CONFIRMED = "confirmed by you"
 PROV_TENANT_DEFINED = "defined by a tenant on this carrier"
 PROV_WIDENED = "widened by super-admin"
 PROV_HIDDEN = "hidden by override"
+# The refusal for a key the registry does not hold at all — a door whose declaration is missing is
+# not a door this tenant has; the sentence names the fix (declare it) rather than reporting nothing.
+NOT_IN_REGISTRY = "no report kind with this key is defined for this tenant"
 
 _COLS = ("key", "label", "what_in_it", "recognisable_columns", "source_hint", "applies_to_pos",
          "applies_to_carrier", "defined_by", "statement_type", "landing", "layout", "signature_fields",
@@ -261,6 +265,22 @@ HOUSE_KINDS = [
        recognisable_columns=["TransactionID", "TerminalID", "SettlementDate", "ProductTitle", "Retail", "Commission"],
        source_hint="from the processor back office", landing="bill_payments", layout="epay_daily_tx",
        requires_columns=["TerminalID"], upload_types=["epay_daily_tx"], sort_order=85),
+    # ── mig 1169 (OWNER DIRECTIVE 2026-12-17) ────────────────────────────────────────────────────
+    # The master agent's month-to-date store performance report, which arrives as the BODY of an
+    # email rather than as a file: the KPI page takes it as a paste. It had no registry row, so the
+    # one question this registry exists to answer — which tenants is this feed for — had no answer
+    # for it, and the page therefore offered it to every tenant on every carrier. It is the master-
+    # agent family's report, so it carries the same carrier scope as that family's other rows.
+    # Landing 'module' (its own page, no upload route); mig 1169 also sets `upload_path` to that page.
+    _k(key="ma_kpi_mtd_email", label="Master-agent MTD store performance report (email body)",
+       what_in_it="The master agent's month-to-date performance report for each door: the activation, "
+                  "attach, loyalty and quality percentages the KPI gates read. It comes as the body of "
+                  "an email, so it is pasted rather than uploaded.",
+       # NO recognisable_columns ON PURPOSE: this report is PASTED, never uploaded, so nothing detects
+       # it by its headers — and its header spellings have ONE home already (the parser's exact table,
+       # locked by harness_paramount_kpi_lock §e). A fingerprint here would be a second copy of them.
+       source_hint="paste the body of the master agent's MTD performance email",
+       applies_to_carrier=["total"], landing="module", sort_order=410),
 ]
 HOUSE_KEYS = [r["key"] for r in HOUSE_KINDS]
 
@@ -645,6 +665,50 @@ def hidden_kinds(rows, declaration, caps=None, cap_prefix=CAP_PREFIX, posture=No
     return out
 
 
+def offer(rows, declaration, caps=None, *, key, org_id=None, confirmations=None, posture=None,
+          cap_prefix=CAP_PREFIX):
+    """IS ONE KIND OFFERED TO THIS TENANT? `{offered, key, label, what_in_it, why}` — the single-key
+    answer, for a page or a route that holds ONE door rather than a list of them.
+
+    OWNER DIRECTIVE 2026-12-17: a carrier feed's import panel must not be offered on a tenant that
+    runs another carrier (his words, with the vendor names he used, are quoted in index §COMMCALC-135
+    — this module names none). The registry has answered "which tenants is this feed for" since mig
+    1010, for every LIST of kinds — and a surface holding a single door had no way to ask it, so each such door
+    simply opened. This is that question, asked of one key.
+
+    DEFINED IN TERMS OF the two existing functions, never beside them: `visible_kinds` says yes and
+    `hidden_kinds` says why not, so there is no third rule to drift from them, and a refusal carries
+    the registry's own sentence rather than a second wording of it. A key the registry does not hold
+    at all is refused — nothing declared means nothing identified (CLAUDE.md 2026-10-30).
+
+    PURE. The I/O twin is `offer_for_org`; the frontend twin is `lib/report-kinds.ts` `feedFor`,
+    which runs the same two functions over the same payload."""
+    k = _s(key)
+    row = next((r for r in visible_kinds(rows, declaration, caps, org_id, confirmations, cap_prefix=cap_prefix,
+                                         posture=posture) if _s(r.get("key")) == k), None)
+    if row:
+        return {"offered": True, "key": k, "label": row.get("label"), "what_in_it": row.get("what_in_it"),
+                "why": None}
+    hid = next((h for h in hidden_kinds(rows, declaration, caps, cap_prefix=cap_prefix, posture=posture)
+                if _s(h.get("key")) == k), None)
+    return {"offered": False, "key": k, "label": (hid or {}).get("label"), "what_in_it": None,
+            "why": (_s((hid or {}).get("why")) or NOT_IN_REGISTRY)}
+
+
+def offer_for_org(client, org_id, key, caps=None):
+    """`offer` over this tenant's own registry, declaration, overrides and gate — the I/O wrapper, so
+    a caller asks ONE question and cannot assemble three of the four inputs and forget the fourth.
+
+    Every read is org-scoped and every failure degrades to the NARROWER answer by construction: an
+    unreadable declaration reads as 'unknown', which refuses every carrier-specific kind, and the
+    gate's own degrade direction is honoured by `load_posture`."""
+    rows, ready = load_registry(client, org_id)
+    decl = tenant_declaration(client, org_id)
+    conf = confirmations_by_kind(load_signatures(client, org_id), org_id) if ready else None
+    return offer(rows, decl, caps, key=key, org_id=org_id, confirmations=conf,
+                 posture=load_posture(client, org_id))
+
+
 def for_surface(visible, surface):
     """What each surface renders, from the ONE visible set — no surface keeps a list of its own."""
     if surface == "intake":
@@ -903,13 +967,27 @@ def define_kind(client, org_id, name, applies_to_pos=(), applies_to_carrier=(), 
 
 # ── LOADERS (org-scoped; house + this org only) ───────────────────────────────────────────────────
 def load_registry(client, org_id):
-    """(rows merged per key, ready) — house rows + this org's rows from mig 1010, else the mirror."""
+    """(rows merged per key, ready) — house rows + this org's rows from mig 1010, else the mirror.
+
+    THE MIRROR IS THE FLOOR, NOT ONLY THE PRE-MIGRATION FALLBACK. Shipping code and applying SQL are
+    two steps here (a house kind is a new numbered migration the owner runs), and between them a kind
+    declared in `HOUSE_KINDS` existed in the mirror and in no answer: the table was non-empty, so the
+    mirror was never consulted, and the new declaration read as "there is no such kind" — which, for
+    a surface that asks whether a door is THIS tenant's, is the wrong answer in the direction nobody
+    notices (the tenant the feed belongs to is told it is not theirs). So a house key the table does
+    not hold yet is taken from the mirror, where it is already declared.
+    A key the table DOES hold always wins, deactivation included — this only adds what is missing."""
     try:
         rows = (client.schema("commcalc").table(TABLE).select("*")
                 .in_("org_id", sorted({HOUSE_ORG, org_id})).execute().data) or []
         if not rows:
             return house_mirror(), False
-        return merge_rows(rows, org_id), True
+        merged = merge_rows(rows, org_id)
+        have = {_s(r["key"]) for r in merged}
+        pending = [r for r in house_mirror() if _s(r["key"]) not in have]
+        if pending:
+            merged = sorted(merged + pending, key=lambda r: (r["sort_order"], _s(r["key"])))
+        return merged, True
     except Exception:
         return house_mirror(), False
 

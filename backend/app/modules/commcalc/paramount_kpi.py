@@ -17,6 +17,12 @@ does NOT move the pay basis.
 import re
 from html import unescape
 
+# WHICH REGISTRY ROW THIS FEED IS (mig 1169, index §COMMCALC-135). The report-kind registry is the one
+# home for "which tenants is this feed for"; this constant is how the parser's callers DEREFERENCE that
+# row instead of each deciding for itself. The scope itself is DATA on the row
+# (`applies_to_carrier`), never a carrier name here — RULE TWO.
+REPORT_KIND_KEY = "ma_kpi_mtd_email"
+
 # (metric_key, [EXACT headers, in priority order]). Matched on a key with ALL whitespace removed, so
 # "Current TWP ALL %" and "Current TWP ALL%" are the same header, but "Current TWP+%" is NOT.
 #
