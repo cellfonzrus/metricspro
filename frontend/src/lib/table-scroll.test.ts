@@ -8,16 +8,27 @@ import { describe, expect, it } from 'vitest'
 import {
   BOTTOM_GUTTER_PX, MIN_BOX_PX, TABLE_SCROLL_ATTR, TABLE_SCROLL_CAP_ATTR,
   applyTableScrollBoxes, effectiveMaxHeight, parseMaxHeightPx, scrollBoxFor, scrollBoxMaxHeight,
+  type ScrollBoxDocument, type ScrollBoxElement,
 } from './table-scroll'
 
-const node = (tagName: string, parentElement: any = null, attrs: Record<string, string> = {}) => ({
+/** The smallest thing the module will accept, plus a `rect` the test can move up and down the
+ *  window. The module takes structural types precisely so a test needs no DOM to drive it. */
+interface TestNode extends ScrollBoxElement {
+  readonly parentElement: TestNode | null
+  attrs: Record<string, string>
+  rect: { top: number }
+  style: { maxHeight: string }
+}
+
+const node = (tagName: string, parentElement: TestNode | null = null,
+              attrs: Record<string, string> = {}): TestNode => ({
   tagName, parentElement, attrs, style: { maxHeight: '' }, rect: { top: 0 },
   hasAttribute(n: string) { return n in this.attrs },
   getAttribute(n: string) { return n in this.attrs ? this.attrs[n] : null },
   setAttribute(n: string, v: string) { this.attrs[n] = v },
   getBoundingClientRect() { return this.rect },
 })
-const doc = (tables: any[]) => ({ querySelectorAll: () => tables }) as any
+const doc = (tables: TestNode[]): ScrollBoxDocument => ({ querySelectorAll: () => tables })
 
 describe('scrollBoxMaxHeight — the bottom edge lands inside the window', () => {
   it('gives a table at the top of the page the whole window, less the gutter', () => {
@@ -101,7 +112,7 @@ describe('applyTableScrollBoxes — the sweep', () => {
     // the browser reports OUR height once we have written one. The ceiling lives on the element.
     const box = node('DIV', node('BODY')); box.rect.top = 663
     const table = node('TABLE', box)
-    const readsItsOwnAnswerBack = (el: any) => el.style.maxHeight || 'none'
+    const readsItsOwnAnswerBack = (el: ScrollBoxElement) => el.style.maxHeight || 'none'
     applyTableScrollBoxes(doc([table]), 800, readsItsOwnAnswerBack)
     expect(box.style.maxHeight).toBe('121px')
     box.rect.top = 253
