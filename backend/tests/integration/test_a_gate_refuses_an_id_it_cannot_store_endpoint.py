@@ -17,7 +17,7 @@ UNSTORABLE = "zzz-not-an-id"
 STORABLE = "55c5df6e-0f26-4cca-967b-485bd629c678"
 
 
-ID_COLUMNS = ("id", "channel_id", "message_id", "task_id",
+ID_COLUMNS = ("id", "channel_id", "message_id", "task_id", "claim_id",
               # pos, added 2026-12-17 by access-probe run 352 (§POS-21): 16 of its 17 by-id
               # reads answered a masked 500 on an unstorable id, measured as the non-confined
               # admin the rep gate does not refuse. SAME class, SAME double, same file.
@@ -206,3 +206,52 @@ def test_the_pos_shape_check_runs_BEFORE_the_caller_is_resolved(api_client, sign
     r = api_client.get("/api/v1/pos/sales/%s" % UNSTORABLE, params={"org_id": ORG},
                        headers=signed_in_pos)
     assert r.status_code == 404, f"{r.status_code} {r.text[:200]}"
+
+
+# ── recovery (index §CORE-102, access-probe run 353, 2026-12-18) ─────────────────────────────────
+# Measured as the tenant ADMIN, the caller /recovery does not refuse at the door: every one of these
+# answered `{"detail":"A system error occurred. Reference: …"}` for `123`, `abc` or a literal
+# `{claim_id}`, while `00000000-0000-0000-0000-000000000099` answered an honest 404 "not found".
+RECOVERY_BY_ID = [
+    ("/api/v1/recovery/claims/%s", 404),
+    ("/api/v1/recovery/claims/%s/document", 404),
+]
+
+
+@pytest.fixture
+def signed_in_recovery(monkeypatch):
+    """A signed-in admin of a tenant, pointed at a store that cannot be asked."""
+    monkeypatch.setattr("app.modules.recovery.router.sb", lambda: _Store(), raising=False)
+    return {"Authorization": TOKEN}
+
+
+@pytest.mark.parametrize("template,expected", RECOVERY_BY_ID)
+def test_a_recovery_by_id_read_answers_an_unstorable_id(api_client, signed_in_recovery,
+                                                        template, expected):
+    path = template.replace("%s", UNSTORABLE)
+    r = api_client.get(path, params={"org_id": ORG}, headers=signed_in_recovery)
+    assert r.status_code != 500, f"{path} still asked the store: {r.text[:200]}"
+    assert r.status_code == expected, f"{path} -> {r.status_code} {r.text[:200]}"
+
+
+def test_a_recovery_by_id_write_answers_an_unstorable_id(api_client, signed_in_recovery):
+    """A by-id WRITE that crashes on an uncastable id is the same defect. The probe never sends it
+    (read-only against production), so it was found by sweeping the module, not by measuring it."""
+    r = api_client.patch("/api/v1/recovery/claims/%s" % UNSTORABLE, params={"org_id": ORG},
+                         json={"status": "submitted"}, headers=signed_in_recovery)
+    assert r.status_code == 404, f"{r.status_code} {r.text[:200]}"
+
+
+def test_a_storable_recovery_claim_id_is_still_put_to_the_store(api_client, signed_in_recovery):
+    """★ NO LOCKOUT ★, proved by what the store was ASKED — both answers are 404 here."""
+    _Query.asked.clear()
+    api_client.get("/api/v1/recovery/claims/%s" % UNSTORABLE, params={"org_id": ORG},
+                   headers=signed_in_recovery)
+    assert not any(v == UNSTORABLE for _c, v in _Query.asked), (
+        "an id the column cannot hold was handed to the store anyway: %r" % (_Query.asked,))
+
+    _Query.asked.clear()
+    api_client.get("/api/v1/recovery/claims/%s" % STORABLE, params={"org_id": ORG},
+                   headers=signed_in_recovery)
+    assert any(v == STORABLE for _c, v in _Query.asked), (
+        "a storable id was refused without ever asking the store — that is a lockout")

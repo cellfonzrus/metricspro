@@ -91,3 +91,75 @@ class TestChatRefusesWithoutAskingTheStore:
             chat._require_channel_member("org", "zzz-not-an-id", "E297")
         assert malformed.value.status_code == unknown.value.status_code
         assert str(malformed.value.detail) == str(unknown.value.detail)
+
+
+# ── recovery (index §CORE-102, access-probe run 353, 2026-12-18) ─────────────────────────────────
+# Measured on production as the tenant ADMIN — the caller the rep gate does not refuse, and the only
+# caller that can see this class, because every /recovery route answers a confined employee 403 at
+# the door. `GET /api/v1/recovery/claims/123` and `.../123/document` answered a masked 500, while a
+# well-formed uuid naming no row answered 404 "not found": the store's own cast was the gate.
+class TestRecoveryRefusesWithoutAskingTheStore:
+    def test_recovery_asks_the_one_home(self):
+        from app.modules.recovery import router as rec
+        assert rec.stored_id is stored_id
+
+    def test_the_claim_guard_refuses_a_non_uuid_without_a_lookup(self, monkeypatch):
+        from fastapi import HTTPException
+
+        from app.modules.recovery import router as rec
+
+        def boom(*a, **k):
+            raise AssertionError("the gate asked the store about an id it cannot hold")
+
+        monkeypatch.setattr(rec, "sb", boom)
+        with pytest.raises(HTTPException) as e:
+            rec._claim_or_404(boom, "org", "zzz-not-an-id")
+        assert e.value.status_code == 404
+
+    def test_the_refusal_is_the_same_one_an_unknown_claim_gets(self, monkeypatch):
+        """No existence oracle: a claim id the column cannot hold and one that names nothing must be
+        indistinguishable, or the status code tells an outsider which claim ids are real."""
+        from fastapi import HTTPException
+
+        from app.modules.recovery import router as rec
+
+        class _Empty:
+            def __getattr__(self, _n):
+                return lambda *a, **k: self
+
+            def execute(self):
+                from types import SimpleNamespace
+                return SimpleNamespace(data=[])
+
+        with pytest.raises(HTTPException) as unknown:
+            rec._claim_or_404(_Empty(), "org", "55c5df6e-0f26-4cca-967b-485bd629c678")
+
+        def boom(*a, **k):
+            raise AssertionError("asked the store")
+
+        with pytest.raises(HTTPException) as malformed:
+            rec._claim_or_404(boom, "org", "zzz-not-an-id")
+        assert malformed.value.status_code == unknown.value.status_code
+        assert str(malformed.value.detail) == str(unknown.value.detail)
+
+    def test_a_storable_claim_id_is_still_put_to_the_store(self):
+        """★ NO LOCKOUT ★ — the guard refuses a SHAPE, never a claim its owner may read."""
+        from app.modules.recovery import router as rec
+
+        asked = []
+
+        class _One:
+            def eq(self, column, value):
+                asked.append((column, value))
+                return self
+
+            def __getattr__(self, _n):
+                return lambda *a, **k: self
+
+            def execute(self):
+                from types import SimpleNamespace
+                return SimpleNamespace(data=[{"id": "55c5df6e-0f26-4cca-967b-485bd629c678"}])
+
+        row = rec._claim_or_404(_One(), "org", "55c5df6e-0f26-4cca-967b-485bd629c678")
+        assert row["id"] == "55c5df6e-0f26-4cca-967b-485bd629c678"
+        assert ("id", "55c5df6e-0f26-4cca-967b-485bd629c678") in asked

@@ -10,6 +10,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import Response
 
+from app.core import stored_id
 from app.core.database import get_supabase
 from app.core.config import settings
 from app.core.schemas import LaxModel
@@ -68,6 +69,30 @@ def _get_cfg(client, org_id):
         {"org_id": org_id}, on_conflict="org_id").execute()
     return (client.schema("commcalc").table("appeal_recovery_config").select("*")
             .eq("org_id", org_id).limit(1).execute().data or [{"org_id": org_id}])[0]
+
+
+def _claim_or_404(client, org_id, claim_id):
+    """§CORE-102 — THE ONE CHOKEPOINT for "which claim does this id name", shape first.
+
+    `appeal_claim.id` is a uuid column, so a claim_id the column cannot hold makes PostgREST refuse
+    the filter, the client raise and HardeningMiddleware mask the lot as `500 A system error
+    occurred`. Nothing leaks — it fails closed — but THE GATE DID NOT ANSWER, and the 500/404 split
+    is itself an oracle telling an outsider which ids are even well formed. Measured on production
+    2026-12-18 by access-probe run 353 (index §CORE-42): `GET /api/v1/recovery/claims/123` and
+    `.../123/document` answered the masked 500, a well-formed uuid naming no row answered 404.
+
+    The shape is asked of the one home (`app.core.stored_id`) BEFORE the store, and the refusal is
+    the SAME 404 an unknown claim gets, on purpose — malformed and not-found stay indistinguishable.
+    ★ NO LOCKOUT ★: a storable id is still put to the store, so a claim its owner may read is
+    unaffected.
+    """
+    if not stored_id.can_name_a_stored_row(claim_id):
+        raise HTTPException(404, "not found")
+    rows = (client.schema("commcalc").table("appeal_claim").select("*")
+            .eq("org_id", org_id).eq("id", claim_id).limit(1).execute().data) or []
+    if not rows:
+        raise HTTPException(404, "not found")
+    return rows[0]
 
 
 @router.get("/config")
@@ -175,15 +200,8 @@ def list_claims(org_id: str = ORG_ID):
 @router.get("/claims/{claim_id}")
 def get_claim(claim_id: str, org_id: str = ORG_ID):
     client = sb()
-    rows = (client.schema("commcalc").table("appeal_claim").select("*")
-            .eq("org_id", org_id).eq("id", claim_id).limit(1).execute().data) or []
-    if not rows:
-        raise HTTPException(404, "not found")
-    lines = (client.schema("commcalc").table("appeal_recovery").select("*")
-             .eq("org_id", org_id).eq("claim_id", claim_id).limit(5000).execute().data) or []
-    for r in lines:
-        r["rebuttal"] = engine.rebuttal_for(r)
-    return {"claim": rows[0], "lines": lines}
+    claim = _claim_or_404(client, org_id, claim_id)
+    return {"claim": claim, "lines": _claim_lines(client, org_id, claim_id)}
 
 
 @router.patch("/claims/{claim_id}")
@@ -193,6 +211,7 @@ def update_claim(claim_id: str, body: UpdateClaimIn, org_id: str = ORG_ID):
     upd = {k: getattr(body, k) for k in ("status", "form_ref", "notes") if k in body.model_fields_set}
     if not upd:
         raise HTTPException(400, "nothing to update")
+    _claim_or_404(client, org_id, claim_id)
     r = (client.schema("commcalc").table("appeal_claim").update(upd)
          .eq("org_id", org_id).eq("id", claim_id).execute())
     return {"claim": (r.data or [{}])[0]}
@@ -200,6 +219,8 @@ def update_claim(claim_id: str, body: UpdateClaimIn, org_id: str = ORG_ID):
 
 # ── Claim document (server-rendered PDF/XLSX) + delivery ───────────────────────────────────────────
 def _claim_lines(client, org_id, claim_id):
+    if not stored_id.can_name_a_stored_row(claim_id):
+        return []          # the same answer a claim with no lines gives; never a crash
     lines = (client.schema("commcalc").table("appeal_recovery").select("*")
              .eq("org_id", org_id).eq("claim_id", claim_id).limit(5000).execute().data) or []
     for r in lines:
@@ -270,12 +291,9 @@ async def _deliver_claim(cfg, claim, lines):
 def claim_document(claim_id: str, fmt: str = "pdf", org_id: str = ORG_ID):
     """Download the rendered claim form (pdf|xlsx)."""
     client = sb()
-    rows = (client.schema("commcalc").table("appeal_claim").select("*")
-            .eq("org_id", org_id).eq("id", claim_id).limit(1).execute().data) or []
-    if not rows:
-        raise HTTPException(404, "not found")
+    claim = _claim_or_404(client, org_id, claim_id)
     lines = _claim_lines(client, org_id, claim_id)
-    data, filename, mime = _render_claim(rows[0], lines, "xlsx" if fmt == "xlsx" else "pdf")
+    data, filename, mime = _render_claim(claim, lines, "xlsx" if fmt == "xlsx" else "pdf")
     return Response(content=data, media_type=mime,
                     headers={"Content-Disposition": f'attachment; filename="{filename}"'})
 
@@ -284,15 +302,12 @@ def claim_document(claim_id: str, fmt: str = "pdf", org_id: str = ORG_ID):
 async def send_claim(claim_id: str, body: SendClaimIn = None, org_id: str = ORG_ID):
     """Deliver a claim now. Uses the config recipients, or override with body {recipients:[{email,whatsapp}]}."""
     client = sb()
-    rows = (client.schema("commcalc").table("appeal_claim").select("*")
-            .eq("org_id", org_id).eq("id", claim_id).limit(1).execute().data) or []
-    if not rows:
-        raise HTTPException(404, "not found")
+    claim = _claim_or_404(client, org_id, claim_id)
     cfg = _get_cfg(client, org_id)
     if body and body.recipients:
         cfg = {**cfg, "recipients": body.recipients}
     lines = _claim_lines(client, org_id, claim_id)
-    delivered = await _deliver_claim(cfg, rows[0], lines)
+    delivered = await _deliver_claim(cfg, claim, lines)
     return {"delivered": delivered, "count": len(delivered)}
 
 
