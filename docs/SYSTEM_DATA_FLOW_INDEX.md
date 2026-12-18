@@ -28558,6 +28558,7 @@ status word rather than a blank that reads as nil.
 | CORE-99 | core, storeops, commcalc |
 | CORE-100 | core |
 | CORE-101 | core |
+| CORE-102 | core, recovery |
 | COMMCALC-90 | commcalc |
 | ACCOUNT-07 | account, commcalc |
 | ACCOUNT-08 | account |
@@ -28576,7 +28577,6 @@ it is removed.
 | Module | Why there is no section yet |
 |---|---|
 | approvals | the approvals engine is covered only by `harness_approvals_engine.py`; no section describes it |
-| recovery | undocumented |
 
 <!-- MODULES-WITHOUT-SECTION:END -->
 

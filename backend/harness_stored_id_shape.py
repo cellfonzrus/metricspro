@@ -334,10 +334,17 @@ def _unguarded_counts():
 
 _counts, _modules = _unguarded_counts()
 
-ok(sum(_counts.values()) > 0 and len(_modules) >= 20,
-   f"F0 anti-vacuity: the sweep parsed the module tree and found route functions "
-   f"({sum(_counts.values())} unguarded across {len(_modules)} modules) — a sweep that finds "
-   f"nothing would pass every check below without reading anything")
+# ANTI-VACUITY, by POSITIVE CONTROL and SET MEMBERSHIP — never `len(derived) >= N`, which is the
+# bare lower bound on a derived set that §CORE-10 forbids and `harness_subject_set_lock` §B1 reports.
+# The exact-set claim lives in F5; what these two add is that the sweep READ something and that its
+# call-graph fixpoint actually classifies, rather than answering "guarded" to everything.
+ok({"recovery", "chat", "commcalc", "storeops"} <= _modules,
+   f"F0 anti-vacuity: the sweep parsed the module tree — a sweep that read nothing would satisfy "
+   f"every per-module check below without opening a file (saw: {len(_modules)} modules)")
+ok(_counts["recovery"] == 0 and _counts["storeops"] > 0,
+   f"F0b anti-vacuity: the classifier DISCRIMINATES — recovery's by-id routes resolve to the one "
+   f"home through its guard while storeops' still do not ({_counts['storeops']}), so the fixpoint "
+   f"is not answering 'guarded' to everything")
 
 for module in sorted(_modules):
     ok(module in UNGUARDED_BY_MODULE,
