@@ -184,12 +184,12 @@ on:
       # allowlist that does not name its own subject skips silently (§13e).
       - "backend/app/modules/pos/store_bound.py"
       - "backend/harness_pos_store_bound.py"
-      # §POS-22 — the register's day-end tender count: the one home, the vocabulary it is handed, the
-      # router that resolves it, the rep-surface module gate and both locks. Same reason as above —
-      # a job behind an allowlist that does not name its own subject skips silently (§13e).
+      # §POS-22 — the register's day-end tender count. The PROOF runs in `pos-receipt-render-proof`
+      # (it needs the backend's dependencies); what THIS job needs named is the one home and the
+      # router that dereferences it, because its store-bound lock reads that router. A job behind an
+      # allowlist that does not name its own subject skips silently (§13e).
       - "backend/app/modules/pos/register_count.py"
       - "backend/app/modules/pos/tender_vocabulary.py"
-      - "backend/harness_pos_register_count.py"
       - "backend/app/core/rep_surface.py"
       - "backend/harness_rep_surface_lock.py"
       # §COMMCALC-43 — one read per tenant for the target-field registry: the one home, its two
@@ -1052,6 +1052,15 @@ on:
       - "backend/harness_pos_receipt_document.py"
       - "backend/app/modules/pos/tender_vocabulary.py"
       - "backend/harness_pos_tender_vocabulary.py"
+      # §POS-22 — the register's day-end tender count. Its proof runs in THIS job because it reaches
+      # `tender_vocabulary.offered`, whose recon class is asked of the house ladder in
+      # `closing.router` — which imports fastapi, so the job must be one that installs the backend's
+      # dependencies. A job behind an allowlist that does not name its own subject skips silently
+      # (§13e).
+      - "backend/app/modules/pos/register_count.py"
+      - "backend/harness_pos_register_count.py"
+      - "backend/app/core/rep_surface.py"
+      - "backend/harness_rep_surface_lock.py"
       - "database/migrations/1106_pos_terms_tender.sql"
       - "frontend/src/lib/pos-tenders.ts"
       - "backend/app/modules/pos/wholesale_w9.py"
@@ -2118,12 +2127,12 @@ on:
       # allowlist that does not name its own subject skips silently (§13e).
       - "backend/app/modules/pos/store_bound.py"
       - "backend/harness_pos_store_bound.py"
-      # §POS-22 — the register's day-end tender count: the one home, the vocabulary it is handed, the
-      # router that resolves it, the rep-surface module gate and both locks. Same reason as above —
-      # a job behind an allowlist that does not name its own subject skips silently (§13e).
+      # §POS-22 — the register's day-end tender count. The PROOF runs in `pos-receipt-render-proof`
+      # (it needs the backend's dependencies); what THIS job needs named is the one home and the
+      # router that dereferences it, because its store-bound lock reads that router. A job behind an
+      # allowlist that does not name its own subject skips silently (§13e).
       - "backend/app/modules/pos/register_count.py"
       - "backend/app/modules/pos/tender_vocabulary.py"
-      - "backend/harness_pos_register_count.py"
       - "backend/app/core/rep_surface.py"
       - "backend/harness_rep_surface_lock.py"
       # index §75 — the frontend type check; same reason as the pull_request filter above.
@@ -2370,9 +2379,6 @@ jobs:
       - name: Run the POS record store-bound lock (a collection read applies the caller's store span and its by-id sibling answered from the id alone; one home, two raisers, the comparison respelled nowhere; every excuse non-stale and the NULL-store policy stated, never defaulted — index §POS-21)
         working-directory: backend
         run: python3 harness_pos_store_bound.py | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Run the register day-end tender count proof (one count row per tender the ORG offers; the opening float on the one declared drawer leg and no other; uncounted distinct from zero; an unrecognised tender reported, never folded; every expected figure computed server-side — index §POS-22)
-        working-directory: backend
-        run: python3 harness_pos_register_count.py | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Run the ledger statement-identity lock (one identity derivation, one period home, one lander; every ledger read on the family; N landings refused — index §30.15)
         working-directory: backend
         run: python3 harness_ledger_identity_lock.py | tee -a "$GITHUB_STEP_SUMMARY"
@@ -3761,6 +3767,9 @@ jobs:
       - name: Run the register tender-vocabulary proof (ONE home for what a till may be paid with; the recon class asked of the house ladder, never mapped; what an org offers is its own declaration; a sale on terms owes its whole total on a declared date and no receipt calls it paid — index §POS-15)
         working-directory: backend
         run: python3 harness_pos_tender_vocabulary.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run the register day-end tender count proof (one count row per tender the ORG offers; the opening float on the one declared drawer leg and no other; uncounted distinct from zero; an unrecognised tender reported, never folded; every expected figure computed server-side — index §POS-22)
+        working-directory: backend
+        run: python3 harness_pos_register_count.py | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Run the checkout wire-contract proof (the keys pos.checkout reads are DECLARED and match the SQL that defines them; a till that misspells one is refused with the fix named; the tax pricing basis is declared once so two tills cannot price one sale differently — index §POS-20)
         working-directory: backend
         run: python3 harness_pos_checkout_contract.py | tee -a "$GITHUB_STEP_SUMMARY"
