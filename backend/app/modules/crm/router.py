@@ -22,6 +22,7 @@ from typing import Any
 
 from fastapi import APIRouter, Header, HTTPException
 
+from app.core import filing_span as _filing
 from app.core.database import get_supabase
 from app.core.config import settings
 from app.core.run_secret import verify_notify_secret
@@ -617,7 +618,10 @@ def create_lead(body: CreateLeadIn, org_id: str = ORG_ID, authorization: str = H
         "phone": phone or None, "email": (body.email or "").strip() or None,
         "address_1": body.address_1, "city": body.city,
         "state": body.state, "zip": body.zip,
-        "store_code": body.store_code or (caller or {}).get("store_code"),
+        # ★ §CORE-104 ★ the store a row CARRIES is the server's answer, never the request's.
+        "store_code": _filing.require_filing_store(
+            _keyset(authorization, org_id), body.store_code,
+            own_store=(caller or {}).get("store_code"), unnamed=_filing.UNNAMED_ALLOW),
         "market": body.market or (caller or {}).get("market"),
         "source_id": _resolve_ref(vocab["sources"], body.source_id or body.source_key, org_id),
         "interest_id": _resolve_ref(vocab["interests"], body.interest_id or body.interest_key, org_id),
