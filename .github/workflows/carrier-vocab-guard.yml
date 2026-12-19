@@ -2006,6 +2006,11 @@ on:
       - "backend/harness_offerable_options.py"
       - "backend/harness_offerable_options_pin.txt"
       - "backend/app/core/offerable_options.py"
+      # index §CORE-104 — a write may not name a store span the caller cannot see. The home and its
+      # lock (whose ratchet pin lives inside the harness) sit outside the app/** globs above, so a
+      # change to the very thing they guard would otherwise skip them (§13e).
+      - "backend/harness_filing_span.py"
+      - "backend/app/core/filing_span.py"
       - "frontend/prove_manager_filter.mjs"
       - "frontend/src/lib/manager-filter.ts"
       - "database/migrations/1139_user_ui_pref.sql"
@@ -3159,6 +3164,12 @@ jobs:
       - name: Run the offerable-options lock
         working-directory: backend
         run: python3 harness_offerable_options.py | tail -30 | tee -a "$GITHUB_STEP_SUMMARY"
+      # §CORE-104 — a WRITE may not name a store span the caller cannot see. Runs in this job
+      # rather than one of its own because it guards the same store-span vocabulary and shares the
+      # checkout. `tail -45` because the ratchet reports per-module debt when it goes red.
+      - name: Run the filing-span lock
+        working-directory: backend
+        run: python3 harness_filing_span.py | tail -45 | tee -a "$GITHUB_STEP_SUMMARY"
 
   nav-accent-proof:
     name: Sidebar colour proof (one palette, dereferenced, and every row readable)

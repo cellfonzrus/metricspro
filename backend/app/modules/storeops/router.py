@@ -8,6 +8,7 @@ from datetime import datetime, timezone, timedelta, date as _date
 from fastapi import APIRouter, Body, HTTPException, Header, BackgroundTasks, Response
 from fastapi.concurrency import run_in_threadpool   # SEV-1 2026-07-30: slow sync work (the AI document reader) MUST hop off the event loop
 from app.core import acting_actor as _acting   # §CORE-79 one home
+from app.core import filing_span as _filing
 from app.core.database import get_supabase
 # The SHARED outbound-AI guard (migs 972/983): the ONE decision function + its ONE I/O seam.
 # Imported, never re-implemented — a private copy of "who may spend the key" is the defect
@@ -11213,7 +11214,14 @@ def record_salary_advance(body: SalaryAdvanceIn, authorization: str = Header(def
 
     row = {
         "org_id": org_id, "employee_id": employee_id, "amount": amount, "paid_date": paid_date.isoformat(),
-        "method": "envelope_cash", "store_code": body.store_code or None,
+        # ★ §CORE-104 ★ A cash advance names the store whose envelope it came out of, and until
+        # 2026-12-19 that store came from the request body with nothing asking whether it was the
+        # caller's. `own_store` is deliberately EMPTY here: this ledger has always stored NULL when
+        # no store was named and filling one in would change money data, not just refuse an attack.
+        "method": "envelope_cash",
+        "store_code": _filing.require_filing_store(
+            scope_keyset(authorization, org_id), body.store_code,
+            own_store="", unnamed=_filing.UNNAMED_ALLOW) or None,
         "withdrawal_ref": body.withdrawal_ref or None,
         "recorded_by": _acting.audited_actor_label(server_label="manager",
                                                    claimed=body.recorded_by,

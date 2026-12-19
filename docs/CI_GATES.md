@@ -35,7 +35,7 @@ neither and which holds 49 jobs. Workflow filenames are not a map. This is. (§C
 | `vision-health-guard.yml` | 1 | `pull_request`, `push`, `workflow_dispatch` |
 | `watchdog-guard.yml` | 1 | `pull_request`, `push`, `workflow_dispatch` |
 
-## Gated — 772 gates
+## Gated — 773 gates
 
 A gate whose workflow does not run on `pull_request` is **not** gating your PR, and
 the Runs on column is how you can tell.
@@ -308,6 +308,7 @@ the Runs on column is how you can tell.
 | `harness_feed_watchdog.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_feed_window_tenant_day.py` | `carrier-vocab-guard.yml` | A feed window asks for the tenant's own day (one home, required at every caller) (`feed-window-tenant-day`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_field_encryption.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `push`, `workflow_dispatch` |
+| `harness_filing_span.py` | `carrier-vocab-guard.yml` | Manager filter lock (the assignment, never the placement; the bound, never its truthiness) (`manager-filter-lock`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_finance_entity_enumeration.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_finance_read_needs_a_grant.py` | `carrier-vocab-guard.yml` | A finance read needs a finance permission (and a reporting scope is not one) (`finance-read-needs-a-grant`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_finance_sync_in_async.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `push`, `workflow_dispatch` |

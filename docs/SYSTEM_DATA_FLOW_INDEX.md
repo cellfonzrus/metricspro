@@ -328,6 +328,7 @@ Primary code homes:
 | CORE-97 | **A declared-public body is asked whose content it carried** | Found by the daily adversarial access probe (§CORE-42, run 351, 2026-12-16, module `platform`) on the blast-radius question after a verdict that was the known policy note. `verdict`'s `EXPECT_PUBLIC` branch graded a declared-public answer by its STATUS and never read the body, and `_markers_for` handed the stranger an EMPTY marker set justified by *"it is refused before any body"* — a sentence measured FALSE the same day (four of the seventeen declared-public exact paths answer an anonymous request 200 with a body). So **the one body the platform hands to a STRANGER was the one nothing asked whose content it carried**, while the row recorded `question: cross_tenant` throughout. Two halves, each hiding the other; the fix DELETES the special case rather than correcting it, because a stranger has no tenant of its own and the existing derivation already answers for it. Honest limit: nothing is leaking through those bodies today. Full account: §CORE-42.12. |
 | CORE-102 | **A gate that cannot answer, in a sixth module — and the lock that was an allowlist** | Found by the daily adversarial access probe (§CORE-42, **run 353, 2026-12-18, module `recovery`**), whose own verdict was CLEAN — 29 probes, 0 findings, `measured: true` with all three personas signed in — the defect again sitting in the blast-radius question after it. **MEASURED on production as the tenant ADMIN** (the caller `/recovery` does not refuse at the door; both confined NY LOGISTICS reps get `403 not_your_access` on all 8 reads, which is why no earlier run could see this): `GET /api/v1/recovery/claims/123`, `/claims/abc`, `/claims/{claim_id}` and each of their `/document` siblings answered `{"detail":"A system error occurred. Reference: …"}` — a masked **500** — while `/claims/00000000-0000-0000-0000-000000000099` answered an honest `404 "not found"`. Deterministic, 12/12 by hand. Fails CLOSED, nothing leaked; **the gate did not ANSWER**, and the 500-vs-404 split is itself a shape oracle. **§CORE-71 arriving in a sixth module** — chat, helpdesk and hr (2026-12-06), pos (run 352), now recovery. One chokepoint `app/modules/recovery/router._claim_or_404`, asking `app.core.stored_id.can_name_a_stored_row` BEFORE the store and refusing with the SAME 404 an unknown claim gets; `_claim_lines` answers the same empty list a claim with no lines gives. All four by-id operations go through it — the two GETs, the PATCH (a write that crashes on an uncastable id is the same defect, found by sweeping rather than by measuring: the probe never writes to production) and the send. ★ **THE HALF THAT MAKES IT A DESIGN FIX: `harness_stored_id_shape.py` §D/§E were an ALLOWLIST.** They pin that a WIRED caller never stops asking; neither can name a module that never started — so each of the five modules wired so far was found by an access-probe run measuring production rather than by CI. That is the §CORE-88 shape (LOOK FOR THE ABSENCE). New **§F** sweeps the whole module tree from `ast`: for every route function it finds each `.eq("<column>", <path param>)` and asks whether the function reaches the one home, directly or through any function in the same file that does (a call-graph fixpoint, never a hand-kept guard list, which would be the second copy this file forbids). Per-module counts are RATCHETED — **a module the sweep has never seen reds the build** (F1), a count may only go down (F2), and a pin left stale after a fix also reds (F3). Honest limit stated in the harness: the sweep cannot know a column's TYPE, so a `store_code` or `period` key is counted but may need nothing; the ratchet's guarantee is direction, not completeness. Harness **134 → 203 checks**; disarmed both ways (un-wiring recovery trips 10, a module nobody has looked at trips 2). Tests: `tests/unit/test_a_gate_refuses_an_id_it_cannot_store.py` (+4) and `tests/integration/…_endpoint.py` (+4, incl. the by-id write), **8 red before the code**. **ALSO MEASURED AND CLEAN:** tenant isolation on `/recovery` holds from a direction never asked before — as a single-tenant admin, plain, `?org_id=<other tenant>`, and `x-active-org: <other tenant>` all returned byte-identical rows of the caller's own tenant; `POST /recovery/run-due` is secret-gated and fails closed. No migration, no money, no permission row. |
 | CORE-103 | **A picker offers only what the caller's bound reaches — four of five option lists were never bounded** | OWNER REPORT 2026-12-19: *"The sales rep on boost are able to see correct action plans and daily goals I checked suanny and Soumya they were able tonsee all stores and not there targets or action plan, check and fix"*. **MEASURED FIRST, read-only, by running the real resolvers against production as the two reps named**: their report ROWS were correctly narrowed — 5 stores for the rep whose December shifts and punches place her at five, 1 for the other — while the STORE and MARKET pick-lists beside those rows offered **all 29 house stores and all 4 markets**. So §COMMCALC-121 was working exactly as designed and a second, wider answer to the same question sat one inch away from it on the screen. **THE CLASS, not the instance (directive 2026-09-20): a pick-list is a statement about what the caller may reach, so it is bounded by the SAME bound that bounds the rows — and that narrowing had FIVE private copies, of which exactly ONE was applied.** `GET /core/filter-options`, the option source behind every adopter of the shared filter bar, resolves the caller's bound HERE and handed it to its `managers` list alone (§CORE-86) while `stores`, `markets` and `reps` — the three controls every adopter has always rendered — stayed org-wide; the Daily Targets summary narrowed its REP options through `payout_audience.mine_names` (flagged by §COMMCALC-121's own security pass) and built its store and market options from the whole roster; the Accessory Target Allocation plan applied the bound AFTER accumulating its market options. One dimension fixed and its siblings not is the same defect wearing a hat. **ONE HOME, DEREFERENCING AND NEVER COPYING**: `app/core/offerable_options.py` owns the APPLICATION of a bound to an option list and nothing else — the intersection itself is `manager_filter.narrow_to_bound`, so there is no second answer to "is this key inside this bound" and no second fold of a store spelling. A store is offerable when ANY of its spellings is in the bound (§CORE-87: the bound names a store by code OR address). **A MARKET IS NOT ASKED SEPARATELY** — it is offered when a store the caller MAY SEE carries it, derived from the options that survived, because two independent narrowings of one fact is how a market dropdown comes to offer an area whose every store has been taken away. **WHICH PEOPLE is a DIFFERENT fact from which stores**, so the rep list dereferences `storeops.schedule_emp_ids`, the one wiring point for "whose rows are mine" — a self-scoped rep is offered themselves alone, and a second derivation off the store bound would have offered them every colleague at every store they ever worked. **THE BOUND IS NEVER READ FOR TRUTHINESS** (`bound is None` is unbounded; an EMPTY bound is exhaustive and offers nothing) — the pair-shaped trap of `bound-and-filter-are-two-facts`. ★ **THE SECOND HALF OF THE REPORT, AND THE SAME SHAPE** ★ — *"not there targets or action plan"*. One Boost rep's login is spelled "Sumay Tasnim" and the sales feed spells her **"Tasnim, Sumaya"**, one letter apart, so no name fold links them and every per-rep block on her targets pages is empty. `payout_audience.mine_names` HAS ALWAYS answered that state — its second return value is `unmatched_self`, "the LOCKOUT state, reported rather than rendered as an empty page" — and `get_target_calendar` surfaced it while `get_targets_summary` assigned it to `_` and threw it away and `get_action_plan` never asked at all. Both now surface it, through ONE wording (`REP_UNMATCHED_HINT`) read by all three screens, asked over the SAME names so one field cannot have two answers, and published as `scope.rep_unmatched` so a page branches on a fact rather than parsing a sentence. **MEASURED LIVE AFTER THE FIX, all four tenants**: an administrator is byte-identical on every one (house 29 options / 4 markets / 37 reps / 28 rows); the Boost reps now read 5 and 1 store options against 5 and 1 rows, NYC alone; LuxeLink 4/4 and NY alone, Vzone and NY LOGISTICS 1/1 on *their own* market vocabulary (`NY` / `Chicago` / `New York`) with no house word anywhere. **REPORTED, NOT REPAIRED**: the "Tasnim, Sumaya" alias and LuxeLink's own unmatched rep are DATA rows and are surfaced for the owner's approval, because commission accrues under the feed's spelling and a canonical change never re-credits (`alias-table-state-2026-11-29`). Locked by `harness_offerable_options.py` (36 checks — purity, no second copy of the intersection, no truthiness test, the public surface held EQUAL to a named set, each wired caller derived from `module_graph`, one definition of the lockout sentence, and an `ast` RATCHET over the whole module tree whose per-module counts may only go down and whose unseen module reds the build; proven red four ways). Tests: `tests/unit/test_a_picker_offers_only_what_the_bound_reaches.py` (8) and `tests/integration/test_filter_options_are_bounded_like_the_rows.py` (36 across 3 tenants, 3 red before the code). No migration, no money moved, no permission row. |
+| CORE-104 | **A write named its own store span — the read bound guarded the door and the form field was the mail slot** | ACCESS PROBE RUN 354 (2026-12-19, module `referral`, index §CORE-42). **THE MODULE'S DOOR WAS SOUND AND MEASURED SO**: a stranger **401** and both confined NY LOGISTICS reps **403 `not_your_access`** on all six referral reads, the tenant admin its own rows only, and 33 malformed record ids (`123`, `abc`, `' or 1=1--`, `%00`, `../../etc/passwd`, an absent uuid) all answering the byte-identical **404 "Referral not found."** — no masked 500, no existence oracle, so §CORE-71's class is absent here. The finding came, as it always does, from the BLAST-RADIUS question after: what can a tenant's signed-in staff DO there. `referral.router._referral_in_span` is a proper one home for *which referral may this caller touch* and refuses one whose store sits outside the caller's reporting span; three lines away `create_referral` wrote `"store_code": body.store_code or caller.store_code`. **THE CLASS, named rather than the instance (directive 2026-09-20): a span is ASKED of the READ and TAKEN FROM THE REQUEST on the WRITE.** A store-scoped manager refused the read of store B's referral could still CREATE one stamped `store_code: B` — a commission payable, an approval routed to store B's manager's inbox, a row in store B's funnel — and then could not see what they had filed, because the read bound correctly hid it from them. The door is locked and the mail slot is not. Same shape as §COMMCALC-103.4 (*a caller's PICK standing in for the server's BOUND*) and §POS-21 (*a bound wired into the list and not into the record*), one step earlier. **THE SIBLINGS, swept from the `ast` of the whole module tree before anything was written: 62 write routes across 12 modules let the request name the store on the row they create, and 59 of them consulted NO span vocabulary at all.** A first, narrower pass found only 26 — it required a `body`/`payload` token in the written dict, and NINETEEN routes park the request's value in a LOCAL first (§CORE-81's trap, one class later). The lock found that in its OWN subject: when `create_expense_line` moved its store out of the dict literal, §D4 went red rather than passing vacuously. **ONE HOME, DEREFERENCING AND NEVER COPYING**: `app/core/filing_span.py` answers *may this caller FILE a record against THIS store* and nothing else — the comparison is `core.scope.in_keyset` and the normalisation AND the refusal sentence are `pos/store_bound`'s, so a store code is spelled one way whether it is read or written and a refused manager reads ONE sentence either way. It does NOT re-case what it stores: how a store code is spelled is a separate open question and a second answer to it here would be the very thing this change forbids. **ONE RAISER platform-wide**, so two screens cannot word one refusal differently. **NEITHER POLICY ARGUMENT MAY DEFAULT** — `unnamed` states what an UNPLACEABLE write means (`UNNAMED_ALLOW`, today's behaviour, versus `UNNAMED_REQUIRE` for a record like a DM's store visit that is meaningless without one) because a house default here would be one module's habit standing in for a ruling nobody made; and `own_store` is REQUIRED because it is the SERVER's answer about the caller, which is what stops the defect being rebuilt inside its own fix. Filling in the caller's own store is NOT part of that policy — it happens either way, because that is exactly what `body.store_code or caller.store_code` did. ★ **NO LOCKOUT, PROVED NOT ASSERTED** ★: an unrestricted caller is untouched and keeps whatever store it named; a bounded caller keeps every store it can already SEE, so this can only refuse what the reads already refuse; an omitted store still fills in from the caller's own; and an EMPTY bound is deny-all while `None` is unrestricted (the `bound-and-filter-are-two-facts` pair-shaped trap). ★ **HONEST LIMIT, STATED IN THE CONTROL ITSELF** ★: the exposure is code- and test-proved and was **NEVER demonstrated against production**, because proving it means WRITING a row into live books and the probe may not. Neither probe account can show it either way — both reps are refused at the module door and the cross-tenant account is unrestricted, so for it no store is "outside my span". Also not measurable today: that tenant holds ZERO referrals, so a leak there would look like an empty list regardless. **WIRED THIS PR (5)**: `POST /referral/referrals`, `POST /crm/leads`, `POST /closing/expense`, `POST /storeops/salary-advance/record`, `POST /storevisit/visits` — the two money ledgers pass `own_store=""` deliberately, because they have always stored NULL when no store was named and filling one in would change booked money rather than merely refuse an attack. **NOT WIRED, MEASURED NOT EXCUSED**: 54 routes across 10 modules, held by an `ast` RATCHET whose per-module counts may only go down and whose unseen module reds the build (§CORE-102's lesson: an allowlist cannot name a module that never started). `hr_create_employee` is named in the pin as answering a DIFFERENT question — its `store_code` is an app_users SCOPE GRANT, a privilege fact, and wiring it to this gate would answer the wrong one. Locked by `harness_filing_span.py` (65 checks, disarm-verified THREE ways: un-wiring a route reds 7, opening the gate reds 3, and the sweep ceasing to follow a local reds 4). Tests: `tests/unit/test_a_write_cannot_name_a_store_it_may_not_see.py` (15) and `tests/integration/test_a_write_cannot_name_a_store_it_may_not_see_endpoint.py` (12 across TWO modules and two tenant shapes, five red before the code and each re-proved red by reverting its line). No migration, no money moved, no permission row. |
 | CORE-101 | **The published API map carries the route shape, never the prose beside the code** | OWNER DIRECTIVE 2026-12-17, answering the access probe's run-351 card: *strip the internal notes, keep the route list.* **THE INSTANCE:** `/openapi.json`, `/docs` and `/redoc` answer any anonymous stranger `200` by declaration — policy, and the owner has now ruled on it — but what they CARRIED was measured on 2026-12-16 and it was more than the route shapes the policy note claimed: 1,595 routes and **620 KB of internal engineering prose**, because FastAPI publishes every handler docstring verbatim as the operation's `description` and every request model's class docstring as its schema's. Inside it: owner directives quoted word for word, four tenant and partner names, measured per-tenant business facts ("0 of <tenant>'s 20 stores"), 13 internal `raw_*` landing tables, 155 migration numbers, and prose explaining what a secret-gated bypass header unlocks across tenants. **VERIFIED ABSENT then and re-verified now: no credential value, no token, no email address, no tenant row** — this closes a RECONNAISSANCE surface, it does not repair a data leak, and the report says so every time. **THE CLASS: a docstring is written for whoever reads the code, and nothing asked whether it was also being published.** Deleting the 1,543 offending docstrings would repair the instance and leave the mechanism intact, so the next handler written would publish its notes on the day it merged — the fact belongs in one home that every published document is derived through, not in 1,543 docstrings. One home `app/core/published_api.without_internal_prose`, wired by WRAPPING the framework's own `openapi()` in `main.py`, so `/docs`, `/redoc`, `/openapi.json` and every in-process caller (`core.route_table`, §CORE-52) read one answer. Structural, never a list of paths: the rule is about the POSITION of the key, so a route added tomorrow is covered the moment it exists. **MEASURED: 2,507,628 → 1,839,735 bytes, every one of the 1,597 paths kept**, and every needle gone (owner directives 36 → 0, tenant names 14 → 0, `raw_sales` 43 → 0, migration numbers 17 → 0). ★ **THE OTHER DIRECTION IS THE HALF THAT MATTERS: the route list stays open, because the access probe reads its own daily module rotation from the deployed `/openapi.json` (§CORE-42) — a "fix" that closed it would be the control breaking, not the leak closing.** `harness_published_api_prose.py` (28 checks, stdlib-only so it runs before anything is installed) fails the build BOTH ways, and §B1 is named ★ NO LOCKOUT ★. ★ **TRAP, and it is this repo's own §CORE-53 one level down:** the first draft matched the wiring with a regex, and the disarm run that COMMENTED THE WIRING LINE OUT read green — the text still matched inside the comment. Every wiring check now reads a real statement out of `ast`, and the commented-out form is kept as a negative control (§F3/§F4). ★ **HONEST LIMIT:** the route list, the operation ids and the names of the four secret-gated bypass HEADERS are still published, because they are parameters and not prose — a stranger still learns where to aim, just not what they would find. Tests: 17 unit + 7 integration, **3 red before the code**. No migration, no money, no permission row. Full account: §CORE-101. |
 | CORE-98 | **Sales & Performance is its own sidebar tab** | OWNER DIRECTIVE 2026-12-17: *"move sales and performance to its own tab on the side bar out of the icnentives"*. **THE INSTANCE:** thirteen sales-reporting pages — the daily dashboard, the sales report, comparisons, the custom report, activations, the executive pair, KPI metrics, device history, both productivity reports, retention and what-if — sat as `Incentives` rows in `rbac.NAV`, every one of them `tileOnly`, so their only door was the mig-947 "Sales & Performance" master tile two clicks inside the Incentives dashboard. Sales reporting is not an incentive, and nothing in the suite asked whether a SECTION of a hub had outgrown its group. **THE CLASS: which sidebar group a page belongs to has ONE answer, the page's own NAV row** (§CORE-58's rule for workflows, asked here of a whole section) — so the move IS the fix: the sidebar, the `/home` landing tiles, ⌘K, the Reports directory and `/hub/[group]` all dereference that row, and a stored tile layout FOLLOWS the declaration rather than defining it. **RBAC IS BYTE-IDENTICAL** — every moved row keeps its `module` and `scopes`, pinned href by href, so no viewer gains or loses a page; mig 1169 only trims the house Incentives layout (so one page is not offered by two dashboards) and seeds the new hub's own. ★ **THE DEFECT THE MOVE WOULD HAVE CREATED, and the lock that is the real design fix:** the `ups_store` business type already hides all thirteen pages, so the new group would have given every franchise tenant a tab that opens on an empty dashboard. `Distributors` has hidden its hub for exactly that reason since mig 1020 — one row's good luck, because nothing asked the question. `harness_nav_reachability.py` **§G** now sweeps EVERY business type × EVERY group: a dashboard a type can open must have at least one page behind it. It is §B from the other side — §B asks whether a visible PAGE has a door, §G whether a DOOR has a page. Tests: 8 vitest + 6 integration, red before the change. No money, no schema. Full account: §CORE-98. |
 | CORE-100 | **The scroll bar is on the screen, for all 624 tables** | Owner 2026-12-17: a table wider than the window put its horizontal scroll bar at the bottom of the WHOLE table, so a 300-row employee table had to be scrolled to its end before it could be scrolled sideways. The same report was answered on 2026-09-24 with a CSS class a page asks for BY NAME, and counted on 2026-12-17 only **93 of 624 tables asked** — 247 had copied an `overflowX: 'auto'` of their own and 284 had nothing. An opt-in fix is a list of callers who will forget. So the box is marked by ONE control for every table in the document (`TableScrollGuard`, mounted once in the root layout), `.table-wrapper` survives as an alias inside the same rule, and the HEIGHT is MEASURED per table rather than written as a constant: `calc(100vh - 220px)`, `70vh` and DataGrid's prop were all guesses about how far down a page a table starts, and measured in a real Chromium all three put the bar between 1,223px and 12,421px down an 800px window. 310 per-page copies deleted across 184 files. Full account: §CORE-100. |
@@ -28570,6 +28571,7 @@ status word rather than a blank that reads as nil.
 | CORE-101 | core |
 | CORE-102 | core, recovery |
 | CORE-103 | core, commcalc |
+| CORE-104 | core, referral, crm, closing, storeops, storevisit, pos |
 | COMMCALC-90 | commcalc |
 | ACCOUNT-07 | account, commcalc |
 | ACCOUNT-08 | account |
@@ -70524,6 +70526,192 @@ never started). Proven red four ways. Tests:
 `tests/unit/test_a_picker_offers_only_what_the_bound_reaches.py` (8) and
 `tests/integration/test_filter_options_are_bounded_like_the_rows.py` (36 across three tenants, three
 of them red before the code).
+
+No migration, no money moved, no permission row.
+
+## §CORE-104 A WRITE NAMED ITS OWN STORE SPAN (access-probe run 354, 2026-12-19)
+
+### CORE-104.1 WHAT WAS MEASURED FIRST, and found sound
+
+The rotation module was `referral`. Probe: 57 probes, **0 findings**, `measured: true`
+(anon 16, both confined NY LOGISTICS reps 17 each, `cross_tenant: ran`), harness 305/305, production
+`/health` reporting main's own HEAD `68f1f2b`. Every read then re-sent BY HAND as all four personas:
+
+| read | anon | rep #1 | rep #2 | tenant admin |
+|---|---|---|---|---|
+| `GET /referral/config` | 401 | 403 `not_your_access` | 403 | 200 (own tenant) |
+| `GET /referral/referrals` | 401 | 403 | 403 | 200 `{"rows":[],"total":0}` |
+| `GET /referral/dashboard` | 401 | 403 | 403 | 200 (own funnel) |
+| `GET /referral/referrals/{id}` | 401 | 403 | 403 | 404 |
+| `GET /referral/referrals/{id}/qr.png` | 401 | 403 | 403 | 404 |
+| `GET /referral/referrals/{id}/redeem-url` | 401 | 403 | 403 | 404 |
+| `GET /referral/redeem/{token}` | 404 | 404 | 404 | 404 |
+
+The 403s carry the GATE's own wording, so the gate fired rather than routing failing, and
+`rep_surface.api_allowed` declares every referral path refused to a confined rep — the declaration
+obeyed, ★ NO LOCKOUT ★, not a lockout. `/redeem/{token}` answers every persona identically, which is
+§CORE-70 still holding on a declared-public path.
+
+**§CORE-71's class is ABSENT here, and that was measured rather than assumed.** 33 requests — every
+by-id read × 11 ids including `123`, `abc`, `{referral_id}`, a url-encoded `' or 1=1--`, `%00`,
+`null`, `../../etc/passwd`, a bare-hex uuid, `URN:UUID:`-prefixed and a single space — all answered
+the byte-identical **404 `{"detail":"Referral not found."}`**. No masked 500, no 500-vs-404 shape
+oracle. `_fetch`'s `except Exception: return []` degrades a refused filter into an honest not-found,
+which is the posture six other modules had to be given.
+
+### CORE-104.2 THE CLASS — a span asked of the read and taken from the request on the write
+
+The finding came from the blast-radius question, where it always does: *what can a tenant's
+signed-in staff DO there.* `referral.router._referral_in_span` is a proper one home for "which
+referral may this caller touch" — it resolves `storeops.scope_keyset` and refuses a referral whose
+store sits outside the caller's reporting span. Three lines away, `create_referral` wrote:
+
+```python
+"store_code": body.store_code or (caller or {}).get("store_code"),
+```
+
+**THE CLASS, named rather than the instance: a span is ASKED of the READ and TAKEN FROM THE REQUEST
+on the WRITE.** A store-scoped manager refused `GET /referral/referrals/{id}` for store B could
+still CREATE a referral stamped `store_code: B` — a commission payable, an approval routed to store
+B's manager's inbox, a row counted in store B's funnel — and then could not see what they had filed,
+because the read bound correctly hid it from them. **The door is locked and the mail slot is not.**
+
+Same shape as §COMMCALC-103.4 (*a caller's PICK standing in for the server's BOUND*) and §POS-21
+(*a bound wired into the list and not into the record*), one step earlier: there the bound was wired
+into some reads and not others; here it is wired into every read and into almost no write.
+
+### CORE-104.3 THE SIBLINGS, swept before anything was written
+
+From the `ast` of the whole module tree: **62 write routes across 12 modules carried a
+request-named store into the row they create, and 59 of them consulted no span vocabulary at all.**
+The gates that WERE present ask about ROLE (`_require_manager`,
+`require_not_individual_contributor`, `require_org`) or about STATE (is the store closed), never
+about WHOSE STORE; eight routes carried no role gate either.
+
+★ **THE FIRST PASS UNDER-COUNTED BY NINETEEN, AND THE LOCK CAUGHT IT IN ITS OWN SUBJECT.** ★ A
+key-name scan that asks whether the written dict's value mentions `body` or `payload` found 26. It
+cannot see a handler that parks the request's value in a LOCAL and writes the local — §CORE-81's
+exact trap (*a request attribute parked in a local and written to a column, invisible to any
+key-name scan*), one class later. The sweep now follows a bare local ONE level to whatever it was
+assigned, scoped to its own function (§CORE-81's other lesson: a file-wide taint map in a 60k-line
+router reports a different function's names). **This was not found by reasoning about it**: moving
+`create_expense_line`'s store out of its dict literal and into a local made §D4 — *the sweep still
+sees every wired route* — go red, which is a vacuity check earning its place.
+
+### CORE-104.4 ONE HOME, DEREFERENCING AND NEVER COPYING
+
+`app/core/filing_span.py` answers *may this caller FILE a record against THIS store* and nothing
+else. What it deliberately does NOT restate:
+
+- the comparison is `core.scope.in_keyset`, the platform's canonical predicate (which is why a
+  keyset holding a store's ADDRESS as well as its code still matches);
+- the normalisation **and the refusal sentence** are `pos/store_bound`'s (§POS-21), dereferenced —
+  so a store code is spelled one way whether it is being read or written, and a manager refused a
+  store reads ONE sentence either way;
+- it does **not re-case what it stores**. How a store code is spelled is a separate open question
+  with its own known defect (a lower-case code read as a phantom store), and a second answer to it
+  here would be the very thing this change exists to forbid.
+
+**Why this is a second VERDICT and not a second COPY.** `store_bound` answers the READ. The two
+questions differ in the one place that matters: a read of a store-less record asks whether it is
+VISIBLE (POS answers yes, because 4,603 of 4,605 sales carry no store), while a write of a
+store-less record asks what store it SHOULD CARRY — a question the read never has to ask.
+
+**ONE RAISER platform-wide.** `require_filing_store` is the only place in the platform that turns
+this verdict into a 403, so two screens cannot word one refusal differently.
+
+**NEITHER POLICY ARGUMENT MAY DEFAULT.** `unnamed` states what an UNPLACEABLE write means —
+`UNNAMED_ALLOW` (today's behaviour, for a row that may legitimately belong to no store) against
+`UNNAMED_REQUIRE` (a DM's store visit is meaningless without one) — because a house default here
+would be one module's habit standing in for a ruling nobody made. `own_store` is REQUIRED because it
+is the SERVER's answer about the caller, resolved from the token and never read from the body; making
+it required is what stops the defect being rebuilt inside its own fix (§CORE-81's lesson one level
+down: ask the SERVER, not the form). Filling in the caller's own store is NOT part of that policy —
+it happens under both, because that is exactly what `body.store_code or caller.store_code` did.
+
+### CORE-104.5 ★ NO LOCKOUT ★ — proved, not asserted
+
+Four rungs, each its own check in the lock and its own test:
+
+- an UNRESTRICTED caller (`keyset is None`) is untouched and keeps whatever store it named;
+- a bounded caller keeps every store it can already SEE, so this can only refuse what the reads
+  already refuse;
+- an OMITTED store still fills in from the caller's own;
+- an EMPTY bound is deny-all and `None` is unrestricted — two facts wearing one shape, the
+  `bound-and-filter-are-two-facts` pair-shaped trap, and the one a careless `if not keyset` walks
+  straight into.
+
+### CORE-104.6 ★ HONEST LIMIT ★ — the exposure was never shown on production
+
+The exposure is **code-proved and test-proved and was NEVER demonstrated against production**,
+because proving it means WRITING a row into live books and the probe may not (the read-only promise
+is enforced by construction in `security_probe.send_guard`, and relaxing it to get a result is
+forbidden). Neither probe account can show it either way:
+
+- both `rep` accounts are confined NY LOGISTICS reps, refused at the referral door, so nothing
+  inside a referral handler is reachable for them at all;
+- the `cross_tenant` account is an UNRESTRICTED house-org admin, so for it no store is "outside my
+  span" and the refusal has nothing to bite on.
+
+Also not measurable today: that tenant holds **zero referrals**, so a leak there would look like an
+empty list regardless. **An account that is store- or market-SCOPED (not confined, not
+unrestricted) is what would make this class measurable**, and it is now a standing ask alongside the
+non-house-tenant admin.
+
+### CORE-104.7 WIRED THIS PR, and what is deliberately not
+
+**Wired (5).** `POST /referral/referrals` (`UNNAMED_ALLOW`), `POST /crm/leads` (`UNNAMED_ALLOW`),
+`POST /closing/expense` (`UNNAMED_ALLOW`), `POST /storeops/salary-advance/record`
+(`UNNAMED_ALLOW`), `POST /storevisit/visits` (`UNNAMED_REQUIRE`).
+
+The two money ledgers pass `own_store=""` **deliberately**: both have always stored NULL when no
+store was named, and filling one in would change booked money rather than merely refuse an attack.
+Referral and CRM keep their own-store fill-in, which is what their line already did.
+
+**Not wired: 54 routes across 10 modules, MEASURED not excused**, held by an `ast` RATCHET whose
+per-module counts may only go down and whose unseen module reds the build. Two are named in the pin
+as answering a different question: `hr_create_employee`'s `store_code` is an `app_users` **SCOPE
+GRANT** — a privilege fact, and wiring it to this gate would answer the wrong one — and
+`core/router.record_failure` writes a diagnostic log line, not tenant data. The rest are real debt,
+and the ratchet is what makes the next change pay them down instead of forgetting them.
+
+### CORE-104.8 LOCKED SO IT CANNOT UN-WIRE
+
+`harness_filing_span.py`, **65 checks**: the verdict's rungs including every NO-LOCKOUT one;
+totality on hostile input (a gate that raises on a hostile value is a gate that did not answer —
+§CORE-71's lesson); both policy arguments proved un-defaultable; the comparison, the normalisation
+and the refusal proved DEREFERENCED and the refusal proved un-respelled; exactly one raiser, and the
+sentence found in no third file; each wired route read as its OWN function rather than its file
+(`a-check-must-read-the-file-it-asks-about`); and **§E, the coverage half** — the whole module tree
+swept from `ast` and ratcheted per module, which is §CORE-102's lesson applied one class later: an
+allowlist cannot name a module that never started, so a module nobody has looked at reds the build
+instead of waiting for the next probe run to measure it. `--measure` prints today's debt from the
+sweep's OWN derivation, so the next reader re-pins without writing a second script.
+
+An honest limit lives IN the harness: the sweep is deliberately generous about what counts as
+"asking", so the guarantee it gives is **direction** (the count may only fall), not a claim that
+every `asks` is correct. The totals are **PINNED EXACTLY, never as a lower bound** — `harness_subject_set_lock.py` rejected
+the first draft's `>= 20` on a set derived from the code (§CORE-82.5), and rightly: a bare lower
+bound goes blind the moment the tree grows. The per-module pin and the total pin are cross-checked
+against each other, because two copies of one count is the defect this harness exists to forbid.
+
+Anti-vacuity plus six controls: a planted unasked write must be SEEN; the same route wired must read
+as ASKING; a store the SERVER resolved must NOT be counted; and all three again with the store
+parked in a LOCAL first. **Disarm-verified three ways**: un-wiring referral reds 7 checks, opening
+the gate reds 3, and the sweep ceasing to follow a local reds 4.
+
+Tests: `tests/unit/test_a_write_cannot_name_a_store_it_may_not_see.py` (15) and
+`tests/integration/test_a_write_cannot_name_a_store_it_may_not_see_endpoint.py` (12, across a
+multi-store and a single-store tenant and **two different modules**). Five of the integration cases
+were red before the code, each re-proved red afterwards by reverting its own line.
+
+★ **WHY TWO MODULES AND NOT ONE.** The first push shipped `POST /closing/expense` calling
+`scope_keyset` **without importing it** — a `NameError` on every expense line, caught by CI's
+undefined-names lock and by nothing in this PR's own tests, which exercised the referral route
+alone. A one home wired into five modules needs more than one module's route sent, or the wiring is
+a claim and not a measurement. The closing cases also moved the span question AHEAD of the category
+and amount validation, so a caller naming a store they may not see is refused before any other
+answer. ★
 
 No migration, no money moved, no permission row.
 
