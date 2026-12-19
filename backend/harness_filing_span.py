@@ -16,10 +16,16 @@ commission payable, an approval routed to store B's manager's inbox, a row in st
 and then could not see what they had filed, because the read bound correctly hid it. The door is
 locked and the mail slot is not. Same shape as §COMMCALC-103.4 and §POS-21, one step earlier.
 
-MEASURED BEFORE ANYTHING WAS FIXED, from the AST of the whole module tree: **26 write routes across
-11 modules let the request name the store on the row they create, and exactly one
-(`POST /pos/special-orders`) asked whether that store was the caller's.** Eight carried no role gate
-at all. That inventory is §E's ratchet.
+MEASURED BEFORE ANYTHING WAS FIXED, from the AST of the whole module tree: **62 write routes across
+12 modules let the request name the store on the row they create, and 59 consulted no span
+vocabulary at all.** Eight carried no role gate either. That inventory is §E's ratchet.
+
+★ A FIRST, NARROWER PASS FOUND ONLY 26, AND THIS LOCK CAUGHT ITS OWN BLIND SPOT. ★ Asking whether
+the written dict's value mentions `body` or `payload` cannot see a handler that parks the request's
+value in a LOCAL and writes the local — §CORE-81's exact trap, one class later. `_local_assignments`
+follows a bare local one level, scoped to its own function. It was not reasoned out: moving
+`create_expense_line`'s store into a local made §D4 (*the sweep still sees every wired route*) go
+red, which is a vacuity check earning its place.
 
 HONEST LIMIT, STATED IN THE CONTROL ITSELF: the exposure is code- and test-proved and was NEVER
 demonstrated against production, because proving it means WRITING a row into live books and the
@@ -37,7 +43,10 @@ WHAT IS PROVED
   §E  LOCK: ★ the COVERAGE half ★ — the whole module tree is swept and RATCHETED per module, so a
       module nobody has looked at reds the build instead of waiting for the next probe run. The
       shape §CORE-102 proved: an allowlist cannot name what never started.
-  §F  Anti-vacuity + a negative control: the sweep can go red.
+  §F  Anti-vacuity + six controls: the sweep can go red, does not over-catch a store the SERVER
+      resolved, and sees all three shapes again when the store is parked in a LOCAL first. The
+      totals are PINNED EXACTLY, never as a lower bound (§CORE-82.5, enforced by
+      `harness_subject_set_lock.py`), and the per-module pin is cross-checked against the total.
 
 Run from backend/:   python3 harness_filing_span.py
 Exit 0 = every claim holds.  Exit 1 = a caller stopped asking, or an unasked write appeared.
@@ -87,8 +96,29 @@ STORE_KEYS = ("store_code", "market")
 REQUEST_SHAPED = ("body", "payload", "store_code", "market")
 
 
+def _local_assignments(fn: ast.AST) -> dict:
+    """`name -> the source of what was assigned to it`, for plain-name locals of THIS function only.
+
+    §CORE-81's trap, one class later: a handler routinely parks the request's value in a local and
+    writes the LOCAL into the row (`_filing_store = ...` / `store_code = body.store_code`), which no
+    key-name scan can see. Scoped to the function because `commcalc/router.py` is 60k lines and a
+    file-wide taint map reports a different function's names (the fault §CORE-81 found by RUNNING
+    its own lock).
+    """
+    out = {}
+    for node in ast.walk(fn):
+        if isinstance(node, ast.Assign):
+            for target in node.targets:
+                if isinstance(target, ast.Name):
+                    out[target.id] = ast.unparse(node.value)
+        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.value:
+            out[node.target.id] = ast.unparse(node.value)
+    return out
+
+
 def _function_names_a_request_store(fn: ast.AST) -> bool:
     """Does a written dict in this function carry a request-shaped value into a store column?"""
+    locals_ = _local_assignments(fn)
     for node in ast.walk(fn):
         if not isinstance(node, ast.Dict):
             continue
@@ -96,6 +126,10 @@ def _function_names_a_request_store(fn: ast.AST) -> bool:
             if not (isinstance(key, ast.Constant) and key.value in STORE_KEYS):
                 continue
             rendered = ast.unparse(value)
+            # Follow a bare local ONE level to whatever it was assigned — enough for the shape
+            # handlers actually use, and it cannot loop.
+            if isinstance(value, ast.Name) and value.id in locals_:
+                rendered = f"{rendered} = {locals_[value.id]}"
             if any(tok in rendered for tok in REQUEST_SHAPED):
                 return True
     return False
@@ -329,7 +363,12 @@ ok(all(r["asks"] for r in wired_rows),
 # ══════════════════════════════════════════════════════════════════════════════════════════════
 section("§E  LOCK: the ratchet — a module nobody looked at reds the build")
 
-# Measured 2026-12-19 on commit 68f1f2b, AFTER the five routes above were wired. Each entry is the
+# Measured 2026-12-19 on commit 68f1f2b, AFTER the five routes above were wired, and AFTER the sweep
+# learned to follow a local (§CORE-81's trap): parking the request's value in a local before writing
+# it hid NINETEEN more routes from a key-name scan, which is why the first pin read 43/37 and the
+# honest one reads 62/54. The lock found that in its OWN subject when `create_expense_line` moved
+# its store out of the dict literal — §D4 went red rather than passing vacuously, which is the check
+# earning its place. Each entry is the
 # number of write routes in that module that still carry a request-named store WITHOUT asking any
 # span question. These may only go DOWN. An unlisted module reds §E1 rather than passing silently —
 # the §CORE-102 shape: an allowlist cannot name a module that never started.
@@ -343,14 +382,14 @@ section("§E  LOCK: the ratchet — a module nobody looked at reds the build")
 #     the next change pay them down instead of forgetting them.
 RATCHET = {
     "asset": 2,
-    "closing": 6,
-    "commcalc": 4,
+    "closing": 10,
+    "commcalc": 11,
     "core": 3,
     "helpdesk": 1,
     "hr": 1,
-    "pos": 4,
-    "storeops": 9,
-    "storevisit": 1,
+    "pos": 6,
+    "storeops": 12,
+    "storevisit": 2,
     "vision": 6,
 }
 
@@ -381,11 +420,21 @@ ok(set(RATCHET) == set(measured),
 section("§F  the sweep can see, and the sweep can go red")
 
 ok(os.path.isdir(MODULES), "F1 the module tree is where the sweep looks")
-ok(len(swept) >= 20,
-   f"F2 the sweep still finds the population it was built for (found {len(swept)}) — a sweep that "
-   f"finds nothing passes every later check vacuously")
-ok(sum(measured.values()) >= 1,
-   "F3 the ratchet is measuring a real, non-empty debt")
+# PINNED EXACTLY, never a lower bound (§CORE-82.5: a bare `>=` on a set derived from the code goes
+# blind the moment the code grows). This counts every write route carrying a request-named store,
+# ASKING OR NOT, so it moves when a write route is added or removed anywhere — re-measure with
+# `--measure`, satisfy yourself the new route is accounted for, and re-pin BOTH numbers.
+SWEPT_TOTAL = 62
+UNASKED_TOTAL = 54
+ok(len(swept) == SWEPT_TOTAL,
+   f"F2 the sweep sees exactly the population it was pinned against (found {len(swept)}, pinned "
+   f"{SWEPT_TOTAL}) — re-measure with --measure and re-pin, having checked the new route")
+ok(sum(measured.values()) == UNASKED_TOTAL,
+   f"F3 the unasked debt is exactly as pinned (found {sum(measured.values())}, pinned "
+   f"{UNASKED_TOTAL}) — it must agree with the per-module ratchet above")
+ok(sum(RATCHET.values()) == UNASKED_TOTAL,
+   "F3b the per-module pin and the total pin cannot disagree — two copies of one count is the very "
+   "defect this harness exists to forbid")
 
 # The negative control: a planted route that names a request store and asks nothing MUST be seen.
 PLANTED = '''
@@ -417,6 +466,34 @@ def server_write(authorization: str = Header(default="")):
 server_fn = next(n for n in ast.walk(ast.parse(SERVER_NAMED)) if isinstance(n, ast.FunctionDef))
 ok(not _function_names_a_request_store(server_fn),
    "F6 over-catch control: a store the SERVER resolved is not counted as a request-named one")
+
+# ★ The pass that found a route hiding in its own subject: a store parked in a LOCAL first. ★
+PARKED = '''
+@router.post("/parked")
+def parked_write(body: dict, authorization: str = Header(default="")):
+    chosen = body.get("store_code")
+    row = {"org_id": org_id, "store_code": chosen}
+    return sb().table("whatever").insert(row).execute()
+'''
+parked_fn = next(n for n in ast.walk(ast.parse(PARKED)) if isinstance(n, ast.FunctionDef))
+ok(_function_names_a_request_store(parked_fn),
+   "F7 a request store PARKED IN A LOCAL before it is written is still SEEN (§CORE-81's trap)")
+
+PARKED_SERVER = PARKED.replace('body.get("store_code")',
+                               'caller_store_from_token(authorization)')
+parked_server_fn = next(n for n in ast.walk(ast.parse(PARKED_SERVER))
+                        if isinstance(n, ast.FunctionDef))
+ok(not _function_names_a_request_store(parked_server_fn),
+   "F8 over-catch control: a local assigned from the SERVER is still not counted")
+
+PARKED_ASKED = PARKED.replace('body.get("store_code")',
+                              'require_filing_store(scope_keyset(authorization, org_id), '
+                              'body.get("store_code"), own_store="", unnamed=UNNAMED_ALLOW)')
+parked_asked_fn = next(n for n in ast.walk(ast.parse(PARKED_ASKED))
+                       if isinstance(n, ast.FunctionDef))
+ok(_function_names_a_request_store(parked_asked_fn)
+   and any(tok in ast.unparse(parked_asked_fn) for tok in SPAN_TOKENS),
+   "F9 the same route, wired through a local, is seen AND reads as asking")
 
 
 print("\n" + "=" * 78)

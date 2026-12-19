@@ -12269,6 +12269,9 @@ def create_expense_line(payload: CreateExpenseLineIn, org_id: str = ORG_ID, auth
     rep's own closing submission — closing_row_id stays NULL). The rep-submit-flow path (categorized
     lines attached to a fresh daily_closing row) is handled inline inside POST /closing/row instead —
     see `_insert_expense_lines` below, which this endpoint also uses."""
+    # Lazily imported, the way every other span-asking function in this file does it (the storeops
+    # router is a heavy import and a module-level one would be circular).
+    from app.modules.storeops.router import scope_keyset
     require_org(org_id)
     close_date = _date(payload.close_date)
     if not close_date:
@@ -12282,19 +12285,22 @@ def create_expense_line(payload: CreateExpenseLineIn, org_id: str = ORG_ID, auth
                                           _store_open.open_index(client, org_id))
     if _closed_why:
         raise HTTPException(409, _closed_why)
+    # ★ §CORE-104 ★ A store expense line lands in that store's P&L, and until 2026-12-19 the store
+    # came from the request body with nothing asking whether it was the caller's. Asked HERE, ahead
+    # of the category and amount validation, so a caller naming a store they may not see is refused
+    # before any other answer. `own_store` is deliberately EMPTY: this table has always stored NULL
+    # when no store was named, and filling one in would change booked money rather than merely
+    # refuse an attack.
+    _filing_store = _filing.require_filing_store(
+        scope_keyset(authorization, org_id), payload.store_code,
+        own_store="", unnamed=_filing.UNNAMED_ALLOW) or None
     # _validate_expense_line is a shared dict-based helper (also called with nested rows from
     # create_row); hand it the line fields as a plain dict so its `.get()` reads still work.
     clean = _validate_expense_line(client, org_id, {
         "category_id": payload.category_id, "amount": payload.amount, "description": payload.description,
         "employee_id": payload.employee_id, "employee_name": payload.employee_name})
-    # ★ §CORE-104 ★ A store expense line lands in that store's P&L, and until 2026-12-19 the store
-    # came from the request body with nothing asking whether it was the caller's. `own_store` is
-    # deliberately EMPTY: this table has always stored NULL when no store was named, and filling one
-    # in would change booked money rather than merely refuse an attack.
     row = {"org_id": org_id,
-           "store_code": _filing.require_filing_store(
-               scope_keyset(authorization, org_id), payload.store_code,
-               own_store="", unnamed=_filing.UNNAMED_ALLOW) or None,
+           "store_code": _filing_store,
            "close_date": close_date, "closing_row_id": (payload.closing_row_id or "").strip() or None,
            "status": "pending",
            "created_by": _acting.audited_actor_label(claimed=payload.created_by),

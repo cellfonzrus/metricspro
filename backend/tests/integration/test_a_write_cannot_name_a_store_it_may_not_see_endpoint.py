@@ -126,3 +126,70 @@ def test_C1_a_deny_all_scope_cannot_file_against_a_named_store(referral_wired, a
     _scoped(monkeypatch, set())
     res = _create(api_client, HOUSE, MINE)
     assert res.status_code == 403 and REFUSAL in res.text
+
+
+# ── §D. A SECOND WIRED ROUTE, IN ANOTHER MODULE ────────────────────────────────────────────────
+# Why this section exists: §A–§C exercise the referral route alone, and the first push of this change
+# shipped `POST /closing/expense` calling `scope_keyset` WITHOUT importing it — a NameError on every
+# expense line, caught by CI's undefined-names lock and by nothing here. A one home wired into five
+# modules needs more than one module's route exercised, or the wiring is a claim and not a
+# measurement.
+CLOSED_DAY = "2026-12-16"
+EXPENSE = "/api/v1/closing/expense"
+# A real uuid: `closing_expense_category.id` is a uuid column, and a double minting "cat-1" would
+# prove the gate against an id the database could never hold (§CORE-71.5b).
+CATEGORY = "aa000000-0000-4000-8000-000000000001"
+
+
+@pytest.fixture
+def closing_wired(monkeypatch, fake_supabase, api_client):
+    monkeypatch.setattr("app.modules.closing.router.get_supabase", lambda: fake_supabase)
+    fake_supabase.seed("storeops.stores", [
+        {"id": f"h-{MINE}", "org_id": HOUSE, "store_code": MINE,
+         "address": f"{MINE} Main St", "market": "NYC", "is_active": True},
+        {"id": f"h-{THEIRS}", "org_id": HOUSE, "store_code": THEIRS,
+         "address": f"{THEIRS} Main St", "market": "NYC", "is_active": True},
+    ])
+    fake_supabase.seed("commcalc.closing_expense_category", [
+        {"id": CATEGORY, "org_id": HOUSE, "name": "Cleaning", "is_active": True},
+    ])
+    for table in ("commcalc.store_mapping", "commcalc.store_aliases", "commcalc.daily_closing",
+                  "commcalc.closing_expense", "commcalc.closing_attempt",
+                  "storeops.tenants", "storeops.employees"):
+        fake_supabase.seed(table, [])
+    return api_client
+
+
+def _expense(client, store_code):
+    return client.post(f"{EXPENSE}?org_id={HOUSE}", json={
+        "close_date": CLOSED_DAY, "store_code": store_code, "amount": 25.0,
+        "description": "Cleaning", "category_id": CATEGORY})
+
+
+def _closing_scoped(monkeypatch, keys):
+    monkeypatch.setattr("app.modules.storeops.router.scope_keyset",
+                        lambda *a, **k: set(keys) if keys is not None else None)
+
+
+def test_D1_an_expense_line_cannot_be_filed_against_another_store(closing_wired, monkeypatch):
+    """A store expense line lands in that store's P&L, so naming a store you cannot see is the
+    money-shaped form of the same defect."""
+    _closing_scoped(monkeypatch, {MINE})
+    res = _expense(closing_wired, THEIRS)
+    assert res.status_code == 403, f"{res.status_code} {res.text[:300]}"
+    assert REFUSAL in res.text
+
+
+def test_D2_the_callers_own_store_still_files(closing_wired, monkeypatch):
+    """★ NO LOCKOUT ★ — and the regression for the NameError: a 500 here fails this case."""
+    _closing_scoped(monkeypatch, {MINE})
+    res = _expense(closing_wired, MINE)
+    assert res.status_code != 500, f"500 — the route raised: {res.text[:300]}"
+    assert res.status_code == 200, f"{res.status_code} {res.text[:300]}"
+
+
+def test_D3_an_unrestricted_caller_may_still_file_for_any_store(closing_wired, monkeypatch):
+    _closing_scoped(monkeypatch, None)
+    res = _expense(closing_wired, THEIRS)
+    assert res.status_code != 500, f"500 — the route raised: {res.text[:300]}"
+    assert res.status_code == 200, f"{res.status_code} {res.text[:300]}"
