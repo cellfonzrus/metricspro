@@ -70217,6 +70217,24 @@ block on her targets pages is empty.
 two answers, and published as `scope.rep_unmatched` so a page branches on a fact rather than parsing
 a sentence.
 
+★ **AND THE SENTENCE STATES THE FACT WITHOUT ASSERTING THE CAUSE** ★ — found by measuring WHO it
+would reach, which is the step that turns a plausible notice into an honest one. Over all four
+tenants for December 2026, **19 of 36 house self logins and 16 of 32 LuxeLink ones** match none of
+the period's feed names — but only **7 and 4** of them have any plausible near-spelling in that feed
+at all (`Sumay Tasnim` / `Tasnim, Sumaya`, `Kashif` / `Kashif Mehmood`, `moza ali` / `Ali, Moaz`).
+The rest simply made no sales that month, and `mine_names` cannot tell those two apart: its answer is
+"names were on offer and none is yours", which is true either way. So "ask an admin to merge your name
+spellings" was wrong for about two thirds of its readers and sent them to the wrong screen. The
+wording now states what is true and makes the remedy CONDITIONAL on the one thing the reader knows
+and the server does not — whether they sold anything. The near-match that WOULD identify a real
+misspelling is a GUESS, and a name key built for a join is not an identity (§CORE-33.5a).
+
+**THE BROWSER HELD TWO MORE COPIES.** `commcalc/targets/my` printed a hardcoded copy of the sentence
+BESIDE the server's own `setup_hint` — the same fact twice, the page's copy asserting the cause — and
+now reads the server's words; §E of the lock fails the build if any targets page grows that sentence
+again. The remaining occurrence is `/my/targets`, a DIFFERENT endpoint whose payload serves no
+sentence and whose own wording asserts nothing false; recorded here rather than blanked.
+
 ### CORE-103.5 MEASURED LIVE AFTER THE FIX, all four tenants
 
 An administrator is **byte-identical** on every one (house: 29 store options / 4 markets / 37 reps /
