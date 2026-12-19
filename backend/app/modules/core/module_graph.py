@@ -2598,6 +2598,34 @@ FACTS: dict[str, dict] = {
             'app/modules/storevisit/router.py': ('_cscope',),
         },
     },
+    'offerable_options': {
+        # §CORE-103, owner report 2026-12-19. A PICK-LIST IS A STATEMENT ABOUT WHAT THE CALLER MAY
+        # REACH, so it is bounded by the SAME bound that bounds the rows — and that narrowing had
+        # FIVE private copies of which exactly ONE was applied. `GET /core/filter-options` resolved
+        # the caller's bound and handed it to `managers` alone (§CORE-86) while `stores`, `markets`
+        # and `reps` stayed org-wide; the Daily Targets summary narrowed its REP options through
+        # `payout_audience.mine_names` and built its store and market options from the whole roster;
+        # the Accessory Target Allocation plan applied the bound AFTER accumulating its market
+        # options. Measured on production as two self-scoped Boost reps: rows narrowed to 5 and 1
+        # store, pickers offering all 29 and all 4 markets.
+        #
+        # This home OWNS the APPLICATION of a bound to an option list and NOTHING ELSE: the
+        # intersection itself is `manager_filter.narrow_to_bound`, dereferenced, so there is no
+        # second answer to "is this key inside this bound" and no second fold of a store spelling.
+        "question": 'Which filter OPTIONS may this caller be offered?',
+        "homes": ('app/core/offerable_options.py',),
+        "index": ('CORE-103',),
+        "locks": ('harness_offerable_options.py',),
+        # Hand-written, NOT blessed: `--bless` strips the prose from every fact in this file.
+        "callers": {
+            # The shared option source behind every adopter of <StandardFilterBar>. Bounds its
+            # stores, markets and reps here so no adopter has to remember to.
+            'app/modules/core/router.py': ('_oo',),
+            # The three targets surfaces the owner reported, plus the Accessory Target Allocation
+            # plan, whose market options were accumulated over the roster before its bound landed.
+            'app/modules/commcalc/router.py': ('_offerable',),
+        },
+    },
     'manager_filter': {
         # §CORE-86, owner directive 2026-12-14. DM, market manager and regional manager are ONE
         # control, because a role's NAME has never decided anything here — the ASSIGNMENT does. The
@@ -2618,6 +2646,10 @@ FACTS: dict[str, dict] = {
             # purpose: both browser bars read the served options rather than asking again, so
             # there is no second answer to "who are this caller's managers".
             'app/modules/core/router.py': ('_mf',),
+            # §CORE-103 (2026-12-19): the option-bounding home dereferences `narrow_to_bound` and
+            # `fold_key` rather than folding a bound of its own — which is precisely what makes it
+            # an application of this fact and not a second copy of it.
+            'app/core/offerable_options.py': ('fold_key', 'narrow_to_bound'),
         },
     },
     'helpdesk_ticket_identity': {

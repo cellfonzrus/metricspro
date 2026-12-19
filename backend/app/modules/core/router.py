@@ -3536,26 +3536,36 @@ def filter_options(org_id: str = ORG_ID, include_inactive: bool = False,
 
     # 3) reps/employees — the org roster (storeops.employees) ∪ app_users; 'First Last' + email sublabel.
     reps: dict[str, str] = {}   # name → email (first non-empty wins)
+    # WHOSE PERSON EACH OPTION IS (§CORE-103). The rep list is narrowed to the people this caller may
+    # read, and a NAME cannot be placed against a people bound — that bound is a set of employee_ids.
+    # So each option keeps the employee_id its row carried; an option no row could place is not shown
+    # to be inside the bound and is therefore not offered to a bounded caller (it is still offered,
+    # unchanged, to an unbounded one). Reported in `unplaceable_people` rather than dropped silently.
+    rep_eids: dict[str, str] = {}
     try:
         for e in (client.schema("storeops").table("employees")
-                  .select("name,email,is_active").eq("org_id", org_id)
+                  .select("name,email,employee_id,is_active").eq("org_id", org_id)
                   .limit(10000).execute().data or []):
             if not include_inactive and not _rv.is_active(e):
                 continue        # a terminated person is not something to filter a report by
             nm = (e.get("name") or "").strip()
             if nm and nm not in reps:
                 reps[nm] = (e.get("email") or "").strip()
+            if nm and (e.get("employee_id") or "").strip():
+                rep_eids.setdefault(nm, str(e["employee_id"]).strip())
     except Exception:
         pass
     try:
         for u in (client.schema("storeops").table("app_users")
-                  .select("full_name,email,is_active").eq("org_id", org_id)
+                  .select("full_name,email,employee_id,is_active").eq("org_id", org_id)
                   .limit(10000).execute().data or []):
             if not include_inactive and not _rv.is_active(u):
                 continue        # a disabled login is not a rep either
             nm = (u.get("full_name") or "").strip()
             if nm and nm not in reps:
                 reps[nm] = (u.get("email") or "").strip()
+            if nm and (u.get("employee_id") or "").strip():
+                rep_eids.setdefault(nm, str(u["employee_id"]).strip())
     except Exception:
         pass
 
@@ -3612,22 +3622,46 @@ def filter_options(org_id: str = ORG_ID, include_inactive: bool = False,
                       if _fold(o.get("store")) in active_keys
                       or _fold(o.get("store")) not in inactive_keys]
     rep_list = [
-        ({"id": nm, "label": nm, "sublabel": em} if em else {"id": nm, "label": nm})
+        ({"id": nm, "label": nm, "sublabel": em, "employee_id": rep_eids.get(nm, "")}
+         if em else {"id": nm, "label": nm, "employee_id": rep_eids.get(nm, "")})
         for nm, em in sorted(reps.items(), key=lambda kv: kv[0].lower())
     ]
-    # THE MANAGERS, BOUNDED. `scope_keyset` is the one home for "which stores did the SERVER decide
-    # this caller may read" (None = unbounded, e.g. an administrator; an EMPTY set is exhaustive and
-    # means nothing — never read for truthiness, see [[bound-and-filter-are-two-facts]]). Best
-    # effort, like every other source here: if the bound cannot be resolved the control is simply
-    # not offered, which refuses rather than guesses.
+    # ── EVERY LIST IS BOUNDED, NOT JUST THE MANAGERS (owner report 2026-12-19, index §CORE-103) ───
+    # `scope_keyset` is the one home for "which stores did the SERVER decide this caller may read"
+    # (None = unbounded, e.g. an administrator; an EMPTY set is exhaustive and means nothing — never
+    # read for truthiness, see [[bound-and-filter-are-two-facts]]). It was resolved HERE and handed
+    # to the `managers` list ALONE when that control shipped (§CORE-86), while `stores`, `markets`
+    # and `reps` — the three controls every adopter of the shared bar has always rendered — stayed
+    # org-wide. Measured on production 2026-12-19 as two self-scoped Boost reps: their report rows
+    # were correctly narrowed to 5 and 1 store while the store picker beside those rows offered all
+    # 29 house stores and all 4 markets, which is what the owner read as "they were able to see all
+    # stores". The narrowing is NOT re-derived here — `core.offerable_options` dereferences
+    # `manager_filter.narrow_to_bound`, the same intersection the manager entries already use.
+    #
+    # Best effort, like every other source here: a bound that cannot be resolved leaves the lists as
+    # the tenant's, which is exactly today's behaviour, and the managers control is simply not
+    # offered. It never 500s a page.
     managers: dict = {"managers": [], "unreached_stores": [], "note": ""}
+    bound = None
+    people_bound = None
     try:
         from app.modules.storeops.router import scope_keyset as _scope_keyset
+        from app.modules.storeops.router import schedule_emp_ids as _schedule_emp_ids
         from app.core import manager_filter as _mf
+        from app.core import offerable_options as _oo
         bound = _scope_keyset(authorization, org_id)
         managers = _mf.manager_coverage(client, org_id, bound_store_keys=bound)
+        # WHICH PEOPLE, from the one wiring point for that question — never a second derivation off
+        # the store bound, because "whose stores reach me" and "whose rows are mine" are two facts
+        # and a self-scoped rep's answers differ (every store they worked; themselves alone).
+        people_bound = _schedule_emp_ids(authorization, org_id)
+        store_list = _oo.offerable_store_options(store_list, bound)
+        market_list = _oo.offerable_market_options(market_list, store_list, bound)
+        rep_list = _oo.offerable_person_options(
+            rep_list, None if people_bound is None else
+            {nm for nm, eid in rep_eids.items() if eid in people_bound})
     except Exception as e:                      # pragma: no cover - options never blank a page
-        print(f"WARN core filter_options manager coverage failed: {e}")
+        print(f"WARN core filter_options bounded option lists failed: {e}")
     return {"stores": store_list, "markets": market_list, "reps": rep_list,
             "managers": managers["managers"],
             "managers_note": managers["note"],
@@ -3636,7 +3670,15 @@ def filter_options(org_id: str = ORG_ID, include_inactive: bool = False,
             # One per STORE, not per spelling: a store reaches here under both its code and its
             # address, and "2 inactive hidden" for one closed store is a lie of its own.
             "inactive_hidden": 0 if include_inactive else
-            sum(1 for ks in inactive_rows if not (ks & active_keys))}
+            sum(1 for ks in inactive_rows if not (ks & active_keys)),
+            # WHAT THE BOUND DID, said plainly, so a surface can tell "you may see one store" from
+            # "the option source broke" — the pair [[bound-and-filter-are-two-facts]] keeps apart.
+            "scope": {"restricted": bound is not None,
+                      "people_restricted": people_bound is not None,
+                      # A person no roster row could place against an employee_id. Offered to an
+                      # unbounded caller, not offered to a bounded one, and COUNTED either way
+                      # rather than disappearing without a word (owner directive 2026-10-30).
+                      "unplaceable_people": sum(1 for nm in reps if not rep_eids.get(nm))}}
 
 
 # ── Grant universe + scope diagnostic (2026-08-03 reporting-vs-scheduling scope split) ───────────

@@ -1980,6 +1980,12 @@ on:
       # to the very thing they guard would otherwise skip them (§13e).
       - "backend/harness_manager_filter.py"
       - "backend/app/core/manager_filter.py"
+      # index §CORE-103 — a picker offers only what the caller's bound reaches. The home, its lock
+      # and the lock's ratchet pin all sit outside the app/** globs above (the pin is a .txt), so a
+      # change to the very thing they guard would otherwise skip them (§13e).
+      - "backend/harness_offerable_options.py"
+      - "backend/harness_offerable_options_pin.txt"
+      - "backend/app/core/offerable_options.py"
       - "frontend/prove_manager_filter.mjs"
       - "frontend/src/lib/manager-filter.ts"
       - "database/migrations/1139_user_ui_pref.sql"
@@ -3117,6 +3123,11 @@ jobs:
       - name: Run the manager-filter lock
         working-directory: backend
         run: python3 harness_manager_filter.py | tail -30 | tee -a "$GITHUB_STEP_SUMMARY"
+      # §CORE-103 — every filter OPTION list is bounded like its rows. Runs in this job rather than
+      # a job of its own because it guards the same shared filter bar and shares the checkout.
+      - name: Run the offerable-options lock
+        working-directory: backend
+        run: python3 harness_offerable_options.py | tail -30 | tee -a "$GITHUB_STEP_SUMMARY"
 
   nav-accent-proof:
     name: Sidebar colour proof (one palette, dereferenced, and every row readable)

@@ -1,0 +1,17 @@
+# §CORE-103 RATCHET — per-module count of route/handler functions that COMPOSE a filter option list
+# (a dict literal carrying both `stores` and `markets`) WITHOUT asking `core.offerable_options`.
+#
+# BASELINE MEASURED 2026-12-19 on this branch, after the four surfaces the owner reported were wired.
+# A module absent from this file REDS the build (F1) — §CORE-102's lesson is that an allowlist cannot
+# name a module that never started. A count may only go DOWN (F2). A pin that has gone stale because
+# a count fell must be re-pinned (F3).
+#
+# HONEST LIMIT, as the harness itself states: the sweep cannot know whether a given option list is
+# ever served to a BOUNDED caller, so an admin-only universe (a grant picker, a config editor) counts
+# here too. This guarantees DIRECTION, not completeness.
+account=1
+asset=1
+closing=3
+commcalc=24
+core=1
+payables=1

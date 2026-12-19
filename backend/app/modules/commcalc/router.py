@@ -22,6 +22,7 @@ from app.core import import_batches as _import_batches   # DDIA Phase 1 idempote
 from app.core import column_tolerant as _ct    # 2026-09-22 — ANY-SUBSET column reads, the one reading rule (index §4b.1)
 # THE one home of "a status line that must fit a column keeps its ends" (found 2026-10-27).
 from app.core import status_detail as _status_detail
+from app.core import offerable_options as _offerable   # §CORE-103 one home — a picker offers only what the caller's bound reaches
 from app.modules.commcalc import sweep_due as _sweep_due   # THE one "is this sweep due, and why" (index §COMMCALC-45)
 from app.modules.core import portal_secret as _psec   # 2026-10-12 — THE registry of which stored columns hold a credential (index §CORE-03; pure)
 from app.modules.commcalc import prospect_feed_tally as _pft   # 2026-10-16 — THE per-feed,
@@ -35532,10 +35533,7 @@ def get_target_calendar(
     # to them. The rep-merge screen is what fixes it, so the hint points there by name.
     result['rep_unmatched'] = bool(_unmatched)
     if _unmatched:
-        result['setup_hint'] = list(result.get('setup_hint') or []) + [
-            "We could not match your name to this store's sales or schedule rows, so your own "
-            "figures cannot be shown. Ask an admin to merge your name spellings in "
-            "**Merge duplicate reps**."]
+        result['setup_hint'] = list(result.get('setup_hint') or []) + [REP_UNMATCHED_HINT]
     _g = str(grain or '').strip().lower()
     if _g:
         if _g not in targets_engine.GRAINS:
@@ -35768,6 +35766,24 @@ NO_OWN_STORE_HINT = ("No store is assigned to you for this period, so there is n
                      "Visibility follows where you were scheduled and where you clocked in — ask "
                      "your manager to put you on the schedule.")
 
+# THE OTHER WAY A SELF-SCOPED REP'S PAGE COMES BACK EMPTY, and the second half of the owner's
+# 2026-12-19 report (index §CORE-103): the rep is placed in a store perfectly well, somebody sold or
+# worked there, and NONE of those name spellings folds to theirs — so their own figures cannot be
+# selected and every per-rep block is empty. Measured on production that day: one Boost rep's login
+# is spelled "Sumay Tasnim" and the sales feed spells her "Tasnim, Sumaya", one letter apart, so she
+# matched nothing on any targets surface.
+#
+# `payout_audience.mine_names` HAS ALWAYS ANSWERED THIS — its second return value is named
+# `unmatched_self` and its docstring calls it "the LOCKOUT state, reported rather than rendered as an
+# empty page". `get_target_calendar` surfaced it; `get_targets_summary` assigned it to `_` and threw
+# it away, and `get_action_plan` never asked for it at all. So two of the three targets screens
+# rendered a silent blank for a state the platform could already name — one surface fixed and its
+# siblings not (owner directive 2026-09-20). ONE WORDING, read by all three, because three copies of
+# a sentence are three things to update when the rep-merge screen is renamed.
+REP_UNMATCHED_HINT = ("We could not match your name to this store's sales or schedule rows, so your "
+                      "own figures cannot be shown. Ask an admin to merge your name spellings in "
+                      "**Merge duplicate reps**.")
+
 
 def _as_filter_list(val):
     """Normalize a repeated-query-param filter into a list of non-blank, stripped strings. Tolerates
@@ -35900,8 +35916,15 @@ async def get_targets_summary(period: str, today: str = "", include_untargeted: 
     # ── RULE FIVE filter OPTIONS (pick-don't-type over real data), computed from the FULL roster universe so
     #    a selection can always be changed. Store value = store_code (label = address); market = store market;
     #    rep = canonical rep name present in the period's actuals.
+    # `market` is carried on each store option (additive) because the MARKET picker is derived from
+    # the stores that survived the caller's bound (§CORE-103) — an option that does not say which
+    # area it is in cannot place itself, and the market list then empties for a rep who plainly has
+    # stores. `also_known_as` carries the address so the bound, which names a store by code OR by
+    # address, can bind this option under either spelling.
     store_opts = [{'value': str(s.get('store_code') or '').strip(),
-                   'label': str(s.get('address') or s.get('store_code') or '').strip()}
+                   'label': str(s.get('address') or s.get('store_code') or '').strip(),
+                   'market': str(s.get('market') or '').strip(),
+                   'also_known_as': [str(s.get('address') or '').strip()]}
                   for s in roster if str(s.get('store_code') or '').strip()]
     # §13c enumeration doctrine (owner 2026-09-04, B-1115/LI class): the full canonical vocabulary
     # ∪ the roster's stamps — normally identical (every canonical market has a store), pinned so the
@@ -35926,7 +35949,20 @@ async def get_targets_summary(period: str, today: str = "", include_untargeted: 
     # a roster of colleagues handed to whoever asks, it defeats the owner's own ask ("only the person
     # who is logged in"), and it is exactly where somebody would read a name to feed back into the
     # `rep=` parameter. Narrowed through the same one home. Flagged by the security pass.
-    rep_opts, _ = _pa.mine_names(rep_opts, _sum_rep_keys, canon=_sum_canon_fn)
+    rep_opts, _sum_unmatched = _pa.mine_names(rep_opts, _sum_rep_keys, canon=_sum_canon_fn)
+    # ── AND THE OTHER TWO DIMENSIONS (owner report 2026-12-19, index §CORE-103) ───────────────────
+    # The rep options above have been narrowed through the one home since §COMMCALC-121's own
+    # security pass. The STORE and MARKET options beside them were still built from the FULL roster
+    # universe — the comment that said so ("so a selection can always be changed") is true of an
+    # administrator and false of a rep, for whom it is a list of other people's stores. Measured on
+    # production 2026-12-19 as two self-scoped Boost reps: 5 and 1 store in `stores`, 29 stores and
+    # 4 markets in this picker. `ks` is resolved below for the ROWS; it is resolved HERE, once, and
+    # both the rows and the pickers read that one answer, so the two cannot disagree about which
+    # stores this caller reaches. The narrowing itself is `core.offerable_options`, which
+    # dereferences `manager_filter.narrow_to_bound` and copies nothing.
+    ks, no_self_store, is_self = _caller_store_keyset(authorization, org_id, cperiod, str(today or ''))
+    store_opts = _offerable.offerable_store_options(store_opts, ks)
+    market_opts = _offerable.offerable_market_options(market_opts, store_opts, ks)
     filters = {'stores': store_opts, 'markets': market_opts, 'reps': rep_opts}
 
     # Same selections as before for every real input (list / single value / None); routed through
@@ -36107,7 +36143,9 @@ async def get_targets_summary(period: str, today: str = "", include_untargeted: 
     # inside the one home, and the 2026-08-08 invariant with it: 🔴 a self caller is NEVER
     # unrestricted, because `None` is this line's UNRESTRICTED sentinel. A rep we can place in no
     # store sees zero stores and gets the explicit setup_hint below, never a silent blank page.
-    ks, no_self_store, is_self = _caller_store_keyset(authorization, org_id, cperiod, str(today or ''))
+    # `ks` / `no_self_store` / `is_self` were resolved ONCE with the filter OPTIONS above (§CORE-103)
+    # — a second `_caller_store_keyset` call here would be a second answer to the question this
+    # endpoint has already asked, and the pickers and the rows must narrow by the same one.
     if ks is not None:
         out = [s for s in out if in_keyset(ks, s.get('store_code'), s.get('address'))]
     # Config-required conditions surfaced as an EXPLICIT setup hint so the page can show a "configure X"
@@ -36125,6 +36163,13 @@ async def get_targets_summary(period: str, today: str = "", include_untargeted: 
         # skipped. ONE WORDING for all three screens: it no longer blames the login pin, which is
         # not what visibility is read from (§COMMCALC-121).
         setup_hint.append(NO_OWN_STORE_HINT)
+    elif _sum_unmatched:
+        # THE LOCKOUT CASE, no longer silent (§CORE-103). This rep HAS a store; what they do not have
+        # is a name the period's rows can be selected under, so every per-rep figure on this page is
+        # empty for a reason the page could already name and did not. Ranked above the two tenant
+        # hints below for the same reason `no_self_store` is: nothing is wrong with the tenant's
+        # targets or its store matching, so saying so would send the reader to the wrong screen.
+        setup_hint.append(REP_UNMATCHED_HINT)
     elif not tgt_by_code and not store_rows:
         setup_hint.append("No store roster or targets for this tenant yet — add your stores (Store Admin) "
                           "and set monthly targets in Target Settings for this month.")
@@ -36186,6 +36231,11 @@ async def get_targets_summary(period: str, today: str = "", include_untargeted: 
         # ADDITIVE: a self rep the system cannot place in any store. Lets a page distinguish "you
         # have no store yet" from "your store has no targets" without parsing the hint text.
         'no_store_assigned': bool(no_self_store),
+        # ADDITIVE, and the sibling of the line above (§CORE-103): this viewer is a real identifiable
+        # person who HAS a store, and none of the period's name spellings folds to theirs. A page
+        # reads it to tell "your store has no targets" from "we cannot find your rows", without
+        # parsing the hint text.
+        'rep_unmatched': bool(_sum_unmatched),
         'stores_in_scope': len(out),
         'is_multi_store': len(out) > 1,        # the DM/area case the collective view is for
         'can_edit_targets': bool(can_edit_targets),
@@ -36301,15 +36351,31 @@ def get_accessory_target_plan(period: str, today: str = "",
     # ── Market filter FIRST: it decides which stores the report (and therefore the company goal) is
     #    about. The store multi-select is applied downstream, as the SELECTION the goal is split over.
     want_markets = {str(m).strip().lower() for m in (markets or ()) if str(m or '').strip()}
-    src, market_opts = [], set()
+    # WHICH STORES THIS CALLER MAY READ, resolved BEFORE the option lists are composed (owner report
+    # 2026-12-19, index §CORE-103). It used to be resolved AFTER this loop and applied to `src`
+    # alone, so the STORE options narrowed with the rows while the MARKET options were accumulated
+    # over the whole roster — a picker offering an area whose every store had been taken away. The
+    # store options cannot be derived from `src` here, because `src` has also had the reader's OWN
+    # market selection applied and a picker that narrows to what is already picked cannot be changed;
+    # so the bound is applied to the ROSTER and the selection downstream of it.
+    from app.modules.storeops.router import scope_keyset
+    ks = scope_keyset(authorization, org_id)
+    src, market_opts, bound_store_opts = [], set(), []
     for s in roster:
         code = str(s.get('store_code') or '').strip()
         if not code:
             continue
         cu = code.upper()
+        if not _offerable.store_is_offerable(
+                {'store_code': code, 'also_known_as': [s.get('address')]}, ks):
+            continue            # outside this caller's span: neither a row nor an option
         mkt = str(s.get('market') or '').strip()
         if mkt:
             market_opts.add(mkt)
+        # THE OPTION LIST IS THE BOUND, NEVER THE SELECTION. Collected before the reader's own market
+        # pick is applied, so ticking a market does not empty the store picker they would use to
+        # untick it — the rows below are what the selection narrows (§CORE-103).
+        bound_store_opts.append({'value': code, 'label': s.get('address') or code})
         if want_markets and mkt.lower() not in want_markets:
             continue
         tr = trend_by_code.get(cu, {})
@@ -36334,11 +36400,9 @@ def get_accessory_target_plan(period: str, today: str = "",
         })
 
     # RBAC span: a manager plans only their own stores. Applied to the WINDOW, so the goal they see is
-    # the goal over the stores they can act on (the same posture `get_targets` takes).
-    from app.modules.storeops.router import scope_keyset, in_keyset
-    ks = scope_keyset(authorization, org_id)
-    if ks is not None:
-        src = [r for r in src if in_keyset(ks, r.get('store_code'), r.get('address'))]
+    # the goal over the stores they can act on (the same posture `get_targets` takes). `ks` was
+    # resolved with the option lists above (§CORE-103) and every row in `src` has already passed it,
+    # so this is the SAME one answer re-stated, never a second resolution.
 
     selected = [str(s).strip() for s in (stores or ()) if str(s or '').strip()]
     # The multi-select sends either a store_code or an address (RULE FIVE accepts both); resolve each
@@ -36362,8 +36426,7 @@ def get_accessory_target_plan(period: str, today: str = "",
                        for k in _accplan.GOAL_MODES],
         'goal_bases': [{'value': k, 'label': _accplan.GOAL_BASIS_LABELS[k]}
                        for k in _accplan.GOAL_BASES],
-        'filters': {'stores': [{'value': r['store_code'], 'label': r['address']} for r in src],
-                    'markets': sorted(market_opts)},
+        'filters': {'stores': bound_store_opts, 'markets': sorted(market_opts)},
         'applied': {'markets': sorted(want_markets), 'stores': sel_codes},
         'scope': {'restricted': ks is not None, 'can_edit_targets': bool(can_edit),
                   'stores_in_scope': len(src)},
@@ -41844,6 +41907,25 @@ async def get_action_plan(period: str, today: str = "", store_code: str = "", re
     # reason a human can act on, and saying so beats rendering nothing (the same hint
     # `get_targets_summary` raises for the same cause).
     setup_hint = NO_OWN_STORE_HINT if no_self_store else ""
+    # ── AND THE OTHER WAY THIS PAGE COMES BACK EMPTY (owner report 2026-12-19, §CORE-103) ─────────
+    # A self-scoped rep whose name folds to none of the period's spellings is placed in a store
+    # perfectly well — `no_self_store` is False — and gets a plan with every per-rep block empty and
+    # no explanation. `payout_audience.mine_names` has always returned that state as
+    # `unmatched_self`; this handler never asked for it, so two of the three targets screens rendered
+    # the silence. Asked over the SAME names this plan's rep blocks are built from, which is the only
+    # list that can answer "could I have been selected on this page".
+    # ★ ASKED OF THE SAME NAMES `get_targets_summary` ASKS ★ — the period's own rep spellings, not
+    # this plan's per-store subset. A per-store question answers False for a rep whose store had no
+    # sales at all under ANY name (nothing was on offer, so nothing failed to match), and the two
+    # screens would then publish the same field with two different answers about one person — the
+    # very shape this change exists to remove.
+    _ap_unmatched = False
+    if rep_keys is not None:
+        _ap_names = sorted({str(a.get('rep_name') or '').strip()
+                            for a in actuals if str(a.get('rep_name') or '').strip()})
+        _, _ap_unmatched = _pa.mine_names(_ap_names, rep_keys, canon=_canon_fn)
+    if _ap_unmatched and not setup_hint:
+        setup_hint = REP_UNMATCHED_HINT
     # HONEST LIMITATION, stated rather than left as a silent omission. This loop skips a store with no
     # monthly target (`sum(monthly.values()) <= 0` above) and a store outside the caller's span, so a
     # store that IS behind its peers can be missing from the plan for a reason that has nothing to do
@@ -41877,6 +41959,12 @@ async def get_action_plan(period: str, today: str = "", store_code: str = "", re
             'summary': {'critical': tot_crit, 'warning': tot_warn, 'stores': len(out),
                         'commission_at_risk': round(tot_at_risk, 2)},
             'setup_hint': setup_hint,
+            # WHY the plan is empty, as a FACT a page can branch on rather than a sentence it has to
+            # parse — the same pair `get_targets_summary`'s `scope` block carries (§CORE-103).
+            'scope': {'self_scoped': bool(is_self),
+                      'no_store_assigned': bool(no_self_store),
+                      'rep_unmatched': bool(_ap_unmatched),
+                      'stores_in_scope': len(out)},
             'peer': peer_meta,
             'team_total': _team,
             'drilldown': _drill,
