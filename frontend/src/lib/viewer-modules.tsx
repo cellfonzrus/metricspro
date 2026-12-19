@@ -47,7 +47,7 @@ export function useViewerModules(): LandingModule[] {
         icon: g.icon || groupIcon(g.group),
         // The module's own dashboard, read off the group's DECLARED items (§CORE-06.5's one home)
         // and admitted only if this viewer may open it.
-        door: moduleDoor(NAV.find(n => n.group === g.group)?.items, canOpen),
+        door: moduleDoor(NAV.find(n => n.group === g.group), canOpen),
         items: g.items.map(it => ({ href: it.href, label: label(it.href, it.label), icon: it.icon })),
       })
     }
