@@ -387,6 +387,9 @@ class FakeQ:
     def lte(self, k, v):
         self.filters.append(("<=" + k, v)); return self
 
+    def gt(self, k, v):
+        self.filters.append((">" + k, v)); return self
+
     def order(self, *a, **k):
         return self
 
@@ -401,6 +404,8 @@ class FakeQ:
         for k, v in self.filters:
             if k.startswith(">="):
                 rows = [r for r in rows if str(r.get(k[2:]) or "") >= str(v)]
+            elif k.startswith(">"):
+                rows = [r for r in rows if str(r.get(k[1:]) or "") > str(v)]
             elif k.startswith("<="):
                 rows = [r for r in rows if str(r.get(k[2:]) or "") <= str(v)]
             else:
@@ -440,17 +445,17 @@ STORE = {"commcalc": {
          "amount_sign_convention": "payout_negative", "is_active": True},
     ],
     lineage.PAYMENT_DETAIL: [
-        {"org_id": HOUSE, "payment_date": "2026-11-02", "amount": 400.0, "business_address": "B-1"},
-        {"org_id": HOUSE, "payment_date": "2026-11-03", "amount": 100.0, "business_address": "B-2"},
-        {"org_id": LUXE, "payment_date": "2026-11-03", "amount": 7777.0, "business_address": "L-1"},
+        {"id": "pd-1", "org_id": HOUSE, "payment_date": "2026-11-02", "amount": 400.0, "business_address": "B-1"},
+        {"id": "pd-2", "org_id": HOUSE, "payment_date": "2026-11-03", "amount": 100.0, "business_address": "B-2"},
+        {"id": "pd-3", "org_id": LUXE, "payment_date": "2026-11-03", "amount": 7777.0, "business_address": "L-1"},
     ],
     lineage.MA_COMMISSION: [
         # THE REAL COLUMN (§PAYABLES-03): the commission sheet names a processor ACCOUNT and has no
         # address column of any spelling. This fake carried `business_address` because the read
         # DEFAULTED to it, so the fixture agreed with the defect instead of with the database.
-        {"org_id": LUXE, "tx_date": "2026-11-01", "total_commission": -250.0,
+        {"id": "mc-1", "org_id": LUXE, "tx_date": "2026-11-01", "total_commission": -250.0,
          "merchant_account_id": "170405"},
-        {"org_id": HOUSE, "tx_date": "2026-11-01", "total_commission": -3333.0,
+        {"id": "mc-2", "org_id": HOUSE, "tx_date": "2026-11-01", "total_commission": -3333.0,
          "merchant_account_id": "acct-house"},
     ],
 }}

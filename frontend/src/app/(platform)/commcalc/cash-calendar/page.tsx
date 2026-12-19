@@ -47,6 +47,13 @@ type Day = {
   in_count: number | null
   out_count: number | null
   quiet: boolean
+  // §PAYABLES-04 — the FORWARD half. `expected_in` reads a feed, so it can only ever show money that
+  // has already posted and a future month reads as nothing coming. `projected_in` walks each
+  // activation's DECLARED ladder forward instead. Kept beside the measured figure and never folded
+  // into it: a forecast and a fact must not add up to one number nobody can tie out.
+  projected_in?: number | null
+  projected_rungs?: number[]
+  net_with_projected?: number | null
 }
 
 type Report = {
@@ -89,6 +96,22 @@ type Report = {
   owed_source: string | null
   owed_grain: string | null
   owed_note: string | null
+  // §PAYABLES-04. `declared` false means this company has not stated its trailing-commission
+  // schedule, and the screen says that sentence rather than drawing zeroes across the future.
+  projected_total?: number | null
+  total_net_with_projected?: number | null
+  projected?: {
+    declared?: boolean
+    total?: number | null
+    note?: string | null
+    spread_note?: string | null
+    ceiling_note?: string | null
+    already_due_note?: string | null
+    ladders_incomplete?: number
+    error?: string | null
+    ladders?: Array<{ component?: string | null; first_rung?: number | null; last_rung?: number | null; rate_type?: string | null; value?: number | null; day_convention?: string | null; total?: number | null; already_due_rows?: number; already_due_amount?: number; unpriced_rows?: number; out_of_span_rows?: number }>
+    feed?: { table?: string; mrc_column?: string; mrc_basis?: string } | null
+  } | null
   drilldowns: Record<string, DrillPanel>
 }
 
@@ -183,6 +206,12 @@ function CashCalendarPageBody() {
     { header: 'Owed out', field: 'owed_out', money: true,
       get: (r: Day) => (r.owed_out == null ? 'not measured' : r.owed_out),
       tip: 'What falls due to the distributor on this day — the same figure the Daily Owed report shows, read from the one shared source.' },
+    { header: 'Projected in', field: 'projected_in', money: true,
+      get: (r: Day) => (r.projected_in == null ? 'not declared' : r.projected_in),
+      tip: 'Commission still to come on activations already made, from this company’s own declared trailing schedule. A forecast, not a figure the carrier has stated.' },
+    { header: 'Net with projected', field: 'net_with_projected', money: true,
+      get: (r: Day) => (r.net_with_projected == null ? 'not measured' : r.net_with_projected),
+      tip: 'Measured in, plus projected in, minus owed out. Blank unless BOTH the measured net and a declared schedule exist — a forecast plus an unknown is not a cash position.' },
     { header: 'Net', field: 'net', money: true,
       get: (r: Day) => (r.net == null ? 'not measured' : r.net),
       tip: 'This day’s expected in minus this day’s owed out. Blank whenever either side was not measured: a net against an unknown is not a net.' },
@@ -197,6 +226,12 @@ function CashCalendarPageBody() {
     else if (!report?.expected_declared) parts.push('No inbound money source is declared for this tenant, so expected payments are NOT MEASURED — not zero. Declare which feed states what the carrier will pay us and on what cycle it pays.')
     else if (report?.expected_error) parts.push(`A payout declaration exists but could not be read, so the expected column is incomplete: ${report.expected_error}`)
     if (report && !report.out_measured) parts.push('What is owed could not be measured, so no net position is shown.')
+    // THE FORWARD HALF SPEAKS IN THE SERVER'S OWN WORDS, never in a sentence typed here — the
+    // reason a projection is missing is the server's to state and a second wording would drift.
+    if (report?.projected && report.projected.declared === false && report.projected.note) parts.push(report.projected.note)
+    if (report?.projected?.declared && report.projected.ceiling_note) parts.push(report.projected.ceiling_note)
+    if (report?.projected?.declared && report.projected.spread_note) parts.push(report.projected.spread_note)
+    if (report?.projected?.ladders_incomplete) parts.push(`${report.projected.ladders_incomplete} declared rate${report.projected.ladders_incomplete === 1 ? '' : 's'} could not drive a projection because ${report.projected.ladders_incomplete === 1 ? 'it does' : 'they do'} not yet say where the ladder starts, how long it lasts or which day of the month it pays on.`)
     if (report?.span_truncated) parts.push('The date span asked for was longer than one calendar can carry and was cut short.')
     if (report?.expected_unplaced_amount) parts.push(`${money(report.expected_unplaced_amount)} of expected money could not be placed on any day (${report.expected_unplaced_rows} rows) and is reported beside the calendar rather than folded into it.`)
     // SAID IN THE SERVER'S OWN WORDS, not re-spelled here — the figure is the server's too, so a
@@ -231,7 +266,7 @@ function CashCalendarPageBody() {
         title="Cash Calendar"
         subtitle={
           report
-            ? `${report.start || '—'} → ${report.end || '—'} · in ${money(report.total_in)} · owed ${money(report.total_out)} · net ${money(report.total_net)} · closing ${money(report.closing_balance)}${basisLine ? ` · dated by ${basisLine}` : ''}`
+            ? `${report.start || '—'} → ${report.end || '—'} · in ${money(report.total_in)} · owed ${money(report.total_out)} · net ${money(report.total_net)}${report.projected_total != null ? ` · projected in ${money(report.projected_total)} · net with projected ${money(report.total_net_with_projected)}` : ''} · closing ${money(report.closing_balance)}${basisLine ? ` · dated by ${basisLine}` : ''}`
             : (err ? '' : 'Loading…')
         }
         notice={err || notice}
@@ -284,6 +319,14 @@ function CashCalendarPageBody() {
                       {d.owed_out == null
                         ? <div style={{ color: 'var(--text3)', fontStyle: 'italic' }}>owed: not measured</div>
                         : d.owed_out > 0 ? <div style={{ color: 'var(--amber)' }}>-{money(d.owed_out)}</div> : null}
+                      {/* A PROJECTED figure is drawn apart from the measured one — dimmer, and
+                          marked, because a reader acting on a forecast must be able to see that
+                          that is what it is. */}
+                      {d.projected_in != null && d.projected_in > 0 ? (
+                        <div style={{ color: 'var(--green)', opacity: 0.65 }} title={`Projected from months ${(d.projected_rungs || []).join(', ') || '—'} of earlier activations. A forecast.`}>
+                          ~+{money(d.projected_in)}
+                        </div>
+                      ) : null}
                       {d.net != null && !d.quiet && (
                         <div style={{ marginTop: 3, borderTop: '1px solid var(--border)', paddingTop: 3, fontWeight: 600 }}>
                           {money(d.net)}

@@ -284,6 +284,37 @@ def leg_month_from_dates(period, activation_date):
     return off + 1 if off >= 0 else None
 
 
+def period_of_leg(activation_date, leg_month):
+    """THE INVERSE of `leg_month_from_dates`: which report month pays rung `leg_month` of a line
+    activated on `activation_date`. Returns 'YYYY-MM', or None when either side is unusable.
+
+    WHY IT LIVES HERE AND NOT IN THE CALLER THAT WANTED IT (§PAYABLES-04). "Which rung is this?" and
+    "which month pays that rung?" are ONE convention asked from two directions. The forward direction
+    was already here; a caller projecting a ladder into the future needed the backward one, and
+    deriving `activation month + (n-1)` in that caller would have been a SECOND copy of the rung
+    convention, free to disagree with this one the first time either moved. The two are proved mutual
+    inverses by the lock rather than by care.
+
+    The convention itself is MEASURED, not assumed: a cohort's rung-n money lands in activation month
+    + (n-1), established by matching cohort sizes month over month (index §PAYABLES-04.2). `m1_month`
+    is deliberately NOT consulted — rung numbering is the ladder's own, and this function answers
+    about rungs.
+    """
+    a = _parse_loose_date(activation_date)
+    if not a:
+        return None
+    try:
+        n = int(leg_month)
+    except (TypeError, ValueError):
+        return None
+    if n < 1:
+        return None
+    ay, am = int(a[:4]), int(a[5:7])
+    # Rung 1 is the activation month itself, so the offset is n-1 and never n.
+    total = (ay * 12 + (am - 1)) + (n - 1)
+    return "%04d-%02d" % (total // 12, total % 12 + 1)
+
+
 def classify_activation(period, activation_date, cfg=None):
     """(bucket, leg_month, why) for residual-style money whose source carries an activation DATE. PURE."""
     cfg = cfg or DEFAULT_CFG

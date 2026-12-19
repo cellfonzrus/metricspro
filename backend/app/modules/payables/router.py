@@ -37,6 +37,7 @@ from app.core.database import get_supabase
 from app.core.schemas import LaxModel
 from app.modules.asset.router import _norm_imei, _vip_invoice_map, _epay_payments_map
 from app.modules.commcalc import date_window
+from app.modules.core import feed_read as _feed_read
 from app.modules.commcalc import demand_projection
 from app.modules.commcalc import device_vocabulary as _devvocab
 from app.modules.account import report_gates
@@ -49,6 +50,7 @@ from app.modules.payables import cash_calendar as _cal
 from app.modules.payables import cash_calendar_drilldown as _caldrill
 from app.modules.payables import expected_receipts as _receipts
 from app.modules.payables import owed_read as _owed
+from app.modules.payables import projected_receipts as _proj
 from app.modules.payables import receipt_schedule as _rsched
 
 # ONE GATE, NOT 21 CALLS — the same fact the books ask, asked in the one place that cannot be
@@ -962,7 +964,7 @@ def _owed_relation(source):
 @router.get("/cash-calendar")
 def cash_calendar(start: str = "", end: str = "", store: str = "", market: str = "",
                   all_dates: bool = False, opening_balance: float = 0.0,
-                  org_id: str = ORG_ID):
+                  with_projection: bool = True, as_of: str = "", org_id: str = ORG_ID):
     """The day-by-day cash calendar: expected money IN, money OWED out, and the net position.
 
     Every figure here is read through a home that already answers its question, and nothing is
@@ -1024,8 +1026,48 @@ def cash_calendar(start: str = "", end: str = "", store: str = "", market: str =
         cal, expected_tables=exp_tables,
         expected_date_columns=tuple(_receipts.earning_date_field(t) for t in exp_tables if t),
         owed_tables=_owed_relation(out_got.get("source")))
+    # THE FORWARD HALF, ADDED BESIDE THE MEASURED ONE AND NEVER INSIDE IT (§PAYABLES-04). The owner
+    # asked for "one report where the commision date is coinciding with the invoice due date and what
+    # is the net amount postive or negative for that day", which needs both halves on ONE grid — but
+    # a projection is a forecast and the measured net is a fact, so folding one into the other would
+    # make a figure nobody can tie out. `cash_calendar.build`'s arithmetic is therefore untouched:
+    # every day keeps its measured `net` exactly as before, and gains `projected_in` and
+    # `net_with_projected` alongside. A reader can see which of the two they are acting on.
+    proj_days = {}
+    proj_total = None
+    proj_meta = None
+    if with_projection:
+        try:
+            got = projected_receipts(start=span.get("start") or "", end=span.get("end") or "",
+                                     store=store, market=market, as_of=as_of,
+                                     all_dates=all_dates, org_id=org_id)
+            proj_meta = {k: got.get(k) for k in
+                         ("declared", "total", "note", "spread_note", "ceiling_note",
+                          "already_due_note", "ladders", "ladders_incomplete", "feed")}
+            if got.get("declared"):
+                proj_days = {d["date"]: d for d in got.get("days") or []}
+                proj_total = got.get("total")
+        except Exception as e:                    # noqa: BLE001 — the measured calendar still ships
+            print(f"WARN payables cash_calendar projection unavailable: {e}")
+            proj_meta = {"declared": False, "error": str(e)}
+    for day in cal.get("days") or []:
+        got = proj_days.get(day["date"])
+        day["projected_in"] = (got["projected_in"] if got else (0.0 if proj_total is not None else None))
+        day["projected_rungs"] = (got["rungs"] if got else [])
+        # The combined net needs BOTH sides measurable. An owed figure nobody measured plus a
+        # forecast is not a cash position, it is two unknowns wearing a dollar sign.
+        day["net_with_projected"] = (
+            round((day.get("expected_in") or 0.0) + (day["projected_in"] or 0.0)
+                  - (day.get("owed_out") or 0.0), 2)
+            if (proj_total is not None and day.get("net") is not None) else None)
+
     return dict(cal,
                 window=win,
+                projected_total=proj_total,
+                projected=proj_meta,
+                total_net_with_projected=(
+                    round((cal.get("total_net") or 0.0) + proj_total, 2)
+                    if (proj_total is not None and cal.get("total_net") is not None) else None),
                 # WHAT ANSWERED, on both sides, named rather than implied — a reader must be able to
                 # tell a quiet month from an unconfigured tenant without opening the setup screen.
                 expected_source=in_got.get("source"), expected_sources=in_got.get("sources"),
@@ -1070,6 +1112,239 @@ def _account_store_resolver(client, org_id):
     if not index:
         return None
     return lambda acct: index.get(str(acct or "").strip())
+
+
+# ── §PAYABLES-04 · THE FORWARD HALF: WHAT IS STILL COMING, AND WHEN ───────────────────────────────
+#: Which component of a declaration is the trailing ladder is not a word this platform may choose —
+#: `component_key` is the TENANT'S OWN statement vocabulary (migration 1165's own ruling, inherited
+#: from `carrier_category_map`). So a ladder is recognised by its SHAPE, never by its name: a rate
+#: that declares where it starts, how long it lasts and which day it pays on is a ladder, whatever
+#: the company calls it. A tenant spelling its component "residual", "trailing spiff" or
+#: "TBV month" all get the same answer, and a tenant spelling it a fourth way needs no edit here.
+LADDER_FIELDS_SQL = ("component_key,product_key,plan_category,rate_type,value,first_month,"
+                     "duration_months,payout_day_convention,payout_fixed_day,mrc_gross_up,"
+                     "effective_date,notes")
+
+NO_ACTIVATION_FEED_NOTE = (
+    "No feed registered for this company states what a line is billed each month, so a trailing "
+    "commission cannot be priced from an activation. The projection needs a commission statement "
+    "that carries each line's plan price.")
+
+
+def _ladder_rows(client, org_id):
+    """Every declared rate for this org that CAN drive a projection, newest effective date first.
+
+    Degrades to nothing rather than raising: with migration 1174 unapplied the four columns do not
+    exist, and a report that 500s teaches a reader less than one that says what is not declared yet.
+    """
+    try:
+        rows = (client.schema("commcalc").table("carrier_expected_comp")
+                .select(LADDER_FIELDS_SQL).eq("org_id", org_id)
+                .order("effective_date", desc=True).limit(500).execute().data) or []
+    except Exception as e:                        # noqa: BLE001 — a setup fault is reported, not raised
+        print(f"WARN payables projected_receipts ladder unavailable: {e}")
+        return [], str(e)
+    return rows, None
+
+
+def _ladders(client, org_id):
+    """(ladders, error). Each entry is a `projected_receipts` ladder dict plus the words the tenant
+    used, so a surface can name whose declaration produced a figure. A row that declares too little
+    is left OUT and counted by the caller — never completed with an assumption."""
+    rows, err = _ladder_rows(client, org_id)
+    out, incomplete = [], 0
+    for r in rows:
+        lad = {"first_rung": r.get("first_month"), "last_rung": r.get("duration_months"),
+               "rate_type": r.get("rate_type"), "value": r.get("value"),
+               "day_convention": r.get("payout_day_convention"),
+               "fixed_day": r.get("payout_fixed_day")}
+        if not _proj.ladder_is_declared(lad):
+            incomplete += 1
+            continue
+        out.append(dict(lad, component=r.get("component_key"), product=r.get("product_key"),
+                        plan_category=r.get("plan_category"), notes=r.get("notes"),
+                        effective_date=r.get("effective_date"),
+                        mrc_gross_up=r.get("mrc_gross_up")))
+    return out, err, incomplete
+
+
+def _activation_feed():
+    """Which registered feed states a line's monthly price, dereferenced from the lineage registry.
+
+    Asked of the REGISTRY and not spelled here — spelling a feed in a report is the §PAYABLES-03
+    defect, and a statement feed registered tomorrow is picked up with no edit. Returns
+    (table, column, basis) or None when no registered feed states one at all.
+    """
+    for table in sorted(_lineage.MRC_COLUMN_BY_TABLE):
+        got = _lineage.MRC_COLUMN_BY_TABLE[table]
+        if got:
+            return (table, got[0], got[1])
+    return None
+
+
+def _activation_rows(client, org_id, feed, *, gross_up, want_store=None, want_markets=None,
+                     market_of=None, store_of=None, since=None, until=None):
+    """Activations with a dated, priced line, from the feed that states both. Returns (rows, meta).
+
+    The DATE column, the STORE column and its KIND, and the MRC column and its BASIS all come from
+    the lineage registry — four facts, four one-homes, none of them written out here. An account-keyed
+    store reaches a store only through the injected `store_of`, exactly as the measured side does
+    (§PAYABLES-03); a filter that cannot be applied narrows NOTHING and says so, because dropping the
+    rows would read as "this store activated none".
+    """
+    table, mrc_col, basis = feed
+    date_col = _lineage.data_date_column(table)
+    store_dec = _lineage.store_column(table)
+    store_col = store_dec[0] if store_dec else None
+    cols = ",".join(sorted({c for c in (date_col, mrc_col, store_col) if c}))
+    meta = {"table": table, "date_column": date_col, "mrc_column": mrc_col, "mrc_basis": basis,
+            "store_column": store_col, "unpriced_rows": 0, "undated_rows": 0,
+            "filter_note": None, "truncated": False, "error": None}
+    if basis == _lineage.MRC_BASIS_NET and _proj._f(gross_up) is None:
+        meta["basis_note"] = _lineage.MRC_NET_BASIS_NOTE
+
+    def make_query():
+        q = (client.schema("commcalc").table(table)
+             .select(_feed_read.with_key(cols)).eq("org_id", org_id))
+        if since:
+            q = q.gte(date_col, since)
+        if until:
+            q = q.lte(date_col, until)
+        return q
+
+    rows = []
+    try:
+        # PAGED THROUGH THE §CORE-05 ONE HOME FROM THE START. The first draft of this read cut its
+        # own pages with `.range()` and no order — the same defect this change fixes in two existing
+        # payables reads, written again by hand not an hour later. That is the argument for the one
+        # home rather than for care: the mistake is not hard to make, it is hard to NOT make.
+        for r in _feed_read.read_all(make_query):
+            st = (str(r.get(store_col) or "").strip() if store_col else "")
+            if store_dec and store_dec[1] == _lineage.STORE_KEY_ACCOUNT:
+                st = (store_of(st) or "") if store_of else ""
+                if not st and (want_store or want_markets):
+                    # The account could not be placed. Keeping the row is the conservative
+                    # answer: a projection short by the stores it failed to resolve would read
+                    # as a smaller business rather than as an unresolved account.
+                    meta["filter_note"] = _receipts.ACCOUNT_KEYED_NOTE
+            if st and want_store and not want_store(st):
+                continue
+            mkt = market_of(st) if (market_of and st) else None
+            if want_markets and st and str(mkt or "").lower() not in want_markets:
+                continue
+            listed = _proj.list_mrc(r.get(mrc_col), basis=basis, gross_up=gross_up)
+            rows.append({"date": r.get(date_col), "mrc": listed, "count": 1,
+                         "store": st or None, "market": mkt})
+    except Exception as e:                        # noqa: BLE001 — reported, never read as "no sales"
+        print(f"WARN payables projected_receipts activation read failed: {e}")
+        meta["error"] = str(e)
+        return [], meta
+    return rows, meta
+
+
+@router.get("/projected-receipts")
+def projected_receipts(start: str = "", end: str = "", store: str = "", market: str = "",
+                       as_of: str = "", all_dates: bool = False, org_id: str = ORG_ID):
+    """What commission is still COMING, dated from each line's activation, day by day.
+
+    OWNER ASK 2026-12-19: *"i need to know the date of expected commision when we will get paid based
+    on the activation date and also with a date range report what amount im getting paid on a certain
+    days for teh date range selected"*.
+
+    THE FORWARD TWIN OF `/cash-calendar`'s IN SIDE. That side reads a feed, so it can only ever show
+    money that has already posted; asked for next March it is empty, and an empty March reads as
+    "nothing is coming". This side takes the activations the statement DOES carry and walks each one's
+    declared ladder forward, so a month that has not happened yet still has a figure.
+
+    EVERY NUMBER HERE RESTS ON A DECLARATION AND NONE ON AN ASSUMPTION. The rate, the first and last
+    rung, the day-of-month convention and the share of list price the feed's column holds are all this
+    company's own contract (`commcalc.carrier_expected_comp`, migration 1174). Declare nothing and this
+    report says so in a sentence — it never prints 0.00, because zero and unknown are different
+    answers about money and only one of them is safe to act on.
+
+    THE DAY IS A CONVENTION, AND THE RESPONSE SAYS SO. Measured from this company's own feed, a
+    month's commission arrives spread across the whole month rather than on a payout day, so
+    `spread_note` travels with every answer.
+    """
+    client = sb()
+    win = _due_window(start, end, all_dates)
+    span = win or {}
+    skey = _store_key_resolver(client, org_id)
+    want_store = _store_selected(skey, store)
+    mmap = _market_by_store(client, org_id)
+    want_markets = {m.strip().lower() for m in str(market or "").split(",") if m.strip()} or None
+    market_of = (lambda st: _market_of(mmap, st))
+    store_of = _account_store_resolver(client, org_id)
+
+    ladders, lad_err, incomplete = _ladders(client, org_id)
+    feed = _activation_feed()
+    if feed is None:
+        return {"declared": False, "days": [], "rows": [], "total": None, "window": win,
+                "note": NO_ACTIVATION_FEED_NOTE, "ladders": [], "spread_note": _proj.SPREAD_NOTE}
+    if not ladders:
+        return {"declared": False, "days": [], "rows": [], "total": None, "window": win,
+                "note": _proj.NOT_DECLARED_NOTE, "ladders": [],
+                "ladders_incomplete": incomplete, "error": lad_err,
+                "feed": {"table": feed[0], "mrc_column": feed[1], "mrc_basis": feed[2]},
+                "spread_note": _proj.SPREAD_NOTE}
+
+    # THE ACTIVATIONS THAT CAN STILL PAY are the ones whose ladder has not run out, so the read
+    # reaches back by the longest declared ladder and no further — a window chosen by the
+    # declaration rather than by a number somebody picked.
+    longest = max(int(l["last_rung"]) for l in ladders)
+    since = _month_back(span.get("start"), longest) if span.get("start") else None
+
+    legs, total, projected_rows = [], 0.0, []
+    agg = {}
+    for lad in ladders:
+        acts, meta = _activation_rows(client, org_id, feed, gross_up=lad.get("mrc_gross_up"),
+                                      want_store=want_store, want_markets=want_markets,
+                                      market_of=market_of, store_of=store_of, since=since,
+                                      until=span.get("end"))
+        got = _proj.project(acts, ladder=lad, start=span.get("start") or "",
+                            end=span.get("end") or "", as_of=(as_of or None))
+        for iso, cell in _proj.by_day(got).items():
+            e = agg.setdefault(iso, {"amount": 0.0, "count": 0, "rungs": set()})
+            e["amount"] = round(e["amount"] + cell["amount"], 2)
+            e["count"] += cell["count"]
+            e["rungs"].update(cell["rungs"])
+        total = round(total + (got.get("total") or 0.0), 2)
+        projected_rows.extend(got.get("rows") or [])
+        legs.append({"component": lad.get("component"), "product": lad.get("product"),
+                     "plan_category": lad.get("plan_category"),
+                     "first_rung": got.get("first_rung"), "last_rung": got.get("last_rung"),
+                     "rate_type": lad.get("rate_type"), "value": lad.get("value"),
+                     "day_convention": lad.get("day_convention"),
+                     "mrc_gross_up": lad.get("mrc_gross_up"),
+                     "effective_date": lad.get("effective_date"), "notes": lad.get("notes"),
+                     "total": got.get("total"),
+                     "already_due_rows": got.get("already_due_rows"),
+                     "already_due_amount": got.get("already_due_amount"),
+                     "out_of_span_rows": got.get("out_of_span_rows"),
+                     "out_of_span_amount": got.get("out_of_span_amount"),
+                     "undated_rows": got.get("undated_rows"),
+                     "unpriced_rows": got.get("unpriced_rows"),
+                     "feed": meta})
+
+    days = [{"date": k, "projected_in": v["amount"], "count": v["count"],
+             "rungs": sorted(v["rungs"])} for k, v in sorted(agg.items())]
+    return {"declared": True, "days": days, "rows": projected_rows, "total": total,
+            "window": win, "as_of": as_of or None, "ladders": legs,
+            "ladders_incomplete": incomplete,
+            "feed": {"table": feed[0], "mrc_column": feed[1], "mrc_basis": feed[2]},
+            "note": None, "spread_note": _proj.SPREAD_NOTE,
+            "already_due_note": _proj.ALREADY_DUE_NOTE,
+            "ceiling_note": _proj.CEILING_NOTE}
+
+
+def _month_back(iso, months):
+    """`iso` moved back whole months, as 'YYYY-MM-01'. The read's reach-back, derived from the
+    longest DECLARED ladder rather than from a chosen number of days."""
+    d = _proj._date(iso)
+    if d is None or not months:
+        return None
+    total = (d.year * 12 + (d.month - 1)) - int(months)
+    return "%04d-%02d-01" % (total // 12, total % 12 + 1)
 
 
 @router.get("/receipt-sources")
