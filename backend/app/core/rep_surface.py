@@ -387,6 +387,48 @@ SURFACES = (
         "api_read": (),
         "what": "changing their own password — never refusable, or a forced reset would strand them",
     },
+    {
+        # ── THE TILL (owner ask 2026-12-19, index §POS-22) ───────────────────────────────────────
+        # Owner, verbatim: *"Open the POs for all sales rep in Cellfonz r us boost and create a cash
+        # register open and close process for all stores"*. A sales rep IS the person who rings the
+        # sale, and a confined rep could not reach the register at all: `/pos/sales` was not declared
+        # here, so every one of the till's calls was refused by this gate before the handler saw it.
+        #
+        # ★ THE LIVE DEFECT THIS FIXES IS NOT ONE TENANT'S ★ — measured 2026-12-19 on production:
+        # one tenant's `sales_rep` role already carried `modules.pos = true` on the Roles screen and
+        # its reps STILL could not open the till, because the module switch and this declaration are
+        # two answers to "may a rep use the POS" and only one of them was consulted. Granting the
+        # surface without reading the switch would have been the same defect facing the other way.
+        #
+        # `module` IS THE SECOND SUBTRACTION, and it is declared, not inferred (see
+        # `surface_switched_off`). A surface that NAMES its module is off until that role's own
+        # permissions row says the module is on — default deny, because this grant reaches money.
+        # Every surface above names none and is byte-identical. This is the lever the admin already
+        # has: a per-tenant config ROW, never per-tenant code (RULE TWO).
+        "key": "register", "tile": True, "label": "Register", "icon": "🛒", "module": "pos",
+        "tile_page": "/pos/sales",
+        # EXACT, not a subtree. `/pos` is a 20-screen subsystem — vendors, purchase orders, the
+        # import, the settings, the reports. The exact form admits the till and nothing beside it.
+        "pages": ("/pos/sales",),
+        # Exactly the calls the till makes, named rather than prefixed. `/api/v1/pos` as a prefix
+        # would have admitted the bulk importer, the vendor registry and the settings writes.
+        "api": ("/api/v1/pos/sales/checkout", "/api/v1/pos/register/open",
+                "/api/v1/pos/register/close", "/api/v1/pos/customers",
+                "/api/v1/pos/held-sale", "/api/v1/pos/working-store"),
+        # …and a sale that is already rung is a manager's business: editing it moves what a customer
+        # owes, voiding it stops them owing it, and both have their own authority checks (§POS-12,
+        # §POS-17). A rep rings sales; they do not amend or void them. `/customers/**` carries the
+        # PII reveal and the W-9 override, neither of which is a cashier's.
+        "api_except": ("/api/v1/pos/sales/{sale_id}/**", "/api/v1/pos/customers/**",
+                       "/api/v1/pos/register/close/**"),
+        "api_read": ("/api/v1/pos/catalog", "/api/v1/pos/products", "/api/v1/pos/settings",
+                     "/api/v1/pos/tender-types", "/api/v1/pos/device-conditions",
+                     "/api/v1/pos/tax-codes/resolve", "/api/v1/pos/register/session",
+                     "/api/v1/pos/register/drawer-cash", "/api/v1/pos/register/close-sheet",
+                     "/api/v1/pos/sales", "/api/v1/pos/working-store"),
+        "what": "ringing a sale at the till, opening the register with the cash they declare and "
+                "closing it on a counted sheet — the job of the person standing at the counter",
+    },
 )
 
 # ── 2. UNIVERSAL — what ANY signed-in person's browser must reach whatever their role ─────────────
@@ -591,9 +633,10 @@ def tiles(role_perms=None, nav_hidden=None):
                   "page": tile_page(s["tile_page"]) if s.get("tile_page") else None,
                   "what": s["what"]}
                  for s in SURFACES
-                 if s.get("tile") and (s.get("never_off")
-                                       or not page_off(tile_page(s.get("tile_page") or ""),
-                                                       role_perms, nav_hidden)))
+                 if s.get("tile") and not module_off(s, role_perms)
+                 and (s.get("never_off")
+                      or not page_off(tile_page(s.get("tile_page") or ""),
+                                      role_perms, nav_hidden)))
 
 
 # ── THE ADMIN'S OWN SWITCH — A GRANT HERE IS A MAXIMUM, NEVER A MANDATE ──────────────────────────
@@ -618,6 +661,11 @@ def tiles(role_perms=None, nav_hidden=None):
 # override the Roles screen already writes, keyed by the page's NAV href, which is the same key
 # `canSeeItem` reads for every other viewer. No new storage, no new vocabulary, no migration.
 ROLE_PAGE_SWITCH_KEY = "pages"
+#: AND the MODULE map on the same row — `roles.permissions["modules"]["pos"] is True` — which the
+#: Roles screen has always written and which this file never read (§POS-22). A surface that declares
+#: `module` is granted only while this says so; every other surface ignores it. Same storage, same
+#: vocabulary, no migration.
+ROLE_MODULE_KEY = "modules"
 
 
 def switched_off(role_perms, address):
@@ -653,12 +701,42 @@ def page_off(address, role_perms=None, nav_hidden=None):
     return False
 
 
+def module_off(surface, role_perms):
+    """Has this role's permissions row withheld the MODULE a surface declares? Only a surface that
+    NAMES a module is asked (§POS-22) — every other surface answers False, byte-identical.
+
+    DEFAULT DENY, which is the opposite posture to the per-page switch above and deliberately so: a
+    page switch SUBTRACTS a screen a role already has, while a declared module is the admin's own
+    statement that this role does this job. An absent key is not a yes. The register declares one
+    because its grant reaches a cash drawer and a customer's money.
+
+    `never_off` wins, as everywhere else (★ NO LOCKOUT ★)."""
+    module = surface.get("module")
+    if not module or surface.get("never_off"):
+        return False
+    modules = (role_perms or {}).get(ROLE_MODULE_KEY)
+    if not isinstance(modules, dict):
+        return True
+    value = modules.get(module)
+    if isinstance(value, bool):
+        return not value
+    return str(value or "").strip().lower() not in ("true", "t", "1", "yes", "on")
+
+
 def surface_switched_off(surface, role_perms, nav_hidden=None):
     """Is this whole surface off for this role? Only when EVERY page it declares is switched off —
     denying the time-off REQUEST FORM must not also take away the schedule it sits beside. A
     surface marked `never_off` is never off (★ NO LOCKOUT ★: a forced password change must not be
-    switchable, or the role it is switched off for cannot sign in and fix anything)."""
-    if surface.get("never_off") or (not role_perms and not nav_hidden):
+    switchable, or the role it is switched off for cannot sign in and fix anything).
+
+    A surface that declares a MODULE is also off while the role's row withholds it (`module_off`),
+    and that one is asked even when no switches were read at all — an absent permissions row is an
+    absent grant for a surface that asked to be granted explicitly."""
+    if surface.get("never_off"):
+        return False
+    if module_off(surface, role_perms):
+        return True
+    if not role_perms and not nav_hidden:
         return False
     addrs = [tile_page(p) for p in (surface.get("pages") or ())]
     if not addrs:
@@ -684,6 +762,10 @@ def pages(role_perms=None, nav_hidden=None):
     admin can close the time-off form without closing the schedule beside it."""
     out, seen = [], set()
     for s in SURFACES:
+        # A surface whose declared MODULE this role's row withholds publishes no page at all — the
+        # same one answer the tiles and the API gate ask, so the three cannot disagree (§POS-22).
+        if module_off(s, role_perms):
+            continue
         for p in s["pages"]:
             if s.get("never_off") or not page_off(tile_page(p), role_perms, nav_hidden):
                 if p not in seen:

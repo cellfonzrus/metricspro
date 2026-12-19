@@ -256,6 +256,14 @@ API_EXCEPT = {
     # 2026-11-20: a tenant's drop-off label DECLARATIONS. The rescue was opened to a confined
     # employee; retiring one of the organisation's declarations was not.
     "/api/v1/storeops/dropoff-label/profiles/**",
+    # 2026-12-19 (§POS-22): the till is granted to a confined rep, and these three are what a
+    # cashier's grant must NOT carry. A sale that is already rung is a manager's business — amending
+    # it moves what a customer owes and voiding it stops them owing it, and both have their own
+    # authority checks (§POS-12, §POS-17). `/customers/**` carries the PII reveal and the W-9
+    # override. `/register/close/**` is carved so no route mounted under the close tomorrow inherits
+    # a cashier's grant.
+    "/api/v1/pos/sales/{sale_id}/**", "/api/v1/pos/customers/**",
+    "/api/v1/pos/register/close/**",
 }
 _ae = {m for grp in re.findall(r'"api_except":\s*\(([^)]*)\)', RS)
        for m in re.findall(r'"([^"]+)"', grp)}
@@ -328,6 +336,10 @@ DECLARED_PAGES = {
     # surface anyway, beside the other half of the same question. Its API
     # (`/api/v1/commcalc/rep-tier-targets`) is granted in the same breath, which §6d1 enforces.
     "/my/targets",
+    # THE TILL (owner ask 2026-12-19, §POS-22). EXACT, never `/pos/**`: `/pos` is a 20-screen
+    # subsystem (vendors, purchase orders, the bulk importer, the settings, the reports) and the
+    # cashier's grant is the register and nothing beside it.
+    "/pos/sales",
     "/portal/**",
     "/storeops/dropoff-barcode",
     "/storeops/swaps",
@@ -688,6 +700,58 @@ check("7b who lands on the tiled page is derived from role CONFIG, never a role 
 ctl("7b can go red", 'LANDING_SCOPES = ("store",)' in RS)
 check("7c the declaration's public functions take no org", not re.search(
     r"def (page_allowed|api_allowed|tiles|pages|refusal)\([^)]*org", RS))
+
+print("\n8. a surface that declares a MODULE is default-deny, from ONE answer (§POS-22)")
+# THE RULE, locked so it cannot un-wire. Before this, "may a confined rep use the POS" had two
+# answers — the role's `modules.pos` switch on the Roles screen and this declaration — and the gate
+# consulted only the second, so one tenant's reps had the module turned ON and still could not open
+# the till. A surface may now NAME its module, and that name is asked by the tiles, the page list and
+# the API gate from the same function, with DEFAULT DENY: an absent key is not a yes, because a
+# cashier's grant reaches a cash drawer.
+_MODULE_SURFACES = {"register": "pos"}
+_declared_modules = dict(re.findall(r'"key": "(\w+)"[^}]*?"module": "(\w+)"', RS, re.S))
+check("8a the surfaces that declare a module are exactly the declared set",
+      _declared_modules == _MODULE_SURFACES,
+      "only in the code: %s / only in this lock: %s"
+      % (sorted(set(_declared_modules) - set(_MODULE_SURFACES)),
+         sorted(set(_MODULE_SURFACES) - set(_declared_modules))))
+check("8b the module key is the SAME storage the Roles screen already writes — no new vocabulary",
+      'ROLE_MODULE_KEY = "modules"' in RS)
+check("8c module_off has ONE home and every reader dereferences it",
+      RS.count("def module_off(") == 1
+      and RS.count("module_off(s, role_perms)") == 2        # tiles() and pages()
+      and "if module_off(surface, role_perms)" in RS)
+_on = {"modules": {"pos": True}}
+for _lbl, _perm in (("absent key", {"modules": {}}), ("no modules map", {"pages": {}}),
+                    ("no permissions row at all", None), ("switched off", {"modules": {"pos": False}}),
+                    ("a string no", {"modules": {"pos": "false"}})):
+    check("8d default deny — %s grants the till nothing" % _lbl,
+          not _rs.page_allowed("/pos/sales", role_perms=_perm)
+          and not _rs.api_allowed("/api/v1/pos/sales/checkout", "POST", role_perms=_perm)
+          and not any(t["key"] == "register" for t in _rs.tiles(_perm)))
+check("8e the module turned ON grants the till, the tile and the checkout together",
+      _rs.page_allowed("/pos/sales", role_perms=_on)
+      and _rs.api_allowed("/api/v1/pos/sales/checkout", "POST", role_perms=_on)
+      and any(t["key"] == "register" for t in _rs.tiles(_on)))
+check("8f a string yes is honoured too (pos_settings and roles store jsonb by hand)",
+      _rs.page_allowed("/pos/sales", role_perms={"modules": {"pos": "true"}}))
+check("8g EVERY OTHER SURFACE IS BYTE-IDENTICAL — a role with no modules map keeps all of them",
+      set(_rs.pages({"modules": {}})) | {"/pos/sales"} == set(_rs.pages(_on))
+      and _rs.api_allowed("/api/v1/storeops/timeclock", "POST", role_perms={"modules": {}}))
+check("8h never_off still wins over a module (★ NO LOCKOUT ★)",
+      not _rs.module_off({"module": "pos", "never_off": True}, {"modules": {}}))
+check("8i the cashier's grant does NOT carry the amend, the void, the PII reveal or the importer",
+      not any(_rs.api_allowed(p, m, role_perms=_on) for p, m in (
+          ("/api/v1/pos/sales/abc/amend", "POST"), ("/api/v1/pos/sales/abc/void", "POST"),
+          ("/api/v1/pos/customers/abc/reveal", "GET"), ("/api/v1/pos/import/products", "POST"),
+          ("/api/v1/pos/settings", "PUT"), ("/api/v1/pos/vendors", "GET"),
+          ("/api/v1/pos/receipt-remit", "PUT"))))
+check("8j …and it DOES carry the open, the close and the sheet the close is counted on",
+      all(_rs.api_allowed(p, m, role_perms=_on) for p, m in (
+          ("/api/v1/pos/register/open", "POST"), ("/api/v1/pos/register/close", "POST"),
+          ("/api/v1/pos/register/close-sheet", "GET"), ("/api/v1/pos/register/drawer-cash", "GET"),
+          ("/api/v1/pos/tender-types", "GET"))))
+ctl("8 can go red", _rs.module_off({"module": "pos"}, {"modules": {}}))
 
 print("\n" + "=" * 100)
 print("%d passed, %d failed" % (P, F))

@@ -31,6 +31,31 @@ export interface RegisterSession {
   variance: number | null
   closed_at?: string | null
   notes: string | null
+  // The per-tender count this close was recorded with (§POS-22, mig 1172). Absent on a session
+  // closed before the tender count existed — which is NOT the same as every other tender coming to
+  // zero, so the result view says so rather than printing zeros.
+  closing_tenders?: Record<string, { counted: number; expected: number; variance: number }> | null
+}
+
+// ONE ROW OF THE CLOSE SHEET, exactly as the server sends it. The browser computes NO expected
+// figure of its own: it is told what to count (§POS-22). `countable` false is a tender that settles
+// later — shown with its day total and no box, because silence would read as "none".
+export interface CloseSheetRow {
+  key: string
+  label: string
+  icon: string
+  countable: boolean
+  in_drawer: boolean
+  expected: number
+}
+
+export interface CloseSheet {
+  rows: CloseSheetRow[]
+  unrecognised: { key: string; label: string; taken: number }[]
+  drawer_keys: string[]
+  drawer_expected: number
+  opening_float: number
+  tender_count_ready: boolean
 }
 
 interface Props {
@@ -85,6 +110,11 @@ export default function RegisterDrawer({ activeStore, storeName, cfg, session, o
   const [closeCounts, setCloseCounts] = useState<Record<string, number>>({})
   const [closeNotes, setCloseNotes] = useState('')
   const [closeResult, setCloseResult] = useState<RegisterSession | null>(null)
+  // THE SHEET THE SERVER HANDS BACK — what this register has to count, and what the day says each
+  // tender should come to. Never derived here.
+  const [sheet, setSheet] = useState<CloseSheet | null>(null)
+  const [sheetError, setSheetError] = useState<string | null>(null)
+  const [tenderCounts, setTenderCounts] = useState<Record<string, string>>({})
 
   useEffect(() => { setRegNum(getRegisterNumber()) }, [])
 
@@ -117,8 +147,32 @@ export default function RegisterDrawer({ activeStore, storeName, cfg, session, o
     setCloseCounted('')
     setCloseNotes('')
     setCloseResult(null)
+    setSheet(null)
+    setSheetError(null)
+    setTenderCounts({})
     setShowClose(true)
+    loadCloseSheet()
   }
+
+  // What this register has to count. A sheet that cannot be fetched does NOT block the close: the
+  // drawer count is what the register has always asked for and a cashier at the end of their day
+  // must never be stranded by a failed read (★ NO LOCKOUT ★). The screen says so instead.
+  async function loadCloseSheet() {
+    if (!session) return
+    try {
+      const r = await api(`/api/v1/pos/register/close-sheet?session_id=${encodeURIComponent(session.id)}`)
+      setSheet(r as CloseSheet)
+    } catch (err: any) {
+      setSheetError(err?.message || 'Could not load the tender sheet — count the drawer to close.')
+    }
+  }
+
+  // The sheet's rows, split the way the screen lays them out. The DRAWER leg keeps the cash /
+  // denomination input it has always had; the rest get a box each; a tender that settles later gets
+  // a line and no box. The split is read off the server's own flags — nothing is keyed on a word.
+  const drawerKeys = sheet?.drawer_keys || []
+  const otherTenders = (sheet?.rows || []).filter(r => r.countable && !drawerKeys.includes(r.key))
+  const deferredTenders = (sheet?.rows || []).filter(r => !r.countable)
 
   async function confirmOpen() {
     if (!activeStore) { alert('Pick a store in the store selector first.'); return }
@@ -143,6 +197,22 @@ export default function RegisterDrawer({ activeStore, storeName, cfg, session, o
     setBusy(false)
   }
 
+  // What goes in the close body: the drawer leg from the cash count, every other offered tender from
+  // its own box, blanks omitted. No expected figure is ever sent — the server computes those.
+  function tenderPayload(drawerCounted: number): Record<string, number> | null {
+    if (!sheet) return null
+    const out: Record<string, number> = {}
+    for (const k of sheet.drawer_keys || []) out[k] = parseFloat(drawerCounted.toFixed(2))
+    for (const row of sheet.rows || []) {
+      if (!row.countable || (sheet.drawer_keys || []).includes(row.key)) continue
+      const raw = (tenderCounts[row.key] ?? '').trim()
+      if (raw === '') continue
+      const n = parseFloat(raw)
+      if (Number.isFinite(n) && n >= 0) out[row.key] = parseFloat(n.toFixed(2))
+    }
+    return Object.keys(out).length ? out : null
+  }
+
   async function confirmClose() {
     if (!session) return
     const counted = denomRequired ? denominationTotal(closeCounts) : parseFloat(closeCounted || '0')
@@ -156,6 +226,10 @@ export default function RegisterDrawer({ activeStore, storeName, cfg, session, o
           counted: parseFloat(counted.toFixed(2)),
           denominations: denomRequired ? closeCounts : null,
           notes: closeNotes.trim() || null,
+          // The drawer leg carries the cash count the register has always sent; every other tender
+          // the ORG offers carries what the cashier typed. A box left blank is LEFT OUT — "not
+          // counted" and "counted zero" are different answers and the server keeps them apart.
+          tenders: tenderPayload(counted),
         }),
       })
       setCloseResult(r.session as RegisterSession)
@@ -163,6 +237,12 @@ export default function RegisterDrawer({ activeStore, storeName, cfg, session, o
       alert(err?.message || 'Could not close the drawer')
     }
     setBusy(false)
+  }
+
+  // What a human calls a tender key. The label comes from the sheet the server sent — the browser
+  // keeps no list of tender words of its own (§POS-15 / §POS-22).
+  function tenderLabel(key: string) {
+    return (sheet?.rows || []).find(r => r.key === key)?.label || key
   }
 
   function finishClose() {
@@ -322,6 +402,22 @@ export default function RegisterDrawer({ activeStore, storeName, cfg, session, o
                     </span>
                   </div>
                 </div>
+                {closeResult.closing_tenders && Object.keys(closeResult.closing_tenders).length > 1 && (
+                  <div style={{ background: 'var(--surface2)', borderRadius: 8, padding: '10px 14px', marginBottom: 14 }}>
+                    <div style={{ fontSize: 11, color: 'var(--text2)', marginBottom: 6 }}>Tender count</div>
+                    {Object.entries(closeResult.closing_tenders).map(([key, leg]) => (
+                      <div key={key} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, padding: '3px 0' }}>
+                        <span style={{ color: 'var(--text2)' }}>{tenderLabel(key)}</span>
+                        <span>
+                          ${Number(leg.counted).toFixed(2)} / ${Number(leg.expected).toFixed(2)}
+                          <span style={{ marginLeft: 8, color: Math.abs(Number(leg.variance)) < 0.005 ? 'var(--green)' : 'var(--amber)' }}>
+                            {Number(leg.variance) >= 0 ? '' : '−'}${Math.abs(Number(leg.variance)).toFixed(2)}
+                          </span>
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
                 {varianceOverThreshold && (
                   <div style={{ background: 'rgba(220,38,38,0.08)', border: '1px solid var(--red)', borderRadius: 8, padding: '10px 12px', fontSize: 13, fontWeight: 700, color: 'var(--red)', marginBottom: 14, textAlign: 'center' }}>
                     ⚠ VARIANCE OVER ${alertThreshold.toFixed(2)} ALERT THRESHOLD
@@ -349,6 +445,47 @@ export default function RegisterDrawer({ activeStore, storeName, cfg, session, o
                       <div style={{ fontSize: 12, color: 'var(--text2)', marginBottom: 4 }}>Counted cash ($):</div>
                       <input type="number" min={0} step="0.01" value={closeCounted} onChange={e => setCloseCounted(e.target.value)}
                         style={{ ...inputStyle, width: '100%', boxSizing: 'border-box', fontSize: 16, fontWeight: 700 }} placeholder="0.00" autoFocus />
+                    </div>
+                  )}
+                  {/* THE TENDER COUNT (§POS-22). One box per tender THIS org offers, with what the
+                      day says it should come to beside it. The expected figures come from the
+                      server; nothing here is derived in the browser. */}
+                  {sheetError && (
+                    <div style={{ fontSize: 12, color: 'var(--amber)', marginBottom: 10 }}>{sheetError}</div>
+                  )}
+                  {sheet && otherTenders.length > 0 && (
+                    <div style={{ marginBottom: 12 }}>
+                      <div style={{ fontSize: 12, color: 'var(--text2)', marginBottom: 6 }}>
+                        Count the other tenders this register took today:
+                      </div>
+                      {otherTenders.map(row => (
+                        <div key={row.key} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '4px 0' }}>
+                          <span style={{ fontSize: 12, color: 'var(--text2)', minWidth: 130 }}>
+                            {row.icon} {row.label}
+                          </span>
+                          <span style={{ fontSize: 11, color: 'var(--text2)' }}>
+                            day says ${row.expected.toFixed(2)}
+                          </span>
+                          <input
+                            type="number" min={0} step="0.01" placeholder="not counted"
+                            value={tenderCounts[row.key] ?? ''}
+                            onChange={e => setTenderCounts({ ...tenderCounts, [row.key]: e.target.value })}
+                            style={{ ...inputStyle, marginLeft: 'auto', width: 110, padding: '4px 8px', fontSize: 12 }}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {sheet && deferredTenders.length > 0 && (
+                    <div style={{ fontSize: 11, color: 'var(--text2)', marginBottom: 12 }}>
+                      {deferredTenders.map(r => `${r.label}: $${r.expected.toFixed(2)}`).join(' · ')}
+                      {' '}— paid later, nothing to count.
+                    </div>
+                  )}
+                  {sheet && (sheet.unrecognised || []).length > 0 && (
+                    <div style={{ fontSize: 11, color: 'var(--amber)', marginBottom: 12 }}>
+                      Rung on a tender this register no longer offers:{' '}
+                      {sheet.unrecognised.map(r => `${r.label} $${r.taken.toFixed(2)}`).join(' · ')}.
                     </div>
                   )}
                   <div style={{ fontSize: 12, color: 'var(--text2)', marginBottom: 4 }}>Notes (optional):</div>

@@ -94,7 +94,12 @@ COPY_EXCUSED = {
 # of them are keyed by id. Measured 2026-12-17. A bare lower bound here would pass while the sweep
 # went blind, which is the §CORE-82.5 defect; when a POS read is added or removed, re-count by hand
 # and re-pin. Lowering one to make a red go away is the one thing these must never be used for.
-POS_STORE_KEYED_READS = 26
+# 27 since 2026-12-19 (§POS-22): `GET /pos/register/close-sheet`, what a register has to count
+# before it closes. RE-COUNTED, never arithmetic on the pin — the same sweep, with the same
+# `_with_shared_reads` reach, was run over a WORKTREE OF origin/main and over this tree and the two
+# sets differenced: ADDED exactly `/register/close-sheet`, REMOVED nothing. The by-id pin is
+# unchanged because the new read is keyed on a session id in the QUERY, not in the path.
+POS_STORE_KEYED_READS = 27
 POS_STORE_KEYED_BY_ID = 7
 
 FAILED = []
@@ -126,6 +131,30 @@ def _handlers(path, src):
                 routes.append((dec.func.attr.upper(), dec.args[0].value))
         if routes:
             out.append((routes, node.name, ast.get_source_segment(src, node) or ""))
+    return out
+
+
+# ── §B's REACH THROUGH A SHARED READ (2026-12-19, §POS-22) ───────────────────────────────────────
+# The sweep finds a store-keyed read by the `.table(...)` call in a HANDLER'S OWN BODY. That is
+# exactly as far as it reaches, so moving a read into a shared helper takes it out of the sweep
+# SILENTLY — the pin went 26 -> 25 when `register_drawer_cash` stopped re-deriving the drawer and
+# started dereferencing `pos/register_count`, and a bare re-pin would have recorded the blindness as
+# the new truth. ★ Same class as §CORE-82.5, which caught this file's lower bound. ★
+#
+# So a handler is read WITH the bodies of the module-level helpers it calls. The helpers are named,
+# not discovered: a discovered set would quietly stop including one.
+SHARED_READS = ("_register_session_row", "_register_payments", "_register_offered")
+
+
+def _with_shared_reads(code, src):
+    """A handler's body plus the bodies of the shared reads it calls, so a read that moved into a
+    helper is still the handler's read as far as this sweep is concerned."""
+    out = code
+    for helper in SHARED_READS:
+        if re.search(r"\b%s\s*\(" % helper, code):
+            m = re.search(r"\ndef %s\(.*?(?=\n@router\.|\ndef )" % helper, src, re.S)
+            if m:
+                out += m.group(0)
     return out
 
 
@@ -184,7 +213,7 @@ def main(disarm=False):
         for routes, name, body in _handlers(path, src):
             if not any(m == "GET" for m, _ in routes):
                 continue
-            code = body
+            code = _with_shared_reads(body, src)
             tables = {t for t in re.findall(r'\.table\(\s*["\']([a-z_]+)["\']', code)
                       if t in STORE_KEYED_TABLES}
             if tables:

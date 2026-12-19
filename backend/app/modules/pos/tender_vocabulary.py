@@ -64,26 +64,36 @@ TERMS_DAYS_MAX = 365
 #:   needs_amount_tendered — does the screen ask what the customer handed over (and compute change)?
 #:   needs_card_processing — is this button only there while integrated card processing is live?
 #:   external_card      — is this the button that REPLACES the integrated pair when it is suspended?
+#:   in_drawer          — does this tender's money land in the PHYSICAL cash drawer? Declared here
+#:                        because the day-end count has to know which leg the opening float belongs
+#:                        to, and inferring it from a key would put a tender word in a second file
+#:                        (§POS-22). Exactly one tender is the drawer.
 #:   recon_words        — the words a feed prints for this tender, handed to the house ladder. NOT a
 #:                        class name: the class is the ladder's answer, so there is no second copy.
 REGISTER_TENDERS: tuple[dict, ...] = (
     {"key": "cash", "label": "Cash", "icon": "💵", "settles_now": True,
      "needs_amount_tendered": True, "needs_card_processing": False, "external_card": False,
+     "in_drawer": True,
      "recon_words": "Cash"},
     {"key": "credit_card", "label": "Credit", "icon": "💳", "settles_now": True,
      "needs_amount_tendered": False, "needs_card_processing": True, "external_card": False,
+     "in_drawer": False,
      "recon_words": "Credit"},
     {"key": "debit_card", "label": "Debit", "icon": "🏧", "settles_now": True,
      "needs_amount_tendered": False, "needs_card_processing": True, "external_card": False,
+     "in_drawer": False,
      "recon_words": "Debit card (PIN)"},
     {"key": "check", "label": "Check", "icon": "📝", "settles_now": True,
      "needs_amount_tendered": False, "needs_card_processing": False, "external_card": False,
+     "in_drawer": False,
      "recon_words": "Check"},
     {"key": "card_external", "label": "Card (external terminal)", "icon": "💳",
      "settles_now": True, "needs_amount_tendered": False, "needs_card_processing": False,
-     "external_card": True, "recon_words": "External Credit Card"},
+     "external_card": True, "in_drawer": False,
+     "recon_words": "External Credit Card"},
     {"key": "terms", "label": "Terms (on account)", "icon": "🧾", "settles_now": False,
      "needs_amount_tendered": False, "needs_card_processing": False, "external_card": False,
+     "in_drawer": False,
      "recon_words": "Store Account"},
 )
 
