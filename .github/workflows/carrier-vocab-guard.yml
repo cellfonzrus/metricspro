@@ -1083,7 +1083,7 @@ on:
       - "backend/harness_pos_product_form_lock.py"
       - "backend/harness_pos_product_code.py"
       - "backend/app/modules/pos/product_code.py"
-      - "database/migrations/1172_pos_open_item_phone_bundle.sql"
+      - "database/migrations/1173_pos_open_item_phone_bundle.sql"
       - "frontend/src/app/(platform)/pos/product-form.tsx"
       - "frontend/src/lib/pos-held-sale.ts"
       - "database/migrations/1088_pos_held_sale.sql"

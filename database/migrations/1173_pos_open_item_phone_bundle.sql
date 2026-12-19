@@ -1,4 +1,4 @@
--- 1172 — ITEM 1212 "PHONE BUNDLE", FOR EVERY TENANT (index §POS-22)
+-- 1173 — ITEM 1212 "PHONE BUNDLE", FOR EVERY TENANT (index §POS-22)
 --
 -- OWNER ASK 2026-12-19, verbatim: "I'm trying to sell a17 from the POs on the app, but it does not
 -- let me edit the price, create a new item 1212 with description as phone bundle with the option to

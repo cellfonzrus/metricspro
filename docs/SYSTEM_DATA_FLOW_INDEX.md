@@ -37380,7 +37380,7 @@ discipline `PriceInput` already had, so two fields on one line cannot behave dif
 
 ### §POS-22.7 Item 1212 is config, for every tenant
 
-Migration **1172** seeds `product_code 1212` / `short_name 'Phone bundle'` as an **open item**: no
+Migration **1173** seeds `product_code 1212` / `short_name 'Phone bundle'` as an **open item**: no
 list price to override (`retail_price 0.00`, like every A17 row already in the catalog) and a wording
 the cashier retypes per customer. It is derived from `select distinct org_id from pos.products` —
 not from a list of org ids — so a tenant added later is covered by re-running the file, and it only
@@ -37402,7 +37402,7 @@ Products & Services edit, not a code change.
 - **The price complaint is explained, not reproduced.** Every A17 is priced $0.00 and the phone's
   price box lives one screen along from where the products are; which of those the owner hit is not
   something this change can prove from here.
-- **Migration 1172 is NOT applied.** It is additive, idempotent and carries its REVERT, and it is
+- **Migration 1173 is NOT applied.** It is additive, idempotent and carries its REVERT, and it is
   surfaced for owner approval like every schema change.
 
 ### §POS-22.9 Files, locks, routes
@@ -37415,7 +37415,7 @@ Products & Services edit, not a code change.
 | phone | `mobile/src/modules/pos/checkout-contract.ts` (`CartLine`), `cart.ts` (`setDescription`, `setSerialNumber`), `checkout-body.ts` (the wire translation), `mobile/app/(app)/pos/checkout.tsx` (`LineTextInput`) |
 | lock | `backend/harness_pos_product_code.py` (61 checks, 8 negative controls) · `harness_pos_product_form_lock.py` §c (the field set, declared on both sides) |
 | tests | `tests/unit/test_a_product_keeps_the_code_it_was_given.py` (30) · `tests/integration/test_a_product_keeps_the_code_it_was_given_endpoint.py` (9, three tenant shapes incl. the empty catalog) · `mobile/src/modules/pos/checkout-body.test.ts` (+5, red before the code) |
-| migration | **1172** — `pos.products` row 1212 per tenant. **WRITTEN, NOT APPLIED** |
+| migration | **1173** — `pos.products` row 1212 per tenant. **WRITTEN, NOT APPLIED** |
 | money | **no money moves.** No ledger, no sale, no rate. A sellable line item is added; what a bundle sells for is typed by the cashier, sale by sale |
 
 **Cross-refs:** §POS-01.7 (the computer till's line description, which this gives the phone) ·

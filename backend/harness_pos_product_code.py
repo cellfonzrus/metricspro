@@ -27,7 +27,7 @@ description"*). stdlib only, DB-free.
   §G ONE HOME, NO SECOND COPY — no other module under pos/ decides whether a product code may be
      used, and the browser does not judge one either (a refusal the server cannot repeat is not a
      control).
-  §H THE SEEDED ITEM — migration 1172 seeds code 1212 for EVERY tenant that has a catalog, derived
+  §H THE SEEDED ITEM — migration 1173 seeds code 1212 for EVERY tenant that has a catalog, derived
      from the table rather than a list of org ids, idempotent, and carries its REVERT.
   §I REGISTERED — the index carries the one-home row and the endpoint note.
   §J NEGATIVE CONTROLS — each rule is proved able to go red.
@@ -46,7 +46,7 @@ _pass = _fail = 0
 HOME = "backend/app/modules/pos/product_code.py"
 ROUTER = "backend/app/modules/pos/router.py"
 FORM = "frontend/src/app/(platform)/pos/product-form.tsx"
-MIG = "database/migrations/1172_pos_open_item_phone_bundle.sql"
+MIG = "database/migrations/1173_pos_open_item_phone_bundle.sql"
 INDEX = "docs/SYSTEM_DATA_FLOW_INDEX.md"
 
 
@@ -208,7 +208,7 @@ print("\n§I  registered")
 idx = read(INDEX)
 check("I1 the index names the one home", "product_code.py" in idx or "pos/product_code" in idx)
 check("I2 the index carries the §POS-22 section", "POS-22" in idx)
-check("I3 the index names the migration", "1172" in idx)
+check("I3 the index names the migration", "1173" in idx)
 
 # ── §J negative controls ──────────────────────────────────────────────────────────────────────────
 print("\n§J  negative controls")
