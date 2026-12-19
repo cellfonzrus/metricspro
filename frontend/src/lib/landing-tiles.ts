@@ -27,7 +27,7 @@
 //
 // PURE, with no runtime import outside `src/lib`, so `prove_landing_tiles.mjs` drives the SHIPPED
 // code rather than a re-implementation of it.
-import { groupHubItem, tileDesc } from '@/lib/tile-hubs'
+import { groupFrontDoorHref, tileDesc } from '@/lib/tile-hubs'
 import type { HubGroup, HubItem } from '@/components/HubTiles'
 
 /** The landing route. DEREFERENCED from `rbac.MODULE_LANDING`, which is where every route this
@@ -204,15 +204,19 @@ export function moduleChoices(mods: LandingModule[], pref: LandingPref): Landing
   return out
 }
 
-/** The module's own dashboard, when it declares one the viewer may open. Reads the hub off the
- *  group's declared items through `tile-hubs.groupHubItem` (§CORE-06.5's one home) rather than
- *  rebuilding '/hub/' + slug, so renaming a group cannot silently answer "no dashboard".
+/** The page this module's TILE opens. Asks `tile-hubs.groupFrontDoorHref` (§POS-24's one home),
+ *  which answers the group's DECLARED front door when the viewer can open it and its hub dashboard
+ *  otherwise — so a group you work in opens the surface you work on, and every group that declares
+ *  no front door answers exactly what it answered before. Read off the group's declared items rather
+ *  than rebuilt from '/hub/' + slug, so renaming a group cannot silently answer "no dashboard".
+ *  @param group the NAV group itself: `frontDoor` is a property OF THE GROUP, not of its items.
  *  @param canOpen the caller's gate — `hub-gate.canOpen`, never a predicate written here. */
 export function moduleDoor(
-  declaredItems: { href: string }[] | undefined,
+  group: { frontDoor?: string; items?: { href: string }[] } | undefined,
   canOpen: (href: string) => boolean,
 ): string | null {
-  const hub = groupHubItem(declaredItems)
-  if (!hub || !isAddress(hub.href)) return null
-  return canOpen(hub.href) ? hub.href : null
+  // The gate is asked ONCE per candidate and the answer handed to the resolver, so the door and the
+  // bar cannot disagree about what this viewer may open.
+  const visible = (group?.items || []).map(it => it.href).filter(h => isAddress(h) && canOpen(h))
+  return groupFrontDoorHref(group, visible) || null
 }

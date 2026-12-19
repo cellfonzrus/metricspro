@@ -23,6 +23,7 @@ import Link from 'next/link'
 import { api } from '@/lib/client'
 import { useAuth } from '@/lib/auth-context'
 import { canAccessPath } from '@/lib/rbac'
+import PosModuleBar from '@/components/pos/PosModuleBar'
 
 const DISMISS_KEY = 'pos_onboarding_dismissed_v1'
 
@@ -108,6 +109,11 @@ export default function PosLayout({ children }: { children: React.ReactNode }) {
           )}
         </div>
       )}
+
+      {/* THE MODULES, ACROSS THE TOP (§POS-24). Mounted here for the same reason the gate above is:
+          one place, every /pos/* route, no page twenty-one to forget. Not on the wizard — that is a
+          setup flow, and offering twenty ways out of it would undo the nag directly above. */}
+      {!onWizard && <PosModuleBar />}
 
       {/* The interstitial the redirect lands on is the wizard page itself; this branch only shows
           when the user chose "continue later" and is browsing POS with setup outstanding. */}

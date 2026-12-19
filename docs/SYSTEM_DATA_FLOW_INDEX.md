@@ -98,6 +98,7 @@ Primary code homes:
 | POS-22 | **An item the cashier prices and words at the till — and the number it is known by** | "I'm trying to sell a17 from the POS on the app, but it does not let me edit the price, create a new item 1212 with description as phone bundle with the option to edit the description." Which number identifies a product in a company's catalog, who may name it, and why could the phone register never change what prints on a receipt line? |
 | POS-19 | **What a customer still owes us, and which certificate lapses when** | "Build them" — the two reports the terms tender and the wholesale W-9 imply. A sale on terms is the platform's first receivable, and nothing measured it. Building it found that the mismatch log would have called every terms sale a $100 refund owed to the customer: "what was tendered" and "what the till has" were one figure until a tender settled later. Which sales are receivables at all, when is a balance late, and what does a report say about a payment the platform cannot yet record? |
 | POS-23 | **The register opens on a declared float and closes on a counted tender sheet** | "Open the POs for all sales rep in Cellfonz r us boost and create a cash register open and close process for all stores with tender count at the end of the day and cash declare at the beginning of the day" (owner, 2026-12-19). The opening declaration has existed since mig 725; the CLOSE took one number and compared it against the cash drawer alone, so the card batch, the checks and the external terminal were closed with nothing counted. And a confined sales rep — the person who actually rings the sale — could not open the till at all, on a tenant whose Roles screen already said they could. Which tenders does a close count, who may stand at the register, and what does an uncounted leg mean? |
+| POS-24 | **The register is the POS front door, and the modules sit across the top** | "the pos tile on the employee dashboard should show the options of using the register right away and all the other modules should be shown on top spread from left t right so the employees dont have to go out of the reqguter to use the customer screen or product scrteen" (owner, 2026-12-19). Every POS page is `tileOnly`, so none of them is in the sidebar and the only route between two POS screens was out to the group's hub dashboard and back in — and the tile itself opened that dashboard, so reaching the till took two presses and a read. Which page is a NAV group's front door, who decides what goes in a working page's module bar, and why is the answer never a list written in the component? |
 | 33 | **POS product filters** | "On the register's product picker and the product catalog, how do I narrow the products by department, category, system category, manufacturer, serial / standard and what is in stock here — and does it reach past the 500-row list?" |
 | 34 | **Vendor product pricing (UPS Store tenant, phase 1 kit)** | "Which of our supply vendors is cheaper for this item, is it in stock, and what would one order cost at each? How do the vendor logins, the catalog read and the cross-vendor match work, and where will it live in the app?" |
 | 35 | **Tenant vertical (business type) + the Store Operations dashboard** | "What kind of business is this tenant, where is that declared, and why does a franchise store not see commission, activations or distributor pages? Where is the Store Operations dashboard and what does each tile read?" |
@@ -28474,6 +28475,7 @@ status word rather than a blank that reads as nil.
 | POS-21 | pos |
 | POS-22 | pos |
 | POS-23 | pos |
+| POS-24 | pos |
 | PAYABLES-01 | payables |
 | CORE-25 | core |
 | CORE-26 | core |
@@ -37564,6 +37566,101 @@ cashier's day and may never be the thing that fails (★ NO LOCKOUT ★).
 **The code ships with the till OFF for every rep of every tenant.** The one per-tenant step is
 `roles.permissions.modules.pos` — a config ROW, never per-tenant code (RULE TWO), on the screen the
 admin already has.
+
+## §POS-24. THE REGISTER IS THE POS FRONT DOOR, AND THE MODULES SIT ACROSS THE TOP (owner ask 2026-12-19)
+
+OWNER ASK 2026-12-19, verbatim: *"the pos tile on the employee dashboard should show the options of
+using the register right away and all the other modules should be shown on top spread from left t
+right so the employees dont have to go out of the reqguter to use the customer screen or product
+scrteen"*.
+
+### §POS-24.1 Two facts were wrong, and neither of them was a POS fact
+
+**1. "Which page is this group's front door" was not a question anybody could ask.** It was the HUB,
+everywhere, because `tile-hubs.groupHubItem` was the only thing a tile builder had to consult, and
+`landing-tiles.moduleDoor` consulted it directly. That is the right answer for a group you BROWSE and
+the wrong one for a group you WORK in: the person standing at a counter pressed **POS**, read a page
+of tiles, and pressed **Register**. The front door is a property OF THE GROUP, so it is now declared
+on the group — `rbac.NavGroup.frontDoor` — and resolved in ONE place.
+
+**2. Every POS page is `tileOnly`, so none of them is in the sidebar.** The only route from the
+register to the customer screen was out to `/hub/point-of-sale` and back in. That is not a POS defect,
+it is what `tileOnly` MEANS (the page is covered by a master tile on its hub, so the sidebar skips
+it) — but POS is where somebody is standing at a counter with a customer waiting, which is why POS is
+where it had to be answered first. The same shape is available to any other group that needs it, and
+nothing here names a module.
+
+### §POS-24.2 The one home, and what it did NOT change
+
+`tile-hubs.groupFrontDoorHref(group, visibleHrefs)` is the single answer to "which page does this
+group's tile open":
+
+1. the group's declared `frontDoor`, when it is one of the group's OWN items **and** this viewer can
+   open it;
+2. otherwise the group's hub dashboard, when this viewer can open it — **today's behaviour exactly**;
+3. otherwise nothing.
+
+`landing-tiles.moduleDoor` now takes the GROUP rather than the group's items and dereferences the
+resolver; `groupHubItem` no longer appears in that file at all, so the tile builder can no longer
+answer "the hub" by itself. **Every group that declares no front door is byte-identical**, which is
+the whole point of declaring it rather than branching on a module name (RULE TWO).
+
+★ **NO LOCKOUT** ★ The declared front door wins only when the viewer can actually open it. A cashier
+whose register page is closed, a tenant whose vertical hides it (`core/verticals.nav_hidden`), or a
+tenant nav layout that hides it all fall back to the hub exactly as before — the hub stays declared
+for that reason. A `frontDoor` naming a page the group does not declare among its own items is a
+declaration error the lock fails the build over, and at RUN time it is ignored rather than allowed to
+strand the group: a tile that opens nothing is worse than a tile that opens the dashboard.
+
+### §POS-24.3 The bar reveals nothing — it asks the one gate
+
+`components/pos/PosModuleBar.tsx` renders the group's entries left to right and marks the current
+page. Its entries are `hub-gate.useHubGate().gateItems` over the group's **own declared NAV items** —
+THE one home for *"may this viewer open this page from a tile"*, established 2026-10-14 after five
+hub surfaces each answered it separately and two of them did not answer it at all. **The component
+carries no predicate**: it decides what the bar LOOKS like and asks the gate what goes in it. A second
+predicate written there is precisely the defect that put eleven pages a store rep could not open onto
+the Workforce dashboard.
+
+**Order is part of the ask** — *"spread from left t right"*. The group's DECLARED order drives the
+sidebar and the hub, where the setup wizard deliberately comes first; on the BAR the thing you work
+in comes first, so `frontDoorFirst` lifts the front door and everything else keeps its declared
+order. Lifting it there rather than reordering NAV leaves every other surface byte-identical.
+
+`gateItems` drops `/hub/…` rows (a dashboard must not tile a link to itself); on a WORKING page the
+dashboard is a legitimate destination, so it is asked for separately through `canOpen` and placed
+last as **All POS tools →**. A viewer the gate admits to nothing gets **no bar at all** rather than an
+empty strip, and the page below renders unchanged.
+
+**Mounted ONCE**, in `(platform)/pos/layout.tsx` — the layout that runs for every `/pos/*` route and
+nothing else, and which already holds the POS setup gate for the same stated reason ("nine chances to
+forget it on page ten"). Not on the setup wizard: that is a setup flow, and offering twenty ways out
+of it would undo the nag rendered directly above it.
+
+### §POS-24.4 No grant moved
+
+`href`, `module` and `scopes` are byte-identical for every NAV row. No tenant and no role gains or
+loses a page: the bar can only show a viewer pages the gate already admits them to, and the front door
+can only be a page they could already open. **A confined sales rep's reach is unchanged** — the
+`register` surface (§POS-23) still declares `/pos/sales` and nothing beside it, so a cashier sees a
+bar holding the register alone and works the customer and product panels inside the register itself.
+Widening that surface to the full Customers and Products pages was **deliberately not done**: those
+pages carry customer merge / unmerge, alias edits and creating and deleting departments and
+categories, which is more than the owner's sentence asks for — the question went to the owner on a
+card rather than being decided here.
+
+### §POS-24.5 Registered
+
+| What | Where |
+| --- | --- |
+| The declaration | `rbac.NavGroup.frontDoor` (optional); `Point of Sale` declares `/pos/sales` |
+| The one home | `tile-hubs.groupFrontDoorHref` (which page) + `tile-hubs.frontDoorFirst` (its place in the bar) — both PURE, network-free |
+| The tile builder | `landing-tiles.moduleDoor(group, canOpen)` dereferences it; `viewer-modules` hands over the group |
+| The bar | `components/pos/PosModuleBar.tsx`, mounted in `(platform)/pos/layout.tsx` |
+| Lock | `backend/harness_pos_module_bar.py` — **29 checks** (§A declaration incl. an EXACT SET of declaring groups, never a count; §B one home dereferenced; §C no predicate retyped and no hand-written href; §D no lockout + one mount; §E 7 negative controls), proven red on three planted defects |
+| Tests | `frontend/src/lib/__tests__/pos-front-door.test.ts` — 17, incl. the two fallbacks, the front door the group does not declare, and the orderer's stability |
+
+No migration, no endpoint, no money path, no tenant vocabulary.
 
 ## §COMMCALC-20. A HANDSET THAT BOOKS A REBATE BOOKS A COST (owner report 2026-10-19)
 
