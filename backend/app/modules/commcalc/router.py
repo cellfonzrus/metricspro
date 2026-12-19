@@ -35780,9 +35780,22 @@ NO_OWN_STORE_HINT = ("No store is assigned to you for this period, so there is n
 # rendered a silent blank for a state the platform could already name — one surface fixed and its
 # siblings not (owner directive 2026-09-20). ONE WORDING, read by all three, because three copies of
 # a sentence are three things to update when the rep-merge screen is renamed.
-REP_UNMATCHED_HINT = ("We could not match your name to this store's sales or schedule rows, so your "
-                      "own figures cannot be shown. Ask an admin to merge your name spellings in "
-                      "**Merge duplicate reps**.")
+# ★ IT STATES THE FACT AND DOES NOT ASSERT THE CAUSE ★. The sentence this replaced said flatly
+# "ask an admin to merge your name spellings", and MEASURING showed that is wrong for most of the
+# people who see it. Over all four tenants for December 2026, 19 of 36 house self logins and 16 of 32
+# LuxeLink ones match none of the period's feed names — but only 7 and 4 of them have any plausible
+# near-spelling in that feed at all ("Sumay Tasnim" / "Tasnim, Sumaya", "Kashif" / "Kashif Mehmood").
+# The rest simply made no sales this month, and `mine_names` cannot tell those two apart: its answer
+# is "names were on offer and none is yours", which is true either way.
+#
+# So the wording says exactly that, and makes the remedy CONDITIONAL on the one thing the reader
+# knows and the server does not — whether they sold anything. Asserting a misspelling to somebody who
+# simply had a quiet month sends them to the wrong screen and teaches them to ignore the notice; the
+# near-match that WOULD identify a real misspelling is a guess, and a name key built for a join is
+# not an identity (§CORE-33.5a).
+REP_UNMATCHED_HINT = ("No sales or shift rows for this period could be matched to your name, so your "
+                      "own figures are empty. If you did sell this month, ask an admin to check your "
+                      "name spelling in **Merge duplicate reps**.")
 
 
 def _as_filter_list(val):

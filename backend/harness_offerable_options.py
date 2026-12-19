@@ -179,7 +179,9 @@ _cc = code_of(open(os.path.join(ROOT, "app/modules/commcalc/router.py"), encodin
 check("E9 the lockout sentence has ONE definition",
       len(re.findall(r"^REP_UNMATCHED_HINT\s*=", _cc, re.M)) == 1)
 check("E10 no screen carries its own copy of that sentence",
-      _cc.count("We could not match your name") == 1, str(_cc.count("We could not match your name")))
+      _cc.count("could be matched to your name") == 1, str(_cc.count("could be matched to your name")))
+check("E10b the sentence states the fact and makes the remedy conditional",
+      "If you did sell this month" in _cc and "could be matched to your name" in _cc)
 check("E11 all three targets screens read it",
       len(re.findall(r"REP_UNMATCHED_HINT", _cc)) >= 4,
       str(len(re.findall(r"REP_UNMATCHED_HINT", _cc))))
