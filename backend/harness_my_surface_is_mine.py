@@ -370,7 +370,23 @@ def _tsx_code_only(src: str) -> str:
 
 _pcode = _tsx_code_only(_page)
 ok("locked_rep" in _pcode, "the page reads the server's `locked_rep`")
-ok("rep_unmatched" in _pcode, "…and the server's lockout state")
+# THE LOCKOUT STATE ARRIVES AS THE SERVER'S WORDS NOW, NOT AS A FLAG THE PAGE THEN WORDS ITSELF
+# (index §CORE-103, 2026-12-19). This line used to require the page to read `rep_unmatched`, and the
+# page did — alongside a HARDCODED copy of the lockout sentence, printed beside the server's own
+# `setup_hint`: the same fact twice, and the page's copy asserted a cause the platform has not
+# established ("ask an admin to merge your name spellings", wrong for about two thirds of the people
+# measured as unmatched, who had simply sold nothing that month). So the page now reads the SENTENCE
+# and keeps no flag. That is strictly closer to this lock's own rule — the page renders the server's
+# answer and composes none of its own — so the subject moves rather than the rule.
+#
+# `rep_unmatched` is still SERVED on all three targets payloads for a surface that needs to branch on
+# the fact instead of showing a sentence; what may not come back is a page wording it.
+# RENDERS it, not merely mentions it: a `setupHint` that is only assigned to state is a page that
+# reads the server's answer and shows nobody. Disarm-verified by switching the render off.
+ok(bool(re.search(r"setupHint\.map", _pcode)),
+   "…and RENDERS the server's lockout WORDS (`setup_hint`), rather than wording a flag itself")
+ok("merge your name spellings" not in _page.lower(),
+   "…and the page carries no copy of the lockout sentence (§CORE-103)")
 ok("Until logins are enabled" not in _pcode,
    "the placeholder notice that outlived sign-in is GONE from the rendered page")
 ok("Until logins are enabled" in _page,

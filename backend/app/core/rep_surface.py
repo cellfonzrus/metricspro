@@ -388,7 +388,7 @@ SURFACES = (
         "what": "changing their own password — never refusable, or a forced reset would strand them",
     },
     {
-        # ── THE TILL (owner ask 2026-12-19, index §POS-22) ───────────────────────────────────────
+        # ── THE TILL (owner ask 2026-12-19, index §POS-23) ───────────────────────────────────────
         # Owner, verbatim: *"Open the POs for all sales rep in Cellfonz r us boost and create a cash
         # register open and close process for all stores"*. A sales rep IS the person who rings the
         # sale, and a confined rep could not reach the register at all: `/pos/sales` was not declared
@@ -662,7 +662,7 @@ def tiles(role_perms=None, nav_hidden=None):
 # `canSeeItem` reads for every other viewer. No new storage, no new vocabulary, no migration.
 ROLE_PAGE_SWITCH_KEY = "pages"
 #: AND the MODULE map on the same row — `roles.permissions["modules"]["pos"] is True` — which the
-#: Roles screen has always written and which this file never read (§POS-22). A surface that declares
+#: Roles screen has always written and which this file never read (§POS-23). A surface that declares
 #: `module` is granted only while this says so; every other surface ignores it. Same storage, same
 #: vocabulary, no migration.
 ROLE_MODULE_KEY = "modules"
@@ -703,7 +703,7 @@ def page_off(address, role_perms=None, nav_hidden=None):
 
 def module_off(surface, role_perms):
     """Has this role's permissions row withheld the MODULE a surface declares? Only a surface that
-    NAMES a module is asked (§POS-22) — every other surface answers False, byte-identical.
+    NAMES a module is asked (§POS-23) — every other surface answers False, byte-identical.
 
     DEFAULT DENY, which is the opposite posture to the per-page switch above and deliberately so: a
     page switch SUBTRACTS a screen a role already has, while a declared module is the admin's own
@@ -763,7 +763,7 @@ def pages(role_perms=None, nav_hidden=None):
     out, seen = [], set()
     for s in SURFACES:
         # A surface whose declared MODULE this role's row withholds publishes no page at all — the
-        # same one answer the tiles and the API gate ask, so the three cannot disagree (§POS-22).
+        # same one answer the tiles and the API gate ask, so the three cannot disagree (§POS-23).
         if module_off(s, role_perms):
             continue
         for p in s["pages"]:

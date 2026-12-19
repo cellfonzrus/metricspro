@@ -1,4 +1,4 @@
--- 1172 — THE REGISTER'S DAY-END TENDER COUNT (index §POS-22)
+-- 1172 — THE REGISTER'S DAY-END TENDER COUNT (index §POS-23)
 --
 -- OWNER ASK 2026-12-19, verbatim: "create a cash register open and close process for all stores with
 -- tender count at the end of the day and cash declare at the beginning of the day".
@@ -43,7 +43,7 @@ ALTER TABLE pos.register_sessions
   ADD COLUMN IF NOT EXISTS closing_tenders JSONB;
 
 COMMENT ON COLUMN pos.register_sessions.closing_tenders IS
-  'The per-tender count this register was closed with (index §POS-22): one entry per tender the org '
+  'The per-tender count this register was closed with (index §POS-23): one entry per tender the org '
   'offered, each with counted / expected / variance. NULL means this close predates the tender count '
   'or recorded the drawer alone — which is NOT the same as every other tender coming to zero.';
 

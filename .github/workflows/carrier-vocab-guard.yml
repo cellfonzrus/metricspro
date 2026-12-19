@@ -184,7 +184,7 @@ on:
       # allowlist that does not name its own subject skips silently (§13e).
       - "backend/app/modules/pos/store_bound.py"
       - "backend/harness_pos_store_bound.py"
-      # §POS-22 — the register's day-end tender count. The PROOF runs in `pos-receipt-render-proof`
+      # §POS-23 — the register's day-end tender count. The PROOF runs in `pos-receipt-render-proof`
       # (it needs the backend's dependencies); what THIS job needs named is the one home and the
       # router that dereferences it, because its store-bound lock reads that router. A job behind an
       # allowlist that does not name its own subject skips silently (§13e).
@@ -1052,7 +1052,7 @@ on:
       - "backend/harness_pos_receipt_document.py"
       - "backend/app/modules/pos/tender_vocabulary.py"
       - "backend/harness_pos_tender_vocabulary.py"
-      # §POS-22 — the register's day-end tender count. Its proof runs in THIS job because it reaches
+      # §POS-23 — the register's day-end tender count. Its proof runs in THIS job because it reaches
       # `tender_vocabulary.offered`, whose recon class is asked of the house ladder in
       # `closing.router` — which imports fastapi, so the job must be one that installs the backend's
       # dependencies. A job behind an allowlist that does not name its own subject skips silently
@@ -1098,6 +1098,9 @@ on:
       - "database/migrations/1089_pos_receipt_layout.sql"
       - "backend/harness_pos_stock_landing.py"
       - "backend/harness_pos_product_form_lock.py"
+      - "backend/harness_pos_product_code.py"
+      - "backend/app/modules/pos/product_code.py"
+      - "database/migrations/1173_pos_open_item_phone_bundle.sql"
       - "frontend/src/app/(platform)/pos/product-form.tsx"
       - "frontend/src/lib/pos-held-sale.ts"
       - "database/migrations/1088_pos_held_sale.sql"
@@ -1997,6 +2000,12 @@ on:
       # to the very thing they guard would otherwise skip them (§13e).
       - "backend/harness_manager_filter.py"
       - "backend/app/core/manager_filter.py"
+      # index §CORE-103 — a picker offers only what the caller's bound reaches. The home, its lock
+      # and the lock's ratchet pin all sit outside the app/** globs above (the pin is a .txt), so a
+      # change to the very thing they guard would otherwise skip them (§13e).
+      - "backend/harness_offerable_options.py"
+      - "backend/harness_offerable_options_pin.txt"
+      - "backend/app/core/offerable_options.py"
       - "frontend/prove_manager_filter.mjs"
       - "frontend/src/lib/manager-filter.ts"
       - "database/migrations/1139_user_ui_pref.sql"
@@ -2127,7 +2136,7 @@ on:
       # allowlist that does not name its own subject skips silently (§13e).
       - "backend/app/modules/pos/store_bound.py"
       - "backend/harness_pos_store_bound.py"
-      # §POS-22 — the register's day-end tender count. The PROOF runs in `pos-receipt-render-proof`
+      # §POS-23 — the register's day-end tender count. The PROOF runs in `pos-receipt-render-proof`
       # (it needs the backend's dependencies); what THIS job needs named is the one home and the
       # router that dereferences it, because its store-bound lock reads that router. A job behind an
       # allowlist that does not name its own subject skips silently (§13e).
@@ -2367,6 +2376,9 @@ jobs:
       - name: Run the POS product-form lock (one product form on both POS screens; one payload rule; the not-found prompt lands in one place; opening stock through the inventory endpoints; one suspended-cart client — index §POS-01)
         working-directory: backend
         run: python3 harness_pos_product_form_lock.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run the POS product-code proof and lock (one home for which number identifies a product; blank still auto-numbers; a named code is judged against the shared identity's ceiling and this tenant's own catalog; a product keeps the code it was created with — index §POS-22)
+        working-directory: backend
+        run: python3 harness_pos_product_code.py | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Run the POS standard-stock landing proof (one home for a single-row receipt; the receipt/count distinction declared not guessed; the in-database and CSV siblings pinned — index §POS-01)
         working-directory: backend
         run: python3 harness_pos_stock_landing.py | tee -a "$GITHUB_STEP_SUMMARY"
@@ -3142,6 +3154,11 @@ jobs:
       - name: Run the manager-filter lock
         working-directory: backend
         run: python3 harness_manager_filter.py | tail -30 | tee -a "$GITHUB_STEP_SUMMARY"
+      # §CORE-103 — every filter OPTION list is bounded like its rows. Runs in this job rather than
+      # a job of its own because it guards the same shared filter bar and shares the checkout.
+      - name: Run the offerable-options lock
+        working-directory: backend
+        run: python3 harness_offerable_options.py | tail -30 | tee -a "$GITHUB_STEP_SUMMARY"
 
   nav-accent-proof:
     name: Sidebar colour proof (one palette, dereferenced, and every row readable)
@@ -3767,7 +3784,7 @@ jobs:
       - name: Run the register tender-vocabulary proof (ONE home for what a till may be paid with; the recon class asked of the house ladder, never mapped; what an org offers is its own declaration; a sale on terms owes its whole total on a declared date and no receipt calls it paid — index §POS-15)
         working-directory: backend
         run: python3 harness_pos_tender_vocabulary.py | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Run the register day-end tender count proof (one count row per tender the ORG offers; the opening float on the one declared drawer leg and no other; uncounted distinct from zero; an unrecognised tender reported, never folded; every expected figure computed server-side — index §POS-22)
+      - name: Run the register day-end tender count proof (one count row per tender the ORG offers; the opening float on the one declared drawer leg and no other; uncounted distinct from zero; an unrecognised tender reported, never folded; every expected figure computed server-side — index §POS-23)
         working-directory: backend
         run: python3 harness_pos_register_count.py | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Run the checkout wire-contract proof (the keys pos.checkout reads are DECLARED and match the SQL that defines them; a till that misspells one is refused with the fix named; the tax pricing basis is declared once so two tills cannot price one sale differently — index §POS-20)

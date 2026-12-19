@@ -94,7 +94,7 @@ COPY_EXCUSED = {
 # of them are keyed by id. Measured 2026-12-17. A bare lower bound here would pass while the sweep
 # went blind, which is the §CORE-82.5 defect; when a POS read is added or removed, re-count by hand
 # and re-pin. Lowering one to make a red go away is the one thing these must never be used for.
-# 27 since 2026-12-19 (§POS-22): `GET /pos/register/close-sheet`, what a register has to count
+# 27 since 2026-12-19 (§POS-23): `GET /pos/register/close-sheet`, what a register has to count
 # before it closes. RE-COUNTED, never arithmetic on the pin — the same sweep, with the same
 # `_with_shared_reads` reach, was run over a WORKTREE OF origin/main and over this tree and the two
 # sets differenced: ADDED exactly `/register/close-sheet`, REMOVED nothing. The by-id pin is
@@ -134,7 +134,7 @@ def _handlers(path, src):
     return out
 
 
-# ── §B's REACH THROUGH A SHARED READ (2026-12-19, §POS-22) ───────────────────────────────────────
+# ── §B's REACH THROUGH A SHARED READ (2026-12-19, §POS-23) ───────────────────────────────────────
 # The sweep finds a store-keyed read by the `.table(...)` call in a HANDLER'S OWN BODY. That is
 # exactly as far as it reaches, so moving a read into a shared helper takes it out of the sweep
 # SILENTLY — the pin went 26 -> 25 when `register_drawer_cash` stopped re-deriving the drawer and

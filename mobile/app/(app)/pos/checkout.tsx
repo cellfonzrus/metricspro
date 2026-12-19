@@ -9,6 +9,8 @@ import {
   Text,
   TextInput,
   View,
+  type StyleProp,
+  type TextStyle,
 } from 'react-native'
 import { useRouter } from 'expo-router'
 import { useQuery } from '@tanstack/react-query'
@@ -20,7 +22,9 @@ import {
   cartSubtotal,
   clearCart,
   removeFromCart,
+  setDescription,
   setQuantity,
+  setSerialNumber,
   setUnitPrice,
   useCart,
 } from '@/modules/pos/cart'
@@ -117,29 +121,51 @@ export default function Checkout() {
         <H2>Items</H2>
         <Card style={{ gap: spacing.sm }}>
           {cart.map((line) => (
-            <View key={line.product_id} style={styles.line}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.lineName} numberOfLines={1}>
-                  {line.short_name}
-                </Text>
-                <View style={styles.priceRow}>
-                  <Text style={styles.priceLabel}>$</Text>
-                  <PriceInput line={line} />
-                  <Text style={styles.priceEach}>each</Text>
-                  {line.list_price != null && line.list_price !== line.unit_price ? (
-                    <Text style={styles.listStrike}>{money(line.list_price)}</Text>
-                  ) : null}
+            <View key={line.product_id} style={styles.lineBlock}>
+              <View style={styles.line}>
+                <View style={{ flex: 1 }}>
+                  {/* THE LINE's own wording — what prints on the receipt (§POS-01.7, §POS-22). The
+                      computer till has had this since October; the phone printed the catalogue
+                      name and nothing else. The catalogue product is untouched. */}
+                  <Text style={styles.fieldLabel}>Description on the receipt</Text>
+                  <LineTextInput
+                    value={line.description ?? line.short_name}
+                    placeholder={line.short_name}
+                    onCommit={(text) => setDescription(line.product_id, text)}
+                    style={styles.descInput}
+                  />
                 </View>
+                <Pressable onPress={() => removeFromCart(line.product_id)} hitSlop={8}>
+                  <Text style={styles.remove}>✕</Text>
+                </Pressable>
               </View>
-              <View style={styles.qty}>
-                <Stepper onPress={() => setQuantity(line.product_id, line.quantity - 1)} label="−" />
-                <Text style={styles.qtyText}>{line.quantity}</Text>
-                <Stepper onPress={() => setQuantity(line.product_id, line.quantity + 1)} label="+" />
+              <View style={styles.line}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.fieldLabel}>Price each</Text>
+                  <View style={styles.priceRow}>
+                    <Text style={styles.priceLabel}>$</Text>
+                    <PriceInput line={line} />
+                    {line.list_price != null && line.list_price !== line.unit_price ? (
+                      <Text style={styles.listStrike}>was {money(line.list_price)}</Text>
+                    ) : null}
+                  </View>
+                </View>
+                <View style={styles.qty}>
+                  <Stepper onPress={() => setQuantity(line.product_id, line.quantity - 1)} label="−" />
+                  <Text style={styles.qtyText}>{line.quantity}</Text>
+                  <Stepper onPress={() => setQuantity(line.product_id, line.quantity + 1)} label="+" />
+                </View>
+                <Text style={styles.lineTotal}>{money(line.unit_price * line.quantity)}</Text>
               </View>
-              <Text style={styles.lineTotal}>{money(line.unit_price * line.quantity)}</Text>
-              <Pressable onPress={() => removeFromCart(line.product_id)} hitSlop={8}>
-                <Text style={styles.remove}>✕</Text>
-              </Pressable>
+              <View>
+                <Text style={styles.fieldLabel}>Serial / IMEI (if there is one)</Text>
+                <LineTextInput
+                  value={line.serial_number ?? ''}
+                  placeholder="Scan or type the unit's serial"
+                  onCommit={(text) => setSerialNumber(line.product_id, text)}
+                  style={styles.descInput}
+                />
+              </View>
             </View>
           ))}
         </Card>
@@ -215,6 +241,33 @@ function Stepper({ label, onPress }: { label: string; onPress: () => void }) {
   )
 }
 
+// A per-line TEXT field (the description, the serial). Holds LOCAL text while editing so the cursor
+// does not jump, and commits to the cart on blur / "Done" — the same discipline PriceInput uses,
+// written once so the two fields cannot behave differently.
+function LineTextInput({
+  value, placeholder, onCommit, style,
+}: {
+  value: string
+  placeholder?: string
+  onCommit: (text: string) => void
+  style?: StyleProp<TextStyle>
+}) {
+  const [text, setText] = useState(value)
+  const commit = () => onCommit(text)
+  return (
+    <TextInput
+      value={text}
+      onChangeText={setText}
+      onBlur={commit}
+      onSubmitEditing={commit}
+      placeholder={placeholder}
+      placeholderTextColor={colors.textDim}
+      returnKeyType="done"
+      style={style}
+    />
+  )
+}
+
 // Editable per-line price. Holds LOCAL text while editing (so the cursor doesn't jump) and commits
 // the parsed number to the cart on blur / "Done".
 function PriceInput({ line }: { line: CartLine }) {
@@ -241,8 +294,24 @@ function PriceInput({ line }: { line: CartLine }) {
 
 const styles = StyleSheet.create({
   container: { padding: spacing.lg, gap: spacing.md, paddingBottom: spacing.xxl },
+  lineBlock: {
+    gap: spacing.xs,
+    paddingBottom: spacing.sm,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.border,
+  },
   line: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  lineName: { color: colors.text, fontSize: font.body, fontWeight: '600' },
+  fieldLabel: { color: colors.textDim, fontSize: font.tiny, fontWeight: '700', marginBottom: 2 },
+  descInput: {
+    color: colors.text,
+    fontSize: font.body,
+    fontWeight: '600',
+    paddingVertical: 4,
+    paddingHorizontal: spacing.xs,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+    borderRadius: radius.sm,
+  },
   priceRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 },
   priceLabel: { color: colors.textDim, fontSize: font.small },
   priceInput: {

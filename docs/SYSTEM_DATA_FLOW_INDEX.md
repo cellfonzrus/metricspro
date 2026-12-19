@@ -95,8 +95,9 @@ Primary code homes:
 | POS-18 | **A pre-owned device is a different device** | "CPO is certified pre owned is a different device than new, IMEI is unique." Which device conditions exist, what does this feed call one, and why was a refurbished handset staying off the new one's order row only by accident? |
 | POS-20 | **A till's spelling of the checkout contract is checked by nothing** | "checkout failed as the register does not know tender blank where as cash was checked." Which keys does `pos.checkout` actually read, why had the phone register never recorded a correct sale, and what stops the next till inventing a field name? |
 | POS-21 | **The store bound was on the list and not on the record** | The access probe of 2026-12-17 (§CORE-42) measured the POS door shut to a stranger and to a confined rep, then asked who among a tenant's signed-in staff reaches these reads. `GET /pos/sales` applied the caller's store span; `GET /pos/sales/{sale_id}` took no `authorization` parameter at all and answered from the id alone. Which POS reads are bounded by the store a caller may see, and what does a record with no store at all mean? |
+| POS-22 | **An item the cashier prices and words at the till — and the number it is known by** | "I'm trying to sell a17 from the POS on the app, but it does not let me edit the price, create a new item 1212 with description as phone bundle with the option to edit the description." Which number identifies a product in a company's catalog, who may name it, and why could the phone register never change what prints on a receipt line? |
 | POS-19 | **What a customer still owes us, and which certificate lapses when** | "Build them" — the two reports the terms tender and the wholesale W-9 imply. A sale on terms is the platform's first receivable, and nothing measured it. Building it found that the mismatch log would have called every terms sale a $100 refund owed to the customer: "what was tendered" and "what the till has" were one figure until a tender settled later. Which sales are receivables at all, when is a balance late, and what does a report say about a payment the platform cannot yet record? |
-| POS-22 | **The register opens on a declared float and closes on a counted tender sheet** | "Open the POs for all sales rep in Cellfonz r us boost and create a cash register open and close process for all stores with tender count at the end of the day and cash declare at the beginning of the day" (owner, 2026-12-19). The opening declaration has existed since mig 725; the CLOSE took one number and compared it against the cash drawer alone, so the card batch, the checks and the external terminal were closed with nothing counted. And a confined sales rep — the person who actually rings the sale — could not open the till at all, on a tenant whose Roles screen already said they could. Which tenders does a close count, who may stand at the register, and what does an uncounted leg mean? |
+| POS-23 | **The register opens on a declared float and closes on a counted tender sheet** | "Open the POs for all sales rep in Cellfonz r us boost and create a cash register open and close process for all stores with tender count at the end of the day and cash declare at the beginning of the day" (owner, 2026-12-19). The opening declaration has existed since mig 725; the CLOSE took one number and compared it against the cash drawer alone, so the card batch, the checks and the external terminal were closed with nothing counted. And a confined sales rep — the person who actually rings the sale — could not open the till at all, on a tenant whose Roles screen already said they could. Which tenders does a close count, who may stand at the register, and what does an uncounted leg mean? |
 | 33 | **POS product filters** | "On the register's product picker and the product catalog, how do I narrow the products by department, category, system category, manufacturer, serial / standard and what is in stock here — and does it reach past the 500-row list?" |
 | 34 | **Vendor product pricing (UPS Store tenant, phase 1 kit)** | "Which of our supply vendors is cheaper for this item, is it in stock, and what would one order cost at each? How do the vendor logins, the catalog read and the cross-vendor match work, and where will it live in the app?" |
 | 35 | **Tenant vertical (business type) + the Store Operations dashboard** | "What kind of business is this tenant, where is that declared, and why does a franchise store not see commission, activations or distributor pages? Where is the Store Operations dashboard and what does each tile read?" |
@@ -326,6 +327,7 @@ Primary code homes:
 | CORE-94 | **A closed store takes no new entry, and loses none of its past** | OWNER DIRECTIVE 2026-12-16, on two Long Island stores: *"close 103 and 1750 but keep trackling thier commisison without expenses or schdule"*. Two thirds of that already worked: a closed store keeps its IDENTITY so its commission and every past month report in full (§ACCOUNT-04), and scheduling already stops offering it (§CORE-45). ★ **ENTRY did not.** ★ `GET /closing/stores` never looked at the active flag **at all** — it built its option list straight from `storeops.stores` — so a closed store was still offered on the Daily Closing form, and both write endpoints behind it asked nothing either, so the POST was reachable with no picker at all. **THE CLASS: "this store is closed" is one fact, and every surface that acts on it must ask the same question** — §CORE-45 owns the predicate, and what FOLLOWS from it for a WRITE had no home. One home now: `core/store_open_for_entry`, whose `accepts_entry` IS §CORE-45's answer dereferenced, whose `refusal_for` is the single question a caller asks, and whose sentence is delegated into the closing refusal registry exactly as `closing_source.refusal_message` already is. ★ **TWO POSTURES, held as structure because they are how a write gate becomes an outage: UNKNOWN IS NOT CLOSED** (a code the roster does not hold is a feed spelling or an alias, not a closure) **and UNREADABLE IS NOT CLOSED** (an empty index refuses nothing). ★ And the option list **STAMPS, never FILTERS**: fifteen report screens read it to filter past periods, so dropping a closed store would take its money off those reports — the §ACCOUNT-04 mistake from the other direction. The entry form drops them, through the frontend home; the server refuses the write whatever the browser sends. Locked by `harness_store_open_for_entry_lock.py` (19 checks, 7 negative controls, §B deriving the write-path set) + a 30-check cross-tenant proof + 26 unit + 9 integration, red first. No migration, no schema change, no money moved. |
 | CORE-97 | **A declared-public body is asked whose content it carried** | Found by the daily adversarial access probe (§CORE-42, run 351, 2026-12-16, module `platform`) on the blast-radius question after a verdict that was the known policy note. `verdict`'s `EXPECT_PUBLIC` branch graded a declared-public answer by its STATUS and never read the body, and `_markers_for` handed the stranger an EMPTY marker set justified by *"it is refused before any body"* — a sentence measured FALSE the same day (four of the seventeen declared-public exact paths answer an anonymous request 200 with a body). So **the one body the platform hands to a STRANGER was the one nothing asked whose content it carried**, while the row recorded `question: cross_tenant` throughout. Two halves, each hiding the other; the fix DELETES the special case rather than correcting it, because a stranger has no tenant of its own and the existing derivation already answers for it. Honest limit: nothing is leaking through those bodies today. Full account: §CORE-42.12. |
 | CORE-102 | **A gate that cannot answer, in a sixth module — and the lock that was an allowlist** | Found by the daily adversarial access probe (§CORE-42, **run 353, 2026-12-18, module `recovery`**), whose own verdict was CLEAN — 29 probes, 0 findings, `measured: true` with all three personas signed in — the defect again sitting in the blast-radius question after it. **MEASURED on production as the tenant ADMIN** (the caller `/recovery` does not refuse at the door; both confined NY LOGISTICS reps get `403 not_your_access` on all 8 reads, which is why no earlier run could see this): `GET /api/v1/recovery/claims/123`, `/claims/abc`, `/claims/{claim_id}` and each of their `/document` siblings answered `{"detail":"A system error occurred. Reference: …"}` — a masked **500** — while `/claims/00000000-0000-0000-0000-000000000099` answered an honest `404 "not found"`. Deterministic, 12/12 by hand. Fails CLOSED, nothing leaked; **the gate did not ANSWER**, and the 500-vs-404 split is itself a shape oracle. **§CORE-71 arriving in a sixth module** — chat, helpdesk and hr (2026-12-06), pos (run 352), now recovery. One chokepoint `app/modules/recovery/router._claim_or_404`, asking `app.core.stored_id.can_name_a_stored_row` BEFORE the store and refusing with the SAME 404 an unknown claim gets; `_claim_lines` answers the same empty list a claim with no lines gives. All four by-id operations go through it — the two GETs, the PATCH (a write that crashes on an uncastable id is the same defect, found by sweeping rather than by measuring: the probe never writes to production) and the send. ★ **THE HALF THAT MAKES IT A DESIGN FIX: `harness_stored_id_shape.py` §D/§E were an ALLOWLIST.** They pin that a WIRED caller never stops asking; neither can name a module that never started — so each of the five modules wired so far was found by an access-probe run measuring production rather than by CI. That is the §CORE-88 shape (LOOK FOR THE ABSENCE). New **§F** sweeps the whole module tree from `ast`: for every route function it finds each `.eq("<column>", <path param>)` and asks whether the function reaches the one home, directly or through any function in the same file that does (a call-graph fixpoint, never a hand-kept guard list, which would be the second copy this file forbids). Per-module counts are RATCHETED — **a module the sweep has never seen reds the build** (F1), a count may only go down (F2), and a pin left stale after a fix also reds (F3). Honest limit stated in the harness: the sweep cannot know a column's TYPE, so a `store_code` or `period` key is counted but may need nothing; the ratchet's guarantee is direction, not completeness. Harness **134 → 203 checks**; disarmed both ways (un-wiring recovery trips 10, a module nobody has looked at trips 2). Tests: `tests/unit/test_a_gate_refuses_an_id_it_cannot_store.py` (+4) and `tests/integration/…_endpoint.py` (+4, incl. the by-id write), **8 red before the code**. **ALSO MEASURED AND CLEAN:** tenant isolation on `/recovery` holds from a direction never asked before — as a single-tenant admin, plain, `?org_id=<other tenant>`, and `x-active-org: <other tenant>` all returned byte-identical rows of the caller's own tenant; `POST /recovery/run-due` is secret-gated and fails closed. No migration, no money, no permission row. |
+| CORE-103 | **A picker offers only what the caller's bound reaches — four of five option lists were never bounded** | OWNER REPORT 2026-12-19: *"The sales rep on boost are able to see correct action plans and daily goals I checked suanny and Soumya they were able tonsee all stores and not there targets or action plan, check and fix"*. **MEASURED FIRST, read-only, by running the real resolvers against production as the two reps named**: their report ROWS were correctly narrowed — 5 stores for the rep whose December shifts and punches place her at five, 1 for the other — while the STORE and MARKET pick-lists beside those rows offered **all 29 house stores and all 4 markets**. So §COMMCALC-121 was working exactly as designed and a second, wider answer to the same question sat one inch away from it on the screen. **THE CLASS, not the instance (directive 2026-09-20): a pick-list is a statement about what the caller may reach, so it is bounded by the SAME bound that bounds the rows — and that narrowing had FIVE private copies, of which exactly ONE was applied.** `GET /core/filter-options`, the option source behind every adopter of the shared filter bar, resolves the caller's bound HERE and handed it to its `managers` list alone (§CORE-86) while `stores`, `markets` and `reps` — the three controls every adopter has always rendered — stayed org-wide; the Daily Targets summary narrowed its REP options through `payout_audience.mine_names` (flagged by §COMMCALC-121's own security pass) and built its store and market options from the whole roster; the Accessory Target Allocation plan applied the bound AFTER accumulating its market options. One dimension fixed and its siblings not is the same defect wearing a hat. **ONE HOME, DEREFERENCING AND NEVER COPYING**: `app/core/offerable_options.py` owns the APPLICATION of a bound to an option list and nothing else — the intersection itself is `manager_filter.narrow_to_bound`, so there is no second answer to "is this key inside this bound" and no second fold of a store spelling. A store is offerable when ANY of its spellings is in the bound (§CORE-87: the bound names a store by code OR address). **A MARKET IS NOT ASKED SEPARATELY** — it is offered when a store the caller MAY SEE carries it, derived from the options that survived, because two independent narrowings of one fact is how a market dropdown comes to offer an area whose every store has been taken away. **WHICH PEOPLE is a DIFFERENT fact from which stores**, so the rep list dereferences `storeops.schedule_emp_ids`, the one wiring point for "whose rows are mine" — a self-scoped rep is offered themselves alone, and a second derivation off the store bound would have offered them every colleague at every store they ever worked. **THE BOUND IS NEVER READ FOR TRUTHINESS** (`bound is None` is unbounded; an EMPTY bound is exhaustive and offers nothing) — the pair-shaped trap of `bound-and-filter-are-two-facts`. ★ **THE SECOND HALF OF THE REPORT, AND THE SAME SHAPE** ★ — *"not there targets or action plan"*. One Boost rep's login is spelled "Sumay Tasnim" and the sales feed spells her **"Tasnim, Sumaya"**, one letter apart, so no name fold links them and every per-rep block on her targets pages is empty. `payout_audience.mine_names` HAS ALWAYS answered that state — its second return value is `unmatched_self`, "the LOCKOUT state, reported rather than rendered as an empty page" — and `get_target_calendar` surfaced it while `get_targets_summary` assigned it to `_` and threw it away and `get_action_plan` never asked at all. Both now surface it, through ONE wording (`REP_UNMATCHED_HINT`) read by all three screens, asked over the SAME names so one field cannot have two answers, and published as `scope.rep_unmatched` so a page branches on a fact rather than parsing a sentence. **MEASURED LIVE AFTER THE FIX, all four tenants**: an administrator is byte-identical on every one (house 29 options / 4 markets / 37 reps / 28 rows); the Boost reps now read 5 and 1 store options against 5 and 1 rows, NYC alone; LuxeLink 4/4 and NY alone, Vzone and NY LOGISTICS 1/1 on *their own* market vocabulary (`NY` / `Chicago` / `New York`) with no house word anywhere. **REPORTED, NOT REPAIRED**: the "Tasnim, Sumaya" alias and LuxeLink's own unmatched rep are DATA rows and are surfaced for the owner's approval, because commission accrues under the feed's spelling and a canonical change never re-credits (`alias-table-state-2026-11-29`). Locked by `harness_offerable_options.py` (36 checks — purity, no second copy of the intersection, no truthiness test, the public surface held EQUAL to a named set, each wired caller derived from `module_graph`, one definition of the lockout sentence, and an `ast` RATCHET over the whole module tree whose per-module counts may only go down and whose unseen module reds the build; proven red four ways). Tests: `tests/unit/test_a_picker_offers_only_what_the_bound_reaches.py` (8) and `tests/integration/test_filter_options_are_bounded_like_the_rows.py` (36 across 3 tenants, 3 red before the code). No migration, no money moved, no permission row. |
 | CORE-101 | **The published API map carries the route shape, never the prose beside the code** | OWNER DIRECTIVE 2026-12-17, answering the access probe's run-351 card: *strip the internal notes, keep the route list.* **THE INSTANCE:** `/openapi.json`, `/docs` and `/redoc` answer any anonymous stranger `200` by declaration — policy, and the owner has now ruled on it — but what they CARRIED was measured on 2026-12-16 and it was more than the route shapes the policy note claimed: 1,595 routes and **620 KB of internal engineering prose**, because FastAPI publishes every handler docstring verbatim as the operation's `description` and every request model's class docstring as its schema's. Inside it: owner directives quoted word for word, four tenant and partner names, measured per-tenant business facts ("0 of <tenant>'s 20 stores"), 13 internal `raw_*` landing tables, 155 migration numbers, and prose explaining what a secret-gated bypass header unlocks across tenants. **VERIFIED ABSENT then and re-verified now: no credential value, no token, no email address, no tenant row** — this closes a RECONNAISSANCE surface, it does not repair a data leak, and the report says so every time. **THE CLASS: a docstring is written for whoever reads the code, and nothing asked whether it was also being published.** Deleting the 1,543 offending docstrings would repair the instance and leave the mechanism intact, so the next handler written would publish its notes on the day it merged — the fact belongs in one home that every published document is derived through, not in 1,543 docstrings. One home `app/core/published_api.without_internal_prose`, wired by WRAPPING the framework's own `openapi()` in `main.py`, so `/docs`, `/redoc`, `/openapi.json` and every in-process caller (`core.route_table`, §CORE-52) read one answer. Structural, never a list of paths: the rule is about the POSITION of the key, so a route added tomorrow is covered the moment it exists. **MEASURED: 2,507,628 → 1,839,735 bytes, every one of the 1,597 paths kept**, and every needle gone (owner directives 36 → 0, tenant names 14 → 0, `raw_sales` 43 → 0, migration numbers 17 → 0). ★ **THE OTHER DIRECTION IS THE HALF THAT MATTERS: the route list stays open, because the access probe reads its own daily module rotation from the deployed `/openapi.json` (§CORE-42) — a "fix" that closed it would be the control breaking, not the leak closing.** `harness_published_api_prose.py` (28 checks, stdlib-only so it runs before anything is installed) fails the build BOTH ways, and §B1 is named ★ NO LOCKOUT ★. ★ **TRAP, and it is this repo's own §CORE-53 one level down:** the first draft matched the wiring with a regex, and the disarm run that COMMENTED THE WIRING LINE OUT read green — the text still matched inside the comment. Every wiring check now reads a real statement out of `ast`, and the commented-out form is kept as a negative control (§F3/§F4). ★ **HONEST LIMIT:** the route list, the operation ids and the names of the four secret-gated bypass HEADERS are still published, because they are parameters and not prose — a stranger still learns where to aim, just not what they would find. Tests: 17 unit + 7 integration, **3 red before the code**. No migration, no money, no permission row. Full account: §CORE-101. |
 | CORE-98 | **Sales & Performance is its own sidebar tab** | OWNER DIRECTIVE 2026-12-17: *"move sales and performance to its own tab on the side bar out of the icnentives"*. **THE INSTANCE:** thirteen sales-reporting pages — the daily dashboard, the sales report, comparisons, the custom report, activations, the executive pair, KPI metrics, device history, both productivity reports, retention and what-if — sat as `Incentives` rows in `rbac.NAV`, every one of them `tileOnly`, so their only door was the mig-947 "Sales & Performance" master tile two clicks inside the Incentives dashboard. Sales reporting is not an incentive, and nothing in the suite asked whether a SECTION of a hub had outgrown its group. **THE CLASS: which sidebar group a page belongs to has ONE answer, the page's own NAV row** (§CORE-58's rule for workflows, asked here of a whole section) — so the move IS the fix: the sidebar, the `/home` landing tiles, ⌘K, the Reports directory and `/hub/[group]` all dereference that row, and a stored tile layout FOLLOWS the declaration rather than defining it. **RBAC IS BYTE-IDENTICAL** — every moved row keeps its `module` and `scopes`, pinned href by href, so no viewer gains or loses a page; mig 1169 only trims the house Incentives layout (so one page is not offered by two dashboards) and seeds the new hub's own. ★ **THE DEFECT THE MOVE WOULD HAVE CREATED, and the lock that is the real design fix:** the `ups_store` business type already hides all thirteen pages, so the new group would have given every franchise tenant a tab that opens on an empty dashboard. `Distributors` has hidden its hub for exactly that reason since mig 1020 — one row's good luck, because nothing asked the question. `harness_nav_reachability.py` **§G** now sweeps EVERY business type × EVERY group: a dashboard a type can open must have at least one page behind it. It is §B from the other side — §B asks whether a visible PAGE has a door, §G whether a DOOR has a page. Tests: 8 vitest + 6 integration, red before the change. No money, no schema. Full account: §CORE-98. |
 | CORE-100 | **The scroll bar is on the screen, for all 624 tables** | Owner 2026-12-17: a table wider than the window put its horizontal scroll bar at the bottom of the WHOLE table, so a 300-row employee table had to be scrolled to its end before it could be scrolled sideways. The same report was answered on 2026-09-24 with a CSS class a page asks for BY NAME, and counted on 2026-12-17 only **93 of 624 tables asked** — 247 had copied an `overflowX: 'auto'` of their own and 284 had nothing. An opt-in fix is a list of callers who will forget. So the box is marked by ONE control for every table in the document (`TableScrollGuard`, mounted once in the root layout), `.table-wrapper` survives as an alias inside the same rule, and the HEIGHT is MEASURED per table rather than written as a constant: `calc(100vh - 220px)`, `70vh` and DataGrid's prop were all guesses about how far down a page a table starts, and measured in a real Chromium all three put the bar between 1,223px and 12,421px down an 800px window. 310 per-page copies deleted across 184 files. Full account: §CORE-100. |
@@ -7799,7 +7801,7 @@ Cross-ref §14s (the three hours states), §14y, §13d/§64 (the store resolver)
 | `commcalc.email_sweep_config` / `ftp_sweep_config` — the FRESHNESS columns `last_run_at` vs `last_attempt_at` (mig `241`) | `router._sweep_run_stamp(success)` is the SOLE decider, written through `_email_status_update` (mailbox, scoped `org_id`+`account`) / `_status_update` (FTP). **Only an ingest advances `last_run_at`** (`ok > 0` attachments); a rejected login, a mailbox with no filename rules, a connect error or a crash writes `last_attempt_at`. Both degrade to a status-only write on a pre-241 database | `router._scan_connector_health` → `GET /commcalc/connector-health` (ERRORED/STALE arms — the STALE arm was DEAD for these two tables until 2026-09-20, see §19), and `core.control_box_api._SCHEDULER_SPECS['sched_email_sweep']` → `control_box.heartbeat_lamp(last_success=…)`, whose parameter name this now actually honours. Scheduling reads NEITHER column — `/run-due` keys off `next_run_at`. Proof `harness_sweep_freshness.py` (28 checks) |
 | `pos.held_sales` (mig `1088`, **WRITTEN NOT APPLIED** — surfaced for owner approval; additive, idempotent, carries its REVERT) — THE suspended sale: ONE held cart per register, keyed `(org_id, store_code, register_number)`, the SAME triple `pos.register_sessions` is keyed on, so "the next session" is literal. Not a sale: no transaction number, no stock movement, no money, which is why the register may save it automatically without asking | `PUT /pos/held-sale` (the register's debounced autosave) · `DELETE /pos/held-sale` (discard, or a completed checkout) | **ONE home** `pos/held_sale.py` behind `GET/PUT/DELETE /pos/held-sale`; one client home `frontend/src/lib/pos-held-sale.ts`. ADAPTIVE — a database without mig 1088 answers `available: false` and the register behaves exactly as it did before the feature existed. Proof `harness_pos_held_sale.py` (68) — §POS-01 |
 | `pos.receipt_templates.layout` (mig `1089`, **WRITTEN NOT APPLIED** — surfaced for owner approval; additive, idempotent, `CHECK (layout IN ('thermal','pos_format'))`, carries its REVERT) — WHICH LAYOUT this org's receipts print in: `thermal` = the 58/80 mm till slip (the default, byte-identical to what every tenant prints today), `pos_format` = the layout of the POS this org DECLARED, i.e. the same one its own uploaded receipts are parsed from and reprinted in. The only new fact in §POS-02; every other field the admin edits was already on this table | `PATCH /pos/receipt-template` (validated against `pos/sale_receipt.LAYOUTS`) | **ONE renderer** `pos/sale_receipt.py` for the till copy, the reprint, the admin preview and the emailed copy. ADAPTIVE — a database without mig 1089 reads as `thermal`, `GET /pos/receipt-template` answers `layout_column_ready: false` and a PATCH naming the layout answers with the file to run. RULE TWO: `pos_format` means "the POS this org declared", resolved through `pos/sales_from_reports.resolve_format` → `receipt_formats.registry`, so no POS, carrier or tenant is named in code. Proof `harness_pos_receipt_render.py` (247) — §POS-02 |
-| `pos.products` (mig `724`; `system_category` free per-org since `745`) · read with `pos.inventory_serial` (`status = 'in_stock'`) + `pos.inventory_standard` (`qty_on_hand > 0`) (mig `725`) for "in stock" | `POST /pos/products` · `PATCH /pos/products/{id}` (the catalog page, the wizard) — unchanged | **THE product filters (§33):** `GET /pos/products` → `pos/product_filters.list_rows` (`clean` / `apply` over `EQ_FILTERS`, `search_clause`, `in_stock_product_ids`); `GET /pos/products/manufacturers` → `product_filters.manufacturers`; the special-order catalog's search → `product_filters.search_clause` |
+| `pos.products` (mig `724`; `system_category` free per-org since `745`) · read with `pos.inventory_serial` (`status = 'in_stock'`) + `pos.inventory_standard` (`qty_on_hand > 0`) (mig `725`) for "in stock" | `POST /pos/products` (now takes `product_code` — §POS-22: blank numbers it automatically, a named code is judged by `pos/product_code.resolve` and refused in words) · `PATCH /pos/products/{id}` (the catalog page, the wizard; a code carried back unchanged is a no-op, a MOVE is refused) | **THE product filters (§33):** `GET /pos/products` → `pos/product_filters.list_rows` (`clean` / `apply` over `EQ_FILTERS`, `search_clause`, `in_stock_product_ids`); `GET /pos/products/manufacturers` → `product_filters.manufacturers`; the special-order catalog's search → `product_filters.search_clause` |
 | `commcalc.vendor_catalog_price` (mig `1021`, **NOT applied**, §36; **+`min_order_qty`, +`order_multiple` mig `1032`, written NOT applied** — the vendor's order rules per item, probed per column by `land_catalog`) — THE vendor price snapshot: org, vendor_id → po_vendor, run_id (one per read), source `upload`\|`portal`, item_key (`s:<item #>` / `u:<hash link+name>`), sku, name, price (> 0), list_price, pack_qty, availability (in_stock\|backorder\|out_of_stock\|unknown), stock_qty, stock_text, url, description, seen_at; RLS on, service-role only | ONLY `supply/store.land_catalog` — from `POST /supply/catalog/upload` (the kit's products file) and `supply/portal.catalog_pull_on_page` (live `live_login` pull / scheduled `_SOURCE_SCRAPERS[SUPPLY_PROCESSOR]`) | `store.latest_rows` (newest run per vendor) → `GET /supply/compare`, `GET /supply/vendors/{id}/catalog`; `store.catalog_rows_by_ids` → `POST /supply/cart/optimize|place`; `store.latest_run` → vendor attention / `GET /supply/summary`. Locked: harness_supply_ordering §L1–L3 |
 | `commcalc.supply_favorite` (mig `1032`, written NOT applied, §36.f) — a starred supply item per company: vendor_id → po_vendor (ON DELETE CASCADE), item_key (the catalog's stable identity), label, reorder_qty, created_by; UNIQUE (org, vendor, item_key); RLS on, service-role only | `supply/store.add_favorites` / `remove_favorites` / `set_favorite_qty` / `remove_vendor` (`POST /supply/favorites`, `/favorites/remove`, `/favorites/qty`, `DELETE /supply/vendors/{id}`) | `store.load_favorites` → `ordering_logic.mark_favorites` inside `GET /supply/compare` (the favourites list IS the comparison filtered, `?favorites=true`). Locked: harness_supply_favorites_moq §D/§G |
 | `commcalc.po_vendor` **+ mig `1021` columns** (§36): `portal_url`, `catalog_urls[]`, `portal_config` (a vendors.json block + optional `ordering` recipe; a credential key is refused), `free_shipping_threshold`, `shipping_fee_below_threshold`, `delivery_days_min/max` (tenant-defined; CHECK: a portal vendor carries threshold + max days), `data_source_id` → commcalc.data_source, `is_price_source` | `POST/PATCH /supply/vendors` (`ordering_logic.validate_vendor`), `PUT /supply/vendors/{id}/login` (links data_source_id); the Purchase Orders vendor endpoints (`/asset/po/vendors`) unchanged | `supply/store.load_vendors` / `vendor_by_id` / `vendor_for_source` → every /supply endpoint, `ordering_logic.optimize_cart` (terms), `vendor_scrape_config`, `parse_recipe` |
@@ -8204,8 +8206,8 @@ every store's record is a report (§STOREOPS-12, §CORE-33.1).
 | `GET /core/platform-notice` (tenant-facing status banner — any signed-in user; org from the VERIFIED membership) · `GET /core/tenant-operator-access` (a TENANT admin's "who from the platform was in my company", gated by the existing `_require_setting(..., 'security')`) | `core/operator_api.py` `public_router` (mounted WITHOUT the /operator prefix) | §22 tenant-facing transparency |
 | `POST /pos/inventory/standard` — put standard (qty-tracked) stock on hand at ONE store: `{product_id, store_code, qty, mode?: add|set, qty_on_order?, qty_reserved?, bin_location?}`. `mode` DECLARES which fact is being recorded — `add` (default) is a receipt and adds to on hand, `set` is a count and replaces it; the writer never guesses from whether a row happened to exist. The first single-row write path this table has ever had (before it, qty arrived only via the CSV count importer or an inter-store transfer). Refuses a serial-tracked product — those land through `POST /pos/inventory/serial`, behind the duplicate-IMEI guard (§11b). Gated `pos_inventory_adjust`, org-scoped, store-span checked; answers `before` AND `after` so a double entry is visible | `pos.router.receive_inventory_standard` → `pos/stock_landing.plan` | §POS-01 |
 | `GET /pos/held-sale?store_code=&register_number=` · `PUT /pos/held-sale` · `DELETE /pos/held-sale` — the cart left on this register, suspend it, drop it. Restored VERBATIM (the agreed price, the override it overrode, the discount and the serial), with `held_at` so the screen can say how old the prices are; `held_by` is the CALLER's employee id, never a body field. An EMPTY cart with no customer CLEARS the hold instead of storing a row, so an idle register leaves nothing behind. All three org-scoped and store-span checked; all three answer `available: false` rather than erroring before mig `1088` | `pos.router.get_held_sale` / `put_held_sale` / `delete_held_sale` → `pos/held_sale.py` | §POS-01 |
-| `GET /pos/register/close-sheet?session_id=` — WHAT THIS REGISTER HAS TO COUNT before it closes: one row per tender the ORG offers (resolved through `pos/tender_vocabulary.offered` over that org's own `pos.pos_settings`), each with `expected` — what the day's payments on it come to, plus the opening float on the one leg that holds the physical drawer. Also `drawer_expected`, the `opening_float` the close is measured from, `unrecognised` (money rung on a method this org does not offer, REPORTED rather than folded into a leg that would then look balanced) and `tender_count_ready`. **Every expected figure is computed server-side**: the close screen is told what to count and never gets to say what the drawer should hold. A tender that settles later is offered with `countable: false` and its day total — silence would read as "none". Org-scoped, and the store bound is asked of the SESSION's own record (§POS-21) | `pos.router.register_close_sheet` → `pos/register_count.sheet` × `pos/tender_vocabulary.offered` | §POS-22 |
-| `POST /pos/register/close` — close the register on a counted sheet. Body `{session_id, counted?, tenders?: {tender_key: counted}, denominations?, notes?}`. `tenders` is narrowed to the tenders THIS org offers before it reaches the database (`register_count.clean_counts`) and a negative count is refused as a SENTENCE, not a 500; `counted` stays the DRAWER so every existing caller and every existing reader of `register_sessions` is byte-identical. The per-leg expected figures are computed inside `pos.close_register` (mig `1172`), which also receives `p_drawer_key` — WHICH leg the float belongs to, dereferenced from the declared `in_drawer` flag rather than named in SQL. A database without mig 1172 is retried on mig 725's own signature and answers `tenders_recorded: false` with the file to run, because the close is the end of a cashier's day and may never be the thing that fails (★ NO LOCKOUT ★). Org-scoped, store-span checked | `pos.router.register_close` → `pos/register_count.clean_counts` / `drawer_keys` → RPC `pos.close_register` | §POS-22 |
+| `GET /pos/register/close-sheet?session_id=` — WHAT THIS REGISTER HAS TO COUNT before it closes: one row per tender the ORG offers (resolved through `pos/tender_vocabulary.offered` over that org's own `pos.pos_settings`), each with `expected` — what the day's payments on it come to, plus the opening float on the one leg that holds the physical drawer. Also `drawer_expected`, the `opening_float` the close is measured from, `unrecognised` (money rung on a method this org does not offer, REPORTED rather than folded into a leg that would then look balanced) and `tender_count_ready`. **Every expected figure is computed server-side**: the close screen is told what to count and never gets to say what the drawer should hold. A tender that settles later is offered with `countable: false` and its day total — silence would read as "none". Org-scoped, and the store bound is asked of the SESSION's own record (§POS-21) | `pos.router.register_close_sheet` → `pos/register_count.sheet` × `pos/tender_vocabulary.offered` | §POS-23 |
+| `POST /pos/register/close` — close the register on a counted sheet. Body `{session_id, counted?, tenders?: {tender_key: counted}, denominations?, notes?}`. `tenders` is narrowed to the tenders THIS org offers before it reaches the database (`register_count.clean_counts`) and a negative count is refused as a SENTENCE, not a 500; `counted` stays the DRAWER so every existing caller and every existing reader of `register_sessions` is byte-identical. The per-leg expected figures are computed inside `pos.close_register` (mig `1172`), which also receives `p_drawer_key` — WHICH leg the float belongs to, dereferenced from the declared `in_drawer` flag rather than named in SQL. A database without mig 1172 is retried on mig 725's own signature and answers `tenders_recorded: false` with the file to run, because the close is the end of a cashier's day and may never be the thing that fails (★ NO LOCKOUT ★). Org-scoped, store-span checked | `pos.router.register_close` → `pos/register_count.clean_counts` / `drawer_keys` → RPC `pos.close_register` | §POS-23 |
 | `GET /pos/sales/{sale_id}/receipt` — THE receipt of one sale, rendered server-side. Query `layout` / `paper_width_mm` / `destination` are FOR THIS PRINT ONLY (§POS-03, §POS-04): nothing is stored, and both are resolved through `pos/sale_receipt.print_choice`, so a request cannot reach a layout or a width a stored setting could not. Answers `html` (print it as given), `layout`, `layout_note` (set when the stored choice is not what will actually print, e.g. the POS layout asked for with no POS declared — the fallback is said out loud, never silent), `email` (`to`, `to_source`, `valid`, `from_name`, `subject`) `layout_source` / `paper_source` (request | store | org — which of the three won), `paper_width_mm`, `layout_options`, `paper_options` (both DERIVED from the renderer's own `LAYOUTS` / `PAPER_PX`, never a second list) and `printer_label` (what the store declared it prints on); `destination` / `destination_source` / `destination_options` / `helper_url` and `escpos_base64` — the printer's own bytes, present ONLY when this copy is going to the printer (§POS-04); `remit` / `remit_source` / `remit_available` and the MASKED `remit_routing_masked` / `remit_account_masked`, so the screen can say which account the customer will be told to pay into before anybody prints it (§POS-06 — query `remit=1` is the tick, off on every receipt otherwise, and it cannot turn on unless both numbers are declared); and `company_name`. The rendered `html` carries the customer's own address under their name when the template shows the customer and their record holds one (§POS-07 — `customer_bill_to`, the same block an imported receipt of that POS bills to). Refuses a sale with no stored `pos.sales.receipt` snapshot rather than re-pricing it from the sale row. Org-scoped | `pos.router.get_sale_receipt` → `pos/sale_receipt.print_choice` → `pos/sale_receipt.html` (× `pos_config_effective`, `core/tenant_identity`) | §POS-02, §POS-03 |
 | `POST /pos/sales/{sale_id}/email-receipt` — email that receipt, in the body AND as a PDF attachment (§POS-08: `attached`, `attachment_name`, `attachment_error` say whether the file rode along; a file that could not be built does not hold up the mail, which goes with the body alone and says so). Body `{to?, layout?, paper_width_mm?}`: blank `to` = the address the GET already showed (the customer's own); the print choice rides with it so the emailed copy is the copy that was handed over (§POS-03). 400 with no address and 400 on a broken one (refused before the provider sees it), 503 when no email provider is configured, 502 on a provider refusal — each a plain sentence, never a 500. Sends with `from_name` = the tenant's company name, so the customer sees the business, not the platform. Answers what it sent and to whom. Org-scoped | `pos.router.email_sale_receipt` → `pos/sale_receipt.email_view` → `notify/channels/email_resend.send_email(from_name=…)` | §POS-02 |
 | `POST /pos/sales/{sale_id}/whatsapp-receipt` — send that receipt to the customer on WhatsApp, as the §POS-08 PDF with the same line the email subject carries (§POS-09). Body `{to?, layout?, paper_width_mm?, remit?}`: blank `to` = the number on the customer's record, and neither is invented. 400 with no number and 400 on one that is not a number with its country code (refused before the provider sees it), 503 when no WhatsApp sender is configured OR when the file could not be built — a customer is never sent a bare line claiming an attachment — 502 on a provider refusal; each a plain sentence, never a 500. WHEN a business may send a file is Meta's own rule and is not re-implemented here. Answers what it sent, to whom, whether the file rode along and which route carried it. Org-scoped | `pos.router.whatsapp_sale_receipt` → `pos/sale_receipt.whatsapp_view` → `pos/receipt_pdf_render.receipt_pdf` → `notify/channels/whatsapp_meta.send_document_detailed` | §POS-09 |
@@ -8545,10 +8547,11 @@ every store's record is a report (§STOREOPS-12, §CORE-33.1).
 | Subscriber retention of event-activated lines (30/60/90 + still-active-now) | `raw_mi` `subscriber_status`, matched from `raw_sales.mdn`→`serial_1` through the paid gate's `sale_installment_engine._mi_index`/`_match_mi` | `event_sales.retention_report`; denominator is MATCHED lines only — an unmatched line is reported with its reason and is NEVER churn, and an all-unmatched window is `null`, never 0% (§23s.5) |
 | Event ROI (per store, per event day) | commission: **`paid_against_activated_numbers`** — the commission ACTUALLY PAID against the numbers/IMEIs the day activated, summed per line from the per-line feeds and deduped on the source row so a line reachable by both keys counts once (owner 2026-09-09 *"needs to tbe total of teh commisison paid on each number"*). Labels are classified through the org's `payment_categories` — the SAME gate `commission_received.add_label_rows` uses. A FLOOR AS OF A DATE (`commission_as_of`, `paid_to_date_by_period`): commission on a new line keeps arriving for months. The store-month ALLOCATION is DEMOTED to a labelled fallback for unmatchable lines only. cost: `marketing_event.planned_spend` ∪ `marketing_event_cost` ∪ hours from `salary_expense.day_measurement` × `employees.pay_rate` ∪ handset count × `raw_catalog.cost` | `event_sales.paid_against_lines` / `index_commission_events` / `commission_fallback` + `roi_compute` → `GET /marketing/event-sales/roi`; reader `router._es_commission_events`. THREE line states — paid / matched-but-unpaid (a MEASURED zero) / unmatchable-with-a-reason (never zero-earning). A single unknown cost withholds the ROI; nothing is ever rendered as $0.00 (§23s.6, §23s.8) |
 | **What a POS product IS — the fields, the defaults, the save body** (the catalog's New/Edit modal and the register's create-this-product modal; owner 2026-10-16) | `pos.products` × the router's `PRODUCT_FIELDS` whitelist | **ONE component** `frontend …/pos/product-form.tsx` (`ProductFormFields`, `EMPTY_PRODUCT_FORM`, `productFormFrom`, `productFormPayload`, `productFormReady`, `productFormFromEntry`) on both screens — the `body_style === 'Not Set' → null` rule and the default set exist in exactly one place; the special-order admin item is the DECLARED narrower exception, pinned to stay narrow. Lock `harness_pos_product_form_lock.py` (40) — §POS-01 |
+| **"Which number identifies this product in this company's catalog"** (the catalog's New/Edit modal, the register's create-this-product modal, every create and every edit; owner ask 2026-12-19) | `pos.products.product_code` — `bigint GENERATED BY DEFAULT AS IDENTITY`, ONE sequence for every tenant, while uniqueness is `UNIQUE (org_id, product_code)` | **ONE home** `backend/app/modules/pos/product_code.py` (`clean`, `judge`, `renumber_refusal`, `ceiling`, `holder`, `resolve`). Was NOT WRITABLE AT ALL: the column was absent from `PRODUCT_FIELDS`, so a caller who named 1212 was answered `200` carrying a different number and nothing said so. A blank code still means *the catalog numbers it*, byte-identical to before. A NAMED code is judged against the CEILING (the highest code any tenant holds — the point the shared identity has passed), because a code above it is handed out again later and collides on an unrelated create, in another tenant. `ceiling` is the one read here that is deliberately NOT org-scoped; `holder` is. A product keeps the code it was created with. Proof + lock `harness_pos_product_code.py` (61) — §POS-22 |
 | **"A single-row entry puts standard stock on hand at this store"** (the register's opening stock; owner 2026-10-16) | `pos.inventory_standard` keyed `(org, product, store)` | **ONE home** `pos/stock_landing.py` (`plan`, `clean_qty`, `existing_row`, `MODE_ADD` / `MODE_SET`, `sentence`) behind `POST /pos/inventory/standard`. Siblings: the CSV count importer (deliberately SKIPS a duplicate — folding it in would double a re-uploaded count file) and mig 726's in-database `pos.receive_transfer` (PL/pgSQL, cannot dereference Python — its ON CONFLICT is PINNED to mean ADD). Proof `harness_pos_stock_landing.py` (46) — §POS-01 |
 | **"What is still in this register's cart"** (the suspended sale; owner 2026-10-16) | `pos.held_sales` keyed `(org, store_code, register_number)` — the `pos.register_sessions` triple | **ONE home** `pos/held_sale.py` (`terminal`, `clean_cart`, `hold_row`, `restore`, `is_empty`, `sentence`); ONE client `frontend/src/lib/pos-held-sale.ts` (`fetchHeldSale` / `suspendSale` / `clearHeldSale` / `AUTOSAVE_MS`) — the register spells no held-sale URL and keeps no cart in browser storage. Proof `harness_pos_held_sale.py` (68), lock `harness_pos_product_form_lock.py` §f — §POS-01 |
-| **"What does this register have to count before it closes"** (the close sheet, the close write and the max-in-drawer check; owner 2026-12-19) | `pos.register_sessions` (+ `closing_tenders`, mig `1172`) × `pos.sale_payments.payment_method` × the org's own `pos.pos_settings` | **ONE home** `backend/app/modules/pos/register_count.py` (`countable`, `deferred`, `drawer_keys`, `totals_by_method`, `unrecognised`, `clean_counts`, `expected_legs`, `drawer_expected`, `row`, `sheet`, `blockers`, `sentence`) — PURE, and it spells NO tender word: which legs exist comes from `pos/tender_vocabulary.offered` and which leg is the physical drawer from the `in_drawer` flag DECLARED on that vocabulary, so the close cannot carry a second copy of either. `offered` is a REQUIRED argument on every function that needs it (owner directive 2026-10-30: a tenant's own vocabulary is never a default, and zero is the plausible-looking answer). Was TWO derivations of "what is in the drawer" — `GET /pos/register/drawer-cash` re-derived in Python what `pos.close_register` derived in plpgsql — and NO derivation at all of the other five legs. Proof `harness_pos_register_count.py` (67) + `tests/unit/test_pos_register_count.py` (23) + `tests/integration/test_pos_register_open_close_endpoint.py` (28) — §POS-22 |
-| **"May a confined employee stand at the till"** (the landing tile, the page gate and the API gate; owner 2026-12-19) | `storeops.roles.permissions["modules"]` — the map the Roles screen has always written | **ONE home** `app/core/rep_surface.module_off`, dereferenced by `tiles()`, `pages()` and `surface_switched_off()` (and therefore by `page_allowed` and `api_allowed`). A surface that NAMES a `module` is **default deny** — an absent key is not a yes, because the register's grant reaches a cash drawer — while the per-page switch beside it only ever SUBTRACTS. Was TWO answers to "may a rep use the POS": the module switch on the Roles screen and the §CORE-33 declaration, and the gate consulted only the second, so one tenant had `modules.pos = true` for its reps and its reps still could not open the till. Every other surface declares no module and is byte-identical. Lock `harness_rep_surface_lock.py` §8 (170) — §POS-22 |
+| **"What does this register have to count before it closes"** (the close sheet, the close write and the max-in-drawer check; owner 2026-12-19) | `pos.register_sessions` (+ `closing_tenders`, mig `1172`) × `pos.sale_payments.payment_method` × the org's own `pos.pos_settings` | **ONE home** `backend/app/modules/pos/register_count.py` (`countable`, `deferred`, `drawer_keys`, `totals_by_method`, `unrecognised`, `clean_counts`, `expected_legs`, `drawer_expected`, `row`, `sheet`, `blockers`, `sentence`) — PURE, and it spells NO tender word: which legs exist comes from `pos/tender_vocabulary.offered` and which leg is the physical drawer from the `in_drawer` flag DECLARED on that vocabulary, so the close cannot carry a second copy of either. `offered` is a REQUIRED argument on every function that needs it (owner directive 2026-10-30: a tenant's own vocabulary is never a default, and zero is the plausible-looking answer). Was TWO derivations of "what is in the drawer" — `GET /pos/register/drawer-cash` re-derived in Python what `pos.close_register` derived in plpgsql — and NO derivation at all of the other five legs. Proof `harness_pos_register_count.py` (67) + `tests/unit/test_pos_register_count.py` (23) + `tests/integration/test_pos_register_open_close_endpoint.py` (28) — §POS-23 |
+| **"May a confined employee stand at the till"** (the landing tile, the page gate and the API gate; owner 2026-12-19) | `storeops.roles.permissions["modules"]` — the map the Roles screen has always written | **ONE home** `app/core/rep_surface.module_off`, dereferenced by `tiles()`, `pages()` and `surface_switched_off()` (and therefore by `page_allowed` and `api_allowed`). A surface that NAMES a `module` is **default deny** — an absent key is not a yes, because the register's grant reaches a cash drawer — while the per-page switch beside it only ever SUBTRACTS. Was TWO answers to "may a rep use the POS": the module switch on the Roles screen and the §CORE-33 declaration, and the gate consulted only the second, so one tenant had `modules.pos = true` for its reps and its reps still could not open the till. Every other surface declares no module and is byte-identical. Lock `harness_rep_surface_lock.py` §8 (170) — §POS-23 |
 | **Which products match the POS product filters — and which are in stock at this store** (the register's product picker and the product catalog; owner 2026-09-24) | `pos.products.department_id / category_id / system_category / manufacturer / inventory_type` + `pos.inventory_serial.status = 'in_stock'` / `pos.inventory_standard.qty_on_hand > 0` | **ONE home** `pos/product_filters.py` (`list_rows`, `apply`, `EQ_FILTERS`, `in_stock_product_ids`) behind `GET /pos/products`; ONE component `frontend …/pos/product-filters.tsx` (`ProductFilters`, `productFilterParams`) on both pages — §33 |
 | **"What does this org's receipt look like"** (the till copy, the reprint, the admin preview and the emailed copy; owner 2026-10-17) | `pos.receipt_templates` (+ `layout`, mig `1089`) × `pos.pos_settings` × `pos.sales.receipt` | **ONE home** `backend/app/modules/pos/sale_receipt.py` (`html`, `document`, `thermal_html`, `template_view`, `snapshot_view`, `clean_layout`, `layout_note`, `email_view`, `company_name`, `customer_display`); ONE client `frontend/src/lib/pos-receipt.ts` (`fetchSaleReceipt` / `emailSaleReceipt` / `printReceiptHtml`) — the register builds NO receipt HTML and the editor draws no imitation of one. Was TWO answers (the browser-built till slip vs `pos/receipt_formats/render.render_html` for an imported receipt) plus the editor's third, which is also WHY emailing a receipt had never been built: nothing could render one where there is no browser. Proof `harness_pos_receipt_render.py` (247) — §POS-02 |
 | **"What format and paper does THIS print use"** (the till copy, the Sale Log reprint, the emailed copy; owner 2026-10-19) | request → `pos.pos_settings` store override (`receipt_layout`, `receipt_paper_width_mm`, `receipt_printer_label`) → `pos.receipt_templates` | **ONE resolver** `backend/app/modules/pos/sale_receipt.print_choice` (+ `paper_options`, `clean_paper`, `with_choice`) and **ONE store declaration** `pos_config_effective.printer`; ONE picker `frontend/src/components/pos/PrintFormatPicker.tsx`, shared by the till's completion modal and the Sale Log reprint, offering only the server's own `layout_options` / `paper_options`. Was ONE stored per-org layout, so a counter printing on a thermal roll and on an office printer could only produce whichever the org had stored. A blank store setting means "accept the company default" and is kept DISTINCT from a width the store chose. RULE TWO: the printer make is free text the store types, never branched on. Proof `harness_pos_receipt_render.py` §K (247) — §POS-03 |
@@ -28464,6 +28467,7 @@ status word rather than a blank that reads as nil.
 | POS-19 | pos |
 | POS-21 | pos |
 | POS-22 | pos |
+| POS-23 | pos |
 | PAYABLES-01 | payables |
 | CORE-25 | core |
 | CORE-26 | core |
@@ -28565,6 +28569,7 @@ status word rather than a blank that reads as nil.
 | CORE-100 | core |
 | CORE-101 | core |
 | CORE-102 | core, recovery |
+| CORE-103 | core, commcalc |
 | COMMCALC-90 | commcalc |
 | ACCOUNT-07 | account, commcalc |
 | ACCOUNT-08 | account |
@@ -37303,13 +37308,136 @@ excused copy) · §POS-17 (where the 4,603 store-less sales were measured) · §
 standing in for a bound — the same class one level up) · §CORE-72 (a read keyed on something named in
 the request) · §19.18 (one fact, one home, dereferenced — never copied).
 
-## §POS-22. THE REGISTER OPENS ON A DECLARED FLOAT AND CLOSES ON A COUNTED TENDER SHEET (owner ask 2026-12-19)
+## §POS-22. AN ITEM THE CASHIER PRICES AND WORDS AT THE TILL (owner ask 2026-12-19)
+
+Owner, verbatim:
+
+> "I'm trying to sell a17 from the POs on the app , but it does not let me edit the price , create a
+> new item 1212 with description as phone bundle with the option to edit the description"
+
+and, the same evening:
+
+> "Make sure all capabilities are on the phone"
+
+### §POS-22.1 What was measured, before a line was written
+
+Read-only against production, 2026-12-19:
+
+| asked | found |
+|---|---|
+| what is an A17 priced at | **13 A17 products across 3 tenants, every one of them `retail_price = 0.00`** — so the line always lands in the cart at zero, whichever till rings it |
+| can the price be edited | **computer till: yes**, the cart line's price is an `<input>` and `updateUnitPrice` reads a blank as 0 rather than NaN. **Phone: yes, but only on the Checkout screen** — the POS tab has no price box at all, and the Checkout screen's was an unlabelled underlined number |
+| can a line's DESCRIPTION be edited | **computer till: yes**, since §POS-01.7. **Phone: NO, and never could** — `checkout-body` hard-wired `description: line.short_name`, the catalogue's own name, and `CartLine` carried no wording of its own |
+| does code 1212 exist | **no, in any tenant**, and nothing could create it |
+| why not | `pos.products.product_code` is `bigint GENERATED BY DEFAULT AS IDENTITY` and was **absent from the router's `PRODUCT_FIELDS` whitelist**, so every create path dropped a named code and took the next sequence value. The caller was answered `200` carrying a different number |
+| is 1212 free | **yes in all three tenants**; the shared sequence is at **8474** and the highest code in use is **8473**, so 1212 is long past |
+
+### §POS-22.2 THE CLASS, not the instance
+
+**A key the database can generate is not a key the caller may never name.** The generated value is a
+DEFAULT, not a policy — and a whitelist that omits the column turns the default into the only
+possible answer *without saying so*. Seeding row 1212 by hand would have repaired the instance and
+left the next numbered item just as impossible; worse, it would have been a per-tenant data patch of
+exactly the kind the 2026-09-20 directive forbids.
+
+The second half is §POS-01.7's class one surface along: **a capability is not shipped until every
+till has it.** The computer till could reword a receipt line for two months while the phone could
+not, and nothing anywhere said which till a cashier needed.
+
+### §POS-22.3 The collision nobody would have seen until later
+
+`product_code` is a **global** identity — one sequence for every tenant — while uniqueness is
+**per tenant** (`UNIQUE (org_id, product_code)`). A caller who names a code the sequence has not yet
+reached plants a row the auto-numbering will one day land on, surfacing weeks later as a `23505` on
+an unrelated create, possibly in a different company. So a named code is judged against the
+**ceiling**: the highest code any tenant already holds, which the sequence has by definition passed.
+At or below it is safe; above it is refused in words, naming the ceiling and saying why.
+
+`ceiling` is the one read in this module that is deliberately **not** org-scoped, and §E of the lock
+fails the build if it ever gains an org filter — this tenant's own maximum answers nothing about
+where the shared sequence will go next. `holder` ("is this code taken *here*") **is** org-scoped.
+
+### §POS-22.4 Three states, and the last two are not one
+
+A named code is free, **taken** (the refusal names the product holding it), or asked of a catalog
+that holds **no products at all** — where nothing proves the sequence has passed it. The third is
+not the first: a company's first day is the state in which a silent "yes" plants the collision. It
+says so instead (owner directive 2026-10-30: nothing declared means nothing identified, and the
+surface says so).
+
+### §POS-22.5 A product keeps the code it was created with
+
+Receipts, uploaded carrier files and the POS's own exports refer to a product by its number, so an
+edit may not move it. A form that carries the field back **unchanged** is a no-op and is allowed —
+otherwise the shared form would have to know the rule, which is a second home for it. A move is
+refused with what to do instead ("create a new product with that code and switch this one off").
+
+### §POS-22.6 What the phone till gained
+
+- **The line's own wording.** `CartLine.description`, seeded from the catalogue name so the screen
+  shows what WILL print rather than a hint, editable on the Checkout screen, and sent as the wire's
+  `description`. A line the cashier **blanked** falls back to the catalogue name rather than printing
+  an empty receipt line — the fallback is in the one builder, not in the screen.
+- **The serial / IMEI**, which the wire contract (§POS-20) has always declared and the phone never
+  sent.
+- **The product type**, likewise declared and never sent.
+- **A labelled price.** The box was always there; it said `$` and nothing else.
+
+`LineTextInput` is written once and used by both text fields, with the same commit-on-blur
+discipline `PriceInput` already had, so two fields on one line cannot behave differently.
+
+### §POS-22.7 Item 1212 is config, for every tenant
+
+Migration **1173** seeds `product_code 1212` / `short_name 'Phone bundle'` as an **open item**: no
+list price to override (`retail_price 0.00`, like every A17 row already in the catalog) and a wording
+the cashier retypes per customer. It is derived from `select distinct org_id from pos.products` —
+not from a list of org ids — so a tenant added later is covered by re-running the file, and it only
+seeds where the tenant **itself** declares the `Regular` system category rather than assuming it.
+
+`system_category` is `'Regular'`, deliberately **not** `'Cell Phone'`: the box and handset counts read
+a line's department vocabulary (§COMMCALC-49.10), and stamping a bundle as a phone would add a handset
+to every report that counts them while the bundle's own handset line is counted too. Moving it is a
+Products & Services edit, not a code change.
+
+### §POS-22.8 Honest limits
+
+- **The phone till still does not have every capability the computer till has.** What it is missing
+  after this change, measured file by file: creating a product that is not in the catalog (and its
+  opening stock), editing the catalogue product from a cart line, the per-line discount, the
+  suspended cart (§POS-01.3 — deliberately not persisted on the phone today), the tenders beyond cash
+  and card (§POS-15 terms), and sending the receipt after the sale (§POS-09). Each is its own piece of
+  work and none is started here.
+- **The price complaint is explained, not reproduced.** Every A17 is priced $0.00 and the phone's
+  price box lives one screen along from where the products are; which of those the owner hit is not
+  something this change can prove from here.
+- **Migration 1173 is NOT applied.** It is additive, idempotent and carries its REVERT, and it is
+  surfaced for owner approval like every schema change.
+
+### §POS-22.9 Files, locks, routes
+
+| | |
+|---|---|
+| one home | `backend/app/modules/pos/product_code.py` |
+| wired | `POST /pos/products` (`resolve`), `PATCH /pos/products/{id}` (`renumber_refusal`), `PRODUCT_FIELDS` |
+| form | `frontend/src/app/(platform)/pos/product-form.tsx` — one new field on the ONE shared form, so the catalog modal and the register's create modal both get it |
+| phone | `mobile/src/modules/pos/checkout-contract.ts` (`CartLine`), `cart.ts` (`setDescription`, `setSerialNumber`), `checkout-body.ts` (the wire translation), `mobile/app/(app)/pos/checkout.tsx` (`LineTextInput`) |
+| lock | `backend/harness_pos_product_code.py` (61 checks, 8 negative controls) · `harness_pos_product_form_lock.py` §c (the field set, declared on both sides) |
+| tests | `tests/unit/test_a_product_keeps_the_code_it_was_given.py` (30) · `tests/integration/test_a_product_keeps_the_code_it_was_given_endpoint.py` (9, three tenant shapes incl. the empty catalog) · `mobile/src/modules/pos/checkout-body.test.ts` (+5, red before the code) |
+| migration | **1173** — `pos.products` row 1212 per tenant. **WRITTEN, NOT APPLIED** |
+| money | **no money moves.** No ledger, no sale, no rate. A sellable line item is added; what a bundle sells for is typed by the cashier, sale by sale |
+
+**Cross-refs:** §POS-01.7 (the computer till's line description, which this gives the phone) ·
+§POS-20 (the wire contract that already declared `description`, `serial_number` and `product_type`) ·
+§COMMCALC-49.10 (why a bundle is not stamped as a handset) · §19.18 (one fact, one home,
+dereferenced — never copied) · §CORE-85 (a figure must say what it rests on).
+
+## §POS-23. THE REGISTER OPENS ON A DECLARED FLOAT AND CLOSES ON A COUNTED TENDER SHEET (owner ask 2026-12-19)
 
 OWNER, verbatim: *"Open the POs for all sales rep in Cellfonz r us boost and create a cash register
 open and close process for all stores with tender count at the end of the day and cash declare at
 the beginning of the day"*.
 
-### §POS-22.1 What already existed, and what did not
+### §POS-23.1 What already existed, and what did not
 
 **THE OPEN WAS ALREADY THERE.** `pos.register_sessions` (mig `725`) has carried `opening_float` and
 `opening_denominations` since the register shipped, `pos.open_register` already refuses a negative
@@ -37326,7 +37454,7 @@ standing at the drawer.
 `rep_surface.SURFACES`, so every call the register makes was refused by that gate before any handler
 saw it — for the one person whose job is to ring the sale.
 
-### §POS-22.2 THE CLASS, not the instance
+### §POS-23.2 THE CLASS, not the instance
 
 Two classes, and each is the house's own rule facing the wrong way:
 
@@ -37339,7 +37467,7 @@ Two classes, and each is the house's own rule facing the wrong way:
    role already carried `modules.pos = true` and its reps still could not open the till. Granting
    the surface without reading the switch would have been the same defect facing the other way.
 
-### §POS-22.3 The one homes
+### §POS-23.3 The one homes
 
 | Question | One home | Dereferenced by |
 |---|---|---|
@@ -37356,7 +37484,7 @@ zero is the plausible-looking answer. A caller that has not asked the org cannot
 **NO TENDER WORD IS SPELLED IN `register_count.py`**, and none in migration `1172` either. Which legs
 exist comes from the vocabulary; which leg is the drawer comes from a flag on it.
 
-### §POS-22.4 Three states a leg can be in, and the last two are not one
+### §POS-23.4 Three states a leg can be in, and the last two are not one
 
 * **COUNTED** — `counted` is a number and `variance` is the difference.
 * **NOT COUNTED** — `counted` is `None` and so is `variance`. An uncounted leg rendered as `0.00`
@@ -37373,7 +37501,7 @@ money OWED, so asking a cashier to count it invites a number against cash that i
 building. Those legs are offered with `countable: false` AND their day total — silence would read as
 "none".
 
-### §POS-22.5 What a client may and may not say
+### §POS-23.5 What a client may and may not say
 
 **Every expected figure is computed on the SERVER.** The close screen is told what to count; it does
 not get to say what the drawer should hold. There is no `p_expected` argument for a client to
@@ -37382,7 +37510,7 @@ assert, the per-leg expected figures are derived inside `pos.close_register` fro
 (`register_count.clean_counts`) before they reach the database. A negative count is refused as a
 SENTENCE written once, shared by the screen and the endpoint.
 
-### §POS-22.6 The cashier's grant is exactly the till
+### §POS-23.6 The cashier's grant is exactly the till
 
 `pages` is `/pos/sales` **EXACTLY**, never `/pos/**`: `/pos` is a 20-screen subsystem. The API grant
 names the calls the register makes rather than the `/api/v1/pos` prefix, which would have admitted
@@ -37397,7 +37525,7 @@ A page switch SUBTRACTS a screen a role already has; a declared module is the ad
 that this role does this job. An absent key is not a yes, because this grant reaches a cash drawer.
 Every surface that declares no module is byte-identical. `never_off` still wins (★ NO LOCKOUT ★).
 
-### §POS-22.7 Locked so it cannot un-wire
+### §POS-23.7 Locked so it cannot un-wire
 
 * `harness_pos_register_count.py` — 67 checks, 7 negative controls, each proved red by planting the
   un-wiring: a spelled tender key, a defaulted `offered`, a float on every leg, an uncounted leg
@@ -37416,7 +37544,7 @@ Every surface that declares no module is byte-identical. `never_off` still wins 
   `route_templates(app)` over a worktree of `origin/main`: ADDED exactly
   `/api/v1/pos/register/close-sheet`, REMOVED nothing.
 
-### §POS-22.8 The migration, and the one config row
+### §POS-23.8 The migration, and the one config row
 
 Migration `1172` is additive and idempotent, carries its `-- REVERT:`, and grants `service_role`. It
 adds `pos.register_sessions.closing_tenders JSONB` and a **new overload** of `pos.close_register`:
@@ -70288,6 +70416,117 @@ must go through the one home, `_totals` must not carry a projected key in its su
 grain-independence property is asserted over four different splits of 466. Tests:
 `backend/tests/unit/test_trend_total_is_not_a_sum_of_projections.py` (13), which reproduces 1,110 and
 1,112 from the real figures as the rule being replaced before asserting the fix.
+## §CORE-103 A PICKER OFFERS ONLY WHAT THE CALLER'S BOUND REACHES (owner report 2026-12-19)
+
+Owner, verbatim: *"The sales rep on boost are able to see correct action plans and daily goals I
+checked suanny and Soumya they were able tonsee all stores and not there targets or action plan,
+check and fix"*.
+
+### CORE-103.1 WHAT WAS MEASURED, before anything was written
+
+The real resolvers were run against production as the two reps named. Their report ROWS were
+correctly narrowed — **5 stores** for the rep whose December shifts and punches place her at five,
+**1** for the other — and the STORE and MARKET pick-lists beside those rows offered **all 29 house
+stores and all 4 markets**. §COMMCALC-121 was working exactly as designed; a second, wider answer to
+the same question sat one inch away from it on the screen.
+
+### CORE-103.2 THE CLASS — five private copies of one narrowing, one of them applied
+
+A pick-list is a statement about what the caller may reach, so it is bounded by the SAME bound that
+bounds the rows.
+
+- `GET /core/filter-options`, the option source behind every adopter of `<StandardFilterBar>`,
+  resolves the caller's bound and handed it to its `managers` list alone (§CORE-86). Its `stores`,
+  `markets` and `reps` — the three controls every adopter has always rendered — stayed org-wide.
+- `get_targets_summary` narrowed its REP options through `payout_audience.mine_names` (flagged by
+  §COMMCALC-121's own security pass) and built its store and market options from the whole roster.
+- The Accessory Target Allocation plan applied the bound AFTER accumulating its market options.
+
+One dimension fixed and its siblings not is the same defect wearing a hat (directive 2026-09-20).
+
+### CORE-103.3 ONE HOME, DEREFERENCING AND NEVER COPYING
+
+`app/core/offerable_options.py` owns the APPLICATION of a bound to an option list and nothing else.
+The intersection itself is `manager_filter.narrow_to_bound`, so there is no second answer to "is this
+key inside this bound" and no second fold of a store spelling.
+
+- A store is offerable when **any** of its spellings is in the bound (§CORE-87: the bound names a
+  store by code OR by address).
+- **A market is not asked separately** — it is offered when a store the caller MAY SEE carries it,
+  derived from the options that survived. Two independent narrowings of one fact is how a market
+  dropdown comes to offer an area whose every store has been taken away.
+- **Which PEOPLE is a different fact from which stores**, so the rep list dereferences
+  `storeops.schedule_emp_ids`, the one wiring point for "whose rows are mine". A self-scoped rep is
+  offered themselves alone; a second derivation off the store bound would have offered them every
+  colleague at every store they ever worked.
+- **The bound is never read for truthiness.** `bound is None` is unbounded; an EMPTY bound is
+  exhaustive and offers nothing — the pair-shaped trap of `bound-and-filter-are-two-facts`.
+
+### CORE-103.4 THE SECOND HALF OF THE REPORT, AND THE SAME SHAPE
+
+*"not there targets or action plan"*. One Boost rep's login is spelled "Sumay Tasnim" and the sales
+feed spells her **"Tasnim, Sumaya"**, one letter apart, so no name fold links them and every per-rep
+block on her targets pages is empty.
+
+`payout_audience.mine_names` has always answered that state — its second return value is
+`unmatched_self`, "the LOCKOUT state, reported rather than rendered as an empty page".
+`get_target_calendar` surfaced it; `get_targets_summary` assigned it to `_` and threw it away, and
+`get_action_plan` never asked at all. Both now surface it, through ONE wording
+(`REP_UNMATCHED_HINT`) read by all three screens, asked over the SAME names so one field cannot have
+two answers, and published as `scope.rep_unmatched` so a page branches on a fact rather than parsing
+a sentence.
+
+★ **AND THE SENTENCE STATES THE FACT WITHOUT ASSERTING THE CAUSE** ★ — found by measuring WHO it
+would reach, which is the step that turns a plausible notice into an honest one. Over all four
+tenants for December 2026, **19 of 36 house self logins and 16 of 32 LuxeLink ones** match none of
+the period's feed names — but only **7 and 4** of them have any plausible near-spelling in that feed
+at all (`Sumay Tasnim` / `Tasnim, Sumaya`, `Kashif` / `Kashif Mehmood`, `moza ali` / `Ali, Moaz`).
+The rest simply made no sales that month, and `mine_names` cannot tell those two apart: its answer is
+"names were on offer and none is yours", which is true either way. So "ask an admin to merge your name
+spellings" was wrong for about two thirds of its readers and sent them to the wrong screen. The
+wording now states what is true and makes the remedy CONDITIONAL on the one thing the reader knows
+and the server does not — whether they sold anything. The near-match that WOULD identify a real
+misspelling is a GUESS, and a name key built for a join is not an identity (§CORE-33.5a).
+
+**THE BROWSER HELD TWO MORE COPIES.** `commcalc/targets/my` printed a hardcoded copy of the sentence
+BESIDE the server's own `setup_hint` — the same fact twice, the page's copy asserting the cause — and
+now reads the server's words; §E of the lock fails the build if any targets page grows that sentence
+again. The remaining occurrence is `/my/targets`, a DIFFERENT endpoint whose payload serves no
+sentence and whose own wording asserts nothing false; recorded here rather than blanked.
+
+### CORE-103.5 MEASURED LIVE AFTER THE FIX, all four tenants
+
+An administrator is **byte-identical** on every one (house: 29 store options / 4 markets / 37 reps /
+28 rows). The two Boost reps read 5 and 1 store options against 5 and 1 rows, NYC alone. LuxeLink
+4/4 and NY alone; Vzone and NY LOGISTICS 1/1 on *their own* market vocabulary (`NY` / `Chicago` /
+`New York`), with no house word anywhere.
+
+### CORE-103.6 REPORTED, NOT REPAIRED
+
+The "Tasnim, Sumaya" alias, and LuxeLink's own unmatched rep, are DATA rows and are surfaced for the
+owner's approval rather than written. Commission accrues under the feed's spelling of a name, so a
+canonical change never re-credits (`alias-table-state-2026-11-29`).
+
+Also reported: `GET /core/filter-options` resolves its bound with no period window, so it answers
+"where I have ever been" while a targets screen answers "where I was this month" — the documented
+`caller_scope` bound that nearly every caller omits. That is why one rep sees 6 store options there
+and 5 on Daily Targets. Not changed here: widening or narrowing that window is a decision about every
+adopter of the shared bar, not about this defect.
+
+### CORE-103.7 LOCKED SO IT CANNOT UN-WIRE
+
+`harness_offerable_options.py`, 36 checks: purity (no `app.modules` import, no I/O), no second copy
+of the intersection, no truthiness test on the bound, the public surface held EQUAL to a named set,
+each wired caller DERIVED from `module_graph` rather than hand-listed, one definition of the lockout
+sentence, and an `ast` RATCHET over the whole module tree whose per-module counts may only go down
+and whose unseen module reds the build (§CORE-102's lesson: an allowlist cannot name a module that
+never started). Proven red four ways. Tests:
+`tests/unit/test_a_picker_offers_only_what_the_bound_reaches.py` (8) and
+`tests/integration/test_filter_options_are_bounded_like_the_rows.py` (36 across three tenants, three
+of them red before the code).
+
+No migration, no money moved, no permission row.
+
 ## §CORE-86 ONE GENERALIZED MANAGER FILTER, ON EVERY REPORT, BUILT ONCE IN THE SHARED LAYER (owner directive 2026-12-14)
 
 OWNER DIRECTIVE 2026-12-14, verbatim: *"i need all sales report under sales report, mtd report ,

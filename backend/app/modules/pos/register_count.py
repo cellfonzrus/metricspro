@@ -1,5 +1,5 @@
 """THE day-end count of a register, and the cash declared when it opened (owner ask 2026-12-19,
-index §POS-22).
+index §POS-23).
 
 Owner, verbatim: *"create a cash register open and close process for all stores with tender count at
 the end of the day and cash declare at the beginning of the day"*.

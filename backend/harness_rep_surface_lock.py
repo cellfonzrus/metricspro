@@ -256,7 +256,7 @@ API_EXCEPT = {
     # 2026-11-20: a tenant's drop-off label DECLARATIONS. The rescue was opened to a confined
     # employee; retiring one of the organisation's declarations was not.
     "/api/v1/storeops/dropoff-label/profiles/**",
-    # 2026-12-19 (§POS-22): the till is granted to a confined rep, and these three are what a
+    # 2026-12-19 (§POS-23): the till is granted to a confined rep, and these three are what a
     # cashier's grant must NOT carry. A sale that is already rung is a manager's business — amending
     # it moves what a customer owes and voiding it stops them owing it, and both have their own
     # authority checks (§POS-12, §POS-17). `/customers/**` carries the PII reveal and the W-9
@@ -336,7 +336,7 @@ DECLARED_PAGES = {
     # surface anyway, beside the other half of the same question. Its API
     # (`/api/v1/commcalc/rep-tier-targets`) is granted in the same breath, which §6d1 enforces.
     "/my/targets",
-    # THE TILL (owner ask 2026-12-19, §POS-22). EXACT, never `/pos/**`: `/pos` is a 20-screen
+    # THE TILL (owner ask 2026-12-19, §POS-23). EXACT, never `/pos/**`: `/pos` is a 20-screen
     # subsystem (vendors, purchase orders, the bulk importer, the settings, the reports) and the
     # cashier's grant is the register and nothing beside it.
     "/pos/sales",
@@ -701,7 +701,7 @@ ctl("7b can go red", 'LANDING_SCOPES = ("store",)' in RS)
 check("7c the declaration's public functions take no org", not re.search(
     r"def (page_allowed|api_allowed|tiles|pages|refusal)\([^)]*org", RS))
 
-print("\n8. a surface that declares a MODULE is default-deny, from ONE answer (§POS-22)")
+print("\n8. a surface that declares a MODULE is default-deny, from ONE answer (§POS-23)")
 # THE RULE, locked so it cannot un-wire. Before this, "may a confined rep use the POS" had two
 # answers — the role's `modules.pos` switch on the Roles screen and this declaration — and the gate
 # consulted only the second, so one tenant's reps had the module turned ON and still could not open

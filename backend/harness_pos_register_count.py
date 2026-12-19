@@ -249,7 +249,7 @@ print("\n§J  registered in the index")
 index = read(INDEX)
 check("J1 the close sheet endpoint is registered", "/pos/register/close-sheet" in index)
 check("J2 the one home is registered", "pos/register_count.py" in index)
-check("J3 §POS-22 has a report row", "POS-22" in index)
+check("J3 §POS-23 has a report row", "POS-23" in index)
 check("J4 the migration is named in the index", "1172" in index)
 
 print("\n§K  negative controls")

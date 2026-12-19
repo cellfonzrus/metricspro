@@ -31,14 +31,14 @@ export interface RegisterSession {
   variance: number | null
   closed_at?: string | null
   notes: string | null
-  // The per-tender count this close was recorded with (§POS-22, mig 1172). Absent on a session
+  // The per-tender count this close was recorded with (§POS-23, mig 1172). Absent on a session
   // closed before the tender count existed — which is NOT the same as every other tender coming to
   // zero, so the result view says so rather than printing zeros.
   closing_tenders?: Record<string, { counted: number; expected: number; variance: number }> | null
 }
 
 // ONE ROW OF THE CLOSE SHEET, exactly as the server sends it. The browser computes NO expected
-// figure of its own: it is told what to count (§POS-22). `countable` false is a tender that settles
+// figure of its own: it is told what to count (§POS-23). `countable` false is a tender that settles
 // later — shown with its day total and no box, because silence would read as "none".
 export interface CloseSheetRow {
   key: string
@@ -243,7 +243,7 @@ export default function RegisterDrawer({ activeStore, storeName, cfg, session, o
   }
 
   // What a human calls a tender key. The label comes from the sheet the server sent — the browser
-  // keeps no list of tender words of its own (§POS-15 / §POS-22).
+  // keeps no list of tender words of its own (§POS-15 / §POS-23).
   function tenderLabel(key: string) {
     return (sheet?.rows || []).find(r => r.key === key)?.label || key
   }
@@ -450,7 +450,7 @@ export default function RegisterDrawer({ activeStore, storeName, cfg, session, o
                         style={{ ...inputStyle, width: '100%', boxSizing: 'border-box', fontSize: 16, fontWeight: 700 }} placeholder="0.00" autoFocus />
                     </div>
                   )}
-                  {/* THE TENDER COUNT (§POS-22). One box per tender THIS org offers, with what the
+                  {/* THE TENDER COUNT (§POS-23). One box per tender THIS org offers, with what the
                       day says it should come to beside it. The expected figures come from the
                       server; nothing here is derived in the browser. */}
                   {sheetError && (

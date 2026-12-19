@@ -1,4 +1,4 @@
-"""Unit: the register's day-end count is one row per tender the ORG offers (index §POS-22).
+"""Unit: the register's day-end count is one row per tender the ORG offers (index §POS-23).
 
 OWNER ASK 2026-12-19, verbatim: *"create a cash register open and close process for all stores with
 tender count at the end of the day and cash declare at the beginning of the day"*.

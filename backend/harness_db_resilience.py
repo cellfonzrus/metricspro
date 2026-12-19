@@ -2274,7 +2274,7 @@ _all_routes = _flatten_routes(real_app.routes)
 # `git diff origin/main -- backend/app/ | grep -E '^[+-].*@router\.'` shows that one addition
 # (`+@router.get("/item-setup")`) and nothing removed, and 1921 came from importing app.main through
 # this file's own `_flatten_routes` on the tree WITH main merged in, never from 1920 + 1.
-# 1922 on this tree: §POS-22 adds ONE route, `GET /pos/register/close-sheet` — what a register has to
+# 1922 on this tree: §POS-23 adds ONE route, `GET /pos/register/close-sheet` — what a register has to
 # count before it closes, one row per tender the ORG offers (owner ask 2026-12-19). It is a READ: it
 # writes nothing and moves no money, every expected figure is computed server-side, it is org-scoped
 # and the store bound is asked of the session's own record (§POS-21). VERIFIED the house way, by

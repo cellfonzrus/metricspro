@@ -1,5 +1,5 @@
 """Integration: open the register on a declared cash float, close it on a counted tender sheet
-(index §POS-22).
+(index §POS-23).
 
 OWNER ASK 2026-12-19, verbatim: *"Open the POs for all sales rep in Cellfonz r us boost and create a
 cash register open and close process for all stores with tender count at the end of the day and cash
@@ -188,7 +188,7 @@ def test_B4_nothing_is_counted_until_a_human_counts_it(wired, api_client):
 
 
 def test_B5_drawer_cash_and_the_close_sheet_agree(wired, api_client):
-    """They were two derivations of one question before §POS-22; one home now answers both."""
+    """They were two derivations of one question before §POS-23; one home now answers both."""
     d = api_client.get(DRAWER, params={"org_id": HOUSE, "session_id": SESSION[HOUSE]}).json()
     assert d["cash"] == pytest.approx(ask(api_client, HOUSE)["drawer_expected"])
 

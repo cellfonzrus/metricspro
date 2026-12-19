@@ -428,7 +428,7 @@ check("B2g2 the drop-off label DECLARATIONS are carved below a READ grant, and t
       and RS.api_allowed("/api/v1/storeops/dropoff-label/profiles", "GET")
       and not RS.api_allowed("/api/v1/storeops/dropoff-label/profiles/abc", "GET"))
 
-# ── ASKING THE DECLARATION, not a caller (§POS-22) ───────────────────────────────────────────────
+# ── ASKING THE DECLARATION, not a caller (§POS-23) ───────────────────────────────────────────────
 # B24/B25 below ask whether the DECLARATION is self-consistent: does every prefix it grants resolve
 # back to the surface that granted it? That is a question about this file, not about any person. Once
 # a surface may declare a `module` — default deny, so a caller with no permissions row reaches it

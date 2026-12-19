@@ -67,7 +67,7 @@ TERMS_DAYS_MAX = 365
 #:   in_drawer          — does this tender's money land in the PHYSICAL cash drawer? Declared here
 #:                        because the day-end count has to know which leg the opening float belongs
 #:                        to, and inferring it from a key would put a tender word in a second file
-#:                        (§POS-22). Exactly one tender is the drawer.
+#:                        (§POS-23). Exactly one tender is the drawer.
 #:   recon_words        — the words a feed prints for this tender, handed to the house ladder. NOT a
 #:                        class name: the class is the ladder's answer, so there is no second copy.
 REGISTER_TENDERS: tuple[dict, ...] = (
