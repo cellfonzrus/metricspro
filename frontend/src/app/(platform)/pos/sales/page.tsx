@@ -55,6 +55,10 @@ import { PrintFormatPicker } from '@/components/pos/PrintFormatPicker'
 // the Sale Log reprint, so a counter can hand over yesterday's receipt too.
 import { SendReceiptPanel } from '@/components/pos/SendReceiptPanel'
 import { rowStripe } from '@/lib/surface'
+// THE one browser answer to "does this product match what the cashier typed" (§POS-24).
+// This page used to carry two private copies of a narrower rule, neither of which knew a
+// product has a CODE — so a cashier who typed 1212 was told there was no such product.
+import { productMatches, scanMatch } from '@/lib/product-match'
 
 interface Product {
   id: string
@@ -816,7 +820,7 @@ export default function PosSalesPage() {
     if (e.key !== 'Enter') return
     const q = quickScanInput.trim()
     if (!q) return
-    const match = products.find(p => p.upc === q || p.short_name.toLowerCase().includes(q.toLowerCase()))
+    const match = scanMatch(products, q)
     if (match) addToCart(match)
     else { setProductSearch(q); setShowProductPicker(true) }
   }
@@ -1337,7 +1341,7 @@ export default function PosSalesPage() {
                 value={quickScanInput}
                 onChange={e => setQuickScanInput(e.target.value)}
                 onKeyDown={handleQuickScan}
-                placeholder="<Scan product here>"
+                placeholder="<Scan, or type a product number>"
                 style={{ ...inputStyle, flex: 1, textAlign: 'center' }}
                 autoFocus
               />
@@ -1597,7 +1601,7 @@ export default function PosSalesPage() {
                   restore what the cashier just threw away. */}
               <button className="btn btn-secondary" style={{ fontSize: 12 }} onClick={clearCart}>🗑️ Clear Cart</button>
               <div style={{ flex: 1 }}>
-                <input value={quickScanInput} onChange={e => setQuickScanInput(e.target.value)} onKeyDown={handleQuickScan} placeholder="Scan product UPC..." style={{ ...inputStyle, width: '100%', boxSizing: 'border-box' }} />
+                <input value={quickScanInput} onChange={e => setQuickScanInput(e.target.value)} onKeyDown={handleQuickScan} placeholder="Scan UPC, or type a product number..." style={{ ...inputStyle, width: '100%', boxSizing: 'border-box' }} />
               </div>
             </div>
           </div>
@@ -1935,7 +1939,7 @@ export default function PosSalesPage() {
               </div>
             </div>
             <div style={{ padding: '12px 20px', borderBottom: '1px solid var(--border)' }}>
-              <input value={productSearch} onChange={e => setProductSearch(e.target.value)} placeholder="Search products..." style={{ ...inputStyle, width: '100%', boxSizing: 'border-box' }} autoFocus />
+              <input value={productSearch} onChange={e => setProductSearch(e.target.value)} placeholder="Search by number, name or UPC..." style={{ ...inputStyle, width: '100%', boxSizing: 'border-box' }} autoFocus />
               <ProductFilters value={pickerFilters} onChange={setPickerFilters} options={filterOptions || EMPTY_FILTER_OPTIONS}
                 inStockLabel={activeStore ? `In stock at ${activeStore}` : 'In stock only'} style={{ marginTop: 10 }} />
               {pickerPending && hasProductFilters(pickerFilters) && (
@@ -1970,12 +1974,13 @@ export default function PosSalesPage() {
             <div style={{ overflowY: 'auto', flex: 1 }}>
               {/* While a FILTERED request is in flight, show nothing rather than the unfiltered list —
                   a click on a row the filters exclude would ring up the wrong product. */}
-              {(pickerPending && hasProductFilters(pickerFilters) ? [] : pickerResults ?? products.filter(p => !productSearch || p.short_name.toLowerCase().includes(productSearch.toLowerCase()) || (p.upc && p.upc.includes(productSearch)))).slice(0, 100).map(p => (
+              {(pickerPending && hasProductFilters(pickerFilters) ? [] : pickerResults ?? products.filter(p => productMatches(p, productSearch))).slice(0, 100).map(p => (
                 <div key={p.id} onClick={() => addToCart(p)}
                   style={{ padding: '10px 20px', borderBottom: '1px solid var(--border)', cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                   <div>
                     <div style={{ fontSize: 13, fontWeight: 600 }}>{p.short_name}</div>
                     <div style={{ fontSize: 11, color: 'var(--text3)', marginTop: 2, display: 'flex', gap: 12 }}>
+                      <span style={{ fontWeight: 700, color: 'var(--text2)' }}>#{p.product_code ?? '—'}</span>
                       <span>UPC: {p.upc || '—'}</span>
                       <span style={{ color: p.inventory_type === 'serial' ? 'var(--accent2)' : 'var(--green)' }}>{p.inventory_type === 'serial' ? '📱 Serial' : '📦 Standard'}</span>
                       <span>{p.is_taxable ? 'Taxable' : 'No Tax'}</span>

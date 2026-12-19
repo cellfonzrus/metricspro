@@ -129,8 +129,59 @@ def test_or_is_anded_with_the_filters_around_it():
 
 
 def test_an_or_term_the_double_cannot_read_raises_rather_than_matching_nothing():
+    # `cs` (contains) is a real PostgREST operator this codebase does not compose. The control used
+    # to plant `like`, which the double LEARNED with the §POS-24 product-code search — a control
+    # whose needle becomes supported stops controlling anything, so the needle moved rather than the
+    # check being dropped.
     with pytest.raises(NotImplementedError):
-        _settings().table("pos_settings").select("*").or_("store_code.like.S%").execute()
+        _settings().table("pos_settings").select("*").or_("store_code.cs.{S1}").execute()
+
+
+# ── the or= forms the product search composes (§POS-24) ──────────────────────────────────────────
+# `GET /pos/products` sends `or=(short_name.ilike.%1212%,…,product_code.eq.1212,
+# and(product_code.gte.12120,product_code.lte.12129),…)`. Until the double could read a nested
+# `and(...)` group it raised on every product search, so no integration test could reach the path
+# production actually takes; and until it coerced a filter's TEXT value to the column's type it
+# compared the string "1212" to the bigint 1212 and answered False for a filter that works live.
+def _coded():
+    return FakeSupabase({"pos.products": [
+        {"org_id": ORG, "id": "p1", "product_code": 1212, "short_name": "Phone bundle"},
+        {"org_id": ORG, "id": "p2", "product_code": 12125, "short_name": "Deeper code"},
+        {"org_id": ORG, "id": "p3", "product_code": 7863, "short_name": "SIM Card # ...1212 40"},
+    ]})
+
+
+def _codes(resp):
+    return sorted(r["product_code"] for r in resp.data)
+
+
+def test_an_or_term_matches_a_numeric_column_against_a_text_value():
+    got = (_coded().schema("pos").table("products").select("*").eq("org_id", ORG)
+           .or_("product_code.eq.1212").execute())
+    assert _codes(got) == [1212]
+
+
+def test_a_nested_and_group_is_read_as_all_of_its_terms():
+    got = (_coded().schema("pos").table("products").select("*").eq("org_id", ORG)
+           .or_("and(product_code.gte.12120,product_code.lte.12129)").execute())
+    assert _codes(got) == [12125]
+
+
+def test_a_top_level_comma_inside_a_group_is_not_a_term_separator():
+    """A plain `split(",")` tears `and(a.gte.1,a.lte.9)` in half and reads the halves as broken."""
+    got = (_coded().schema("pos").table("products").select("*").eq("org_id", ORG)
+           .or_("short_name.ilike.%bundle%,and(product_code.gte.12120,product_code.lte.12129)")
+           .execute())
+    assert _codes(got) == [1212, 12125]
+
+
+def test_the_real_product_search_clause_runs_through_the_double():
+    from app.modules.pos import product_filters as pf
+    got = (_coded().schema("pos").table("products").select("*").eq("org_id", ORG)
+           .or_(pf.search_clause("1212")).execute())
+    # The coded product, the SIM whose NAME carries the digits, and the deeper code that BEGINS with
+    # them: the clause widens, never narrows. Which of the three a till shows first is `rank`'s job.
+    assert _codes(got) == [1212, 7863, 12125]
 
 
 # ── `.not_` — PostgREST's negation ───────────────────────────────────────────────────────────────
