@@ -1,5 +1,5 @@
 -- ════════════════════════════════════════════════════════════════════════════════════════════════
--- 1174 — A SERIAL IS A FACT ABOUT WHICH UNIT, AND THE CHECKOUT NEVER ASKED (index §POS-25)
+-- 1175 — A SERIAL IS A FACT ABOUT WHICH UNIT, AND THE CHECKOUT NEVER ASKED (index §POS-25)
 --
 -- OWNER ASK 2026-12-19: *"in case the sales rep just makes that receipt where the imei is in the
 -- system but the code of that item is used it should be flagged the sales rep told not to make that

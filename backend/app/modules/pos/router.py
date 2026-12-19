@@ -2350,7 +2350,7 @@ def _tracks_serials(client, org_id: str, store_code: str = "") -> bool:
     ★ AN UNREADABLE DECLARATION FAILS OPEN HERE, DELIBERATELY, AND IT IS SAFE BECAUSE OF WHERE THE
     LAST LINE OF DEFENCE IS. ★ `_pos_settings_rows` already answers `[]` on a failed read (house
     behaviour since §POS-02), which resolves to FALSE — so a config hiccup would stop this gate
-    refusing. That is the §22 trade made on purpose: mig 1174's checkout trigger reads the same
+    refusing. That is the §22 trade made on purpose: mig 1175's checkout trigger reads the same
     setting ITSELF, inside the sale's own transaction, and refuses there. An unreadable declaration
     therefore costs the rep a clear message, never a wrong inventory movement.
     """

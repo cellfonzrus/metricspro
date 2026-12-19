@@ -26,7 +26,7 @@ SERVER_DEFAULTS: dict[str, object] = {
     # ── DOES THIS COMPANY TRACK ITS UNITS (owner ask 2026-12-19, index §POS-25) ──────────────────
     # *"during the set up the compnay will be asked if the imei numbers are tracked or not, if they
     # are tracked then a full inventory of those will be maintained"*. Read by the serial gate the
-    # register and `POST /pos/sales/checkout` both ask, and by mig 1174's checkout trigger — three
+    # register and `POST /pos/sales/checkout` both ask, and by mig 1175's checkout trigger — three
     # readers, ONE declaration, never a fourth copy.
     #
     # ★ OFF IS A POLICY DEFAULT, NOT A VOCABULARY DEFAULT. ★ The 2026-10-30 directive bans a house

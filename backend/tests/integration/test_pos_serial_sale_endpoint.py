@@ -86,7 +86,7 @@ for _o in ORGS:
 @pytest.fixture
 def wired(monkeypatch, fake_supabase, app_module):
     """Every POS read pointed at the double and the sign-in gate lifted, with a recorder in place of
-    `pos.checkout`. That RPC is plpgsql and mig 1174 proves its own half; what is under test here is
+    `pos.checkout`. That RPC is plpgsql and mig 1175 proves its own half; what is under test here is
     whether the gate lets a cart REACH it."""
     from app.modules.pos import router as pos_router
     monkeypatch.setattr("app.modules.pos.router.get_supabase", lambda: fake_supabase)

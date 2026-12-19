@@ -1194,7 +1194,7 @@ on:
       - "backend/app/modules/pos/serial_sale.py"
       - "backend/app/modules/pos/router.py"
       - "backend/app/modules/pos/pos_config_effective.py"
-      - "database/migrations/1174_pos_serial_sale_gate.sql"
+      - "database/migrations/1175_pos_serial_sale_gate.sql"
       - "frontend/src/lib/pos-serial.ts"
       - "frontend/src/lib/pos-config.ts"
       - "frontend/src/app/(platform)/pos/sales/page.tsx"

@@ -40,7 +40,7 @@ export interface SerialCheck {
 
 /** The answer for a cart nothing stops. Also what an unreachable pre-flight resolves to: ★ NO
  *  LOCKOUT ★ — a courtesy call that cannot be made must never stop a cash sale, because the money
- *  path re-asks the same question and mig 1174's trigger asks it a third time inside the
+ *  path re-asks the same question and mig 1175's trigger asks it a third time inside the
  *  transaction. */
 export const NO_SERIAL_BLOCK: SerialCheck = {
   lines: [], blocked: false, suspend: false, reasons: [], message: '', tracks_serials: false,

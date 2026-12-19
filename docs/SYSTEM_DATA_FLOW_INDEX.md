@@ -37721,7 +37721,7 @@ through `frontend/src/lib/pos-config.ts`, in the same `sales_rules` section.
 home. A caller that has not asked the org cannot answer, and the explicit `None` raises *"whether
 this org tracks serial numbers is required — ask the org, never assume"*.
 
-`pos.products.serial_exempt` (migration 1174) is the owner's own exception: an admin marks one item
+`pos.products.serial_exempt` (migration 1175) is the owner's own exception: an admin marks one item
 as untracked even where the company tracks, *"to give a receipt to the customer"*. It is selected by
 name in the gate's product read and declared in the router's `PRODUCT_FIELDS` — §POS-22's lesson,
 where `product_code` was silently dropped by every create path because it was missing from that list.
@@ -37769,7 +37769,7 @@ tracks and OPEN where it does not.
 | --- | --- |
 | The one home | `backend/app/modules/pos/serial_sale.py` — `verdict`, `cart_verdicts`, `blockers`, `sentence`, `asks_for_a_serial`, `scanned`, `is_live`; pure, imports nothing |
 | The declaration | POS setting `track_serial_numbers` (default OFF) + `pos.products.serial_exempt` |
-| Migration | **1174** `pos_serial_sale_gate.sql` — the column, its partial index, and a new `pos.apply_sale_item_inventory` (**surfaced for owner approval, NOT applied**) |
+| Migration | **1175** `pos_serial_sale_gate.sql` — the column, its partial index, and a new `pos.apply_sale_item_inventory` (**surfaced for owner approval, NOT applied**) |
 | Endpoints | `GET /api/v1/pos/inventory/by-serial` (scan to pull) · `POST /api/v1/pos/sales/serial-check` (pre-flight) · the gate inside `POST /api/v1/pos/sales/checkout` |
 | The shared read | `_cart_serial_verdicts` → `_units_by_serial` + `_products_by_id` + `_tracks_serials` |
 | Browser home | `frontend/src/lib/pos-serial.ts` — asks and reads; branches on no verdict name and composes no sentence |
