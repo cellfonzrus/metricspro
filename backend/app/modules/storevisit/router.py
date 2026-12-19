@@ -8,6 +8,7 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, UploadFile, File, Form, Header, BackgroundTasks
 from app.core import acting_actor as _acting   # §CORE-79 one home
+from app.core import filing_span as _filing     # §CORE-104 one home
 from app.core.database import get_supabase
 # The ONE dialect module for a vendor order API. WHICH dialect a vendor speaks is a config value
 # read through supply/order_transport, never a name decided here (RULE TWO).
@@ -20,7 +21,8 @@ from app.core.schemas import LaxModel
 # THE gate for "this act is a manager's" (storeops/router, owner directive 2026-11-20) and THE
 # answer to "what is this authorization argument, as a string" (core/auth_header, §CORE-36).
 # Dereferenced, never copied: storevisit introduces no role test of its own. §CORE-55.
-from app.modules.storeops.router import require_not_individual_contributor
+from app.modules.storeops.router import (require_not_individual_contributor,
+                                         scope_keyset as _scope_keyset)
 from app.modules.core.auth_header import auth_str
 from datetime import datetime, timezone
 import uuid
@@ -420,7 +422,12 @@ def create_visit(payload: CreateVisitIn, org_id: str = ORG_ID,
                              payload.check_in_accuracy)
     body = {
         "org_id": org_id,
-        "store_code": payload.store_code,
+        # ★ §CORE-104 ★ A DM's visit record is the compliance evidence for THAT store, and until
+        # 2026-12-19 the store came from the request body with nothing asking whether it was inside
+        # the DM's own span. UNNAMED_REQUIRE: a visit to no store is not a visit.
+        "store_code": _filing.require_filing_store(
+            _scope_keyset(auth_str(authorization), org_id), payload.store_code,
+            own_store="", unnamed=_filing.UNNAMED_REQUIRE),
         "store_address": payload.store_address,
         "market": payload.market,
         "dm_email": payload.dm_email,
