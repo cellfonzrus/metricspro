@@ -7,11 +7,21 @@
  *  knows both. */
 export type CartLine = {
   product_id: string
+  /** What the CATALOGUE calls this product. The fallback for the line's wording, never the wire
+   *  field — `pos.checkout` reads `description` (see MISSPELLINGS in the contract of record). */
   short_name: string
   quantity: number
   unit_price: number
   list_price?: number
   is_taxable?: boolean
+  /** THE LINE's own wording — what prints on the receipt and lands in
+   *  `pos.sale_items.description` (§POS-01.7, §POS-22). Editing it changes THIS sale only; the
+   *  catalogue product is untouched. Absent or blank means "use the catalogue name". */
+  description?: string
+  /** The unit handed over, for a serial-tracked product. */
+  serial_number?: string
+  /** The line's product type, as the catalogue gave it. */
+  product_type?: string
 }
 
 /** Why the phone will not ring a sale it cannot price the way the web register would. */

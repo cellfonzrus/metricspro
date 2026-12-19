@@ -1081,6 +1081,9 @@ on:
       - "database/migrations/1089_pos_receipt_layout.sql"
       - "backend/harness_pos_stock_landing.py"
       - "backend/harness_pos_product_form_lock.py"
+      - "backend/harness_pos_product_code.py"
+      - "backend/app/modules/pos/product_code.py"
+      - "database/migrations/1172_pos_open_item_phone_bundle.sql"
       - "frontend/src/app/(platform)/pos/product-form.tsx"
       - "frontend/src/lib/pos-held-sale.ts"
       - "database/migrations/1088_pos_held_sale.sql"
@@ -2342,6 +2345,9 @@ jobs:
       - name: Run the POS product-form lock (one product form on both POS screens; one payload rule; the not-found prompt lands in one place; opening stock through the inventory endpoints; one suspended-cart client — index §POS-01)
         working-directory: backend
         run: python3 harness_pos_product_form_lock.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run the POS product-code proof and lock (one home for which number identifies a product; blank still auto-numbers; a named code is judged against the shared identity's ceiling and this tenant's own catalog; a product keeps the code it was created with — index §POS-22)
+        working-directory: backend
+        run: python3 harness_pos_product_code.py | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Run the POS standard-stock landing proof (one home for a single-row receipt; the receipt/count distinction declared not guessed; the in-database and CSV siblings pinned — index §POS-01)
         working-directory: backend
         run: python3 harness_pos_stock_landing.py | tee -a "$GITHUB_STEP_SUMMARY"
