@@ -41,13 +41,17 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from app.modules.pos import product_code as pc  # noqa: E402
+# The HOME is DEREFERENCED from the module graph, never spelled here: a lock that keeps its own copy
+# of the ruling is the §19.18 failure mode one level down, and harness_module_graph_guard §H2 fails
+# the build on it.
+from app.modules.core.module_graph import home_under_app  # noqa: E402
 
 _pass = _fail = 0
-HOME = "backend/app/modules/pos/product_code.py"
-ROUTER = "backend/app/modules/pos/router.py"
-FORM = "frontend/src/app/(platform)/pos/product-form.tsx"
-MIG = "database/migrations/1173_pos_open_item_phone_bundle.sql"
-INDEX = "docs/SYSTEM_DATA_FLOW_INDEX.md"
+HOME = "backend/app/" + home_under_app("pos_product_code")
+ROUTER = os.path.join("backend", "app", "modules", "pos", "router.py")
+FORM = os.path.join("frontend", "src", "app", "(platform)", "pos", "product-form.tsx")
+MIG = os.path.join("database", "migrations", "1173_pos_open_item_phone_bundle.sql")
+INDEX = os.path.join("docs", "SYSTEM_DATA_FLOW_INDEX.md")
 
 
 def check(name, cond, extra=""):
