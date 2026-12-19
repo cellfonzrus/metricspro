@@ -2742,6 +2742,45 @@ def sale_amendments(sale_id: str, authorization: str = Header(default=""), org_i
 
 
 # ── Register (cash drawer) sessions ────────────────────────────────────────────────────────────────
+# THE OPEN DECLARES THE CASH, THE CLOSE COUNTS THE TENDERS (owner ask 2026-12-19, §POS-23). The
+# opening declaration — `opening_float` + `opening_denominations` — has been recorded since mig 725
+# and is unchanged. The CLOSE is what grew: it used to take one number and compare it against the
+# drawer alone, so the card batch, the checks and the external terminal were closed with nothing
+# counted. Both the sheet and the write dereference `pos/register_count.py`, which asks the §POS-15
+# vocabulary which tenders THIS org offers; neither spells a tender word.
+def _register_session_row(client, org_id: str, session_id: str, authorization: str) -> dict:
+    """ONE read of a register session by id, with the store bound asked of the RECORD (§POS-21).
+    `register_sessions.store_code` is NOT NULL, so REFUSE is reachable and honest here."""
+    rows = (client.schema("pos").table("register_sessions").select("*")
+            .eq("org_id", org_id).eq("id", session_id).limit(1).execute().data) or []
+    if not rows:
+        raise HTTPException(404, "session not found")
+    _require_record_store(authorization, org_id, rows[0], null_store=_sbound.NULL_REFUSE)
+    return rows[0]
+
+
+def _register_payments(client, org_id: str, session: dict) -> list:
+    """Every payment rung at this session's store since it opened, voided sales dropped — the rows
+    `register_count` turns into expected figures. ONE home for the read, so the drawer check and the
+    close sheet cannot drift apart (they were two derivations of the same question before §POS-23)."""
+    sales = (client.schema("pos").table("sales").select("id,status")
+             .eq("org_id", org_id).eq("store_code", session["store_code"])
+             .gte("created_at", session["opened_at"]).neq("status", "voided")
+             .limit(2000).execute().data) or []
+    ids = [x["id"] for x in sales]
+    if not ids:
+        return []
+    return (client.schema("pos").table("sale_payments").select("payment_method,amount")
+            .in_("sale_id", ids).limit(5000).execute().data) or []
+
+
+def _register_offered(client, org_id: str, store_code: str) -> list:
+    """The tenders THIS org's register offers, from the one home. A required argument everywhere
+    downstream: a caller that has not asked the org may not answer for it (owner directive
+    2026-10-30)."""
+    return _tender.offered(_tender_cfg(client, org_id, store_code or ""))
+
+
 @router.get("/register/session")
 def register_session(store_code: str, register_number: int = 1,
                      authorization: str = Header(default=""), org_id: str = ORG_ID):
@@ -2774,21 +2813,78 @@ def register_open(body: dict, authorization: str = Header(default=""), org_id: s
     return {"session": r.data}
 
 
+@router.get("/register/close-sheet")
+def register_close_sheet(session_id: str, authorization: str = Header(default=""),
+                         org_id: str = ORG_ID):
+    """WHAT THIS REGISTER HAS TO COUNT before it closes (§POS-23): one row per tender the ORG offers,
+    each with what the day says it should come to.
+
+    Every expected figure is computed HERE and never asserted by the browser — the close screen is
+    told what to count, it does not get to say what the drawer should hold. A tender that settles
+    later is offered with its day total and no count box; money rung against a method this org does
+    not offer comes back on its own rows rather than being folded into a leg that would then look
+    balanced."""
+    client = sb()
+    s = _register_session_row(client, org_id, session_id, authorization)
+    offered = _register_offered(client, org_id, s.get("store_code") or "")
+    sheet = _rcount.sheet(offered, s.get("opening_float") or 0,
+                          _register_payments(client, org_id, s))
+    return {"session": s, "drawer_keys": _rcount.drawer_keys(offered),
+            "tender_count_ready": "closing_tenders" in s, **sheet}
+
+
 @router.post("/register/close")
 def register_close(body: dict, authorization: str = Header(default=""), org_id: str = ORG_ID):
+    """Close the register on a counted sheet. `tenders` is {tender_key: counted}, narrowed to the
+    tenders THIS org offers before it reaches the database; `counted` stays the drawer, so every
+    existing caller and every existing reader of this session is byte-identical (§POS-23)."""
     if not body.get("session_id"):
         raise HTTPException(400, "session_id required")
+    client = sb()
+    s = _register_session_row(client, org_id, body["session_id"], authorization)
+    offered = _register_offered(client, org_id, s.get("store_code") or "")
+    drawer = _rcount.drawer_keys(offered)
     try:
-        r = sb().schema("pos").rpc("close_register", {
+        counts = _rcount.clean_counts(body.get("tenders"), offered)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    # The drawer figure the register has always sent stays authoritative for `counted`; a sheet that
+    # counted the drawer leg and sent no `counted` is the same close said the other way round.
+    counted = body.get("counted")
+    if counted in (None, "") and drawer and drawer[0] in counts:
+        counted = counts[drawer[0]]
+    try:
+        r = client.schema("pos").rpc("close_register", {
             "p_org": org_id, "p_session": body["session_id"],
-            "p_counted": float(body.get("counted") or 0),
+            "p_counted": float(counted or 0),
             "p_employee": _caller_employee(authorization, org_id) or None,
             "p_denominations": body.get("denominations"),
             "p_notes": (body.get("notes") or "").strip() or None,
+            **({"p_tenders": counts, "p_drawer_key": (drawer[0] if drawer else None)}
+               if counts else {}),
         }).execute()
     except Exception as e:
-        raise HTTPException(400, f"close failed: {e}")
-    return {"session": r.data}
+        # A database that has not had migration 1172 applied does not know the two new arguments.
+        # The close is the end of a cashier's day and may never be the thing that fails, so it is
+        # retried on the signature mig 725 created and the per-tender sheet is reported as unsaved
+        # rather than silently dropped (★ NO LOCKOUT ★).
+        if not counts:
+            raise HTTPException(400, f"close failed: {e}")
+        try:
+            r = client.schema("pos").rpc("close_register", {
+                "p_org": org_id, "p_session": body["session_id"],
+                "p_counted": float(counted or 0),
+                "p_employee": _caller_employee(authorization, org_id) or None,
+                "p_denominations": body.get("denominations"),
+                "p_notes": (body.get("notes") or "").strip() or None,
+            }).execute()
+        except Exception as e2:
+            raise HTTPException(400, f"close failed: {e2}")
+        return {"session": r.data, "tenders_recorded": False,
+                "setup_note": ("apply migration 1172 "
+                               "(database/migrations/1172_pos_register_tender_count.sql) to keep the "
+                               "per-tender count with the close")}
+    return {"session": r.data, "tenders_recorded": bool(counts)}
 
 
 # ── The suspended sale: ONE held cart per register (mig 1088, index §POS-01) ──────────────────────
@@ -3093,6 +3189,7 @@ def update_receipt_template(template_id: str, body: dict,
 from app.modules.pos import sale_receipt as _sr
 from app.modules.pos import pos_config_effective as _poscfg
 from app.modules.pos import tender_vocabulary as _tender
+from app.modules.pos import register_count as _rcount   # THE day-end count, one row per tender the ORG offers (§POS-23)
 from app.modules.pos import device_condition as _devcond        # 2026-10-31 — THE device condition vocabulary (§POS-20; pure)
 from app.modules.pos import inventory_integrity as _inv         # THE unit-status vocabulary, dereferenced not restated
 from app.modules.pos import wholesale_w9 as _w9
@@ -3567,28 +3664,15 @@ async def whatsapp_sale_receipt(sale_id: str, body: dict = None,
 @router.get("/register/drawer-cash")
 def register_drawer_cash(session_id: str, authorization: str = Header(default=""),
                          org_id: str = ORG_ID):
-    """Cash currently in the drawer for an open session: opening float + cash payments on
-    non-voided sales at that store since open. Drives the max_cash_in_drawer pre-checkout block."""
-    rows = (sb().schema("pos").table("register_sessions").select("*")
-            .eq("org_id", org_id).eq("id", session_id).limit(1).execute().data) or []
-    if not rows:
-        raise HTTPException(404, "session not found")
-    s = rows[0]
-    # The session NAMES its store, so the bound is asked of the record and not of a typed parameter
-    # (§POS-21). `register_sessions.store_code` is NOT NULL, so REFUSE is reachable and honest here.
-    _require_record_store(authorization, org_id, s, null_store=_sbound.NULL_REFUSE)
-    sales = (sb().schema("pos").table("sales").select("id,status")
-             .eq("org_id", org_id).eq("store_code", s["store_code"])
-             .gte("created_at", s["opened_at"]).neq("status", "voided")
-             .limit(1000).execute().data) or []
-    ids = [x["id"] for x in sales]
-    cash = 0.0
-    if ids:
-        pays = (sb().schema("pos").table("sale_payments").select("amount")
-                .in_("sale_id", ids).eq("payment_method", "cash")
-                .limit(2000).execute().data) or []
-        cash = sum(float(p.get("amount") or 0) for p in pays)
-    return {"cash": float(s.get("opening_float") or 0) + cash}
+    """Cash currently in the drawer for an open session — what the `max_cash_in_drawer` pre-checkout
+    block measures. DEREFERENCES the one home (§POS-22): this used to re-derive "opening float plus
+    the cash payments" in Python beside the identical derivation inside `pos.close_register`, which
+    is two answers to one question and the duplicate defect CLAUDE.md forbids."""
+    client = sb()
+    s = _register_session_row(client, org_id, session_id, authorization)
+    offered = _register_offered(client, org_id, s.get("store_code") or "")
+    return {"cash": _rcount.drawer_expected(offered, s.get("opening_float") or 0,
+                                            _register_payments(client, org_id, s))}
 
 
 # ═══════════════════════════════════════════════════════════════════════════════════════════════════

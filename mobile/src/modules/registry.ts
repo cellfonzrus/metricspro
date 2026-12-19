@@ -206,6 +206,8 @@ export const NOT_ON_THE_PHONE: Record<string, string> = {
     'Training has not been brought over to the app yet. The web carries it.',
   password:
     'Changing your own password is done through the sign-in screen on this app, not as a module tile; the web has a page for it.',
+  register:
+    'Ringing a sale at the till (\u00a7POS-22) is a COUNTER surface, not a phone one: it needs the cash drawer, the receipt printer and the barcode scanner that sit at the register, and the close asks a human to count the money in front of them. Stated rather than left to be noticed \u2014 if a tenant asks for a phone till, the shape it needs is its own job, not a smaller copy of this one.',
 }
 
 // ── MODULES WITH NO WEB TWIN, AND WHY ────────────────────────────────────────────────────────────

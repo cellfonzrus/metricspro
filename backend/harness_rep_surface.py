@@ -428,12 +428,25 @@ check("B2g2 the drop-off label DECLARATIONS are carved below a READ grant, and t
       and RS.api_allowed("/api/v1/storeops/dropoff-label/profiles", "GET")
       and not RS.api_allowed("/api/v1/storeops/dropoff-label/profiles/abc", "GET"))
 
+# ── ASKING THE DECLARATION, not a caller (§POS-23) ───────────────────────────────────────────────
+# B24/B25 below ask whether the DECLARATION is self-consistent: does every prefix it grants resolve
+# back to the surface that granted it? That is a question about this file, not about any person. Once
+# a surface may declare a `module` — default deny, so a caller with no permissions row reaches it
+# with nothing — asking with NO `role_perms` answers "not for this caller", which is true and is not
+# the question. So these two are asked with every DECLARED module granted, derived from the
+# declaration itself rather than listed, so a new module-declaring surface is covered automatically.
+# The default-deny posture is proved by `harness_rep_surface_lock.py` §8, which drives all five
+# withheld shapes; nothing here relaxes it.
+DECLARED_MODULES = {"modules": {s["module"]: True for s in RS.SURFACES if s.get("module")}}
+
+
 check("B24 every declared API prefix resolves to a surface (its own, or the universal set it is "
       "also in — the own-password path is deliberately both)",
-      all(RS.surface_for_api(a, "POST") in (s["key"], "universal")
+      all(RS.surface_for_api(a, "POST", role_perms=DECLARED_MODULES) in (s["key"], "universal")
           for s in RS.SURFACES for a in s["api"]),
-      [(s["key"], a, RS.surface_for_api(a, "POST")) for s in RS.SURFACES for a in s["api"]
-       if RS.surface_for_api(a, "POST") not in (s["key"], "universal")])
+      [(s["key"], a, RS.surface_for_api(a, "POST", role_perms=DECLARED_MODULES))
+       for s in RS.SURFACES for a in s["api"]
+       if RS.surface_for_api(a, "POST", role_perms=DECLARED_MODULES) not in (s["key"], "universal")])
 # A read may be declared by TWO surfaces on purpose — the shelf card is on My targets AND on the
 # shelf's own page (§CORE-33.7) — so the answer must be A surface that declares it, not one named
 # one. What matters is that every declared read resolves to something rather than to None.
@@ -442,9 +455,12 @@ for _s in RS.SURFACES:
     for _a in _s["api_read"]:
         _declarers.setdefault(_a, set()).add(_s["key"])
 check("B25 every declared read-only prefix resolves to a surface that declares it",
-      all(RS.surface_for_api(a, "GET") in (_declarers[a] | {"universal"}) for a in _declarers),
-      [(a, RS.surface_for_api(a, "GET"), sorted(_declarers[a])) for a in _declarers
-       if RS.surface_for_api(a, "GET") not in (_declarers[a] | {"universal"})])
+      all(RS.surface_for_api(a, "GET", role_perms=DECLARED_MODULES) in (_declarers[a] | {"universal"})
+          for a in _declarers),
+      [(a, RS.surface_for_api(a, "GET", role_perms=DECLARED_MODULES), sorted(_declarers[a]))
+       for a in _declarers
+       if RS.surface_for_api(a, "GET", role_perms=DECLARED_MODULES)
+       not in (_declarers[a] | {"universal"})])
 
 # ══════════════════════════════════════════════════════════════════════════════════════════════════
 print("\nC. THE MIDDLEWARE VERDICT — the real function, over the real role shapes")
