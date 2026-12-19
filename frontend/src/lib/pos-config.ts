@@ -60,6 +60,17 @@ export const POS_SETTING_SECTIONS: PosSettingSection[] = [
         type: 'boolean', default: false,
       },
       {
+        // ── §POS-25, owner ask 2026-12-19 ──────────────────────────────────────────────────────
+        // *"during the set up the compnay will be asked if the imei numbers are tracked or not"*.
+        // The DECLARATION. OFF by default, so Boost and Total — which run this POS as a secondary
+        // system — ring sales exactly as they do today. The default is pinned against the server's
+        // own SERVER_DEFAULTS by harness_pos_receipt_render.py §B: two languages, one fact.
+        key: 'track_serial_numbers',
+        label: 'Track every unit by IMEI / serial number',
+        hint: 'On: a serial-tracked item cannot be sold until its IMEI is scanned and that unit is in inventory — scanning an IMEI that belongs to a different item is refused, and an IMEI that is not in stock holds the sale while the rep receives it. Off: serials are recorded but never checked. An individual item can be exempted on the product itself.',
+        type: 'boolean', default: false,
+      },
+      {
         key: 'allow_negative_inventory',
         label: 'Allow sale when product quantity is less than 1',
         hint: 'On: backorder/negative-stock sales go through (count discrepancies surface in inventory). Off: the register blocks selling below zero — enforced in the database.',

@@ -2281,7 +2281,15 @@ _all_routes = _flatten_routes(real_app.routes)
 # importing `app.main` through `app/core/path_redact.route_templates` in a WORKTREE OF origin/main and
 # in this tree and differencing the two sets: ADDED exactly `/api/v1/pos/register/close-sheet`,
 # REMOVED nothing — never from 1921 + 1.
-_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1922"))
+# 1924 on this tree: §POS-25 adds TWO routes, `GET /pos/inventory/by-serial` (which item is this IMEI)
+# and `POST /pos/sales/serial-check` (what would stop this cart), owner ask 2026-12-19. BOTH are
+# READS: they write nothing, move no stock and burn no transaction number; both are org-scoped, the
+# first asks the caller's store bound of the unit's own record and the second of the typed store
+# (§POS-21), and the second is a COURTESY whose answer the money path re-asks through the same
+# function. VERIFIED the house way, by importing `app.main` through
+# `app/core/path_redact.route_templates` in a WORKTREE OF origin/main and in this tree and
+# differencing the two sets: ADDED exactly those two templates, REMOVED nothing — never from 1922 + 2.
+_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1924"))
 print(f"   (app.main leaf route count = {len(_all_routes)}, top-level entries = "
       f"{len(real_app.routes)}, expecting {_expect_routes})")
 check(f"I0. app.main imports and exposes {_expect_routes} routes — this package adds none",
