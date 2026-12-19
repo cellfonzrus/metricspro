@@ -7,6 +7,7 @@ in commcalc.* (migration 029).
 from typing import Any
 from fastapi import APIRouter, HTTPException, UploadFile, File, Form, BackgroundTasks, Header
 from app.core import acting_actor as _acting   # §CORE-79 one home
+from app.core import filing_span as _filing
 from app.core.database import get_supabase
 from app.core import upload_format as _upload_format
 from app.core.config import settings
@@ -12286,7 +12287,14 @@ def create_expense_line(payload: CreateExpenseLineIn, org_id: str = ORG_ID, auth
     clean = _validate_expense_line(client, org_id, {
         "category_id": payload.category_id, "amount": payload.amount, "description": payload.description,
         "employee_id": payload.employee_id, "employee_name": payload.employee_name})
-    row = {"org_id": org_id, "store_code": (payload.store_code or "").strip() or None,
+    # ★ §CORE-104 ★ A store expense line lands in that store's P&L, and until 2026-12-19 the store
+    # came from the request body with nothing asking whether it was the caller's. `own_store` is
+    # deliberately EMPTY: this table has always stored NULL when no store was named, and filling one
+    # in would change booked money rather than merely refuse an attack.
+    row = {"org_id": org_id,
+           "store_code": _filing.require_filing_store(
+               scope_keyset(authorization, org_id), payload.store_code,
+               own_store="", unnamed=_filing.UNNAMED_ALLOW) or None,
            "close_date": close_date, "closing_row_id": (payload.closing_row_id or "").strip() or None,
            "status": "pending",
            "created_by": _acting.audited_actor_label(claimed=payload.created_by),
