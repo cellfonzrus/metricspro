@@ -64,7 +64,7 @@ def _as_the_column_holds_it(got: Any, val: Any) -> Any:
     PostgREST receives every filter as text and coerces it to the column's type, so
     `product_code.eq.1212` matches the bigint 1212. The double compares Python values, so without
     this it compared the string "1212" to the int 1212 and answered False for a filter that works in
-    production — found while testing the §POS-24 product-code search, 2026-12-19. Only a numeric
+    production — found while testing the §POS-25 product-code search, 2026-12-19. Only a numeric
     column pulls a numeric string across; everything else is left exactly as the caller wrote it.
     """
     if not isinstance(val, str) or isinstance(got, bool) or got is _MISSING or got is None:
@@ -157,7 +157,7 @@ class _Query:
         a route works has to prove it works with what the route actually sends.
 
         A term may also be a nested `and(a.gte.1,a.lte.9)` group, which PostgREST reads as "all of
-        these hold" — the product search composes one range group per code width (§POS-24), so a
+        these hold" — the product search composes one range group per code width (§POS-25), so a
         double that could not read them would send every product-search test down a path production
         never takes.
 

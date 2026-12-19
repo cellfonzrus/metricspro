@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""LOCK — a typed NUMBER names a product's code, and that rule has ONE home (§POS-24).
+"""LOCK — a typed NUMBER names a product's code, and that rule has ONE home (§POS-25).
 
 Reported from a live register on 2026-12-19: *"the search for 121 returns a sim card instead of the
 activation bundle"*. `GET /pos/products` matched a search against `short_name`, `full_name` and
@@ -193,8 +193,8 @@ graph = read(GRAPH)
 check("H1", "the graph registers the fact", "'pos_product_search'" in graph)
 check("H2", "the graph names THIS lock as its lock", os.path.basename(__file__) in graph)
 index = read(INDEX)
-check("H3", "the index carries the section", "## \u00a7POS-24" in index)
-check("H4", "the index's section-to-module map names it", re.search(r"\|\s*POS-24\s*\|", index) is not None)
+check("H3", "the index carries the section", "## \u00a7POS-25" in index)
+check("H4", "the index's section-to-module map names it", re.search(r"\|\s*POS-25\s*\|", index) is not None)
 others = [p for p in (ROUTER, REGISTER, PHONE)
           if "CODE_SEARCH_MAX_DIGITS =" in read(p) or "def code_digits" in read(p)]
 check("H5", "no caller holds a second copy of the rule", not others, f"second copies in {others}")

@@ -16,7 +16,7 @@ Rules:
   * No carrier, tenant, POS or brand word: the values are the org's own departments, categories,
     system categories (mig 745) and free-text manufacturers; `inventory_type` / serial `status` are
     the schema's own CHECK values (mig 724 / 725).
-  * A TYPED NUMBER IS A PRODUCT CODE (§POS-24). The search used to read `short_name`, `full_name`
+  * A TYPED NUMBER IS A PRODUCT CODE (§POS-25). The search used to read `short_name`, `full_name`
     and `upc` only, so the number the catalog prints on every product was the one thing no till could
     search by: typing `1212` returned SIM cards carrying those digits inside their ICCID-bearing name
     and never the product coded 1212. `code_digits` / `code_terms` / `rank` are the one answer to
@@ -76,7 +76,7 @@ def code_terms(search) -> tuple:
 
 def search_clause(search):
     """The PostgREST `or=` clause the product search matches on: name, full name, UPC — and, when the
-    search is a plain number, the product code (§POS-24). None for a blank search. `%` and `,` are
+    search is a plain number, the product code (§POS-25). None for a blank search. `%` and `,` are
     stripped from the text terms — they would break out of the ilike / or grammar."""
     if not (search or "").strip():
         return None
@@ -155,7 +155,7 @@ def list_rows(client, org_id: str, *, search: str = "", active_only: bool = True
     With it, the on-hand product ids are read first and the same filtered query runs per id chunk;
     the chunks are merged back into one newest-first list under the same cap.
 
-    When the search is a plain number the rows come back ranked by `rank` (§POS-24), and the promise
+    When the search is a plain number the rows come back ranked by `rank` (§POS-25), and the promise
     is absolute: IF A PRODUCT WITH THAT CODE EXISTS IN THIS COMPANY, A SEARCH FOR THAT NUMBER
     RETURNS IT. The `product_code desc` order plus `LIST_CAP` could otherwise crowd a low-numbered
     exact match out of the page entirely, so when the capped page does not already hold it, it is

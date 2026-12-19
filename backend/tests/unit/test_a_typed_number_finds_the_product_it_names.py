@@ -1,4 +1,4 @@
-"""§POS-24 — a cashier who types a product's NUMBER must get that product.
+"""§POS-25 — a cashier who types a product's NUMBER must get that product.
 
 The defect this reproduces, measured on production 2026-12-19: `GET /pos/products` matched a search
 against `short_name`, `full_name` and `upc` and **never against `product_code`**, so the number the

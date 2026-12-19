@@ -1,5 +1,5 @@
 /**
- * THE browser's answer to "does this product match what the cashier typed" (§POS-24).
+ * THE browser's answer to "does this product match what the cashier typed" (§POS-25).
  *
  * The server decides this in `backend/app/modules/pos/product_filters.py`, and the register page
  * kept TWO private copies of a narrower rule: the picker's client-side fallback filter and the

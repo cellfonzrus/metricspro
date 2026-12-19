@@ -130,14 +130,14 @@ def test_or_is_anded_with_the_filters_around_it():
 
 def test_an_or_term_the_double_cannot_read_raises_rather_than_matching_nothing():
     # `cs` (contains) is a real PostgREST operator this codebase does not compose. The control used
-    # to plant `like`, which the double LEARNED with the §POS-24 product-code search — a control
+    # to plant `like`, which the double LEARNED with the §POS-25 product-code search — a control
     # whose needle becomes supported stops controlling anything, so the needle moved rather than the
     # check being dropped.
     with pytest.raises(NotImplementedError):
         _settings().table("pos_settings").select("*").or_("store_code.cs.{S1}").execute()
 
 
-# ── the or= forms the product search composes (§POS-24) ──────────────────────────────────────────
+# ── the or= forms the product search composes (§POS-25) ──────────────────────────────────────────
 # `GET /pos/products` sends `or=(short_name.ilike.%1212%,…,product_code.eq.1212,
 # and(product_code.gte.12120,product_code.lte.12129),…)`. Until the double could read a nested
 # `and(...)` group it raised on every product search, so no integration test could reach the path

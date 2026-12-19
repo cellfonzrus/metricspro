@@ -317,7 +317,7 @@ def list_products(search: str = "", department_id: str = "", system_category: st
     department_id, category_id, system_category, manufacturer (exact), inventory_type
     (standard / serial), in_stock (a serial unit `in_stock` or standard qty_on_hand > 0 — at
     `store_code` when given), combined with `search` (name / full name / UPC — and, when the search
-    is a plain number, the PRODUCT CODE, exactly or as its start, ranked exact-first; §POS-24)."""
+    is a plain number, the PRODUCT CODE, exactly or as its start, ranked exact-first; §POS-25)."""
     if inventory_type and inventory_type not in _pf.INVENTORY_TYPES:
         raise HTTPException(400, f"inventory_type must be one of {', '.join(_pf.INVENTORY_TYPES)}")
     client = sb()

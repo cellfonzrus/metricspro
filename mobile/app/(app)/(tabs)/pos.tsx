@@ -77,7 +77,7 @@ function ProductRow({ product, onAdd }: { product: Product; onAdd: () => void })
           {product.short_name}
         </Text>
         <Body dim>
-          {/* The catalog NUMBER first: it is what a cashier is told to ring up, and until §POS-24
+          {/* The catalog NUMBER first: it is what a cashier is told to ring up, and until §POS-25
               it appeared on no till screen at all, so there was no way to tell which row carried
               the number that was typed. */}
           {[product.product_code ? `#${product.product_code}` : null, product.category_name,

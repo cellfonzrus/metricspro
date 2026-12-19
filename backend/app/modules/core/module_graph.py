@@ -1429,6 +1429,10 @@ FACTS: dict[str, dict] = {
         # import graph.
         "callers": {
             'app/modules/pos/router.py': ('_sbound',),
+            # §CORE-104 (access probe run 354, 2026-12-19): the FILING answer dereferences this
+            # home's store normalisation AND its refusal sentence, so a store code is spelled one
+            # way whether it is being read or written, and a refused manager reads ONE sentence.
+            'app/core/filing_span.py': ('REFUSAL', 'store_of'),
         },
     },
     # ── §POS-22 (owner ask 2026-12-19) ─ which NUMBER identifies a product ────────────────
@@ -1458,7 +1462,7 @@ FACTS: dict[str, dict] = {
             'app/modules/pos/router.py': ('_pcode',),
         },
     },
-    # ── §POS-24 (reported from a live register 2026-12-19) ─ does this product match what was typed ─
+    # ── §POS-25 (reported from a live register 2026-12-19) ─ does this product match what was typed ─
     'pos_product_search': {
         "question": 'DOES THIS PRODUCT MATCH WHAT THE CASHIER TYPED? The search read `short_name`, '
                     '`full_name` and `upc` and never `product_code`, so the number the catalog '
@@ -1477,7 +1481,7 @@ FACTS: dict[str, dict] = {
                     'quick-scan handler), neither of which knew a product has a code; both now '
                     'dereference `frontend/src/lib/product-match.ts`.',
         "homes": ('app/modules/pos/product_filters.py',),
-        "index": ('POS-24',),
+        "index": ('POS-25',),
         "locks": ('harness_pos_product_search_code.py',),
         # SNAPSHOT — written BY HAND, never blessed (§50). The guard verifies it against the real
         # import graph.
@@ -2643,6 +2647,10 @@ FACTS: dict[str, dict] = {
             # only the file that asks it. Hand-edited, not blessed.
             'app/modules/pos/router.py': ('_cscope',),
             'app/modules/pos/store_bound.py': ('in_keyset',),
+            # §CORE-104 2026-12-19 (access probe run 354): the FILING answer — "may this caller file
+            # a record NAMING this store" — asks the same canonical predicate as the read bound
+            # above, so the comparison exists once for both directions. Hand-added, not blessed.
+            'app/core/filing_span.py': ('in_keyset',),
             'app/modules/storeops/clock_variance_api.py': ('_cscope',),
             'app/modules/storeops/employee_setup_api.py': ('_cscope',),
             'app/modules/storeops/overhead_allocation.py': ('_market_by_code',),

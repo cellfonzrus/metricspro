@@ -55,7 +55,7 @@ import { PrintFormatPicker } from '@/components/pos/PrintFormatPicker'
 // the Sale Log reprint, so a counter can hand over yesterday's receipt too.
 import { SendReceiptPanel } from '@/components/pos/SendReceiptPanel'
 import { rowStripe } from '@/lib/surface'
-// THE one browser answer to "does this product match what the cashier typed" (§POS-24).
+// THE one browser answer to "does this product match what the cashier typed" (§POS-25).
 // This page used to carry two private copies of a narrower rule, neither of which knew a
 // product has a CODE — so a cashier who typed 1212 was told there was no such product.
 import { productMatches, scanMatch } from '@/lib/product-match'

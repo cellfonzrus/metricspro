@@ -66,7 +66,7 @@ def _split_top(expr):
 def _one_term(row, term):
     """One `col.op.value`, or a nested `and(...)` group in which every term must hold.
 
-    The product search composes code terms as well as name terms since §POS-24 — `product_code.eq.N`
+    The product search composes code terms as well as name terms since §POS-25 — `product_code.eq.N`
     and one `and(product_code.gte.X,product_code.lte.Y)` range per code width — so a double that
     understood `ilike` alone would send this proof down a path production never takes. Values arrive
     as text, as PostgREST receives them, and are compared as the COLUMN holds them.
@@ -262,7 +262,7 @@ def expect(fc, pred, active_only=True):
 # ═════════════════════════════════════════════════════════════════════════════════════════════════
 print("\n=== A · no new param = the old query and the old answer ===")
 fc = use(build())
-# A NUMERIC search is deliberately NOT in this matrix: §POS-24 changed its answer on purpose (the
+# A NUMERIC search is deliberately NOT in this matrix: §POS-25 changed its answer on purpose (the
 # product CODE is now asked about), and §A' below states that change rather than letting it hide
 # here as a failure. Every other shape must still be byte-identical to the pre-refactor handler.
 matrix = [dict(), dict(search="case"), dict(search="  Phone "),
@@ -280,7 +280,7 @@ for m in matrix:
     ok(old == new, f"A rows identical for {m or 'no params'} ({len(new['products'])} rows)")
     ok(old_log == new_log, f"A query chain identical for {m or 'no params'}")
 
-print("\n=== A' · a NUMERIC search asks about the product code too (§POS-24) ===")
+print("\n=== A' · a NUMERIC search asks about the product code too (§POS-25) ===")
 fc = use(build())
 fc.log.clear()
 old_numeric = before_list_products(org_id=ORG, search="100001")

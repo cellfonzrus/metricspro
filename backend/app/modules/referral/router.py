@@ -28,6 +28,7 @@ from typing import Any
 
 from fastapi import APIRouter, Header, HTTPException, Response
 
+from app.core import filing_span as _filing
 from app.core.database import get_supabase
 from app.core.config import settings
 from app.core.schemas import LaxModel
@@ -535,7 +536,14 @@ def create_referral(body: CreateReferralIn, org_id: str = ORG_ID, authorization:
         "redeem_expires_at": None,   # stamped when the QR is sent
         "commission_amount": amount,
         "payout_date": body.payout_date or None,
-        "store_code": body.store_code or (caller or {}).get("store_code"),
+        # ★ §CORE-104 ★ The store a row CARRIES is the server's answer, never the request's. The
+        # read gate three functions up (`_referral_in_span`) refuses a referral whose store sits
+        # outside the caller's span; until 2026-12-19 this line let the same caller CREATE one there.
+        # An unrestricted caller is unaffected and an omitted store still fills in from the caller's
+        # own, so no existing form stops working. One home: app/core/filing_span.
+        "store_code": _filing.require_filing_store(
+            _keyset(authorization, org_id), body.store_code,
+            own_store=(caller or {}).get("store_code"), unnamed=_filing.UNNAMED_ALLOW),
         "market": body.market or (caller or {}).get("market"),
         "created_by": (caller or {}).get("employee_id"),
         "created_by_app_user_id": (caller or {}).get("id"),

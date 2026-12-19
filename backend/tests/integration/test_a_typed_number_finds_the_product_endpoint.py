@@ -1,4 +1,4 @@
-"""Integration (§POS-24): `GET /pos/products?search=<number>` returns the product with that CODE.
+"""Integration (§POS-25): `GET /pos/products?search=<number>` returns the product with that CODE.
 
 The defect, reported from a live register on 2026-12-19: *"the search for 121 returns a sim card
 instead of the activation bundle"*. The search matched `short_name`, `full_name` and `upc` and never
