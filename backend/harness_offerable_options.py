@@ -182,6 +182,22 @@ check("E10 no screen carries its own copy of that sentence",
       _cc.count("could be matched to your name") == 1, str(_cc.count("could be matched to your name")))
 check("E10b the sentence states the fact and makes the remedy conditional",
       "If you did sell this month" in _cc and "could be matched to your name" in _cc)
+# AND NO PAGE MAY CARRY ITS OWN COPY. Two pages held the lockout sentence in TSX, one of them
+# asserting a cause the platform has not established, printed BESIDE the server's own `setup_hint`.
+# The remaining occurrence is `/my/targets`, a different endpoint whose payload does not serve a
+# sentence and whose own wording asserts nothing false — recorded in the index, not blanked here.
+_FRONT = os.path.join(os.path.dirname(ROOT), "frontend", "src", "app")
+_tsx_copies = []
+for dirpath, _d, files in os.walk(_FRONT):
+    for f in files:
+        if f.endswith(".tsx") and "targets" in dirpath:
+            txt = open(os.path.join(dirpath, f), encoding="utf-8").read()
+            if "merge your name spellings" in txt.lower():
+                _tsx_copies.append(os.path.relpath(os.path.join(dirpath, f), _FRONT))
+check("E10c no targets page carries its own copy of the lockout sentence", not _tsx_copies,
+      f"copies in {_tsx_copies}")
+check("E10d negative control — the page sweep can go red",
+      "merge your name spellings" in "Ask an admin to merge your name spellings.".lower())
 check("E11 all three targets screens read it",
       len(re.findall(r"REP_UNMATCHED_HINT", _cc)) >= 4,
       str(len(re.findall(r"REP_UNMATCHED_HINT", _cc))))
