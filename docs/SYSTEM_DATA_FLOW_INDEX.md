@@ -326,6 +326,7 @@ Primary code homes:
 | CORE-94 | **A closed store takes no new entry, and loses none of its past** | OWNER DIRECTIVE 2026-12-16, on two Long Island stores: *"close 103 and 1750 but keep trackling thier commisison without expenses or schdule"*. Two thirds of that already worked: a closed store keeps its IDENTITY so its commission and every past month report in full (§ACCOUNT-04), and scheduling already stops offering it (§CORE-45). ★ **ENTRY did not.** ★ `GET /closing/stores` never looked at the active flag **at all** — it built its option list straight from `storeops.stores` — so a closed store was still offered on the Daily Closing form, and both write endpoints behind it asked nothing either, so the POST was reachable with no picker at all. **THE CLASS: "this store is closed" is one fact, and every surface that acts on it must ask the same question** — §CORE-45 owns the predicate, and what FOLLOWS from it for a WRITE had no home. One home now: `core/store_open_for_entry`, whose `accepts_entry` IS §CORE-45's answer dereferenced, whose `refusal_for` is the single question a caller asks, and whose sentence is delegated into the closing refusal registry exactly as `closing_source.refusal_message` already is. ★ **TWO POSTURES, held as structure because they are how a write gate becomes an outage: UNKNOWN IS NOT CLOSED** (a code the roster does not hold is a feed spelling or an alias, not a closure) **and UNREADABLE IS NOT CLOSED** (an empty index refuses nothing). ★ And the option list **STAMPS, never FILTERS**: fifteen report screens read it to filter past periods, so dropping a closed store would take its money off those reports — the §ACCOUNT-04 mistake from the other direction. The entry form drops them, through the frontend home; the server refuses the write whatever the browser sends. Locked by `harness_store_open_for_entry_lock.py` (19 checks, 7 negative controls, §B deriving the write-path set) + a 30-check cross-tenant proof + 26 unit + 9 integration, red first. No migration, no schema change, no money moved. |
 | CORE-97 | **A declared-public body is asked whose content it carried** | Found by the daily adversarial access probe (§CORE-42, run 351, 2026-12-16, module `platform`) on the blast-radius question after a verdict that was the known policy note. `verdict`'s `EXPECT_PUBLIC` branch graded a declared-public answer by its STATUS and never read the body, and `_markers_for` handed the stranger an EMPTY marker set justified by *"it is refused before any body"* — a sentence measured FALSE the same day (four of the seventeen declared-public exact paths answer an anonymous request 200 with a body). So **the one body the platform hands to a STRANGER was the one nothing asked whose content it carried**, while the row recorded `question: cross_tenant` throughout. Two halves, each hiding the other; the fix DELETES the special case rather than correcting it, because a stranger has no tenant of its own and the existing derivation already answers for it. Honest limit: nothing is leaking through those bodies today. Full account: §CORE-42.12. |
 | CORE-102 | **A gate that cannot answer, in a sixth module — and the lock that was an allowlist** | Found by the daily adversarial access probe (§CORE-42, **run 353, 2026-12-18, module `recovery`**), whose own verdict was CLEAN — 29 probes, 0 findings, `measured: true` with all three personas signed in — the defect again sitting in the blast-radius question after it. **MEASURED on production as the tenant ADMIN** (the caller `/recovery` does not refuse at the door; both confined NY LOGISTICS reps get `403 not_your_access` on all 8 reads, which is why no earlier run could see this): `GET /api/v1/recovery/claims/123`, `/claims/abc`, `/claims/{claim_id}` and each of their `/document` siblings answered `{"detail":"A system error occurred. Reference: …"}` — a masked **500** — while `/claims/00000000-0000-0000-0000-000000000099` answered an honest `404 "not found"`. Deterministic, 12/12 by hand. Fails CLOSED, nothing leaked; **the gate did not ANSWER**, and the 500-vs-404 split is itself a shape oracle. **§CORE-71 arriving in a sixth module** — chat, helpdesk and hr (2026-12-06), pos (run 352), now recovery. One chokepoint `app/modules/recovery/router._claim_or_404`, asking `app.core.stored_id.can_name_a_stored_row` BEFORE the store and refusing with the SAME 404 an unknown claim gets; `_claim_lines` answers the same empty list a claim with no lines gives. All four by-id operations go through it — the two GETs, the PATCH (a write that crashes on an uncastable id is the same defect, found by sweeping rather than by measuring: the probe never writes to production) and the send. ★ **THE HALF THAT MAKES IT A DESIGN FIX: `harness_stored_id_shape.py` §D/§E were an ALLOWLIST.** They pin that a WIRED caller never stops asking; neither can name a module that never started — so each of the five modules wired so far was found by an access-probe run measuring production rather than by CI. That is the §CORE-88 shape (LOOK FOR THE ABSENCE). New **§F** sweeps the whole module tree from `ast`: for every route function it finds each `.eq("<column>", <path param>)` and asks whether the function reaches the one home, directly or through any function in the same file that does (a call-graph fixpoint, never a hand-kept guard list, which would be the second copy this file forbids). Per-module counts are RATCHETED — **a module the sweep has never seen reds the build** (F1), a count may only go down (F2), and a pin left stale after a fix also reds (F3). Honest limit stated in the harness: the sweep cannot know a column's TYPE, so a `store_code` or `period` key is counted but may need nothing; the ratchet's guarantee is direction, not completeness. Harness **134 → 203 checks**; disarmed both ways (un-wiring recovery trips 10, a module nobody has looked at trips 2). Tests: `tests/unit/test_a_gate_refuses_an_id_it_cannot_store.py` (+4) and `tests/integration/…_endpoint.py` (+4, incl. the by-id write), **8 red before the code**. **ALSO MEASURED AND CLEAN:** tenant isolation on `/recovery` holds from a direction never asked before — as a single-tenant admin, plain, `?org_id=<other tenant>`, and `x-active-org: <other tenant>` all returned byte-identical rows of the caller's own tenant; `POST /recovery/run-due` is secret-gated and fails closed. No migration, no money, no permission row. |
+| CORE-103 | **A picker offers only what the caller's bound reaches — four of five option lists were never bounded** | OWNER REPORT 2026-12-19: *"The sales rep on boost are able to see correct action plans and daily goals I checked suanny and Soumya they were able tonsee all stores and not there targets or action plan, check and fix"*. **MEASURED FIRST, read-only, by running the real resolvers against production as the two reps named**: their report ROWS were correctly narrowed — 5 stores for the rep whose December shifts and punches place her at five, 1 for the other — while the STORE and MARKET pick-lists beside those rows offered **all 29 house stores and all 4 markets**. So §COMMCALC-121 was working exactly as designed and a second, wider answer to the same question sat one inch away from it on the screen. **THE CLASS, not the instance (directive 2026-09-20): a pick-list is a statement about what the caller may reach, so it is bounded by the SAME bound that bounds the rows — and that narrowing had FIVE private copies, of which exactly ONE was applied.** `GET /core/filter-options`, the option source behind every adopter of the shared filter bar, resolves the caller's bound HERE and handed it to its `managers` list alone (§CORE-86) while `stores`, `markets` and `reps` — the three controls every adopter has always rendered — stayed org-wide; the Daily Targets summary narrowed its REP options through `payout_audience.mine_names` (flagged by §COMMCALC-121's own security pass) and built its store and market options from the whole roster; the Accessory Target Allocation plan applied the bound AFTER accumulating its market options. One dimension fixed and its siblings not is the same defect wearing a hat. **ONE HOME, DEREFERENCING AND NEVER COPYING**: `app/core/offerable_options.py` owns the APPLICATION of a bound to an option list and nothing else — the intersection itself is `manager_filter.narrow_to_bound`, so there is no second answer to "is this key inside this bound" and no second fold of a store spelling. A store is offerable when ANY of its spellings is in the bound (§CORE-87: the bound names a store by code OR address). **A MARKET IS NOT ASKED SEPARATELY** — it is offered when a store the caller MAY SEE carries it, derived from the options that survived, because two independent narrowings of one fact is how a market dropdown comes to offer an area whose every store has been taken away. **WHICH PEOPLE is a DIFFERENT fact from which stores**, so the rep list dereferences `storeops.schedule_emp_ids`, the one wiring point for "whose rows are mine" — a self-scoped rep is offered themselves alone, and a second derivation off the store bound would have offered them every colleague at every store they ever worked. **THE BOUND IS NEVER READ FOR TRUTHINESS** (`bound is None` is unbounded; an EMPTY bound is exhaustive and offers nothing) — the pair-shaped trap of `bound-and-filter-are-two-facts`. ★ **THE SECOND HALF OF THE REPORT, AND THE SAME SHAPE** ★ — *"not there targets or action plan"*. One Boost rep's login is spelled "Sumay Tasnim" and the sales feed spells her **"Tasnim, Sumaya"**, one letter apart, so no name fold links them and every per-rep block on her targets pages is empty. `payout_audience.mine_names` HAS ALWAYS answered that state — its second return value is `unmatched_self`, "the LOCKOUT state, reported rather than rendered as an empty page" — and `get_target_calendar` surfaced it while `get_targets_summary` assigned it to `_` and threw it away and `get_action_plan` never asked at all. Both now surface it, through ONE wording (`REP_UNMATCHED_HINT`) read by all three screens, asked over the SAME names so one field cannot have two answers, and published as `scope.rep_unmatched` so a page branches on a fact rather than parsing a sentence. **MEASURED LIVE AFTER THE FIX, all four tenants**: an administrator is byte-identical on every one (house 29 options / 4 markets / 37 reps / 28 rows); the Boost reps now read 5 and 1 store options against 5 and 1 rows, NYC alone; LuxeLink 4/4 and NY alone, Vzone and NY LOGISTICS 1/1 on *their own* market vocabulary (`NY` / `Chicago` / `New York`) with no house word anywhere. **REPORTED, NOT REPAIRED**: the "Tasnim, Sumaya" alias and LuxeLink's own unmatched rep are DATA rows and are surfaced for the owner's approval, because commission accrues under the feed's spelling and a canonical change never re-credits (`alias-table-state-2026-11-29`). Locked by `harness_offerable_options.py` (36 checks — purity, no second copy of the intersection, no truthiness test, the public surface held EQUAL to a named set, each wired caller derived from `module_graph`, one definition of the lockout sentence, and an `ast` RATCHET over the whole module tree whose per-module counts may only go down and whose unseen module reds the build; proven red four ways). Tests: `tests/unit/test_a_picker_offers_only_what_the_bound_reaches.py` (8) and `tests/integration/test_filter_options_are_bounded_like_the_rows.py` (36 across 3 tenants, 3 red before the code). No migration, no money moved, no permission row. |
 | CORE-101 | **The published API map carries the route shape, never the prose beside the code** | OWNER DIRECTIVE 2026-12-17, answering the access probe's run-351 card: *strip the internal notes, keep the route list.* **THE INSTANCE:** `/openapi.json`, `/docs` and `/redoc` answer any anonymous stranger `200` by declaration — policy, and the owner has now ruled on it — but what they CARRIED was measured on 2026-12-16 and it was more than the route shapes the policy note claimed: 1,595 routes and **620 KB of internal engineering prose**, because FastAPI publishes every handler docstring verbatim as the operation's `description` and every request model's class docstring as its schema's. Inside it: owner directives quoted word for word, four tenant and partner names, measured per-tenant business facts ("0 of <tenant>'s 20 stores"), 13 internal `raw_*` landing tables, 155 migration numbers, and prose explaining what a secret-gated bypass header unlocks across tenants. **VERIFIED ABSENT then and re-verified now: no credential value, no token, no email address, no tenant row** — this closes a RECONNAISSANCE surface, it does not repair a data leak, and the report says so every time. **THE CLASS: a docstring is written for whoever reads the code, and nothing asked whether it was also being published.** Deleting the 1,543 offending docstrings would repair the instance and leave the mechanism intact, so the next handler written would publish its notes on the day it merged — the fact belongs in one home that every published document is derived through, not in 1,543 docstrings. One home `app/core/published_api.without_internal_prose`, wired by WRAPPING the framework's own `openapi()` in `main.py`, so `/docs`, `/redoc`, `/openapi.json` and every in-process caller (`core.route_table`, §CORE-52) read one answer. Structural, never a list of paths: the rule is about the POSITION of the key, so a route added tomorrow is covered the moment it exists. **MEASURED: 2,507,628 → 1,839,735 bytes, every one of the 1,597 paths kept**, and every needle gone (owner directives 36 → 0, tenant names 14 → 0, `raw_sales` 43 → 0, migration numbers 17 → 0). ★ **THE OTHER DIRECTION IS THE HALF THAT MATTERS: the route list stays open, because the access probe reads its own daily module rotation from the deployed `/openapi.json` (§CORE-42) — a "fix" that closed it would be the control breaking, not the leak closing.** `harness_published_api_prose.py` (28 checks, stdlib-only so it runs before anything is installed) fails the build BOTH ways, and §B1 is named ★ NO LOCKOUT ★. ★ **TRAP, and it is this repo's own §CORE-53 one level down:** the first draft matched the wiring with a regex, and the disarm run that COMMENTED THE WIRING LINE OUT read green — the text still matched inside the comment. Every wiring check now reads a real statement out of `ast`, and the commented-out form is kept as a negative control (§F3/§F4). ★ **HONEST LIMIT:** the route list, the operation ids and the names of the four secret-gated bypass HEADERS are still published, because they are parameters and not prose — a stranger still learns where to aim, just not what they would find. Tests: 17 unit + 7 integration, **3 red before the code**. No migration, no money, no permission row. Full account: §CORE-101. |
 | CORE-98 | **Sales & Performance is its own sidebar tab** | OWNER DIRECTIVE 2026-12-17: *"move sales and performance to its own tab on the side bar out of the icnentives"*. **THE INSTANCE:** thirteen sales-reporting pages — the daily dashboard, the sales report, comparisons, the custom report, activations, the executive pair, KPI metrics, device history, both productivity reports, retention and what-if — sat as `Incentives` rows in `rbac.NAV`, every one of them `tileOnly`, so their only door was the mig-947 "Sales & Performance" master tile two clicks inside the Incentives dashboard. Sales reporting is not an incentive, and nothing in the suite asked whether a SECTION of a hub had outgrown its group. **THE CLASS: which sidebar group a page belongs to has ONE answer, the page's own NAV row** (§CORE-58's rule for workflows, asked here of a whole section) — so the move IS the fix: the sidebar, the `/home` landing tiles, ⌘K, the Reports directory and `/hub/[group]` all dereference that row, and a stored tile layout FOLLOWS the declaration rather than defining it. **RBAC IS BYTE-IDENTICAL** — every moved row keeps its `module` and `scopes`, pinned href by href, so no viewer gains or loses a page; mig 1169 only trims the house Incentives layout (so one page is not offered by two dashboards) and seeds the new hub's own. ★ **THE DEFECT THE MOVE WOULD HAVE CREATED, and the lock that is the real design fix:** the `ups_store` business type already hides all thirteen pages, so the new group would have given every franchise tenant a tab that opens on an empty dashboard. `Distributors` has hidden its hub for exactly that reason since mig 1020 — one row's good luck, because nothing asked the question. `harness_nav_reachability.py` **§G** now sweeps EVERY business type × EVERY group: a dashboard a type can open must have at least one page behind it. It is §B from the other side — §B asks whether a visible PAGE has a door, §G whether a DOOR has a page. Tests: 8 vitest + 6 integration, red before the change. No money, no schema. Full account: §CORE-98. |
 | CORE-100 | **The scroll bar is on the screen, for all 624 tables** | Owner 2026-12-17: a table wider than the window put its horizontal scroll bar at the bottom of the WHOLE table, so a 300-row employee table had to be scrolled to its end before it could be scrolled sideways. The same report was answered on 2026-09-24 with a CSS class a page asks for BY NAME, and counted on 2026-12-17 only **93 of 624 tables asked** — 247 had copied an `overflowX: 'auto'` of their own and 284 had nothing. An opt-in fix is a list of callers who will forget. So the box is marked by ONE control for every table in the document (`TableScrollGuard`, mounted once in the root layout), `.table-wrapper` survives as an alias inside the same rule, and the HEIGHT is MEASURED per table rather than written as a constant: `calc(100vh - 220px)`, `70vh` and DataGrid's prop were all guesses about how far down a page a table starts, and measured in a real Chromium all three put the bar between 1,223px and 12,421px down an 800px window. 310 per-page copies deleted across 184 files. Full account: §CORE-100. |
@@ -28562,6 +28563,7 @@ status word rather than a blank that reads as nil.
 | CORE-100 | core |
 | CORE-101 | core |
 | CORE-102 | core, recovery |
+| CORE-103 | core, commcalc |
 | COMMCALC-90 | commcalc |
 | ACCOUNT-07 | account, commcalc |
 | ACCOUNT-08 | account |
@@ -70281,6 +70283,117 @@ must go through the one home, `_totals` must not carry a projected key in its su
 grain-independence property is asserted over four different splits of 466. Tests:
 `backend/tests/unit/test_trend_total_is_not_a_sum_of_projections.py` (13), which reproduces 1,110 and
 1,112 from the real figures as the rule being replaced before asserting the fix.
+## §CORE-103 A PICKER OFFERS ONLY WHAT THE CALLER'S BOUND REACHES (owner report 2026-12-19)
+
+Owner, verbatim: *"The sales rep on boost are able to see correct action plans and daily goals I
+checked suanny and Soumya they were able tonsee all stores and not there targets or action plan,
+check and fix"*.
+
+### CORE-103.1 WHAT WAS MEASURED, before anything was written
+
+The real resolvers were run against production as the two reps named. Their report ROWS were
+correctly narrowed — **5 stores** for the rep whose December shifts and punches place her at five,
+**1** for the other — and the STORE and MARKET pick-lists beside those rows offered **all 29 house
+stores and all 4 markets**. §COMMCALC-121 was working exactly as designed; a second, wider answer to
+the same question sat one inch away from it on the screen.
+
+### CORE-103.2 THE CLASS — five private copies of one narrowing, one of them applied
+
+A pick-list is a statement about what the caller may reach, so it is bounded by the SAME bound that
+bounds the rows.
+
+- `GET /core/filter-options`, the option source behind every adopter of `<StandardFilterBar>`,
+  resolves the caller's bound and handed it to its `managers` list alone (§CORE-86). Its `stores`,
+  `markets` and `reps` — the three controls every adopter has always rendered — stayed org-wide.
+- `get_targets_summary` narrowed its REP options through `payout_audience.mine_names` (flagged by
+  §COMMCALC-121's own security pass) and built its store and market options from the whole roster.
+- The Accessory Target Allocation plan applied the bound AFTER accumulating its market options.
+
+One dimension fixed and its siblings not is the same defect wearing a hat (directive 2026-09-20).
+
+### CORE-103.3 ONE HOME, DEREFERENCING AND NEVER COPYING
+
+`app/core/offerable_options.py` owns the APPLICATION of a bound to an option list and nothing else.
+The intersection itself is `manager_filter.narrow_to_bound`, so there is no second answer to "is this
+key inside this bound" and no second fold of a store spelling.
+
+- A store is offerable when **any** of its spellings is in the bound (§CORE-87: the bound names a
+  store by code OR by address).
+- **A market is not asked separately** — it is offered when a store the caller MAY SEE carries it,
+  derived from the options that survived. Two independent narrowings of one fact is how a market
+  dropdown comes to offer an area whose every store has been taken away.
+- **Which PEOPLE is a different fact from which stores**, so the rep list dereferences
+  `storeops.schedule_emp_ids`, the one wiring point for "whose rows are mine". A self-scoped rep is
+  offered themselves alone; a second derivation off the store bound would have offered them every
+  colleague at every store they ever worked.
+- **The bound is never read for truthiness.** `bound is None` is unbounded; an EMPTY bound is
+  exhaustive and offers nothing — the pair-shaped trap of `bound-and-filter-are-two-facts`.
+
+### CORE-103.4 THE SECOND HALF OF THE REPORT, AND THE SAME SHAPE
+
+*"not there targets or action plan"*. One Boost rep's login is spelled "Sumay Tasnim" and the sales
+feed spells her **"Tasnim, Sumaya"**, one letter apart, so no name fold links them and every per-rep
+block on her targets pages is empty.
+
+`payout_audience.mine_names` has always answered that state — its second return value is
+`unmatched_self`, "the LOCKOUT state, reported rather than rendered as an empty page".
+`get_target_calendar` surfaced it; `get_targets_summary` assigned it to `_` and threw it away, and
+`get_action_plan` never asked at all. Both now surface it, through ONE wording
+(`REP_UNMATCHED_HINT`) read by all three screens, asked over the SAME names so one field cannot have
+two answers, and published as `scope.rep_unmatched` so a page branches on a fact rather than parsing
+a sentence.
+
+★ **AND THE SENTENCE STATES THE FACT WITHOUT ASSERTING THE CAUSE** ★ — found by measuring WHO it
+would reach, which is the step that turns a plausible notice into an honest one. Over all four
+tenants for December 2026, **19 of 36 house self logins and 16 of 32 LuxeLink ones** match none of
+the period's feed names — but only **7 and 4** of them have any plausible near-spelling in that feed
+at all (`Sumay Tasnim` / `Tasnim, Sumaya`, `Kashif` / `Kashif Mehmood`, `moza ali` / `Ali, Moaz`).
+The rest simply made no sales that month, and `mine_names` cannot tell those two apart: its answer is
+"names were on offer and none is yours", which is true either way. So "ask an admin to merge your name
+spellings" was wrong for about two thirds of its readers and sent them to the wrong screen. The
+wording now states what is true and makes the remedy CONDITIONAL on the one thing the reader knows
+and the server does not — whether they sold anything. The near-match that WOULD identify a real
+misspelling is a GUESS, and a name key built for a join is not an identity (§CORE-33.5a).
+
+**THE BROWSER HELD TWO MORE COPIES.** `commcalc/targets/my` printed a hardcoded copy of the sentence
+BESIDE the server's own `setup_hint` — the same fact twice, the page's copy asserting the cause — and
+now reads the server's words; §E of the lock fails the build if any targets page grows that sentence
+again. The remaining occurrence is `/my/targets`, a DIFFERENT endpoint whose payload serves no
+sentence and whose own wording asserts nothing false; recorded here rather than blanked.
+
+### CORE-103.5 MEASURED LIVE AFTER THE FIX, all four tenants
+
+An administrator is **byte-identical** on every one (house: 29 store options / 4 markets / 37 reps /
+28 rows). The two Boost reps read 5 and 1 store options against 5 and 1 rows, NYC alone. LuxeLink
+4/4 and NY alone; Vzone and NY LOGISTICS 1/1 on *their own* market vocabulary (`NY` / `Chicago` /
+`New York`), with no house word anywhere.
+
+### CORE-103.6 REPORTED, NOT REPAIRED
+
+The "Tasnim, Sumaya" alias, and LuxeLink's own unmatched rep, are DATA rows and are surfaced for the
+owner's approval rather than written. Commission accrues under the feed's spelling of a name, so a
+canonical change never re-credits (`alias-table-state-2026-11-29`).
+
+Also reported: `GET /core/filter-options` resolves its bound with no period window, so it answers
+"where I have ever been" while a targets screen answers "where I was this month" — the documented
+`caller_scope` bound that nearly every caller omits. That is why one rep sees 6 store options there
+and 5 on Daily Targets. Not changed here: widening or narrowing that window is a decision about every
+adopter of the shared bar, not about this defect.
+
+### CORE-103.7 LOCKED SO IT CANNOT UN-WIRE
+
+`harness_offerable_options.py`, 36 checks: purity (no `app.modules` import, no I/O), no second copy
+of the intersection, no truthiness test on the bound, the public surface held EQUAL to a named set,
+each wired caller DERIVED from `module_graph` rather than hand-listed, one definition of the lockout
+sentence, and an `ast` RATCHET over the whole module tree whose per-module counts may only go down
+and whose unseen module reds the build (§CORE-102's lesson: an allowlist cannot name a module that
+never started). Proven red four ways. Tests:
+`tests/unit/test_a_picker_offers_only_what_the_bound_reaches.py` (8) and
+`tests/integration/test_filter_options_are_bounded_like_the_rows.py` (36 across three tenants, three
+of them red before the code).
+
+No migration, no money moved, no permission row.
+
 ## §CORE-86 ONE GENERALIZED MANAGER FILTER, ON EVERY REPORT, BUILT ONCE IN THE SHARED LAYER (owner directive 2026-12-14)
 
 OWNER DIRECTIVE 2026-12-14, verbatim: *"i need all sales report under sales report, mtd report ,

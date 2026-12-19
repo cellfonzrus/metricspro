@@ -463,6 +463,7 @@ the Runs on column is how you can tell.
 | `harness_notify_send_identity.py` | `carrier-vocab-guard.yml` | Notify history names the report sent (DB-free, the real module) (`notify-send-identity-proof`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_notify_send_outcome.py` | `carrier-vocab-guard.yml` | A failed send names who, why and the fix (DB-free, the real module) (`notify-send-outcome-proof`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_ny_plan_activation_accessory.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `push`, `workflow_dispatch` |
+| `harness_offerable_options.py` | `carrier-vocab-guard.yml` | Manager filter lock (the assignment, never the placement; the bound, never its truthiness) (`manager-filter-lock`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_onboarding_intake_b.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_onboarding_intake_c.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_onboarding_intake_d.py` | `tests.yml` | Proof harnesses, group 4 of 4 (`harness-suite-4`) | `pull_request`, `push`, `workflow_dispatch` |

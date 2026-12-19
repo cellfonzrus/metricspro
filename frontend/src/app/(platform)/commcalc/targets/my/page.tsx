@@ -57,7 +57,6 @@ export default function MyTargetsPage() {
   const [lockedRep, setLockedRep] = useState<string | null>(null)
   // The lockout case, reported by the server rather than rendered as an empty page: we know who the
   // viewer is, somebody sold at this store, and none of those spellings folds to them.
-  const [repUnmatched, setRepUnmatched] = useState(false)
   const [detail, setDetail] = useState<any>(null)
   const [actionItems, setActionItems] = useState<any[]>([])
   const [loading, setLoading] = useState(false)
@@ -109,7 +108,6 @@ export default function MyTargetsPage() {
     api(`/api/v1/commcalc/targets/${encodeURIComponent(period)}/calendar?scope=store&store_code=${encodeURIComponent(storeCode)}&org_id=${ORG_ID}`)
       .then(d => {
         setReps(d.reps || [])
-        setRepUnmatched(!!d.rep_unmatched)
         const locked = d.locked_rep || null
         setLockedRep(locked)
         // Locked: select it straight away. The viewer never had a choice to make, so asking them to
@@ -254,12 +252,15 @@ export default function MyTargetsPage() {
           Sign-in went live and nobody came back to close it, so the screen kept asking every viewer
           to choose a name out of the whole store's roster — which is what the owner reported on
           2026-11-27. It is replaced by the lock it promised, so it is gone rather than reworded. */}
-      {repUnmatched && (
-        <div style={{ background: 'var(--c-bg-fffbeb)', border: '1px solid var(--c-bg-fde68a)', borderRadius: 10, padding: '9px 13px', marginBottom: 16, fontSize: 12.5, color: 'var(--c-fg-92400e)' }}>
-          ⓘ We could not match your name to this store&apos;s sales or schedule rows, so your own
-          figures cannot be shown yet. Ask an admin to merge your name spellings.
-        </div>
-      )}
+      {/* THE SERVER'S OWN WORDS, not a paraphrase (index §CORE-103). This block used to carry its
+          own copy of the lockout sentence, which the handler ALSO sends in `setup_hint` — so the
+          screen printed the fact twice, and the copy here asserted a cause the platform has not
+          established. Measured 2026-12-19: of the self logins that match none of the period's feed
+          names, only about a third have any plausible near-spelling in it at all; the rest simply
+          sold nothing that month and were being told their name was wrong. One wording, on the
+          server, read by all three targets screens. The `rep_unmatched` FACT is still served on
+          every targets payload for a page that needs to branch on it rather than show a sentence;
+          this screen only needs the sentence, so it no longer keeps a flag of its own. */}
 
       <div style={{ display: 'flex', gap: 12, marginBottom: 20, flexWrap: 'wrap', alignItems: 'center' }}>
         <select className="input" value={storeCode} onChange={e => setStoreCode(e.target.value)} style={{ minWidth: 220 }}>

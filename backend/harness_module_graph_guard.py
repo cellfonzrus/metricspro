@@ -239,7 +239,14 @@ def _index_sections() -> set:
     # one fact is the duplicate defect — so merging it changed only the comment.
     # That an id is REGISTERED is `harness_index_section_register.py`'s check, not this one's: this
     # only has to find the heading.
-    for m in re.finditer(r"^#{1,6}\s+§?\s*([A-Z][A-Z0-9]*-[0-9]{2}(?:\.[0-9]+)?)[.\s]", text, re.M):
+    # THREE-DIGIT SECTIONS EXIST AND THIS PARSER COULD NOT SEE THEM (2026-12-19, found by §CORE-103,
+    # the first fact to cite one). `[0-9]{2}` is EXACTLY two digits, so "§CORE-103" matched "CORE-10"
+    # and then demanded `[.\s]` where the "3" is — no match at all, and E would have called a
+    # perfectly real section unresolvable. `main` already carries §CORE-100 … §CORE-102, so this was
+    # latent only because no fact had named one yet. `{2,}` is the whole repair; the sub-section form
+    # is unchanged, and the parser's own controls below (a bare-numeric id, a prefixed id, and a
+    # section that does NOT exist) still hold.
+    for m in re.finditer(r"^#{1,6}\s+§?\s*([A-Z][A-Z0-9]*-[0-9]{2,}(?:\.[0-9]+)?)[.\s]", text, re.M):
         out.add(m.group(1))
     return out
 
@@ -251,6 +258,10 @@ def check_index(graph, sections=None) -> None:
     check("1" in sections and "19.43" in sections, "E the parser still sees a bare-numeric section")
     check(any("-" in x for x in sections), "E the parser sees a module-prefixed section")
     check("99" not in sections, "E the parser does not invent a section that is not there")
+    # The control for the repair above: a THREE-digit id must resolve, or E goes back to calling a
+    # real section imaginary.
+    check(any(re.fullmatch(r"[A-Z][A-Z0-9]*-[0-9]{3}", x) for x in sections),
+          "E the parser sees a three-digit section id")
     for key in sorted(graph.FACTS):
         refs = graph.FACTS[key]["index"]
         check(bool(refs), f"E[{key}] names no index section")
