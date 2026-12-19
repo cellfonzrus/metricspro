@@ -68,7 +68,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       # Read the token ONCE so the job can say plainly why it stopped, instead of dying inside the
       # CLI with an auth error nobody can act on. A build needs MORE than the publish token does:

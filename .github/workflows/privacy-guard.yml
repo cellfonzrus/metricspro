@@ -22,7 +22,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Self-test (prove the check can fail)
         run: python3 backend/harness_privacy_guard.py --self-test
       - name: Scan the repository

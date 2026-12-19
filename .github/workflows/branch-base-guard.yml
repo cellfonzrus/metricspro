@@ -38,7 +38,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # The BASE branch's tree — this repository's own code, not the pull request's.
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.pull_request.base.sha || github.event.repository.default_branch }}
           fetch-depth: 0
