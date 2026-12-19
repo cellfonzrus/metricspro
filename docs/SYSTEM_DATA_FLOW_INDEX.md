@@ -95,6 +95,7 @@ Primary code homes:
 | POS-18 | **A pre-owned device is a different device** | "CPO is certified pre owned is a different device than new, IMEI is unique." Which device conditions exist, what does this feed call one, and why was a refurbished handset staying off the new one's order row only by accident? |
 | POS-20 | **A till's spelling of the checkout contract is checked by nothing** | "checkout failed as the register does not know tender blank where as cash was checked." Which keys does `pos.checkout` actually read, why had the phone register never recorded a correct sale, and what stops the next till inventing a field name? |
 | POS-21 | **The store bound was on the list and not on the record** | The access probe of 2026-12-17 (§CORE-42) measured the POS door shut to a stranger and to a confined rep, then asked who among a tenant's signed-in staff reaches these reads. `GET /pos/sales` applied the caller's store span; `GET /pos/sales/{sale_id}` took no `authorization` parameter at all and answered from the id alone. Which POS reads are bounded by the store a caller may see, and what does a record with no store at all mean? |
+| POS-22 | **An item the cashier prices and words at the till — and the number it is known by** | "I'm trying to sell a17 from the POS on the app, but it does not let me edit the price, create a new item 1212 with description as phone bundle with the option to edit the description." Which number identifies a product in a company's catalog, who may name it, and why could the phone register never change what prints on a receipt line? |
 | POS-19 | **What a customer still owes us, and which certificate lapses when** | "Build them" — the two reports the terms tender and the wholesale W-9 imply. A sale on terms is the platform's first receivable, and nothing measured it. Building it found that the mismatch log would have called every terms sale a $100 refund owed to the customer: "what was tendered" and "what the till has" were one figure until a tender settled later. Which sales are receivables at all, when is a balance late, and what does a report say about a payment the platform cannot yet record? |
 | 33 | **POS product filters** | "On the register's product picker and the product catalog, how do I narrow the products by department, category, system category, manufacturer, serial / standard and what is in stock here — and does it reach past the 500-row list?" |
 | 34 | **Vendor product pricing (UPS Store tenant, phase 1 kit)** | "Which of our supply vendors is cheaper for this item, is it in stock, and what would one order cost at each? How do the vendor logins, the catalog read and the cross-vendor match work, and where will it live in the app?" |
@@ -7798,7 +7799,7 @@ Cross-ref §14s (the three hours states), §14y, §13d/§64 (the store resolver)
 | `commcalc.email_sweep_config` / `ftp_sweep_config` — the FRESHNESS columns `last_run_at` vs `last_attempt_at` (mig `241`) | `router._sweep_run_stamp(success)` is the SOLE decider, written through `_email_status_update` (mailbox, scoped `org_id`+`account`) / `_status_update` (FTP). **Only an ingest advances `last_run_at`** (`ok > 0` attachments); a rejected login, a mailbox with no filename rules, a connect error or a crash writes `last_attempt_at`. Both degrade to a status-only write on a pre-241 database | `router._scan_connector_health` → `GET /commcalc/connector-health` (ERRORED/STALE arms — the STALE arm was DEAD for these two tables until 2026-09-20, see §19), and `core.control_box_api._SCHEDULER_SPECS['sched_email_sweep']` → `control_box.heartbeat_lamp(last_success=…)`, whose parameter name this now actually honours. Scheduling reads NEITHER column — `/run-due` keys off `next_run_at`. Proof `harness_sweep_freshness.py` (28 checks) |
 | `pos.held_sales` (mig `1088`, **WRITTEN NOT APPLIED** — surfaced for owner approval; additive, idempotent, carries its REVERT) — THE suspended sale: ONE held cart per register, keyed `(org_id, store_code, register_number)`, the SAME triple `pos.register_sessions` is keyed on, so "the next session" is literal. Not a sale: no transaction number, no stock movement, no money, which is why the register may save it automatically without asking | `PUT /pos/held-sale` (the register's debounced autosave) · `DELETE /pos/held-sale` (discard, or a completed checkout) | **ONE home** `pos/held_sale.py` behind `GET/PUT/DELETE /pos/held-sale`; one client home `frontend/src/lib/pos-held-sale.ts`. ADAPTIVE — a database without mig 1088 answers `available: false` and the register behaves exactly as it did before the feature existed. Proof `harness_pos_held_sale.py` (68) — §POS-01 |
 | `pos.receipt_templates.layout` (mig `1089`, **WRITTEN NOT APPLIED** — surfaced for owner approval; additive, idempotent, `CHECK (layout IN ('thermal','pos_format'))`, carries its REVERT) — WHICH LAYOUT this org's receipts print in: `thermal` = the 58/80 mm till slip (the default, byte-identical to what every tenant prints today), `pos_format` = the layout of the POS this org DECLARED, i.e. the same one its own uploaded receipts are parsed from and reprinted in. The only new fact in §POS-02; every other field the admin edits was already on this table | `PATCH /pos/receipt-template` (validated against `pos/sale_receipt.LAYOUTS`) | **ONE renderer** `pos/sale_receipt.py` for the till copy, the reprint, the admin preview and the emailed copy. ADAPTIVE — a database without mig 1089 reads as `thermal`, `GET /pos/receipt-template` answers `layout_column_ready: false` and a PATCH naming the layout answers with the file to run. RULE TWO: `pos_format` means "the POS this org declared", resolved through `pos/sales_from_reports.resolve_format` → `receipt_formats.registry`, so no POS, carrier or tenant is named in code. Proof `harness_pos_receipt_render.py` (247) — §POS-02 |
-| `pos.products` (mig `724`; `system_category` free per-org since `745`) · read with `pos.inventory_serial` (`status = 'in_stock'`) + `pos.inventory_standard` (`qty_on_hand > 0`) (mig `725`) for "in stock" | `POST /pos/products` · `PATCH /pos/products/{id}` (the catalog page, the wizard) — unchanged | **THE product filters (§33):** `GET /pos/products` → `pos/product_filters.list_rows` (`clean` / `apply` over `EQ_FILTERS`, `search_clause`, `in_stock_product_ids`); `GET /pos/products/manufacturers` → `product_filters.manufacturers`; the special-order catalog's search → `product_filters.search_clause` |
+| `pos.products` (mig `724`; `system_category` free per-org since `745`) · read with `pos.inventory_serial` (`status = 'in_stock'`) + `pos.inventory_standard` (`qty_on_hand > 0`) (mig `725`) for "in stock" | `POST /pos/products` (now takes `product_code` — §POS-22: blank numbers it automatically, a named code is judged by `pos/product_code.resolve` and refused in words) · `PATCH /pos/products/{id}` (the catalog page, the wizard; a code carried back unchanged is a no-op, a MOVE is refused) | **THE product filters (§33):** `GET /pos/products` → `pos/product_filters.list_rows` (`clean` / `apply` over `EQ_FILTERS`, `search_clause`, `in_stock_product_ids`); `GET /pos/products/manufacturers` → `product_filters.manufacturers`; the special-order catalog's search → `product_filters.search_clause` |
 | `commcalc.vendor_catalog_price` (mig `1021`, **NOT applied**, §36; **+`min_order_qty`, +`order_multiple` mig `1032`, written NOT applied** — the vendor's order rules per item, probed per column by `land_catalog`) — THE vendor price snapshot: org, vendor_id → po_vendor, run_id (one per read), source `upload`\|`portal`, item_key (`s:<item #>` / `u:<hash link+name>`), sku, name, price (> 0), list_price, pack_qty, availability (in_stock\|backorder\|out_of_stock\|unknown), stock_qty, stock_text, url, description, seen_at; RLS on, service-role only | ONLY `supply/store.land_catalog` — from `POST /supply/catalog/upload` (the kit's products file) and `supply/portal.catalog_pull_on_page` (live `live_login` pull / scheduled `_SOURCE_SCRAPERS[SUPPLY_PROCESSOR]`) | `store.latest_rows` (newest run per vendor) → `GET /supply/compare`, `GET /supply/vendors/{id}/catalog`; `store.catalog_rows_by_ids` → `POST /supply/cart/optimize|place`; `store.latest_run` → vendor attention / `GET /supply/summary`. Locked: harness_supply_ordering §L1–L3 |
 | `commcalc.supply_favorite` (mig `1032`, written NOT applied, §36.f) — a starred supply item per company: vendor_id → po_vendor (ON DELETE CASCADE), item_key (the catalog's stable identity), label, reorder_qty, created_by; UNIQUE (org, vendor, item_key); RLS on, service-role only | `supply/store.add_favorites` / `remove_favorites` / `set_favorite_qty` / `remove_vendor` (`POST /supply/favorites`, `/favorites/remove`, `/favorites/qty`, `DELETE /supply/vendors/{id}`) | `store.load_favorites` → `ordering_logic.mark_favorites` inside `GET /supply/compare` (the favourites list IS the comparison filtered, `?favorites=true`). Locked: harness_supply_favorites_moq §D/§G |
 | `commcalc.po_vendor` **+ mig `1021` columns** (§36): `portal_url`, `catalog_urls[]`, `portal_config` (a vendors.json block + optional `ordering` recipe; a credential key is refused), `free_shipping_threshold`, `shipping_fee_below_threshold`, `delivery_days_min/max` (tenant-defined; CHECK: a portal vendor carries threshold + max days), `data_source_id` → commcalc.data_source, `is_price_source` | `POST/PATCH /supply/vendors` (`ordering_logic.validate_vendor`), `PUT /supply/vendors/{id}/login` (links data_source_id); the Purchase Orders vendor endpoints (`/asset/po/vendors`) unchanged | `supply/store.load_vendors` / `vendor_by_id` / `vendor_for_source` → every /supply endpoint, `ordering_logic.optimize_cart` (terms), `vendor_scrape_config`, `parse_recipe` |
@@ -8542,6 +8543,7 @@ every store's record is a report (§STOREOPS-12, §CORE-33.1).
 | Subscriber retention of event-activated lines (30/60/90 + still-active-now) | `raw_mi` `subscriber_status`, matched from `raw_sales.mdn`→`serial_1` through the paid gate's `sale_installment_engine._mi_index`/`_match_mi` | `event_sales.retention_report`; denominator is MATCHED lines only — an unmatched line is reported with its reason and is NEVER churn, and an all-unmatched window is `null`, never 0% (§23s.5) |
 | Event ROI (per store, per event day) | commission: **`paid_against_activated_numbers`** — the commission ACTUALLY PAID against the numbers/IMEIs the day activated, summed per line from the per-line feeds and deduped on the source row so a line reachable by both keys counts once (owner 2026-09-09 *"needs to tbe total of teh commisison paid on each number"*). Labels are classified through the org's `payment_categories` — the SAME gate `commission_received.add_label_rows` uses. A FLOOR AS OF A DATE (`commission_as_of`, `paid_to_date_by_period`): commission on a new line keeps arriving for months. The store-month ALLOCATION is DEMOTED to a labelled fallback for unmatchable lines only. cost: `marketing_event.planned_spend` ∪ `marketing_event_cost` ∪ hours from `salary_expense.day_measurement` × `employees.pay_rate` ∪ handset count × `raw_catalog.cost` | `event_sales.paid_against_lines` / `index_commission_events` / `commission_fallback` + `roi_compute` → `GET /marketing/event-sales/roi`; reader `router._es_commission_events`. THREE line states — paid / matched-but-unpaid (a MEASURED zero) / unmatchable-with-a-reason (never zero-earning). A single unknown cost withholds the ROI; nothing is ever rendered as $0.00 (§23s.6, §23s.8) |
 | **What a POS product IS — the fields, the defaults, the save body** (the catalog's New/Edit modal and the register's create-this-product modal; owner 2026-10-16) | `pos.products` × the router's `PRODUCT_FIELDS` whitelist | **ONE component** `frontend …/pos/product-form.tsx` (`ProductFormFields`, `EMPTY_PRODUCT_FORM`, `productFormFrom`, `productFormPayload`, `productFormReady`, `productFormFromEntry`) on both screens — the `body_style === 'Not Set' → null` rule and the default set exist in exactly one place; the special-order admin item is the DECLARED narrower exception, pinned to stay narrow. Lock `harness_pos_product_form_lock.py` (40) — §POS-01 |
+| **"Which number identifies this product in this company's catalog"** (the catalog's New/Edit modal, the register's create-this-product modal, every create and every edit; owner ask 2026-12-19) | `pos.products.product_code` — `bigint GENERATED BY DEFAULT AS IDENTITY`, ONE sequence for every tenant, while uniqueness is `UNIQUE (org_id, product_code)` | **ONE home** `backend/app/modules/pos/product_code.py` (`clean`, `judge`, `renumber_refusal`, `ceiling`, `holder`, `resolve`). Was NOT WRITABLE AT ALL: the column was absent from `PRODUCT_FIELDS`, so a caller who named 1212 was answered `200` carrying a different number and nothing said so. A blank code still means *the catalog numbers it*, byte-identical to before. A NAMED code is judged against the CEILING (the highest code any tenant holds — the point the shared identity has passed), because a code above it is handed out again later and collides on an unrelated create, in another tenant. `ceiling` is the one read here that is deliberately NOT org-scoped; `holder` is. A product keeps the code it was created with. Proof + lock `harness_pos_product_code.py` (61) — §POS-22 |
 | **"A single-row entry puts standard stock on hand at this store"** (the register's opening stock; owner 2026-10-16) | `pos.inventory_standard` keyed `(org, product, store)` | **ONE home** `pos/stock_landing.py` (`plan`, `clean_qty`, `existing_row`, `MODE_ADD` / `MODE_SET`, `sentence`) behind `POST /pos/inventory/standard`. Siblings: the CSV count importer (deliberately SKIPS a duplicate — folding it in would double a re-uploaded count file) and mig 726's in-database `pos.receive_transfer` (PL/pgSQL, cannot dereference Python — its ON CONFLICT is PINNED to mean ADD). Proof `harness_pos_stock_landing.py` (46) — §POS-01 |
 | **"What is still in this register's cart"** (the suspended sale; owner 2026-10-16) | `pos.held_sales` keyed `(org, store_code, register_number)` — the `pos.register_sessions` triple | **ONE home** `pos/held_sale.py` (`terminal`, `clean_cart`, `hold_row`, `restore`, `is_empty`, `sentence`); ONE client `frontend/src/lib/pos-held-sale.ts` (`fetchHeldSale` / `suspendSale` / `clearHeldSale` / `AUTOSAVE_MS`) — the register spells no held-sale URL and keeps no cart in browser storage. Proof `harness_pos_held_sale.py` (68), lock `harness_pos_product_form_lock.py` §f — §POS-01 |
 | **Which products match the POS product filters — and which are in stock at this store** (the register's product picker and the product catalog; owner 2026-09-24) | `pos.products.department_id / category_id / system_category / manufacturer / inventory_type` + `pos.inventory_serial.status = 'in_stock'` / `pos.inventory_standard.qty_on_hand > 0` | **ONE home** `pos/product_filters.py` (`list_rows`, `apply`, `EQ_FILTERS`, `in_stock_product_ids`) behind `GET /pos/products`; ONE component `frontend …/pos/product-filters.tsx` (`ProductFilters`, `productFilterParams`) on both pages — §33 |
@@ -28458,6 +28460,7 @@ status word rather than a blank that reads as nil.
 | POS-20 | pos |
 | POS-19 | pos |
 | POS-21 | pos |
+| POS-22 | pos |
 | PAYABLES-01 | payables |
 | CORE-25 | core |
 | CORE-26 | core |
@@ -37296,6 +37299,129 @@ standing gap in §CORE-42's open items. The probe's `cross_tenant` persona remai
 excused copy) · §POS-17 (where the 4,603 store-less sales were measured) · §COMMCALC-103.4 (a pick
 standing in for a bound — the same class one level up) · §CORE-72 (a read keyed on something named in
 the request) · §19.18 (one fact, one home, dereferenced — never copied).
+
+## §POS-22. AN ITEM THE CASHIER PRICES AND WORDS AT THE TILL (owner ask 2026-12-19)
+
+Owner, verbatim:
+
+> "I'm trying to sell a17 from the POs on the app , but it does not let me edit the price , create a
+> new item 1212 with description as phone bundle with the option to edit the description"
+
+and, the same evening:
+
+> "Make sure all capabilities are on the phone"
+
+### §POS-22.1 What was measured, before a line was written
+
+Read-only against production, 2026-12-19:
+
+| asked | found |
+|---|---|
+| what is an A17 priced at | **13 A17 products across 3 tenants, every one of them `retail_price = 0.00`** — so the line always lands in the cart at zero, whichever till rings it |
+| can the price be edited | **computer till: yes**, the cart line's price is an `<input>` and `updateUnitPrice` reads a blank as 0 rather than NaN. **Phone: yes, but only on the Checkout screen** — the POS tab has no price box at all, and the Checkout screen's was an unlabelled underlined number |
+| can a line's DESCRIPTION be edited | **computer till: yes**, since §POS-01.7. **Phone: NO, and never could** — `checkout-body` hard-wired `description: line.short_name`, the catalogue's own name, and `CartLine` carried no wording of its own |
+| does code 1212 exist | **no, in any tenant**, and nothing could create it |
+| why not | `pos.products.product_code` is `bigint GENERATED BY DEFAULT AS IDENTITY` and was **absent from the router's `PRODUCT_FIELDS` whitelist**, so every create path dropped a named code and took the next sequence value. The caller was answered `200` carrying a different number |
+| is 1212 free | **yes in all three tenants**; the shared sequence is at **8474** and the highest code in use is **8473**, so 1212 is long past |
+
+### §POS-22.2 THE CLASS, not the instance
+
+**A key the database can generate is not a key the caller may never name.** The generated value is a
+DEFAULT, not a policy — and a whitelist that omits the column turns the default into the only
+possible answer *without saying so*. Seeding row 1212 by hand would have repaired the instance and
+left the next numbered item just as impossible; worse, it would have been a per-tenant data patch of
+exactly the kind the 2026-09-20 directive forbids.
+
+The second half is §POS-01.7's class one surface along: **a capability is not shipped until every
+till has it.** The computer till could reword a receipt line for two months while the phone could
+not, and nothing anywhere said which till a cashier needed.
+
+### §POS-22.3 The collision nobody would have seen until later
+
+`product_code` is a **global** identity — one sequence for every tenant — while uniqueness is
+**per tenant** (`UNIQUE (org_id, product_code)`). A caller who names a code the sequence has not yet
+reached plants a row the auto-numbering will one day land on, surfacing weeks later as a `23505` on
+an unrelated create, possibly in a different company. So a named code is judged against the
+**ceiling**: the highest code any tenant already holds, which the sequence has by definition passed.
+At or below it is safe; above it is refused in words, naming the ceiling and saying why.
+
+`ceiling` is the one read in this module that is deliberately **not** org-scoped, and §E of the lock
+fails the build if it ever gains an org filter — this tenant's own maximum answers nothing about
+where the shared sequence will go next. `holder` ("is this code taken *here*") **is** org-scoped.
+
+### §POS-22.4 Three states, and the last two are not one
+
+A named code is free, **taken** (the refusal names the product holding it), or asked of a catalog
+that holds **no products at all** — where nothing proves the sequence has passed it. The third is
+not the first: a company's first day is the state in which a silent "yes" plants the collision. It
+says so instead (owner directive 2026-10-30: nothing declared means nothing identified, and the
+surface says so).
+
+### §POS-22.5 A product keeps the code it was created with
+
+Receipts, uploaded carrier files and the POS's own exports refer to a product by its number, so an
+edit may not move it. A form that carries the field back **unchanged** is a no-op and is allowed —
+otherwise the shared form would have to know the rule, which is a second home for it. A move is
+refused with what to do instead ("create a new product with that code and switch this one off").
+
+### §POS-22.6 What the phone till gained
+
+- **The line's own wording.** `CartLine.description`, seeded from the catalogue name so the screen
+  shows what WILL print rather than a hint, editable on the Checkout screen, and sent as the wire's
+  `description`. A line the cashier **blanked** falls back to the catalogue name rather than printing
+  an empty receipt line — the fallback is in the one builder, not in the screen.
+- **The serial / IMEI**, which the wire contract (§POS-20) has always declared and the phone never
+  sent.
+- **The product type**, likewise declared and never sent.
+- **A labelled price.** The box was always there; it said `$` and nothing else.
+
+`LineTextInput` is written once and used by both text fields, with the same commit-on-blur
+discipline `PriceInput` already had, so two fields on one line cannot behave differently.
+
+### §POS-22.7 Item 1212 is config, for every tenant
+
+Migration **1173** seeds `product_code 1212` / `short_name 'Phone bundle'` as an **open item**: no
+list price to override (`retail_price 0.00`, like every A17 row already in the catalog) and a wording
+the cashier retypes per customer. It is derived from `select distinct org_id from pos.products` —
+not from a list of org ids — so a tenant added later is covered by re-running the file, and it only
+seeds where the tenant **itself** declares the `Regular` system category rather than assuming it.
+
+`system_category` is `'Regular'`, deliberately **not** `'Cell Phone'`: the box and handset counts read
+a line's department vocabulary (§COMMCALC-49.10), and stamping a bundle as a phone would add a handset
+to every report that counts them while the bundle's own handset line is counted too. Moving it is a
+Products & Services edit, not a code change.
+
+### §POS-22.8 Honest limits
+
+- **The phone till still does not have every capability the computer till has.** What it is missing
+  after this change, measured file by file: creating a product that is not in the catalog (and its
+  opening stock), editing the catalogue product from a cart line, the per-line discount, the
+  suspended cart (§POS-01.3 — deliberately not persisted on the phone today), the tenders beyond cash
+  and card (§POS-15 terms), and sending the receipt after the sale (§POS-09). Each is its own piece of
+  work and none is started here.
+- **The price complaint is explained, not reproduced.** Every A17 is priced $0.00 and the phone's
+  price box lives one screen along from where the products are; which of those the owner hit is not
+  something this change can prove from here.
+- **Migration 1173 is NOT applied.** It is additive, idempotent and carries its REVERT, and it is
+  surfaced for owner approval like every schema change.
+
+### §POS-22.9 Files, locks, routes
+
+| | |
+|---|---|
+| one home | `backend/app/modules/pos/product_code.py` |
+| wired | `POST /pos/products` (`resolve`), `PATCH /pos/products/{id}` (`renumber_refusal`), `PRODUCT_FIELDS` |
+| form | `frontend/src/app/(platform)/pos/product-form.tsx` — one new field on the ONE shared form, so the catalog modal and the register's create modal both get it |
+| phone | `mobile/src/modules/pos/checkout-contract.ts` (`CartLine`), `cart.ts` (`setDescription`, `setSerialNumber`), `checkout-body.ts` (the wire translation), `mobile/app/(app)/pos/checkout.tsx` (`LineTextInput`) |
+| lock | `backend/harness_pos_product_code.py` (61 checks, 8 negative controls) · `harness_pos_product_form_lock.py` §c (the field set, declared on both sides) |
+| tests | `tests/unit/test_a_product_keeps_the_code_it_was_given.py` (30) · `tests/integration/test_a_product_keeps_the_code_it_was_given_endpoint.py` (9, three tenant shapes incl. the empty catalog) · `mobile/src/modules/pos/checkout-body.test.ts` (+5, red before the code) |
+| migration | **1173** — `pos.products` row 1212 per tenant. **WRITTEN, NOT APPLIED** |
+| money | **no money moves.** No ledger, no sale, no rate. A sellable line item is added; what a bundle sells for is typed by the cashier, sale by sale |
+
+**Cross-refs:** §POS-01.7 (the computer till's line description, which this gives the phone) ·
+§POS-20 (the wire contract that already declared `description`, `serial_number` and `product_type`) ·
+§COMMCALC-49.10 (why a bundle is not stamped as a handset) · §19.18 (one fact, one home,
+dereferenced — never copied) · §CORE-85 (a figure must say what it rests on).
 
 ## §COMMCALC-20. A HANDSET THAT BOOKS A REBATE BOOKS A COST (owner report 2026-10-19)
 

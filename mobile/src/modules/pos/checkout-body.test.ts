@@ -8,8 +8,8 @@ import { CHECKOUT_TAX_METHOD_UNPRICEABLE, type CartLine } from './checkout-contr
 // a key renamed on the wire fails in BOTH packages rather than only in Python.
 const SALE_KEYS = ['balance', 'customer_id', 'discount_total', 'receipt_type', 'store_code',
                    'subtotal', 'tax_total', 'total']
-const ITEM_KEYS = ['description', 'discount', 'extended_price', 'list_price', 'product_id', 'qty',
-                   'tax_rate', 'tax_value', 'unit_price']
+const ITEM_KEYS = ['description', 'discount', 'extended_price', 'list_price', 'product_id',
+                   'product_type', 'qty', 'serial_number', 'tax_rate', 'tax_value', 'unit_price']
 const PAYMENT_KEYS = ['amount', 'payment_method', 'terms_days']
 
 // Keys the phone used to send, which pos.checkout does not read. Named so a revert is caught.
@@ -134,5 +134,41 @@ describe('it refuses rather than guesses', () => {
       expect(r.refusal).toBeTruthy()
       expect(r.body).toBeNull()
     }
+  })
+})
+
+
+// ── §POS-22: the phone till carries the LINE's own wording, not only the catalogue's ─────────────
+// The computer till has let a cashier retype a line's description since October (§POS-01.7): it is
+// what prints on the receipt and lands in pos.sale_items.description. The phone hard-wired the
+// product's catalogue name onto every line, so the one thing the owner asked for on 2026-12-19 —
+// "a phone bundle with the option to edit the description" — could not be done at the register it
+// was asked for. These pin the wire half of that; the screen half is a text input on the line.
+describe('a line carries its own wording and its own serial', () => {
+  it('sends the line description the cashier typed, not the catalogue name', () => {
+    const { body } = build([line({ short_name: 'Phone bundle', description: 'A17 + case + glass' })])
+    expect(body!.items[0].description).toBe('A17 + case + glass')
+  })
+
+  it('falls back to the catalogue name when the line has no wording of its own', () => {
+    const { body } = build([line({ short_name: 'Phone bundle' })])
+    expect(body!.items[0].description).toBe('Phone bundle')
+  })
+
+  it('treats a description the cashier blanked as no wording, never as an empty receipt line', () => {
+    const { body } = build([line({ short_name: 'Phone bundle', description: '   ' })])
+    expect(body!.items[0].description).toBe('Phone bundle')
+  })
+
+  it('sends the serial the cashier typed, and null when there is none', () => {
+    expect(build([line({ serial_number: '350123456789012' })]).body!.items[0].serial_number)
+      .toBe('350123456789012')
+    expect(build([line()]).body!.items[0].serial_number).toBeNull()
+  })
+
+  it('sends the product type the catalogue gave the line, and null when it has none', () => {
+    expect(build([line({ product_type: 'Cell Phone' })]).body!.items[0].product_type)
+      .toBe('Cell Phone')
+    expect(build([line()]).body!.items[0].product_type).toBeNull()
   })
 })

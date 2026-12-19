@@ -50,6 +50,8 @@ export type TaxContext = {
 export type CheckoutItem = {
   product_id: string
   description: string | null
+  product_type: string | null
+  serial_number: string | null
   qty: number
   unit_price: number
   list_price: number
@@ -124,9 +126,13 @@ export function buildCheckoutBody(input: {
     const net = line.unit_price
     return {
       product_id: line.product_id,
-      // The RPC reads `description`; the phone's cart calls the same fact `short_name`. The
+      // The RPC reads `description`; the phone's cart calls the CATALOGUE's name `short_name` and
+      // the LINE's own wording `description`. The cashier's wording wins, and a line they blanked
+      // falls back to the catalogue name rather than printing an empty receipt line. The
       // translation happens HERE, once, and nowhere else.
-      description: line.short_name ?? null,
+      description: (line.description ?? '').trim() || line.short_name || null,
+      product_type: line.product_type ?? null,
+      serial_number: (line.serial_number ?? '').trim() || null,
       qty: line.quantity,
       unit_price: money(line.unit_price),
       list_price: money(line.list_price ?? line.unit_price),

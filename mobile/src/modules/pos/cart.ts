@@ -34,6 +34,11 @@ export function addToCart(p: Product, qty = 1) {
       unit_price: price,
       list_price: price,
       is_taxable: p.is_taxable ?? true,
+      // The line starts as the catalogue says it is and the cashier may retype it (§POS-22). It is
+      // seeded rather than left blank so the checkout screen shows what WILL print, not a hint.
+      description: p.short_name,
+      product_type: p.system_category || undefined,
+      serial_number: '',
     })
   }
   emit()
@@ -51,6 +56,23 @@ export function setUnitPrice(productId: string, price: number) {
   const line = lines.find((l) => l.product_id === productId)
   if (!line) return
   line.unit_price = Math.max(0, price)
+  emit()
+}
+
+/** THE LINE's own wording — what prints on the receipt (§POS-01.7, §POS-22). The catalogue product
+ *  is untouched, so this changes THIS sale only, exactly as the computer till's cart line does. */
+export function setDescription(productId: string, description: string) {
+  const line = lines.find((l) => l.product_id === productId)
+  if (!line) return
+  line.description = description
+  emit()
+}
+
+/** The unit handed over, for a serial-tracked product. */
+export function setSerialNumber(productId: string, serial: string) {
+  const line = lines.find((l) => l.product_id === productId)
+  if (!line) return
+  line.serial_number = serial
   emit()
 }
 

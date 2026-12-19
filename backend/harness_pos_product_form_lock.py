@@ -50,9 +50,9 @@ FORM_HELPERS = ("EMPTY_PRODUCT_FORM", "productFormFrom", "productFormPayload", "
 # either side names itself in the diff this harness prints, and a field ADDED to the form without
 # being added to the backend whitelist (where it would be silently dropped on save) goes red.
 BACKEND_PRODUCT_FIELDS = {
-    "upc", "short_name", "full_name", "department_id", "category_id", "system_category",
-    "inventory_type", "manufacturer", "cost", "retail_price", "msrp", "is_taxable",
-    "calculate_as_profit", "body_style", "is_active", "end_of_life",
+    "product_code", "upc", "short_name", "full_name", "department_id", "category_id",
+    "system_category", "inventory_type", "manufacturer", "cost", "retail_price", "msrp",
+    "is_taxable", "calculate_as_profit", "body_style", "is_active", "end_of_life",
 }
 # The form offers all of those except `msrp`, which no POS screen has ever exposed.
 FORM_PRODUCT_FIELDS = BACKEND_PRODUCT_FIELDS - {"msrp"}
