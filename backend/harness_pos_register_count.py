@@ -95,8 +95,14 @@ check("A4 `in_drawer` is DECLARED on the vocabulary, not inferred here",
       and sum(1 for t in tv.all_tenders() if t.get("in_drawer")) == 1)
 check("A5 the drawer leg is found by asking the vocabulary",
       rc.drawer_keys(HOUSE) == [t["key"] for t in tv.all_tenders() if t.get("in_drawer")])
-check("A6 register_count dereferences the vocabulary module itself",
-      "tender_vocabulary" in src)
+check("A6 …and it does not IMPORT the vocabulary either — it is HANDED the org's tenders and reads "
+      "only the facts declared on them, so it cannot reach a house default even by accident. The "
+      "one place that resolves the vocabulary is the router (§H2)",
+      "tender_vocabulary" not in src.split('"""', 2)[-1])
+check("A7 the only facts it reads off a tender are DECLARED ones",
+      set(re.findall(r'\.get\("(\w+)"\)', src)) <= {"settles_now", "in_drawer", "key", "label",
+                                                     "icon", "payment_method", "amount", "rows",
+                                                     "variance_total"})
 
 print("\n§B  `offered` is required — a tenant's vocabulary is never a default")
 check("B1 sheet() refuses when nobody asked the org", refuses(rc.sheet, None, FLOAT, PAYMENTS))

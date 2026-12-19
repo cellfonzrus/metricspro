@@ -184,6 +184,14 @@ on:
       # allowlist that does not name its own subject skips silently (§13e).
       - "backend/app/modules/pos/store_bound.py"
       - "backend/harness_pos_store_bound.py"
+      # §POS-22 — the register's day-end tender count: the one home, the vocabulary it is handed, the
+      # router that resolves it, the rep-surface module gate and both locks. Same reason as above —
+      # a job behind an allowlist that does not name its own subject skips silently (§13e).
+      - "backend/app/modules/pos/register_count.py"
+      - "backend/app/modules/pos/tender_vocabulary.py"
+      - "backend/harness_pos_register_count.py"
+      - "backend/app/core/rep_surface.py"
+      - "backend/harness_rep_surface_lock.py"
       # §COMMCALC-43 — one read per tenant for the target-field registry: the one home, its two
       # consumers, the page that surfaced the fan-out, and the lock itself.
       - "backend/app/modules/commcalc/target_registry.py"
@@ -2110,6 +2118,14 @@ on:
       # allowlist that does not name its own subject skips silently (§13e).
       - "backend/app/modules/pos/store_bound.py"
       - "backend/harness_pos_store_bound.py"
+      # §POS-22 — the register's day-end tender count: the one home, the vocabulary it is handed, the
+      # router that resolves it, the rep-surface module gate and both locks. Same reason as above —
+      # a job behind an allowlist that does not name its own subject skips silently (§13e).
+      - "backend/app/modules/pos/register_count.py"
+      - "backend/app/modules/pos/tender_vocabulary.py"
+      - "backend/harness_pos_register_count.py"
+      - "backend/app/core/rep_surface.py"
+      - "backend/harness_rep_surface_lock.py"
       # index §75 — the frontend type check; same reason as the pull_request filter above.
       - "frontend/**"
       - "backend/harness_frontend_typecheck_lock.py"
@@ -2354,6 +2370,9 @@ jobs:
       - name: Run the POS record store-bound lock (a collection read applies the caller's store span and its by-id sibling answered from the id alone; one home, two raisers, the comparison respelled nowhere; every excuse non-stale and the NULL-store policy stated, never defaulted — index §POS-21)
         working-directory: backend
         run: python3 harness_pos_store_bound.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run the register day-end tender count proof (one count row per tender the ORG offers; the opening float on the one declared drawer leg and no other; uncounted distinct from zero; an unrecognised tender reported, never folded; every expected figure computed server-side — index §POS-22)
+        working-directory: backend
+        run: python3 harness_pos_register_count.py | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Run the ledger statement-identity lock (one identity derivation, one period home, one lander; every ledger read on the family; N landings refused — index §30.15)
         working-directory: backend
         run: python3 harness_ledger_identity_lock.py | tee -a "$GITHUB_STEP_SUMMARY"

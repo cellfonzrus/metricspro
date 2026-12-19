@@ -162,8 +162,11 @@ export default function RegisterDrawer({ activeStore, storeName, cfg, session, o
     try {
       const r = await api(`/api/v1/pos/register/close-sheet?session_id=${encodeURIComponent(session.id)}`)
       setSheet(r as CloseSheet)
-    } catch (err: any) {
-      setSheetError(err?.message || 'Could not load the tender sheet — count the drawer to close.')
+    } catch (err: unknown) {
+      // `unknown`, not `any`: the lint ratchet only turns one way, and a new `any` here would be a
+      // new finding. The message is read the same way the register's other handlers read theirs.
+      const message = err instanceof Error ? err.message : ''
+      setSheetError(message || 'Could not load the tender sheet — count the drawer to close.')
     }
   }
 

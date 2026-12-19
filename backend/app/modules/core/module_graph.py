@@ -3059,6 +3059,34 @@ FACTS: dict[str, dict] = {
             'app/modules/pos/sale_settlement.py': ('_tender',),
         },
     },
+    # ── §POS-22 (owner ask 2026-12-19) — what a register COUNTS when it closes ───────────────────
+    'register_day_end_count': {
+        "question": 'WHAT DOES THIS REGISTER HAVE TO COUNT BEFORE IT CLOSES, and what should each '
+                    'tender come to? The close took ONE number — the cash in the drawer — and '
+                    'compared it against opening float plus the day\'s cash payments, so the card '
+                    'batch, the checks and the external terminal were closed with nothing counted '
+                    'and nothing compared. "Which tenders may a till take" has been a declared '
+                    'vocabulary since §POS-15, and a close that asks about one of six is a count of '
+                    'the DRAWER, not of the register. "What is in the drawer" was itself written '
+                    'TWICE — `GET /pos/register/drawer-cash` re-derived in Python exactly what '
+                    '`pos.close_register` derived in plpgsql. This home answers both, and it spells '
+                    'NO tender word: which legs exist comes from `tender_vocabulary.offered` and '
+                    'which leg is the physical drawer from the `in_drawer` flag DECLARED on that '
+                    'vocabulary, so the float is added once, to one leg. `offered` is a REQUIRED '
+                    'argument (owner directive 2026-10-30: a tenant\'s own vocabulary is never a '
+                    'default, and zero is the plausible-looking answer). An uncounted leg stays '
+                    'DISTINCT from a leg counted at zero, and money rung on a method the org does '
+                    'not offer is REPORTED rather than folded into a leg that would then look '
+                    'balanced.',
+        "homes": ('app/modules/pos/register_count.py',),
+        "index": ('POS-22',),
+        "locks": ('harness_pos_register_count.py',),
+        # SNAPSHOT — written BY HAND, never blessed (§50). The lock verifies it against the real
+        # import graph.
+        "callers": {
+            'app/modules/pos/router.py': ('_rcount',),
+        },
+    },
     # ── §POS-16 (owner ask 2026-10-30) — a wholesale customer and their W-9 ─────────────────────
     'wholesale_w9_gate': {
         "question": 'MAY I SELL TO THIS CUSTOMER, AND IS THIS SALE TAXABLE? One question, because '

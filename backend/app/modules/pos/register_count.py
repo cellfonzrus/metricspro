@@ -46,7 +46,12 @@ session's opening float and the day's payment rows, and gets a decision back.
 """
 from __future__ import annotations
 
-from app.modules.pos import tender_vocabulary as _tender
+# NO IMPORT OF THE VOCABULARY, and that is the design rather than an omission. This module is handed
+# the org's offered tenders and reads only the facts DECLARED on them (`settles_now`, `in_drawer`),
+# so it cannot reach for a house default even by accident — which is what makes `offered` a real
+# required argument. The one place that resolves the vocabulary is `pos.router._register_offered`,
+# and the module graph pins it there. A dead import here would be exactly what the graph's §C check
+# calls it: a caller that has gone back to deriving the fact itself.
 
 #: A counted leg this far from its expected figure is called out. One cent of float rounding is not a
 #: discrepancy; a dollar is. Declared once so the screen and the server cannot word it differently.

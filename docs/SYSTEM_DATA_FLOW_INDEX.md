@@ -28463,6 +28463,7 @@ status word rather than a blank that reads as nil.
 | POS-20 | pos |
 | POS-19 | pos |
 | POS-21 | pos |
+| POS-22 | pos |
 | PAYABLES-01 | payables |
 | CORE-25 | core |
 | CORE-26 | core |
@@ -37301,6 +37302,133 @@ standing gap in §CORE-42's open items. The probe's `cross_tenant` persona remai
 excused copy) · §POS-17 (where the 4,603 store-less sales were measured) · §COMMCALC-103.4 (a pick
 standing in for a bound — the same class one level up) · §CORE-72 (a read keyed on something named in
 the request) · §19.18 (one fact, one home, dereferenced — never copied).
+
+## §POS-22. THE REGISTER OPENS ON A DECLARED FLOAT AND CLOSES ON A COUNTED TENDER SHEET (owner ask 2026-12-19)
+
+OWNER, verbatim: *"Open the POs for all sales rep in Cellfonz r us boost and create a cash register
+open and close process for all stores with tender count at the end of the day and cash declare at
+the beginning of the day"*.
+
+### §POS-22.1 What already existed, and what did not
+
+**THE OPEN WAS ALREADY THERE.** `pos.register_sessions` (mig `725`) has carried `opening_float` and
+`opening_denominations` since the register shipped, `pos.open_register` already refuses a negative
+float, and `RegisterDrawer.tsx` already counts the opening cash by denomination when the org asks
+for it. That IS the cash declared at the beginning of the day. Nothing about the open changed.
+
+**THE CLOSE COUNTED ONE TENDER OUT OF SIX.** `pos.close_register` took one number — `p_counted` —
+compared it against opening float plus the day's cash payments, and wrote one `variance`. The card
+batch, the checks and the external terminal were closed with nothing counted and nothing compared,
+so a card total that did not match the processor's batch was invisible at the one moment a human is
+standing at the drawer.
+
+**AND A SALES REP COULD NOT OPEN THE TILL AT ALL.** `/pos/sales` was not declared in
+`rep_surface.SURFACES`, so every call the register makes was refused by that gate before any handler
+saw it — for the one person whose job is to ring the sale.
+
+### §POS-22.2 THE CLASS, not the instance
+
+Two classes, and each is the house's own rule facing the wrong way:
+
+1. **A count that asks about one tender is a count of the DRAWER, not of the register.** "Which
+   tenders may a till take" has been a declared vocabulary since §POS-15. The close knew how to
+   compare one number and never asked what the vocabulary said there was to compare.
+2. **"May a rep use the POS" had TWO answers.** `storeops.roles.permissions["modules"]["pos"]` —
+   the switch the Roles screen has always written — and the §CORE-33 rep-surface declaration. The
+   gate consulted only the second. **Measured on production 2026-12-19:** one tenant's `sales_rep`
+   role already carried `modules.pos = true` and its reps still could not open the till. Granting
+   the surface without reading the switch would have been the same defect facing the other way.
+
+### §POS-22.3 The one homes
+
+| Question | One home | Dereferenced by |
+|---|---|---|
+| What does this register have to count, and what should each leg come to? | `app/modules/pos/register_count.py` — PURE, DB-free | `GET /pos/register/close-sheet`, `POST /pos/register/close`, `GET /pos/register/drawer-cash` |
+| Which tenders does THIS org offer? | `pos/tender_vocabulary.offered` (§POS-15, unchanged) | `pos.router._register_offered`, the only place that resolves it |
+| Which leg holds the PHYSICAL drawer? | the `in_drawer` flag DECLARED on `tender_vocabulary.REGISTER_TENDERS` | `register_count.drawer_keys`, and the RPC's `p_drawer_key` |
+| What has this register taken since it opened? | `pos.router._register_payments` | the close sheet and the drawer check, which were two derivations of it |
+| May a confined employee stand at the till? | `app/core/rep_surface.module_off` | `tiles()`, `pages()`, `surface_switched_off()` — therefore `page_allowed` and `api_allowed` |
+
+**`offered` IS A REQUIRED ARGUMENT** on every function of `register_count.py` that needs it — owner
+directive 2026-10-30: a tenant's own vocabulary is never a default with house words behind it, and
+zero is the plausible-looking answer. A caller that has not asked the org cannot produce a sheet.
+
+**NO TENDER WORD IS SPELLED IN `register_count.py`**, and none in migration `1172` either. Which legs
+exist comes from the vocabulary; which leg is the drawer comes from a flag on it.
+
+### §POS-22.4 Three states a leg can be in, and the last two are not one
+
+* **COUNTED** — `counted` is a number and `variance` is the difference.
+* **NOT COUNTED** — `counted` is `None` and so is `variance`. An uncounted leg rendered as `0.00`
+  reads as a balanced leg, which is the §58.8 / §CORE-85 class exactly.
+* **COUNTED AT ZERO** — a real answer: the till took nothing on that tender and a human confirmed it.
+
+And a fourth thing that is not a leg at all: **money rung on a method this org does not offer**
+(switched off mid-day, or an imported sale). It comes back on its own `unrecognised` rows rather
+than being folded into a leg that would then look balanced. ★ Absence is not zero, and neither is a
+word we do not know. ★
+
+**MONEY THAT SETTLES LATER IS NOT COUNTED.** `settles_now` is already declared; a sale on account is
+money OWED, so asking a cashier to count it invites a number against cash that is not in the
+building. Those legs are offered with `countable: false` AND their day total — silence would read as
+"none".
+
+### §POS-22.5 What a client may and may not say
+
+**Every expected figure is computed on the SERVER.** The close screen is told what to count; it does
+not get to say what the drawer should hold. There is no `p_expected` argument for a client to
+assert, the per-leg expected figures are derived inside `pos.close_register` from
+`pos.sale_payments`, and the counts a client sends are narrowed to the org's own offered tenders
+(`register_count.clean_counts`) before they reach the database. A negative count is refused as a
+SENTENCE written once, shared by the screen and the endpoint.
+
+### §POS-22.6 The cashier's grant is exactly the till
+
+`pages` is `/pos/sales` **EXACTLY**, never `/pos/**`: `/pos` is a 20-screen subsystem. The API grant
+names the calls the register makes rather than the `/api/v1/pos` prefix, which would have admitted
+the bulk importer and the vendor registry. CARVED OUT and pinned: the amend and the void (a sale
+already rung is a manager's business — editing it moves what a customer owes, voiding it stops them
+owing it, and both have their own authority checks, §POS-12 and §POS-17), `/customers/**` (the PII
+reveal and the W-9 override) and `/register/close/**` (so a route mounted under the close tomorrow
+inherits nothing).
+
+**`module_off` IS DEFAULT DENY, and that is the opposite posture to the per-page switch beside it.**
+A page switch SUBTRACTS a screen a role already has; a declared module is the admin's own statement
+that this role does this job. An absent key is not a yes, because this grant reaches a cash drawer.
+Every surface that declares no module is byte-identical. `never_off` still wins (★ NO LOCKOUT ★).
+
+### §POS-22.7 Locked so it cannot un-wire
+
+* `harness_pos_register_count.py` — 67 checks, 7 negative controls, each proved red by planting the
+  un-wiring: a spelled tender key, a defaulted `offered`, a float on every leg, an uncounted leg
+  rendered as zero, an unknown tender folded into the drawer, a close that let an uncounted drawer
+  through, a client-asserted expected figure.
+* `harness_rep_surface_lock.py` §8 — the module-declaring surfaces are an EXACT set, `module_off`
+  has one home with every reader dereferencing it, and the five default-deny shapes are each driven.
+* `harness_pos_store_bound.py` — ★ **THE SWEEP WAS GOING BLIND, and a bare re-pin would have recorded
+  the blindness as the new truth.** ★ It finds a store-keyed read by the `.table(...)` call in a
+  handler's OWN body, so moving a read into a shared helper took it out of the sweep silently: the
+  pin went 26 → 25 when `register_drawer_cash` stopped re-deriving the drawer. Fixed by reading a
+  handler WITH the bodies of the named shared reads it calls, then re-pinned 26 → 27 after
+  differencing the same sweep over a worktree of `origin/main`. Same class as §CORE-82.5, which
+  caught this file's lower bound.
+* `harness_db_resilience.py` — `EXPECT_ROUTES` 1921 → 1922, measured by differencing
+  `route_templates(app)` over a worktree of `origin/main`: ADDED exactly
+  `/api/v1/pos/register/close-sheet`, REMOVED nothing.
+
+### §POS-22.8 The migration, and the one config row
+
+Migration `1172` is additive and idempotent, carries its `-- REVERT:`, and grants `service_role`. It
+adds `pos.register_sessions.closing_tenders JSONB` and a **new overload** of `pos.close_register`:
+mig 725's five-argument signature is neither dropped nor changed, so a deployed backend that has not
+shipped yet still calls it and still works. **No money moves** — this records a count; it books
+nothing, pays nobody and changes no sale. A database without 1172 is retried on mig 725's signature
+and answers `tenders_recorded: false` with the file to run, because the close is the end of a
+cashier's day and may never be the thing that fails (★ NO LOCKOUT ★).
+
+**The code ships with the till OFF for every rep of every tenant.** The one per-tenant step is
+`roles.permissions.modules.pos` — a config ROW, never per-tenant code (RULE TWO), on the screen the
+admin already has.
 
 ## §COMMCALC-20. A HANDSET THAT BOOKS A REBATE BOOKS A COST (owner report 2026-10-19)
 
