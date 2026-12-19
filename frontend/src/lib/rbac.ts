@@ -469,7 +469,14 @@ export type NavSub = { name: string; items: NavItem[] }
 // `platformOnly` (index §38): the WHOLE group is for the platform super admin (AppUser.super_admin —
 // NOT modules.admin, which every tenant admin role holds). It never reaches a tenant's sidebar, search,
 // hub, role editor or menu editor: every consumer reads it through `navOffered` / `TENANT_NAV` below.
-export type NavGroup = { group: string; icon?: string; module: string; items: NavItem[]; subs?: NavSub[]; platformOnly?: boolean }
+// `frontDoor` — THE PAGE THIS GROUP'S TILE OPENS (§POS-24, owner ask 2026-12-19). A converted group's
+// tile opens its hub DASHBOARD by default, which is right for a group you browse and wrong for one
+// you WORK in: the person at the counter pressed POS, read a page of tiles, then pressed Register.
+// A group may instead declare a WORKING SURFACE as its front door. The href must be one of the
+// group's own items (locked), and the hub stays declared so a viewer who cannot open the front door
+// still has a door — ★ NO LOCKOUT ★. Resolved in ONE place, `tile-hubs.groupFrontDoorHref`; a group
+// that declares none is byte-identical to before.
+export type NavGroup = { group: string; icon?: string; module: string; items: NavItem[]; subs?: NavSub[]; platformOnly?: boolean; frontDoor?: string }
 
 // scopes (when present) further restricts an item to those scope tiers, e.g. settings = admin only.
 // ── NAV taxonomy (reorganized 2026-06-28) ──────────────────────────────────────────────
@@ -491,7 +498,7 @@ export const NAV: NavGroup[] = [
   { group: 'Store Operations', icon: '🏪', module: 'franchise_ops', items: [
     { href: '/franchise', label: 'Operations Dashboard', icon: '🏪', module: 'franchise_ops' },
   ] },
-  { group: 'Point of Sale', icon: '🛒', module: 'pos', items: [
+  { group: 'Point of Sale', icon: '🛒', module: 'pos', frontDoor: '/pos/sales', items: [
     // D2 hub entry (dashboard-builder Phase D2, owner spec 2026-09-01): the group's tiled
     // dashboard is the primary entry; every other item below is tileOnly (sidebar render-skip
     // only — NAV membership, gating, ⌘K search and the Reports directory copies are untouched,

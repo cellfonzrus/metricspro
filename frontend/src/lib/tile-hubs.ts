@@ -81,6 +81,61 @@ export function groupDeclaresHub(declaredItems: { href: string }[] | undefined):
   return !!groupHubItem(declaredItems)
 }
 
+// ── THE PAGE A GROUP'S TILE OPENS (§POS-24, owner ask 2026-12-19) ─────────────────────────────────
+// Owner, verbatim: *"the pos tile on the employee dashboard should show the options of using the
+// register right away"*. The tile opened `/hub/point-of-sale`, a page of tiles, and Register was one
+// of them — so reaching the till took two presses and a read.
+//
+// THE CLASS, not the instance. "Which page is this group's front door" was not a question anybody
+// could answer: it was the HUB, everywhere, because `groupHubItem` was the only thing a tile builder
+// could ask. A group you WORK in has a different front door from a group you browse, and that is a
+// property OF THE GROUP — so it is declared on the group (`NavGroup.frontDoor`) and read here. No
+// caller names a module, so this is config, never per-module code (RULE TWO).
+//
+// ★ NO LOCKOUT ★. The declared front door is used only when this viewer can actually open it; a
+// cashier whose register page is closed, or a tenant whose vertical hides it, falls back to the hub
+// exactly as today. A front door the group does not declare among its OWN items is a declaration
+// error — `harness_pos_module_bar.py` fails the build over it — and at run time it is IGNORED rather
+// than allowed to strand the group, because a tile that opens nothing is worse than a tile that
+// opens the dashboard.
+//
+// Locked: the lock also fails the build if a tile builder reads `groupHubItem` where it should be
+// asking this, so the two cannot drift back apart.
+/** The href this group's tile should open: its declared front door when the viewer can open it,
+ *  else its hub dashboard, else nothing. `visibleHrefs` are the hrefs this viewer may open — the
+ *  caller's own gated list, so this function never second-guesses a gate. */
+export function groupFrontDoorHref(
+  group: { frontDoor?: string; items?: { href: string }[] } | undefined,
+  visibleHrefs: readonly string[] | undefined,
+): string | undefined {
+  const items = group?.items || []
+  const visible = new Set((visibleHrefs || []).map(pathOf))
+  const declared = group?.frontDoor ? pathOf(group.frontDoor) : ''
+  // Declared, one of the group's own items, and open to this viewer — all three, or it does not win.
+  if (declared && items.some(it => pathOf(it.href) === declared) && visible.has(declared)) {
+    return declared
+  }
+  const hub = groupHubItem(items)
+  const hubPath = hub ? pathOf(hub.href) : ''
+  return hubPath && visible.has(hubPath) ? hubPath : undefined
+}
+
+/** The same entries, with the group's declared front door lifted to the front (§POS-24). "Spread
+ *  from left t right" is part of the ask: the group's DECLARED order drives the sidebar and the hub,
+ *  where a setup wizard deliberately comes first, while on a working page the thing you work in comes
+ *  first. Lifting it here rather than reordering NAV leaves every other surface byte-identical.
+ *  Stable: everything else keeps its declared order, and a group with no front door is unchanged. */
+export function frontDoorFirst<T extends { href: string }>(
+  items: readonly T[] | undefined,
+  frontDoor: string | undefined,
+): T[] {
+  const all = [...(items || [])]
+  if (!frontDoor) return all
+  const door = pathOf(frontDoor)
+  const first = all.filter(it => pathOf(it.href) === door)
+  return [...first, ...all.filter(it => !first.includes(it))]
+}
+
 /** May the sidebar skip this row? TRUE only while the group's hub dashboard still covers it. */
 export function tileOnlySkipped(
   item: { href: string; tileOnly?: boolean },
