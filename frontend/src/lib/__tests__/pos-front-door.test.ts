@@ -6,7 +6,7 @@
 // none keeps the hub exactly as before.
 import { describe, it, expect } from 'vitest'
 import { frontDoorFirst, groupFrontDoorHref, groupHubItem } from '@/lib/tile-hubs'
-import { NAV } from '@/lib/rbac'
+import { NAV, navOffered } from '@/lib/rbac'
 
 const POS = NAV.find(g => g.group === 'Point of Sale')!
 const hrefs = (items: { href: string }[]) => items.map(i => i.href)
@@ -63,9 +63,19 @@ describe('the Point of Sale group as it is declared', () => {
     expect(hrefs(POS.items)).toContain(POS.frontDoor)
   })
 
-  it('is the ONLY group that declares one — nothing else changes behaviour', () => {
-    const declaring = NAV.filter(g => g.frontDoor).map(g => g.group)
+  // A front door is a fact about a group a TENANT is offered: a platform-only group has no tenant
+  // hub to replace, so walking bare NAV here would assert a door for a row no tenant is ever shown.
+  // The sweep that reads this file asks for exactly that gate, and asking it is also the stronger
+  // test — it pins BOTH that the tenant surface declares one front door and that the console
+  // surface declares none.
+  it('is the ONLY group on the tenant surface that declares one — nothing else changes behaviour', () => {
+    const declaring = NAV.filter(g => navOffered(g, 'tenant') && g.frontDoor).map(g => g.group)
     expect(declaring).toEqual(['Point of Sale'])
+  })
+
+  it('declares no front door anywhere on the console surface', () => {
+    const declaring = NAV.filter(g => navOffered(g, 'console') && g.frontDoor).map(g => g.group)
+    expect(declaring).toEqual([])
   })
 })
 
