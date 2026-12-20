@@ -213,8 +213,22 @@ check("(E) the declared count matches the rows", declared == len(pend),
       f"declared {declared}, listed {len(pend)}")
 
 eps = rep_filtered_endpoints()
-check("(E) the sweep found the app's rep-filtered endpoints", len(eps) >= 30,
-      f"found {len(eps)}")
+# The sweep DERIVES its subjects from the router source, so its own set is compared with a declared
+# one BOTH WAYS (index §CORE-10): a size bound cannot tell "clean" from "the scan went blind", and it
+# never names what left. The register below holds the endpoints still to be wired; these two are the
+# ones already resolving through the home, so register ∪ WIRED is the whole declared set.
+WIRED_ENDPOINTS = {
+    ("commcalc", "GET", "/accessory-definition"),
+    ("commcalc", "GET", "/accessory-definition/agreement/{period}"),
+}
+_derived_keys = {(e[0], e[1], e[2]) for e in eps}
+_declared_keys = set(pend) | WIRED_ENDPOINTS
+check("(E) the derived endpoints are exactly the declared set",
+      _derived_keys == _declared_keys,
+      "arrived undeclared: " + ("; ".join(f"{a} {b} {c}" for a, b, c in
+                                          sorted(_derived_keys - _declared_keys)) or "none")
+      + " | left the sweep: " + ("; ".join(f"{a} {b} {c}" for a, b, c in
+                                           sorted(_declared_keys - _derived_keys)) or "none"))
 WIRED_HELPERS = ("_ad_sales",)
 AD_CALLERS = set()
 _cc_src, _cc_tree = _parsed(CC_ROUTER)
