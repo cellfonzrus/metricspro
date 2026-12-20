@@ -104,7 +104,7 @@ export default function RepMapPage() {
             </div>
             <div style={{ color: 'var(--text2)', fontSize: 12.5, marginBottom: 10 }}>
               No sales row is filed under these people at all. Either they have sold nothing, or the
-              till spells them differently — and if the till's spelling is in the list on the left,
+              till spells them differently — and if the till&apos;s spelling is in the list on the left,
               merging the two is what makes their figures appear.
               {data.sales_seen_back_to
                 ? ` Measured over the sales rows back to ${data.sales_seen_back_to}.`
