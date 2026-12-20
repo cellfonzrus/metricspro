@@ -13,6 +13,7 @@ Covered so far: shift_extension, budget_override. (Extended as more surfaces are
 Run: `python3 harness_approvals_adapters.py` from backend/.
 """
 import sys
+import uuid
 
 sys.path.insert(0, ".")
 
@@ -69,7 +70,9 @@ class FakeQuery:
             payload = self._payload if isinstance(self._payload, list) else [self._payload]
             out = []
             for p in payload:
-                r = dict(p); r.setdefault("id", f"{self.key[1]}-{len(rows) + len(out) + 1}"); out.append(r)
+                r = dict(p); # §CORE-71.5b / §CORE-105: these id columns are uuids, so the double mints one.
+                r.setdefault("id", str(uuid.uuid5(uuid.NAMESPACE_URL,
+                                                  f"{self.key[1]}-{len(rows) + len(out) + 1}"))); out.append(r)
             rows.extend(out)
             return Result(out)
         matched = [r for r in rows if self._matches(r)]

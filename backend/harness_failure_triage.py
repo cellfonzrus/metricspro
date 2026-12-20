@@ -38,6 +38,7 @@ import inspect
 import os
 import re as _re
 import sys
+import uuid
 from types import SimpleNamespace
 
 sys.path.insert(0, ".")
@@ -76,8 +77,15 @@ _ID = {"n": 0}
 
 
 def nid(pfx="id"):
+    """A minted row id. ★ A UUID, because the columns are uuids (§CORE-71.5b / §CORE-105). ★
+
+    Every by-id handler asks the SHAPE before the store now, through the one home
+    `stored_id.refuse_if_unstorable`, so a readable-but-unstorable key is an id production can
+    never hold and a fixture minting one proves the path against the wrong world.
+    Deterministic, so a failing check still names the same row twice.
+    """
     _ID["n"] += 1
-    return f"{pfx}-{_ID['n']}"
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, f"{pfx}-{_ID['n']}"))
 
 
 class Q:

@@ -9,6 +9,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, UploadFile, File, Form, Header, BackgroundTasks
 from app.core import acting_actor as _acting   # §CORE-79 one home
 from app.core import filing_span as _filing     # §CORE-104 one home
+from app.core import stored_id                 # §CORE-71 one home
 from app.core.database import get_supabase
 # The ONE dialect module for a vendor order API. WHICH dialect a vendor speaks is a config value
 # read through supply/order_transport, never a name decided here (RULE TWO).
@@ -137,6 +138,21 @@ _DEFAULT_ACCESSORY_ORDER_LABEL = "Order on vAccessorize.com"
 def sb():
     # store-visit + checklist tables live in the storeops.* schema (migration 027)
     return get_supabase().schema("storeops")
+
+
+def _visit_id_or_404(visit_id):
+    """THE shape question for a store-visit id, asked before the store ever is.
+
+    ★ §CORE-71 ★ `store_visits.id` and every `visit_id` child column are uuids, so an id Postgres
+    cannot cast makes PostgREST refuse the filter, the client raise, and HardeningMiddleware mask
+    the lot as `500 A system error occurred`. Measured on production 2026-12-20 by access-probe run
+    355: `GET /storevisit/visits/123`, `…/123/action` and `…/123/todos` all answered that 500 while
+    `…/00000000-0000-0000-0000-000000000099` answered an honest `404 visit not found`. Nothing
+    leaked — it fails closed — but the gate DID NOT ANSWER, and the split is a shape oracle.
+
+    One named chokepoint rather than the refusal typed into ten routes: the module's own 404 wording
+    lives here once, so malformed and unknown stay indistinguishable on every one of them."""
+    stored_id.refuse_if_unstorable(visit_id, "visit not found")
 
 
 def _accessory_order_config(client, org_id: str) -> dict:
@@ -469,6 +485,7 @@ def end_visit(visit_id: str, payload: EndVisitIn, org_id: str = ORG_ID,
     THE FIRST END STANDS. A second press is refused rather than obeyed: moving the time and the
     place would erase the record of when the visit actually finished."""
     require_not_individual_contributor(auth_str(authorization), org_id, "Ending a store visit")
+    _visit_id_or_404(visit_id)
     _require_shared_location(org_id, _sgeo.KIND_STORE_VISIT_END,
                              payload.check_out_lat, payload.check_out_lng,
                              payload.check_out_accuracy)
@@ -574,6 +591,7 @@ def _require_the_visit_has_ENDED(visit_id, org_id):
     The sibling of the refusal above, and the same hole: a caller that never calls `/end` never
     shares an end location, so the mandate must be enforced where the visit COMPLETES as well as
     where it ends. A visit row that cannot be read is left to `get_visit` to 404 on."""
+    _visit_id_or_404(visit_id)  # §CORE-105: idempotent — a helper asks too, so a future caller cannot bypass the chokepoint
     rows = (sb().table("store_visits").select("check_out_at")
             .eq("org_id", org_id).eq("id", visit_id).limit(1).execute().data) or []
     if rows and not rows[0].get("check_out_at"):
@@ -620,6 +638,8 @@ def _visit_geo_columns(org_id, kind, store_code, lat, lng, accuracy, visit_id=No
     column sets, and a caller that did not say which end it meant would silently judge one as the
     other. `store_code` may be None when the visit is already stored — it is then read from the
     row, because the store of a visit is the visit's fact and not the ending request's."""
+    if visit_id:
+        _visit_id_or_404(visit_id)  # §CORE-105: idempotent — a helper asks too, so a future caller cannot bypass the chokepoint
     try:
         from app.modules.storeops.router import (_punch_geo_config, _store_pin_row,
                                                  _punch_geo_present, _punch_policy_row,
@@ -654,6 +674,7 @@ def _visit_geo_columns(org_id, kind, store_code, lat, lng, accuracy, visit_id=No
 
 @router.get("/visits/{visit_id}")
 def get_visit(visit_id: str, org_id: str = ORG_ID, authorization: str = Header(default="")):
+    _visit_id_or_404(visit_id)
     v = sb().table("store_visits").select("*").eq("org_id", org_id).eq("id", visit_id).limit(1).execute().data
     if not v:
         raise HTTPException(404, "visit not found")
@@ -676,6 +697,7 @@ def update_visit(visit_id: str, payload: UpdateVisitIn, org_id: str = ORG_ID,
                  authorization: str = Header(default="")):
     require_not_individual_contributor(auth_str(authorization), org_id,
                                        "Editing a store visit")
+    _visit_id_or_404(visit_id)
     _refuse_fields_this_route_may_not_write(payload)
     header = ("store_code", "store_address", "market", "dm_email", "dm_name",
               "scheduled_rep", "actual_rep", "rep_discrepancy_reason", "extra_notes")
@@ -740,6 +762,7 @@ def submit_visit(visit_id: str, background: BackgroundTasks = None, org_id: str 
     "an alert that reached nobody is not already alerted" already means everywhere else here."""
     require_not_individual_contributor(auth_str(authorization), org_id,
                                        "Submitting a store visit")
+    _visit_id_or_404(visit_id)
     _require_the_visit_has_ENDED(visit_id, org_id)
     sb().table("store_visits").update({
         "status": "submitted", "submitted_at": _now(), "updated_at": _now(),
@@ -768,6 +791,7 @@ async def upload_photo(visit_id: str, kind: str = Form("clean_store"),
                        authorization: str = Header(default="")):
     require_not_individual_contributor(auth_str(authorization), org_id,
                                        "Attaching a photo to a store visit")
+    _visit_id_or_404(visit_id)
     contents = await file.read()
     client = _ensure_bucket()
     ext = "jpg"
@@ -801,6 +825,7 @@ def get_visit_action(visit_id: str, org_id: str = ORG_ID):
     """The DM's saved overlay (which rolled-up action items were discussed + comments + proof),
     the agreed rep action plan, and the sign-off state. The live rolled-up action items come from
     the commcalc action-plan engine — the frontend fetches those and merges this overlay onto them."""
+    _visit_id_or_404(visit_id)
     v = sb().table("store_visits").select("*").eq("org_id", org_id).eq("id", visit_id).limit(1).execute().data
     if not v:
         raise HTTPException(404, "visit not found")
@@ -823,6 +848,7 @@ def save_action_items(visit_id: str, payload: SaveActionItemsIn, org_id: str = O
     """Full replace of the DM's discussion overlay for this visit (delete-then-insert)."""
     require_not_individual_contributor(auth_str(authorization), org_id,
                                        "Saving a store visit's action items")
+    _visit_id_or_404(visit_id)
     sb().table("visit_action_items").delete().eq("visit_id", visit_id).eq("org_id", org_id).execute()
     rows = []
     for it in (payload.items or []):
@@ -847,6 +873,7 @@ def save_action_plan(visit_id: str, payload: SaveActionPlanIn, org_id: str = ORG
     """Full replace of the agreed rep action plan for this visit (delete-then-insert)."""
     require_not_individual_contributor(auth_str(authorization), org_id,
                                        "Saving a store visit's action plan")
+    _visit_id_or_404(visit_id)
     sb().table("visit_action_plan").delete().eq("visit_id", visit_id).eq("org_id", org_id).execute()
     rows = []
     for p in (payload.plan or []):
@@ -870,6 +897,7 @@ def signoff(visit_id: str, payload: SignoffIn, org_id: str = ORG_ID,
     """Record a rep or DM sign-off on the agreed action plan."""
     require_not_individual_contributor(auth_str(authorization), org_id,
                                        "Recording a store-visit sign-off")
+    _visit_id_or_404(visit_id)
     who = (payload.who or "").lower()            # a ROLE SELECTOR ('rep'/'dm'), not an identity
     # §CORE-79: who SIGNED is the human the middleware verified, never the name the browser typed.
     name = _acting.audited_actor(claimed=payload.name, authorization=authorization)
@@ -991,6 +1019,7 @@ def _visit_window(org_id, cfg, visit_id=None):
     from datetime import timedelta
     client = sb()
     if visit_id:
+        _visit_id_or_404(visit_id)              # §CORE-71 — GET /visits/{id}/todos reads through here
         visits = (client.table("store_visits").select("*")
                   .eq("org_id", org_id).eq("id", visit_id).limit(1).execute().data) or []
     else:

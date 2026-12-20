@@ -556,14 +556,25 @@ if base_src:
     # It is not a loosening — the "nothing was ADDED" half stays exact, and F3d/F3e below are what
     # actually hold the two names to their new home, on both sides of the merge.
     FACTORED_OUT = {"_merge_delivery_status", "_flatten_delivery_errors"}
+    # 2026-12-20 (§CORE-105) — ONE function was ADDED, and it is named here for the same reason the
+    # two departures are. `GET /remediation/requests/{req_id}` and its `/decision` sibling each held
+    # their own copy of "fetch this request for this org", and the access probe measured both
+    # answering a masked 500 for an id the uuid column cannot hold (run 355). `_request_row` is the
+    # chokepoint both now go through, and it asks `stored_id.refuse_if_unstorable` — the one home for
+    # the refusal — before the store. It adds no route, no model call and no spend, which is what
+    # this harness exists to pin; F3f below holds it to being a DEREFERENCE and not a second copy.
+    ADDED_CHOKEPOINTS = {"_request_row"}
+
     def _surface_ok(base, now):
         """THE rule, as one expression, so the negative controls below exercise the real thing."""
-        return set(now) - set(base) == set() and set(base) - set(now) <= FACTORED_OUT
+        return (set(now) - set(base) <= ADDED_CHOKEPOINTS
+                and set(base) - set(now) <= FACTORED_OUT)
 
     _added, _gone = set(now_fns) - set(base_fns), set(base_fns) - set(now_fns)
     check("F3 no function added, and none gone but the named factored-out two",
           _surface_ok(base_fns, now_fns),
-          f"added={_added} gone={_gone} unexplained={_gone - FACTORED_OUT}")
+          f"added={_added} gone={_gone} "
+          f"unexplained={(_gone - FACTORED_OUT) | (_added - ADDED_CHOKEPOINTS)}")
     # Negative controls on the SAME predicate — a loosened rule that waves anything through would
     # fail these, which is what stops `<=` becoming "no check at all".
     _keep = ["_a", "_b"]
@@ -574,8 +585,14 @@ if base_src:
     check("F3c control: the two named departures are allowed, before and after their merge",
           _surface_ok(_keep + sorted(FACTORED_OUT), _keep) and _surface_ok(_keep, _keep))
     import app.modules.remediation.router as _rr
+    from app.core import stored_id as _stored_id_home
     check("F3d each factored-out name is still reachable here, bound to the one home",
           all(callable(getattr(_rr, n, None)) for n in FACTORED_OUT))
+    check("F3f the added chokepoint DEREFERENCES the one home and decides no shape of its own",
+          all(callable(getattr(_rr, n, None)) for n in ADDED_CHOKEPOINTS)
+          and _rr._stored_id.refuse_if_unstorable is _stored_id_home.refuse_if_unstorable
+          and not any(isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == "_is_uuid"
+                      for n in ast.walk(TREE)))
     check("F3e and still answers the same way (the behaviour moved, it did not change)",
           _rr._merge_delivery_status("read", "failed") == "failed"
           and _rr._merge_delivery_status("read", "delivered") == "read"

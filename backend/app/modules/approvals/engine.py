@@ -18,6 +18,8 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
+from app.core import stored_id          # §CORE-71 one home: "could this value name a stored row"
+
 
 def _sb():
     from app.core.database import get_supabase
@@ -149,6 +151,13 @@ def create_request(org_id, *, type, title, source_table=None, source_id=None, su
 
 
 def get_request(org_id, request_id):
+    """The request, or None. ★ §CORE-71 ★ An id `approval_requests.id` cannot hold is answered None,
+    the same as an unknown one, so both callers keep their OWN 404 wording and the store is never
+    handed a value PostgREST would refuse (which HardeningMiddleware would mask as a 500).
+    None rather than a raise: this is the chokepoint for a READ and a DECISION whose refusals read
+    differently ("not found" / "unknown request"), and a house sentence here would flatten both."""
+    if not stored_id.can_name_a_stored_row(request_id):
+        return None
     rows = (_sb().table("approval_requests").select("*")
             .eq("org_id", org_id).eq("id", request_id).limit(1).execute().data) or []
     return rows[0] if rows else None

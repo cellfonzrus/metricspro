@@ -41,6 +41,7 @@ from app.core.schemas import LaxModel
 from app.modules.commcalc import demand_projection
 from app.modules.commcalc import device_vocabulary as _devvocab
 from app.core import acting_actor as _acting   # §CORE-79/§CORE-81 one home
+from app.core import stored_id as _stored_id  # §CORE-71 one home: can this value name a row
 
 router = APIRouter()
 
@@ -601,6 +602,11 @@ def list_open_pos(store: str = "", market: str = "", org_id: str = ORG_ID):
 
 @router.get("/po/{po_id}")
 def get_po(po_id: str, org_id: str = ORG_ID):
+    # ★ §CORE-71 ★ `purchase_order.id` is a uuid, so an id Postgres cannot cast made PostgREST
+    # refuse the filter and HardeningMiddleware mask it as a 500 — measured on production
+    # 2026-12-20 (access-probe run 355, `GET /asset/po/123`) where a well-formed uuid answered an
+    # honest 404. The refusal is this route's OWN 404, so malformed and unknown read alike.
+    _stored_id.refuse_if_unstorable(po_id, "Purchase order not found.")
     client = sb()
     try:
         h = (client.schema("commcalc").table("purchase_order").select("*")
@@ -628,6 +634,7 @@ def get_po(po_id: str, org_id: str = ORG_ID):
 
 @router.patch("/po/{po_id}")
 def update_po(po_id: str, body: UpdatePoIn, org_id: str = ORG_ID):
+    _stored_id.refuse_if_unstorable(po_id, "Purchase order not found.")   # §CORE-71, as the read
     client = sb()
     try:
         cur = (client.schema("commcalc").table("purchase_order").select("status")
@@ -655,6 +662,7 @@ def update_po(po_id: str, body: UpdatePoIn, org_id: str = ORG_ID):
 
 
 def _recompute_po_status(client, org_id, po_id):
+    _stored_id.refuse_if_unstorable(po_id, "Purchase order not found.")  # §CORE-105: idempotent — a helper asks too, so a future caller cannot bypass the chokepoint
     po = (client.schema("commcalc").table("purchase_order").select("status")
           .eq("org_id", org_id).eq("id", po_id).limit(1).execute().data) or []
     if not po or po[0].get("status") in ("closed", "cancelled"):
@@ -677,6 +685,10 @@ def _recompute_po_status(client, org_id, po_id):
 def receive_po_line(po_id: str, body: ReceivePoLineIn, org_id: str = ORG_ID):
     """Receive against ONE PO line — qty + date, optional per-unit IMEI/serial capture. Partial receipts
     supported (call this again later against the same line for the remainder). Auto-advances PO status."""
+    # §CORE-71: the same shape question as the read above — a write that crashes on an uncastable
+    # id is the same gate failing to answer. The probe never sends it (read-only against
+    # production), so it is found by sweeping the module rather than by measuring it.
+    _stored_id.refuse_if_unstorable(po_id, "PO line not found on this purchase order.")
     client = sb()
     po_line_id = body.po_line_id
     qty = _int(body.qty_received)
@@ -732,6 +744,8 @@ def _po_settings_days(client, org_id):
 
 
 def _po_scope(client, org_id, store="", market="", po_id=""):
+    if po_id:
+        _stored_id.refuse_if_unstorable(po_id, "Purchase order not found.")  # §CORE-105: idempotent — a helper asks too, so a future caller cannot bypass the chokepoint
     q = (client.schema("commcalc").table("purchase_order")
          .select("id,po_number,ship_to_store,market,status").eq("org_id", org_id))
     if po_id:

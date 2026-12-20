@@ -28,6 +28,7 @@ from app.modules.notify import whatsapp_window
 from app.modules.notify import send_record as _send_record
 from . import playbooks as pb
 from app.core import acting_actor as _acting   # §CORE-79/§CORE-81 one home
+from app.core import stored_id as _stored_id  # §CORE-71 one home: can this value name a row
 
 router = APIRouter(prefix="/remediation", tags=["remediation"])
 ORG_ID = "00000000-0000-0000-0000-000000000001"
@@ -384,13 +385,27 @@ def list_requests(status: str = "", org_id: str = ORG_ID):
     return {"requests": rows}
 
 
-@router.get("/requests/{req_id}")
-def get_request(req_id: str, org_id: str = ORG_ID):
-    rows = (sb().schema("commcalc").table("remediation_request").select("*")
+def _request_row(client, org_id, req_id):
+    """THE chokepoint for "which remediation request does this id name" — the read AND the decision.
+
+    ★ §CORE-71 ★ The SHAPE is refused before the store is asked. `remediation_request.id` is a uuid,
+    so an id Postgres cannot cast makes PostgREST refuse the filter, the client raise and
+    HardeningMiddleware mask the lot as `500 A system error occurred` — measured on production
+    2026-12-20 by access-probe run 355 (`GET /remediation/requests/123`), while
+    `…/00000000-0000-0000-0000-000000000099` answered an honest 404. Nothing leaked; the gate simply
+    did not ANSWER, and the 500-vs-404 split is a shape oracle. The refusal is this route's own 404,
+    so malformed and unknown stay indistinguishable."""
+    _stored_id.refuse_if_unstorable(req_id, "not found")
+    rows = (client.schema("commcalc").table("remediation_request").select("*")
             .eq("org_id", org_id).eq("id", req_id).limit(1).execute().data) or []
     if not rows:
         raise HTTPException(404, "not found")
-    r = rows[0]
+    return rows[0]
+
+
+@router.get("/requests/{req_id}")
+def get_request(req_id: str, org_id: str = ORG_ID):
+    r = _request_row(sb(), org_id, req_id)
     r.pop("approval_token", None)
     return {"request": r}
 
@@ -426,11 +441,7 @@ def decide(req_id: str, body: DecideIn, org_id: str = ORG_ID):
     token = (body.token or "").strip()
     if decision not in ("approve", "reject"):
         raise HTTPException(400, "decision must be 'approve' or 'reject'")
-    rows = (client.schema("commcalc").table("remediation_request").select("*")
-            .eq("org_id", org_id).eq("id", req_id).limit(1).execute().data) or []
-    if not rows:
-        raise HTTPException(404, "not found")
-    req = rows[0]
+    req = _request_row(client, org_id, req_id)
     if not req.get("approval_token") or token != req.get("approval_token"):
         raise HTTPException(403, "invalid or missing approval token")
     decided_by = body.decided_by or (req.get("assignee_contact") or {}).get("name") or "approver"

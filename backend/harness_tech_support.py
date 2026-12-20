@@ -33,6 +33,7 @@ import asyncio
 import inspect
 import os
 import sys
+import uuid
 from datetime import datetime, timezone, timedelta
 from types import SimpleNamespace
 
@@ -71,8 +72,17 @@ _ID = {"n": 0}
 
 
 def nid(pfx="id"):
+    """A minted row id. ★ A UUID, because the columns are uuids. ★
+
+    §CORE-71.5b / §CORE-105: `support_case.id` and its siblings are uuid columns, and since the
+    refusal has one home (`stored_id.refuse_if_unstorable`) every by-id handler asks the SHAPE
+    before the store. A readable-but-unstorable key like `support_case-3` is an id production can
+    never hold, so a fixture that mints one proves the path against the wrong world — and this file
+    had already learned that for `tickets` (see TKT_1 below) while its own double kept minting them.
+    Deterministic, so a failing check still names the same row twice.
+    """
     _ID["n"] += 1
-    return f"{pfx}-{_ID['n']}"
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, f"{pfx}-{_ID['n']}"))
 
 
 # ── stateful fake supabase client ───────────────────────────────────────────────────────────────

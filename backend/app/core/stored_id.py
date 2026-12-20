@@ -57,3 +57,25 @@ def can_name_a_stored_row(value, kind: str = "uuid") -> bool:
         return _is_uuid(value)
     except Exception:
         return False
+
+
+def refuse_if_unstorable(value, detail, *, kind: str = "uuid", status: int = 404) -> None:
+    """THE one raiser. Refuse `value` with the SAME answer an unknown identifier gets on this route.
+
+    WHY A SECOND FUNCTION AND NOT TEN PRIVATE ONES. Every module wired before 2026-12-20 invented
+    its own raiser — `_stored_or_404`, `_claim_or_404`, `_channel_row` — so wiring the next module
+    meant writing the refusal again, and a module was only ever wired on the day an access-probe run
+    happened to land on it. Run 355 swept the whole platform from the ADMIN direction and found
+    ELEVEN record-keyed reads still crashing in six modules, three weeks after the one home existed.
+    A predicate nobody can reach in one line is a predicate the next module will not ask.
+
+    `detail` is the ROUTE'S OWN wording, never a house sentence: the refusal must stay
+    indistinguishable from "that id names nothing here", or the message becomes an existence oracle.
+    `status` likewise — a route that answers an unknown id 403 must answer this 403.
+
+    Raises `HTTPException(status, detail)`; returns None when the value could name a stored row.
+    `can_name_a_stored_row` stays the total, silent predicate for callers that must not raise.
+    """
+    if not can_name_a_stored_row(value, kind):
+        from fastapi import HTTPException       # local: the predicate above must stay import-free
+        raise HTTPException(status, detail)

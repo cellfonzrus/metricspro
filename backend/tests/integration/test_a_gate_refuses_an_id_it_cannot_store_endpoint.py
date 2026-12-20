@@ -22,7 +22,11 @@ ID_COLUMNS = ("id", "channel_id", "message_id", "task_id", "claim_id",
               # reads answered a masked 500 on an unstorable id, measured as the non-confined
               # admin the rep gate does not refuse. SAME class, SAME double, same file.
               "customer_id", "activation_id", "sale_id", "transfer_id", "import_id",
-              "order_id")
+              "order_id",
+              # the six modules access-probe run 355 measured (2026-12-20, §CORE-105). Each column
+              # is a uuid, proved on production by the same path answering an honest 404 to
+              # `00000000-0000-0000-0000-000000000099` and a masked 500 to `123`.
+              "po_id", "case_id", "visit_id", "request_id")
 
 
 class _Query:
@@ -255,3 +259,110 @@ def test_a_storable_recovery_claim_id_is_still_put_to_the_store(api_client, sign
                    headers=signed_in_recovery)
     assert any(v == STORABLE for _c, v in _Query.asked), (
         "a storable id was refused without ever asking the store — that is a lockout")
+
+
+# ── the six modules access-probe run 355 measured (2026-12-20, index §CORE-105) ──────────────────
+# Run 354's module-shaped question became a PLATFORM-shaped one: all 189 id-keyed GET operations
+# were swept AS THE TENANT ADMIN — the caller no module refuses at the door — with an unstorable id,
+# and ELEVEN answered a masked 500 in six modules that had never been wired. Each was confirmed the
+# §CORE-71 shape by sending `00000000-0000-0000-0000-000000000099` to the same path and getting that
+# route's own honest 404, which is also what proves each column is a `uuid` the sweep cannot type.
+#
+# The entry is the path and the status ITS OWN "nothing found" answer already uses, so the refusal
+# stays indistinguishable from an unknown id and no status becomes an existence oracle.
+RUN_355_BY_ID = [
+    ("approvals", "/api/v1/approvals/%s", 404),
+    ("asset", "/api/v1/asset/po/%s", 404),
+    ("commcalc_prospect", "/api/v1/commcalc/prospects/%s/evaluation", 404),
+    ("commcalc_prospect", "/api/v1/commcalc/prospects/%s/pl-trend", 404),
+    ("commcalc_source", "/api/v1/commcalc/data-sources/%s/reports", 404),
+    ("helpdesk_support", "/api/v1/helpdesk/support/cases/%s", 404),
+    ("helpdesk_support", "/api/v1/helpdesk/support/fix-requests/%s", 404),
+    ("remediation", "/api/v1/remediation/requests/%s", 404),
+    ("storevisit", "/api/v1/storevisit/visits/%s", 404),
+    ("storevisit", "/api/v1/storevisit/visits/%s/action", 404),
+    ("storevisit", "/api/v1/storevisit/visits/%s/todos", 404),
+]
+
+
+@pytest.fixture
+def signed_in_everywhere(monkeypatch, app_module):
+    """A signed-in admin of a tenant — the caller these six modules do NOT refuse at the door —
+    pointed at a store that behaves like Postgres. Every gate stands down so what is under test is
+    the SHAPE question alone; reaching the store with an uncastable id is the defect."""
+    from app.modules.approvals import router as approvals_router
+    app_module.dependency_overrides[approvals_router._require_member] = lambda: None
+    for target in (
+        "app.modules.approvals.engine._sb",
+        "app.modules.asset.purchase_orders.sb",
+        "app.modules.remediation.router.sb",
+        "app.modules.storevisit.router.sb",
+    ):
+        monkeypatch.setattr(target, lambda: _Store(), raising=False)
+    monkeypatch.setattr("app.modules.commcalc.router.sb", lambda: _Store(), raising=False)
+    monkeypatch.setattr("app.modules.helpdesk.router.db", lambda *a, **k: _Query(), raising=False)
+    monkeypatch.setattr("app.modules.helpdesk.router._require_support",
+                        lambda *a, **k: {"super_admin": True}, raising=False)
+    monkeypatch.setattr("app.modules.helpdesk.router._require_module", lambda *a, **k: None,
+                        raising=False)
+    monkeypatch.setattr("app.modules.commcalc.router._require_import_admin", lambda *a, **k: None,
+                        raising=False)
+    monkeypatch.setattr("app.modules.commcalc.router.require_org", lambda *a, **k: None,
+                        raising=False)
+    monkeypatch.setattr("app.modules.storevisit.router._location_visible",
+                        lambda a, o, rows: rows, raising=False)
+    monkeypatch.setattr("app.modules.storeops.router._require_member", lambda *a, **k: None,
+                        raising=False)
+    monkeypatch.setattr("app.modules.storeops.router.scope_keyset", lambda *a, **k: None,
+                        raising=False)
+    yield {"Authorization": TOKEN}
+    app_module.dependency_overrides.clear()
+
+
+@pytest.mark.parametrize("module,template,expected", RUN_355_BY_ID)
+def test_run_355_by_id_read_answers_an_unstorable_id(api_client, signed_in_everywhere,
+                                                     module, template, expected):
+    path = template.replace("%s", UNSTORABLE)
+    r = api_client.get(path, params={"org_id": ORG}, headers=signed_in_everywhere)
+    assert r.status_code != 500, f"{path} still asked the store: {r.text[:200]}"
+    assert r.status_code == expected, f"{path} -> {r.status_code} {r.text[:200]}"
+
+
+@pytest.mark.parametrize("module,template,expected", RUN_355_BY_ID)
+def test_run_355_a_storable_id_is_still_put_to_the_store(api_client, signed_in_everywhere,
+                                                         module, template, expected):
+    """★ NO LOCKOUT ★, proved by what the store was ASKED rather than by a status code: both a
+    shape refusal and a real miss answer the same way, so only the record of the filter tells them
+    apart. A guard that stopped asking the store would take the screen away from its owners."""
+    _Query.asked.clear()
+    api_client.get(template.replace("%s", UNSTORABLE), params={"org_id": ORG},
+                   headers=signed_in_everywhere)
+    assert not any(v == UNSTORABLE for _c, v in _Query.asked), (
+        "%s handed the store an id the column cannot hold: %r" % (template, _Query.asked))
+
+    _Query.asked.clear()
+    api_client.get(template.replace("%s", STORABLE), params={"org_id": ORG},
+                   headers=signed_in_everywhere)
+    assert any(v == STORABLE for _c, v in _Query.asked), (
+        "%s refused a STORABLE id without asking the store — that is a lockout" % template)
+
+
+# The by-id WRITES behind the same chokepoints. The probe never sends these (read-only against
+# production, by construction), so they are found by sweeping the module rather than by measuring
+# it — and a write that crashes on an uncastable id is the same gate failing to answer.
+RUN_355_WRITES = [
+    ("patch", "/api/v1/asset/po/%s", {"notes": "x"}, 404),
+    ("post", "/api/v1/remediation/requests/%s/decision",
+     {"decision": "approve", "token": "x"}, 404),
+    ("patch", "/api/v1/storevisit/visits/%s", {"status": "submitted"}, 404),
+]
+
+
+@pytest.mark.parametrize("verb,template,body,expected", RUN_355_WRITES)
+def test_run_355_by_id_write_answers_an_unstorable_id(api_client, signed_in_everywhere,
+                                                      verb, template, body, expected):
+    path = template.replace("%s", UNSTORABLE)
+    r = getattr(api_client, verb)(path, params={"org_id": ORG}, json=body,
+                                  headers=signed_in_everywhere)
+    assert r.status_code != 500, f"{path} still asked the store: {r.text[:200]}"
+    assert r.status_code == expected, f"{path} -> {r.status_code} {r.text[:200]}"

@@ -12,7 +12,7 @@ from app.modules.commcalc import router as r
 
 pytestmark = pytest.mark.unit
 
-OLD_SHAPE = {"id": "s1", "org_id": r.ORG_ID, "processor": "epay", "label": "whole company",
+OLD_SHAPE = {"id": "5111111c-0000-4000-8000-000000000001", "org_id": r.ORG_ID, "processor": "epay", "label": "whole company",
              "username": "u", "enabled": True}
 NEW_SHAPE = dict(OLD_SHAPE, store_code=None, history_from=None, history_chunk_days=None)
 
@@ -31,10 +31,10 @@ def test_a_pending_migration_does_not_refuse_the_whole_save(monkeypatch, fake_su
     """The declaration cannot land, but the rest of the login still saves."""
     fake_supabase.seed("commcalc.data_source", [dict(OLD_SHAPE)])
     _wire(monkeypatch, fake_supabase)
-    out = r.save_data_source(_body(id="s1", label="renamed", store_code="B-1115",
+    out = r.save_data_source(_body(id="5111111c-0000-4000-8000-000000000001", label="renamed", store_code="B-1115",
                                    history_from="2026-01-01"), org_id=r.ORG_ID)
     assert out["ok"] is True
-    row = [x for x in fake_supabase.rows("commcalc.data_source") if x["id"] == "s1"][0]
+    row = [x for x in fake_supabase.rows("commcalc.data_source") if x["id"] == "5111111c-0000-4000-8000-000000000001"][0]
     assert row["label"] == "renamed"
     assert "store_code" not in row
 
@@ -42,7 +42,7 @@ def test_a_pending_migration_does_not_refuse_the_whole_save(monkeypatch, fake_su
 def test_what_could_not_be_stored_is_named_not_silently_dropped(monkeypatch, fake_supabase):
     fake_supabase.seed("commcalc.data_source", [dict(OLD_SHAPE)])
     _wire(monkeypatch, fake_supabase)
-    out = r.save_data_source(_body(id="s1", store_code="B-1115", history_from="2026-01-01",
+    out = r.save_data_source(_body(id="5111111c-0000-4000-8000-000000000001", store_code="B-1115", history_from="2026-01-01",
                                    history_chunk_days=7), org_id=r.ORG_ID)
     assert out["unstorable"] == ["history_chunk_days", "history_from", "store_code"]
     assert "1116" not in out["note"]            # the note names COLUMNS, not a migration number
@@ -54,10 +54,10 @@ def test_once_the_migration_is_applied_the_declaration_lands_and_nothing_is_repo
         monkeypatch, fake_supabase):
     fake_supabase.seed("commcalc.data_source", [dict(NEW_SHAPE)])
     _wire(monkeypatch, fake_supabase)
-    out = r.save_data_source(_body(id="s1", store_code="B-1115", history_from="2026-01-01",
+    out = r.save_data_source(_body(id="5111111c-0000-4000-8000-000000000001", store_code="B-1115", history_from="2026-01-01",
                                    history_chunk_days=7), org_id=r.ORG_ID)
     assert "unstorable" not in out and "note" not in out
-    row = [x for x in fake_supabase.rows("commcalc.data_source") if x["id"] == "s1"][0]
+    row = [x for x in fake_supabase.rows("commcalc.data_source") if x["id"] == "5111111c-0000-4000-8000-000000000001"][0]
     assert row["store_code"] == "B-1115"
     assert str(row["history_from"]) == "2026-01-01"
     assert row["history_chunk_days"] == 7
