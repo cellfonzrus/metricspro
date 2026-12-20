@@ -1123,7 +1123,7 @@ def _account_store_resolver(client, org_id):
 #: "TBV month" all get the same answer, and a tenant spelling it a fourth way needs no edit here.
 LADDER_FIELDS_SQL = ("component_key,product_key,plan_category,rate_type,value,first_month,"
                      "duration_months,payout_day_convention,payout_fixed_day,mrc_gross_up,"
-                     "effective_date,notes")
+                     "first_rung_lag_days,later_rung_lag_days,effective_date,notes")
 
 NO_ACTIVATION_FEED_NOTE = (
     "No feed registered for this company states what a line is billed each month, so a trailing "
@@ -1157,7 +1157,12 @@ def _ladders(client, org_id):
         lad = {"first_rung": r.get("first_month"), "last_rung": r.get("duration_months"),
                "rate_type": r.get("rate_type"), "value": r.get("value"),
                "day_convention": r.get("payout_day_convention"),
-               "fixed_day": r.get("payout_fixed_day")}
+               "fixed_day": r.get("payout_fixed_day"),
+               # OWNER RULING 2026-12-19: the carrier pays a fixed number of days after an event, not
+               # on a day of the month. Read as declared and handed on — which of the two applies to
+               # a given rung is `projected_receipts.lag_for_rung`'s to answer, never this read's.
+               _proj.FIRST_RUNG_LAG: r.get("first_rung_lag_days"),
+               _proj.LATER_RUNG_LAG: r.get("later_rung_lag_days")}
         if not _proj.ladder_is_declared(lad):
             incomplete += 1
             continue
@@ -1315,6 +1320,9 @@ def projected_receipts(start: str = "", end: str = "", store: str = "", market: 
                      "first_rung": got.get("first_rung"), "last_rung": got.get("last_rung"),
                      "rate_type": lad.get("rate_type"), "value": lad.get("value"),
                      "day_convention": lad.get("day_convention"),
+                     "first_rung_lag_days": got.get("first_rung_lag_days"),
+                     "later_rung_lag_days": got.get("later_rung_lag_days"),
+                     "lag_note": got.get("lag_note"),
                      "mrc_gross_up": lad.get("mrc_gross_up"),
                      "effective_date": lad.get("effective_date"), "notes": lad.get("notes"),
                      "total": got.get("total"),
@@ -1334,7 +1342,13 @@ def projected_receipts(start: str = "", end: str = "", store: str = "", market: 
             "feed": {"table": feed[0], "mrc_column": feed[1], "mrc_basis": feed[2]},
             "note": None, "spread_note": _proj.SPREAD_NOTE,
             "already_due_note": _proj.ALREADY_DUE_NOTE,
-            "ceiling_note": _proj.CEILING_NOTE}
+            "ceiling_note": _proj.CEILING_NOTE,
+            "bill_paid_note": _proj.BILL_PAID_NOTE,
+            # Named once at the top when ANY declared ladder is missing the lag its own rungs need,
+            # rather than once per ladder: the reader needs to know a date may run early, and which
+            # ladder it was is already on that ladder's own row.
+            "lag_note": (_proj.LAG_NOT_DECLARED_NOTE
+                         if any(l.get("lag_note") for l in legs) else None)}
 
 
 def _month_back(iso, months):

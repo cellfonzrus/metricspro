@@ -86,6 +86,10 @@ ROUTER_CODE = code_only(src(os.path.join("app", "modules", "payables", "router.p
 CAL_CODE = code_only(src(os.path.join("app", "modules", "payables", "cash_calendar.py")))
 RECEIPTS_CODE = code_only(src(os.path.join("app", "modules", "payables", "expected_receipts.py")))
 OWED_CODE = code_only(src(os.path.join("app", "modules", "payables", "owed_read.py")))
+#: The migration is read as TEXT, not stripped as code: its constraints are the second place the same
+#: impossibility is refused, and a reader that could not see them could not prove that.
+MIG = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "database", "migrations",
+                        "1174_projected_receipt_schedule.sql")).read()
 
 print("§A  THE RUNG CONVENTION IS ONE FACT ASKED FROM TWO DIRECTIONS")
 print("-" * 98)
@@ -302,6 +306,80 @@ check("G4 `by_day` folds the projection's OWN rows and never recomputes from the
 
 check("G5 ARMED: the build-signature check can see a parameter that is there",
       "expected_rows" in inspect.signature(cal.build).parameters)
+
+print("\n§I  A LAG IS COUNTED FROM AN EVENT, AND BOTH LAGS ARE DECLARED")
+print("-" * 98)
+# OWNER RULING 2026-12-19: *"we are not decalring a fixed day as the first commission comes within
+# 10-3 days of the date a line is activated and the second month is paid when after the customer pays
+# the second bill and there on."* Rung 1 waits on the ACTIVATION; every later rung waits on a
+# SUBSCRIBER PAYING A BILL. Two different events, so two declared lags, and the day the projection
+# prints is the billing day PLUS the lag.
+
+check("I1 which lag applies to a rung has ONE home, so no caller chooses for itself",
+      callable(getattr(pr, "lag_for_rung", None)))
+
+_lad = {"first_rung": 1, "last_rung": 3, "rate_type": pr.RATE_FLAT, "value": 10.0,
+        "day_convention": pr.DAY_ANNIVERSARY,
+        pr.FIRST_RUNG_LAG: 10, pr.LATER_RUNG_LAG: 7}
+check("I2 rung 1 takes the activation lag and every later rung the bill-payment lag",
+      pr.lag_for_rung(_lad, 1) == 10.0
+      and all(pr.lag_for_rung(_lad, n) == 7.0 for n in (2, 3, 6, 12)))
+
+check("I3 NO DEFAULT stands behind either lag — a module-level number would be this platform "
+      "inventing a term of somebody's carrier contract",
+      not re.search(r"(FIRST_RUNG_LAG|LATER_RUNG_LAG|lag_days)\s*(=|,)\s*\d", PR_CODE)
+      and not re.search(r"lag_days\s*or\s*\d", PR_CODE)
+      and not re.search(r"\.get\(\s*(FIRST_RUNG_LAG|LATER_RUNG_LAG)[^)]*,\s*\d", PR_CODE))
+
+check("I4 an undeclared lag is a SENTENCE, not a silent zero — the two states cannot be confused",
+      pr.rung_date("2026-11-15", 1, convention=pr.DAY_ANNIVERSARY, lag_days=None) == "2026-11-15"
+      and pr.rung_date("2026-11-15", 1, convention=pr.DAY_ANNIVERSARY, lag_days=0) == "2026-11-15"
+      and pr.project([{"date": "2026-11-15", "mrc": 40.0, "count": 1}],
+                     ladder={k: v for k, v in _lad.items()
+                             if k not in (pr.FIRST_RUNG_LAG, pr.LATER_RUNG_LAG)},
+                     start="2026-11-01", end="2027-06-30")["lag_note"] == pr.LAG_NOT_DECLARED_NOTE)
+
+check("I5 a declared lag silences the notice rather than nagging on every answer",
+      pr.project([{"date": "2026-11-15", "mrc": 40.0, "count": 1}],
+                 ladder=_lad, start="2026-11-01", end="2027-06-30")["lag_note"] is None)
+
+check("I6 THE LAG CROSSES INTO THE NEXT MONTH AND IS NOT CLAMPED BACK — a line activated on the "
+      "28th is billed on the 28th and paid in the following month, and clamping would put the "
+      "money on a day it has never been paid on",
+      pr.rung_date("2026-11-28", 1, convention=pr.DAY_ANNIVERSARY, lag_days=7) == "2026-12-05"
+      and pr.rung_date("2026-12-28", 1, convention=pr.DAY_ANNIVERSARY, lag_days=10) == "2027-01-07")
+
+check("I7 ...while the rung still BELONGS to its own period: the lag moves the cash, never the rung",
+      legs.period_of_leg("2026-11-28", 2) == "2026-12"
+      and pr.rung_date("2026-11-28", 2, convention=pr.DAY_ANNIVERSARY, lag_days=7) == "2027-01-04")
+
+check("I8 a negative lag is refused rather than dating a rung BEFORE the event it waits on",
+      pr.rung_date("2026-11-15", 1, convention=pr.DAY_ANNIVERSARY, lag_days=-1) is None)
+
+check("I9 the migration refuses a negative lag too, so a stored impossibility cannot outlive "
+      "whoever typed it",
+      "first_rung_lag_days is null or first_rung_lag_days between 0 and 365" in MIG
+      and "later_rung_lag_days is null or later_rung_lag_days between 0 and 365" in MIG)
+
+check("I10 the reader asks the DECLARED columns by name, so a lag typed on the screen reaches the "
+      "projection without a second edit",
+      "first_rung_lag_days" in ROUTER_CODE and "later_rung_lag_days" in ROUTER_CODE
+      and "_proj.FIRST_RUNG_LAG" in ROUTER_CODE and "_proj.LATER_RUNG_LAG" in ROUTER_CODE)
+
+check("I11 the bill-payment mechanism travels ON the answer, declared or not — the reason a "
+      "trailing total is a ceiling is that a rung waits on a stranger paying a bill",
+      pr.project([], ladder={}, start="2026-11-01", end="2027-06-30").get("bill_paid_note")
+      == pr.BILL_PAID_NOTE
+      and pr.project([{"date": "2026-11-15", "mrc": 40.0, "count": 1}], ladder=_lad,
+                     start="2026-11-01", end="2027-06-30").get("bill_paid_note")
+      == pr.BILL_PAID_NOTE)
+
+check("I12 ARMED: the no-default scan really sees a planted lag default",
+      bool(re.search(r"lag_days\s*or\s*\d", code_only("x = lag_days or 7\n"))))
+
+check("I13 ARMED: and a planted keyword default on the reader",
+      bool(re.search(r"(FIRST_RUNG_LAG|LATER_RUNG_LAG|lag_days)\s*(=|,)\s*\d",
+                     code_only("def f(*, lag_days=7):\n    return lag_days\n"))))
 
 print("\n§H  EVERY PAGED READ GOES THROUGH THE §CORE-05 ONE HOME")
 print("-" * 98)

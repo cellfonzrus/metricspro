@@ -107,6 +107,8 @@ type Report = {
     spread_note?: string | null
     ceiling_note?: string | null
     already_due_note?: string | null
+    bill_paid_note?: string | null
+    lag_note?: string | null
     ladders_incomplete?: number
     error?: string | null
     ladders?: Array<{ component?: string | null; first_rung?: number | null; last_rung?: number | null; rate_type?: string | null; value?: number | null; day_convention?: string | null; total?: number | null; already_due_rows?: number; already_due_amount?: number; unpriced_rows?: number; out_of_span_rows?: number }>
@@ -231,6 +233,10 @@ function CashCalendarPageBody() {
     if (report?.projected && report.projected.declared === false && report.projected.note) parts.push(report.projected.note)
     if (report?.projected?.declared && report.projected.ceiling_note) parts.push(report.projected.ceiling_note)
     if (report?.projected?.declared && report.projected.spread_note) parts.push(report.projected.spread_note)
+    // WHY a trailing month arrives when it does, and whether the date can be trusted to the day.
+    // Both sentences are the server's; neither is re-spelled here (§PAYABLES-03).
+    if (report?.projected?.declared && report.projected.bill_paid_note) parts.push(report.projected.bill_paid_note)
+    if (report?.projected?.lag_note) parts.push(report.projected.lag_note)
     if (report?.projected?.ladders_incomplete) parts.push(`${report.projected.ladders_incomplete} declared rate${report.projected.ladders_incomplete === 1 ? '' : 's'} could not drive a projection because ${report.projected.ladders_incomplete === 1 ? 'it does' : 'they do'} not yet say where the ladder starts, how long it lasts or which day of the month it pays on.`)
     if (report?.span_truncated) parts.push('The date span asked for was longer than one calendar can carry and was cut short.')
     if (report?.expected_unplaced_amount) parts.push(`${money(report.expected_unplaced_amount)} of expected money could not be placed on any day (${report.expected_unplaced_rows} rows) and is reported beside the calendar rather than folded into it.`)

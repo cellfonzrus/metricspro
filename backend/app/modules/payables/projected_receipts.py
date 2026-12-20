@@ -34,6 +34,17 @@ Three placements are offered because three are defensible, and which one applies
 anniversary (the subscriber's own billing day, the default nowhere and the declaration everywhere),
 month end, or a fixed day the carrier names.
 
+AND THE OWNER HAS SINCE RULED THAT NO DAY IS DECLARED AT ALL (2026-12-19). The carrier pays a fixed
+number of days after an EVENT, not on a day of the month: rung 1 within three to ten days of the
+activation, and every later rung once the subscriber has paid that month's bill. That is why the
+measured spread looked like noise — it is one date per subscriber, anchored on that subscriber's own
+billing day, seen in aggregate. So the day convention stays (the billing day IS the anniversary) and a
+declared LAG in days carries each rung forward to when the money clears. The lag may push a rung into
+the following month and is deliberately not clamped back: a line activated on the 28th is billed on
+the 28th and paid in the next month, and pretending otherwise is the inaccuracy this report exists to
+remove. It also explains the collection gap better than anything else does — a rung waits on a
+stranger paying a bill, and the ones who stop paying produce no rung at all.
+
 A RUNG THAT HAS ALREADY FALLEN DUE IS NOT PROJECTED. The declared receipt feed MEASURES money that
 has landed; projecting the same rung on top of it would put one dollar on the calendar twice. Rungs
 at or before `as_of` are therefore held back — counted and reported, never silently dropped, because
@@ -69,6 +80,26 @@ DAY_MONTH_END = "month_end"       # the last day of the month the rung falls in
 DAY_FIXED = "fixed_day"           # a day the carrier names, clamped the same way
 DAY_CONVENTIONS = (DAY_ANNIVERSARY, DAY_MONTH_END, DAY_FIXED)
 
+#: HOW LONG AFTER THAT DAY THE MONEY ACTUALLY MOVES. OWNER RULING 2026-12-19, verbatim: *"we are
+#: not decalring a fixed day as the first commission comes within 10-3 days of the date a line is
+#: activated and the second month is paid when after the customer pays the second bill and there
+#: on."* So the carrier pays on no calendar day at all; it pays a fixed number of days after an EVENT,
+#: and the event is different for the first rung than for the ones after it:
+#:
+#:   · rung 1 is paid a few days after the ACTIVATION itself — the line is sold, the carrier checks
+#:     it, the money follows. Nothing waits on a subscriber.
+#:   · every later rung is paid after THAT MONTH'S BILL IS PAID. The bill falls on the subscriber's
+#:     own billing day, which is the activation's day-of-month, so `DAY_ANNIVERSARY` already lands on
+#:     the right day — the lag carries it forward to when the payment has cleared and settled.
+#:
+#: Two lags, because one event is the sale and the other is a stranger paying a bill, and they do not
+#: take the same number of days. Both are DECLARED; neither has a house default, because a lag is a
+#: term of this company's own contract. A ladder that declares no lag is dated on the bare convention
+#: and says so (`LAG_NOT_DECLARED_NOTE`) rather than quietly reading as "paid on the billing day".
+FIRST_RUNG_LAG = "first_rung_lag_days"
+LATER_RUNG_LAG = "later_rung_lag_days"
+LAG_FIELDS = (FIRST_RUNG_LAG, LATER_RUNG_LAG)
+
 #: HOW A RUNG IS PRICED. `pct_mrc` multiplies the line's list MRC; `flat` ignores it. These are
 #: `carrier_expected_comp`'s own spellings, dereferenced rather than re-invented.
 RATE_PCT_MRC = "pct_mrc"
@@ -96,6 +127,17 @@ CEILING_NOTE = (
     "landing at roughly 71% to 75% of the declared entitlement, mostly because many activated lines "
     "carry no trailing schedule at all. Read a projected total as a ceiling and compare it with the "
     "measured side before committing to it.")
+
+BILL_PAID_NOTE = (
+    "A trailing month is not paid on a schedule — it is paid after the subscriber pays that month's "
+    "bill. So a projected date is 'the billing day, plus the declared days it takes that payment to "
+    "clear', and a line whose subscriber stops paying simply stops producing rungs. That is the "
+    "larger part of the gap between a projected total and what arrives.")
+
+LAG_NOT_DECLARED_NOTE = (
+    "No payment lag is declared, so each rung is dated on the billing day itself. The carrier pays a "
+    "few days after the event, not on it, so these dates run early — declare the lag on Carrier "
+    "Expected Comp to place them where the money actually lands.")
 
 ALREADY_DUE_NOTE = (
     "Months that have already fallen due are not projected here — what actually arrived is on the "
@@ -133,7 +175,24 @@ def _clamped(year, month, day):
     return datetime.date(year, month, min(int(day), last))
 
 
-def rung_date(activation_date, leg_month, *, convention, fixed_day=None):
+def lag_for_rung(ladder, leg_month):
+    """The declared lag in days that applies to rung `leg_month`, or None when none is declared.
+
+    ONE home for "which of the two lags is this rung's", because the answer is not the same for every
+    rung and a caller that chose for itself would be the second opinion. Rung 1 waits on the
+    ACTIVATION; every later rung waits on a SUBSCRIBER PAYING A BILL. A ladder that starts at rung 2
+    has no rung 1, so `FIRST_RUNG_LAG` is simply unused there rather than wrong.
+    """
+    if not isinstance(ladder, dict):
+        return None
+    try:
+        n = int(leg_month)
+    except (TypeError, ValueError):
+        return None
+    return _f(ladder.get(FIRST_RUNG_LAG if n <= 1 else LATER_RUNG_LAG))
+
+
+def rung_date(activation_date, leg_month, *, convention, fixed_day=None, lag_days=None):
     """ISO date on which rung `leg_month` of a line activated on `activation_date` is expected, or
     None when any input cannot answer. PURE.
 
@@ -141,6 +200,17 @@ def rung_date(activation_date, leg_month, *, convention, fixed_day=None):
     convention. An unknown convention, a `DAY_FIXED` with no day, an unusable date and a rung below 1
     all return None rather than a guess — a projected receipt on a date nobody can justify is worse
     than no projected receipt.
+
+    `lag_days` is then ADDED as plain day arithmetic, and it is allowed to cross into the next month.
+    That is the point rather than a flaw: a line activated on the 28th has its rungs billed on the
+    28th, and a payment that takes a week to clear lands in the following month. The rung still
+    BELONGS to its own period — `period_of_leg` decides that and the lag never moves it — but the cash
+    arrives when it arrives. Clamping the lag back inside the period month would put money on a day it
+    has never been paid on, which is the whole defect this report exists to stop.
+
+    A lag of None means none is declared, and the bare convention date is returned (see
+    `LAG_NOT_DECLARED_NOTE`). A negative lag is refused rather than used to date a rung BEFORE the
+    event it waits on.
     """
     act = _date(activation_date)
     if act is None:
@@ -150,15 +220,22 @@ def rung_date(activation_date, leg_month, *, convention, fixed_day=None):
         return None
     year, month = int(period[:4]), int(period[5:7])
     if convention == DAY_ANNIVERSARY:
-        return _clamped(year, month, act.day).isoformat()
-    if convention == DAY_MONTH_END:
-        return _clamped(year, month, 31).isoformat()
-    if convention == DAY_FIXED:
+        base = _clamped(year, month, act.day)
+    elif convention == DAY_MONTH_END:
+        base = _clamped(year, month, 31)
+    elif convention == DAY_FIXED:
         day = _f(fixed_day)
         if day is None or day < 1:
             return None
-        return _clamped(year, month, day).isoformat()
-    return None
+        base = _clamped(year, month, day)
+    else:
+        return None
+    lag = _f(lag_days)
+    if lag is None:
+        return base.isoformat()
+    if lag < 0:
+        return None
+    return (base + datetime.timedelta(days=int(lag))).isoformat()
 
 
 def list_mrc(raw, *, basis, gross_up=None):
@@ -228,7 +305,8 @@ def ladder_is_declared(ladder):
     return 1 <= first <= last
 
 
-def ladder_from_declaration(resolved, *, first_rung, day_convention, fixed_day=None):
+def ladder_from_declaration(resolved, *, first_rung, day_convention, fixed_day=None,
+                            first_rung_lag_days=None, later_rung_lag_days=None):
     """A ladder dict from a `carrier_expected_comp` resolution, or None when it declares too little.
 
     `duration_months` is the LAST rung — §COMMCALC-130 recorded that column as declared and read by
@@ -246,7 +324,8 @@ def ladder_from_declaration(resolved, *, first_rung, day_convention, fixed_day=N
         return None
     lad = {"first_rung": first_rung, "last_rung": last,
            "rate_type": getattr(resolved, "rate_type", None), "value": value,
-           "day_convention": day_convention, "fixed_day": fixed_day}
+           "day_convention": day_convention, "fixed_day": fixed_day,
+           FIRST_RUNG_LAG: _f(first_rung_lag_days), LATER_RUNG_LAG: _f(later_rung_lag_days)}
     return lad if ladder_is_declared(lad) else None
 
 
@@ -268,7 +347,9 @@ def project(activations, *, ladder, start, end, as_of=None):
             "out_of_span_rows": 0, "out_of_span_amount": 0.0,
             "undated_rows": 0, "unpriced_rows": 0,
             "first_rung": None, "last_rung": None,
-            "note": NOT_DECLARED_NOTE, "spread_note": SPREAD_NOTE}
+            "first_rung_lag_days": None, "later_rung_lag_days": None,
+            "note": NOT_DECLARED_NOTE, "spread_note": SPREAD_NOTE,
+            "bill_paid_note": BILL_PAID_NOTE, "lag_note": None}
     if not ladder_is_declared(ladder):
         return base
 
@@ -296,7 +377,8 @@ def project(activations, *, ladder, start, end, as_of=None):
             continue
         amount = round(per_rung * count, 2)
         for n in range(first, last + 1):
-            iso = rung_date(act, n, convention=convention, fixed_day=fixed_day)
+            iso = rung_date(act, n, convention=convention, fixed_day=fixed_day,
+                            lag_days=lag_for_rung(ladder, n))
             if iso is None:
                 undated_n += count
                 continue
@@ -319,7 +401,16 @@ def project(activations, *, ladder, start, end, as_of=None):
             "out_of_span_rows": outside_n, "out_of_span_amount": round(outside_amt, 2),
             "undated_rows": undated_n, "unpriced_rows": unpriced_n,
             "first_rung": first, "last_rung": last,
-            "note": None, "spread_note": SPREAD_NOTE}
+            "first_rung_lag_days": _f(ladder.get(FIRST_RUNG_LAG)),
+            "later_rung_lag_days": _f(ladder.get(LATER_RUNG_LAG)),
+            "note": None, "spread_note": SPREAD_NOTE,
+            "bill_paid_note": BILL_PAID_NOTE,
+            # The lag that MATTERS is the one for the rungs this ladder actually has: a ladder
+            # starting at rung 2 is fully dated without a first-rung lag, and nagging about a lag it
+            # never uses would train the reader to ignore the notice.
+            "lag_note": None if all(
+                lag_for_rung(ladder, n) is not None for n in range(first, last + 1)
+            ) else LAG_NOT_DECLARED_NOTE}
 
 
 def by_day(projection):

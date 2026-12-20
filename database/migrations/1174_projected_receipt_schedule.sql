@@ -30,7 +30,9 @@
 --     drop column if exists first_month,
 --     drop column if exists payout_day_convention,
 --     drop column if exists payout_fixed_day,
---     drop column if exists mrc_gross_up;
+--     drop column if exists mrc_gross_up,
+--     drop column if exists first_rung_lag_days,
+--     drop column if exists later_rung_lag_days;
 --   (The seeded rows at the foot of this file are deleted by the second REVERT note beside them.)
 
 begin;
@@ -56,7 +58,24 @@ alter table commcalc.carrier_expected_comp
   -- taken its own cut. Applying a list rate to a net figure is wrong by exactly that cut, in silence.
   -- 0.915 means "the column holds 91.5% of list". NULL with a net-basis feed means the rate CANNOT be
   -- applied and the surface says so, rather than quietly under-projecting.
-  add column if not exists mrc_gross_up numeric;
+  add column if not exists mrc_gross_up numeric,
+  -- HOW MANY DAYS AFTER THE EVENT the money actually moves. OWNER RULING 2026-12-19: the carrier
+  -- declares no payout day at all. It pays a fixed number of days after an EVENT, and the event is
+  -- not the same for the first rung as for the ones after it:
+  --   · rung 1 lands three to ten days after the ACTIVATION — the line is sold, checked, and paid.
+  --   · every later rung lands only after THAT MONTH'S BILL IS PAID by the subscriber. The bill falls
+  --     on the subscriber's own billing day, which is the activation's day-of-month, so the
+  --     'anniversary' convention above already lands on the right day and this lag carries it forward
+  --     to when the payment has cleared and settled.
+  -- This is why the measured spread looked like noise: it is one date per subscriber, anchored on
+  -- that subscriber's own billing day, seen in aggregate. Two columns because one event is a sale and
+  -- the other is a stranger paying a bill, and they do not take the same number of days. The reader
+  -- adds the lag as plain day arithmetic and lets it cross into the next month on purpose — a line
+  -- activated on the 28th is billed on the 28th and paid in the following month.
+  -- NULL = not declared; the rung is then dated on the bare billing day and the report says the date
+  -- runs early, rather than silently reading as "paid on the billing day".
+  add column if not exists first_rung_lag_days integer,
+  add column if not exists later_rung_lag_days integer;
 
 -- The conventions are a closed set, so a typo is refused at the door rather than read as "no
 -- convention" months later by a report nobody is watching.
@@ -74,6 +93,10 @@ begin
       check ((first_month is null or first_month >= 1)
              and (payout_fixed_day is null or payout_fixed_day between 1 and 31)
              and (mrc_gross_up is null or (mrc_gross_up > 0 and mrc_gross_up <= 1))
+             -- A negative lag would date a rung BEFORE the event it waits on. Refused here as well
+             -- as in the reader, because a stored impossibility outlives whoever typed it.
+             and (first_rung_lag_days is null or first_rung_lag_days between 0 and 365)
+             and (later_rung_lag_days is null or later_rung_lag_days between 0 and 365)
              and (first_month is null or duration_months is null or duration_months >= first_month));
   end if;
 end $$;
@@ -84,6 +107,10 @@ comment on column commcalc.carrier_expected_comp.payout_day_convention is
   'anniversary | month_end | fixed_day — which day of its month a rung is expected on. A convention, not a date the carrier stated.';
 comment on column commcalc.carrier_expected_comp.mrc_gross_up is
   'Share of the subscriber list price that the feed MRC column holds (e.g. 0.915). NULL = the column is already list price.';
+comment on column commcalc.carrier_expected_comp.first_rung_lag_days is
+  'Days after the ACTIVATION that rung 1 is paid (owner 2026-12-19: three to ten). NULL = not declared; rung 1 is dated on the activation day and reads early.';
+comment on column commcalc.carrier_expected_comp.later_rung_lag_days is
+  'Days after the subscriber pays that month''s bill that a later rung is paid. The bill falls on the activation day-of-month. NULL = not declared; the rung is dated on the billing day and reads early.';
 
 -- A migration grants what it creates. Nothing is created here, but the grant is restated so a
 -- hand-run of this file on a database whose grant was lost still leaves the backend able to read it.
@@ -110,9 +137,26 @@ commit;
 --
 --   insert into commcalc.carrier_expected_comp
 --     (org_id, carrier_id, product_key, component_key, plan_category, rate_type, value,
---      first_month, duration_months, payout_day_convention, mrc_gross_up, effective_date, notes)
+--      first_month, duration_months, payout_day_convention, mrc_gross_up,
+--      first_rung_lag_days, later_rung_lag_days, effective_date, notes)
 --   values
 --     ('<org-uuid>', '<carrier-uuid>', null, '<the statement word for trailing residual>', null,
---      'pct_mrc', 0.75, 2, 6, 'anniversary', 0.915, '<first activation date this applies from>',
+--      'pct_mrc', 0.75, 2, 6, 'anniversary', 0.915,
+--      <days after activation that rung 1 pays>, <days after the bill is paid that a later rung pays>,
+--      '<first activation date this applies from>',
 --      'OWNER DIRECTIVE 2026-12-09: months 2-6 at 75% of the plan monthly price. mrc_gross_up 0.915 '
---      'because the statement column states the price net of the carrier bill-payment commission.');
+--      'because the statement column states the price net of the carrier bill-payment commission. '
+--      'OWNER RULING 2026-12-19: no payout day — paid a fixed number of days after an event.');
+--
+-- TWO NUMBERS ARE STILL THE OWNER'S TO FILL, AND NEITHER IS GUESSED HERE.
+--   · `first_rung_lag_days`. The owner stated a RANGE, three to ten days, and a projection prints one
+--     day. For a payables calendar the LATER end is the safe one: placing income earlier than it
+--     arrives overstates a day's net and can make a day look able to cover an invoice it cannot.
+--     Ten is therefore the suggested value, and three is the optimistic one.
+--   · `later_rung_lag_days`. This is "how long after the subscriber pays the bill does the carrier
+--     settle it", and the feeds here cannot answer it: a payment row and an activation row carry
+--     disjoint order-number spaces (index §4a.2), so no rung can be chained to the line that earned
+--     it. This ladder's rungs start at 2, so the report is UNDATED until this is declared — it will
+--     fall back to the bare billing day and say the dates read early.
+--   Leaving a NULL is a safe state, not a broken one: the column means "not declared" and the report
+--   says so in words instead of printing a date nobody can justify.

@@ -256,3 +256,139 @@ class TheMrcBasisIsConvertedInOnePlace(unittest.TestCase):
         self.assertEqual(reg.mrc_column(reg.MA_COMMISSION), ("mrc_net_discount", reg.MRC_BASIS_NET))
         self.assertFalse(reg.declares_mrc_column(reg.MA_DAILY_TX))
         self.assertTrue(reg.MRC_NET_BASIS_NOTE)
+
+
+# ═════════════════════════════════════════════════════════════════════════════════════════════════
+# OWNER RULING 2026-12-19: THERE IS NO PAYOUT DAY — THE CARRIER PAYS N DAYS AFTER AN EVENT
+#
+# Verbatim: *"we are not decalring a fixed day as the first commission comes within 10-3 days of the
+# date a line is activated and the second month is paid when after the customer pays the second bill
+# and there on."*
+#
+# So rung 1 waits on the ACTIVATION and every later rung waits on a SUBSCRIBER PAYING A BILL. Two
+# lags, both declared, neither defaulted. These tests were written before the lag existed and were
+# red on the first run.
+# ═════════════════════════════════════════════════════════════════════════════════════════════════
+class ALagIsCountedFromTheEventNotFromACalendarDay(unittest.TestCase):
+
+    def _ladder(self, **kw):
+        lad = {"first_rung": 1, "last_rung": 3, "rate_type": pr.RATE_FLAT, "value": 10.0,
+               "day_convention": pr.DAY_ANNIVERSARY}
+        lad.update(kw)
+        return lad
+
+    def test_rung_one_is_dated_the_declared_days_after_the_activation_itself(self):
+        # A line activated 15 Nov, rung 1 paid ten days later, is 25 Nov. Not the 15th.
+        self.assertEqual(
+            pr.rung_date("2026-11-15", 1, convention=pr.DAY_ANNIVERSARY, lag_days=10),
+            "2026-11-25")
+
+    def test_the_owners_near_end_of_the_range_is_the_same_arithmetic(self):
+        self.assertEqual(
+            pr.rung_date("2026-11-15", 1, convention=pr.DAY_ANNIVERSARY, lag_days=3),
+            "2026-11-18")
+
+    def test_a_later_rung_is_dated_from_its_own_billing_day(self):
+        # Rung 2 bills on 15 Dec; declared seven days to clear puts the money on 22 Dec.
+        self.assertEqual(
+            pr.rung_date("2026-11-15", 2, convention=pr.DAY_ANNIVERSARY, lag_days=7),
+            "2026-12-22")
+
+    def test_a_lag_may_cross_into_the_next_month_and_is_NOT_clamped_back(self):
+        # THE POINT, not a flaw. A line activated on the 28th is billed on the 28th; a payment that
+        # takes a week to clear lands in the FOLLOWING month. Clamping it back to the 31st would put
+        # money on a day it has never been paid on.
+        self.assertEqual(
+            pr.rung_date("2026-11-28", 1, convention=pr.DAY_ANNIVERSARY, lag_days=7),
+            "2026-12-05")
+
+    def test_it_crosses_a_year_end_correctly_too(self):
+        self.assertEqual(
+            pr.rung_date("2026-12-28", 1, convention=pr.DAY_ANNIVERSARY, lag_days=10),
+            "2027-01-07")
+
+    def test_the_rung_still_belongs_to_its_own_period_when_the_cash_lands_later(self):
+        # The lag moves the CASH, never the rung. Rung 2 of a 28 Nov line is December's rung whether
+        # its money arrives on 28 Dec or 4 Jan, and `period_of_leg` is the only thing that decides.
+        self.assertEqual(cl.period_of_leg("2026-11-28", 2), "2026-12")
+        self.assertEqual(
+            pr.rung_date("2026-11-28", 2, convention=pr.DAY_ANNIVERSARY, lag_days=7),
+            "2027-01-04")
+
+    def test_no_lag_declared_means_the_bare_convention_date(self):
+        self.assertEqual(
+            pr.rung_date("2026-11-15", 2, convention=pr.DAY_ANNIVERSARY, lag_days=None),
+            "2026-12-15")
+
+    def test_a_negative_lag_is_refused_rather_than_dating_a_rung_before_its_event(self):
+        self.assertIsNone(
+            pr.rung_date("2026-11-15", 1, convention=pr.DAY_ANNIVERSARY, lag_days=-5))
+
+    def test_a_zero_lag_is_a_declaration_and_is_honoured(self):
+        # Zero is "paid on the day", which is a real answer and must not read as "not declared".
+        self.assertEqual(
+            pr.rung_date("2026-11-15", 1, convention=pr.DAY_ANNIVERSARY, lag_days=0),
+            "2026-11-15")
+
+    def test_the_lag_applies_to_month_end_and_fixed_day_alike(self):
+        self.assertEqual(
+            pr.rung_date("2026-11-15", 1, convention=pr.DAY_MONTH_END, lag_days=3), "2026-12-03")
+        self.assertEqual(
+            pr.rung_date("2026-11-15", 1, convention=pr.DAY_FIXED, fixed_day=10, lag_days=5),
+            "2026-11-15")
+
+    # ── which of the two lags applies is ONE home ────────────────────────────────────────────────
+    def test_rung_one_takes_the_first_rung_lag(self):
+        lad = self._ladder(**{pr.FIRST_RUNG_LAG: 10, pr.LATER_RUNG_LAG: 7})
+        self.assertEqual(pr.lag_for_rung(lad, 1), 10.0)
+
+    def test_every_later_rung_takes_the_later_lag(self):
+        lad = self._ladder(**{pr.FIRST_RUNG_LAG: 10, pr.LATER_RUNG_LAG: 7})
+        for n in (2, 3, 6, 12):
+            self.assertEqual(pr.lag_for_rung(lad, n), 7.0, f"rung {n}")
+
+    def test_a_ladder_that_declares_neither_lag_answers_none_for_every_rung(self):
+        lad = self._ladder()
+        self.assertIsNone(pr.lag_for_rung(lad, 1))
+        self.assertIsNone(pr.lag_for_rung(lad, 3))
+
+    def test_lag_for_rung_never_raises_on_junk(self):
+        self.assertIsNone(pr.lag_for_rung(None, 1))
+        self.assertIsNone(pr.lag_for_rung({}, "not a rung"))
+
+    # ── and the projection uses it, end to end ───────────────────────────────────────────────────
+    def test_the_projection_dates_each_rung_with_its_OWN_lag(self):
+        got = pr.project([{"date": "2026-11-15", "mrc": 40.0, "count": 1}],
+                         ladder=self._ladder(**{pr.FIRST_RUNG_LAG: 10, pr.LATER_RUNG_LAG: 7}),
+                         start="2026-11-01", end="2027-03-31")
+        self.assertEqual([(r["rung"], r["date"]) for r in got["rows"]],
+                         [(1, "2026-11-25"), (2, "2026-12-22"), (3, "2027-01-22")])
+
+    def test_the_projection_reports_the_lags_it_used(self):
+        got = pr.project([{"date": "2026-11-15", "mrc": 40.0, "count": 1}],
+                         ladder=self._ladder(**{pr.FIRST_RUNG_LAG: 10, pr.LATER_RUNG_LAG: 7}),
+                         start="2026-11-01", end="2027-03-31")
+        self.assertEqual(got["first_rung_lag_days"], 10.0)
+        self.assertEqual(got["later_rung_lag_days"], 7.0)
+        self.assertIsNone(got["lag_note"], "every rung is dated, so there is nothing to warn about")
+
+    def test_an_undeclared_lag_is_SAID_not_silently_treated_as_zero(self):
+        got = pr.project([{"date": "2026-11-15", "mrc": 40.0, "count": 1}],
+                         ladder=self._ladder(), start="2026-11-01", end="2027-03-31")
+        self.assertEqual(got["lag_note"], pr.LAG_NOT_DECLARED_NOTE)
+        self.assertTrue(got["declared"], "an undeclared lag does not make the ladder undeclared")
+
+    def test_a_ladder_starting_at_rung_two_is_not_nagged_about_a_first_rung_lag_it_never_uses(self):
+        lad = self._ladder(first_rung=2, last_rung=6, **{pr.LATER_RUNG_LAG: 7})
+        got = pr.project([{"date": "2026-11-15", "mrc": 40.0, "count": 1}],
+                         ladder=lad, start="2026-11-01", end="2027-12-31")
+        self.assertIsNone(got["lag_note"])
+
+    def test_the_bill_payment_mechanism_travels_with_every_answer(self):
+        # The reason a trailing total is a ceiling is ON the answer, not in a comment: a rung waits on
+        # a stranger paying a bill, and the ones who stop paying produce no rung at all.
+        declared = pr.project([{"date": "2026-11-15", "mrc": 40.0, "count": 1}],
+                              ladder=self._ladder(), start="2026-11-01", end="2027-03-31")
+        undeclared = pr.project([], ladder={}, start="2026-11-01", end="2027-03-31")
+        for got in (declared, undeclared):
+            self.assertEqual(got["bill_paid_note"], pr.BILL_PAID_NOTE)

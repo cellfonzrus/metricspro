@@ -52040,6 +52040,50 @@ Read-only against production, 23,925 rung-bearing payment rows on the one tenant
   cohort work). Rung 1 is the activation month ITSELF, which is why the inverse takes `n-1` and not
   `n`: one rung of drift is a whole month of money on the wrong side of a date range.
 
+### §PAYABLES-04.2b ★ THE SPREAD IS NOT NOISE — THE OWNER NAMED THE MECHANISM (ruling 2026-12-19) ★
+
+OWNER RULING, verbatim: *"we are not decalring a fixed day as the first commission comes within 10-3
+days of the date a line is activated and the second month is paid when after the customer pays the
+second bill and there on."*
+
+**This explains §PAYABLES-04.2's own measurement rather than contradicting it.** There is no payout
+day because the carrier pays a fixed number of days after an **EVENT**, and the event is different for
+the first rung than for the ones after it:
+
+- **Rung 1 lands three to ten days after the ACTIVATION.** The line is sold, the carrier checks it,
+  the money follows. Nothing waits on a subscriber.
+- **Every later rung lands once the subscriber has paid THAT MONTH'S BILL.** The bill falls on the
+  subscriber's own billing day, which is the activation's day-of-month.
+
+So the spread across all 31 days is **one date per subscriber, anchored on that subscriber's own
+billing day, seen in aggregate**. The `anniversary` convention was already landing on the right day;
+what was missing was the days it takes the money to clear.
+
+**Tested against the feed, and the result is partly confirming and partly not.** Activations are
+near-uniform across the month (2.50% to 4.57% per day, mean 3.2%). Rung payments are NOT uniform:
+day 2 carries 8.75% of all rung rows and recurs every month (196 / 567 / 239 / 226 / 242 rows,
+Aug–Dec), the first third of the month is elevated, and days 30 and 31 are nearly empty (0.96% and
+0.26%). One-off spikes exist too (Sep day 2 at 567, Nov day 17 at 501). All 22,563 rows are the one
+`order_type` `PostPaid Additional Spiff`, average day 13.8, so this is not a retroactive bucket mixed
+in. **So the per-subscriber billing anchor is the right model and something else also batches** —
+whatever it is cannot be chained to a line from these feeds, because a payment row and an activation
+row carry disjoint order-number spaces (§4a.2). Reported, not modelled.
+
+**Shape:** two declared columns, `first_rung_lag_days` and `later_rung_lag_days`, read by
+`projected_receipts.lag_for_rung` (ONE home for "which of the two lags is this rung's" — rung 1 takes
+the activation lag, every later rung the bill-payment lag) and added by `rung_date` as plain day
+arithmetic. **The lag is deliberately NOT clamped back inside the period month**: a line activated on
+the 28th is billed on the 28th and paid in the following month, and clamping would place money on a
+day it has never been paid on. The rung still BELONGS to its own period — `period_of_leg` decides
+that and the lag never moves it — while the cash lands when it lands. A negative lag is refused in
+both the reader and the migration's CHECK. An undeclared lag is a **sentence**
+(`LAG_NOT_DECLARED_NOTE`), never a silent zero, and the notice stays silent for a ladder whose own
+rungs are all dated, so a rung-2 ladder is not nagged about a first-rung lag it never uses.
+
+**And it answers the collection gap better than anything else does.** A trailing rung waits on a
+stranger paying a bill, so the subscribers who stop paying produce no rung at all. `BILL_PAID_NOTE`
+carries that onto every answer, declared or not, beside `CEILING_NOTE`'s measured 71–75%.
+
 ### §PAYABLES-04.3 FOUR FACTS MUST BE DECLARED BEFORE ANYTHING IS DRAWN
 
 Every figure here is about money that has not arrived, so there is nothing to tie it out against.
@@ -52136,6 +52180,13 @@ what it is.
    Migration 1174 ships the columns and seeds NOTHING: one tenant's contract written into a file is
    the per-tenant behaviour RULE TWO forbids, and the one place this repository already seeded prose
    about config went stale in silence. The statement to run is commented at the foot of 1174.
+1b. **Two lag numbers are the owner's to fill and neither is guessed.** `first_rung_lag_days` is a
+   RANGE in his words (three to ten days) and a projection prints one day; the LATER end is the safe
+   one for a payables calendar, because placing income earlier than it arrives overstates a day's net.
+   `later_rung_lag_days` — how long after a subscriber pays before the carrier settles it — **cannot
+   be measured from any feed here** (disjoint order-number spaces again), so it is asked for rather
+   than inferred. Both NULL is a safe state: the rung is dated on the bare billing day and the report
+   says the dates read early.
 2. **The twelve declarations on the measured side still date incoming money by the ACTIVATION day**
    (`net_days_after_period_end`, lag 0 over `tx_date`), so the measured inbound restates the sheet
    rather than saying when the money moved. They should become the wallet feed under

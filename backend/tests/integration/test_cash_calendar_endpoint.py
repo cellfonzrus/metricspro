@@ -20,7 +20,12 @@ homes and a fake PostgREST directly, so it cannot see the four things only the W
 THE FOUR TENANTS ARE THE REAL FOUR (production org ids, read 2026-11-09), because "works for every
 tenant" is a claim about these orgs and not about two placeholders.
 """
+import calendar
+import datetime
+
 import pytest
+
+from app.modules.commcalc import commission_legs as cl
 
 ORG_HOUSE = "00000000-0000-0000-0000-000000000001"     # Cellfonz R Us
 ORG_LUXE = "854f6d7b-6590-4e4d-88ab-646f560d4f4c"      # Luxelink Wireless LLC
@@ -114,13 +119,19 @@ def wired(monkeypatch, fake_supabase, app_module, api_client):
          "component_key": "trailing residual", "plan_category": None, "rate_type": "pct_mrc",
          "value": 0.75, "first_month": 2, "duration_months": 6,
          "payout_day_convention": "anniversary", "payout_fixed_day": None, "mrc_gross_up": 0.915,
+         # OWNER RULING 2026-12-19: no payout day. Rung 1 lands a few days after the ACTIVATION;
+         # every later rung lands once the subscriber has paid that month's bill. This ladder starts
+         # at rung 2, so only the later lag is ever read — the first is seeded anyway so a test can
+         # prove it is NOT applied to a rung it does not govern.
+         "first_rung_lag_days": 10, "later_rung_lag_days": 7,
          "effective_date": "2026-01-01", "notes": "OWNER DIRECTIVE 2026-12-09"},
         # A rate that says WHAT but not WHEN. It must be counted as incomplete and must not be
         # completed with an assumption — absence is never a declaration.
         {"id": "ec-2", "org_id": ORG_HOUSE, "carrier_id": None, "product_key": None,
          "component_key": "activation", "plan_category": None, "rate_type": "flat", "value": 25.0,
          "first_month": None, "duration_months": None, "payout_day_convention": None,
-         "payout_fixed_day": None, "mrc_gross_up": None, "effective_date": "2026-01-01",
+         "payout_fixed_day": None, "mrc_gross_up": None,
+         "first_rung_lag_days": None, "later_rung_lag_days": None, "effective_date": "2026-01-01",
          "notes": None},
     ])
     # THE OWED SIDE — the per-IMEI payable ledger the SHARED read answers off.
@@ -570,3 +581,73 @@ def test_the_inbound_total_is_the_same_on_every_read(wired, api_client):
         seen = {tuple(api_client.get(_q(org)).json()[k]
                       for k in ("total_in", "total_out", "total_net")) for _ in range(4)}
         assert len(seen) == 1, f"{org} returned {len(seen)} different totals from one window"
+
+
+# ═════════════════════════════════════════════════════════════════════════════════════════════════
+# §PAYABLES-04.8 — OWNER RULING 2026-12-19: THE CARRIER PAYS N DAYS AFTER AN EVENT, NOT ON A DAY
+#
+# *"we are not decalring a fixed day as the first commission comes within 10-3 days of the date a line
+# is activated and the second month is paid when after the customer pays the second bill and there
+# on."* The seeded LuxeLink ladder declares both lags; the house rate declares neither and is
+# incomplete for other reasons besides. These assert the lag END TO END, through the real endpoint.
+# ═════════════════════════════════════════════════════════════════════════════════════════════════
+def test_a_projected_rung_lands_the_declared_days_after_its_billing_day(wired, api_client):
+    """The seeded ladder is rungs 2-6, anniversary, later lag 7 days. An activation on the 14th is
+    therefore billed on the 14th and paid on the 21st — the 21st is the assertion, because the 14th
+    would mean the lag never reached the arithmetic."""
+    out = api_client.get(_pq(ORG_LUXE)).json()
+    assert out["declared"] is True
+    rows = out["rows"]
+    assert rows, "no projected rows to check"
+    acts = {r["activation_date"] for r in rows}
+    assert acts, "a projected row must name the activation it came from"
+    for r in rows:
+        billing_day = int(r["activation_date"][8:10])
+        landed = datetime.date.fromisoformat(r["date"])
+        # The lag may carry the money into the next month, so the day-of-month is not billing_day + 7
+        # in general. What IS invariant is the gap from the rung's own billing day.
+        period = cl.period_of_leg(r["activation_date"], r["rung"])
+        billed = datetime.date(int(period[:4]), int(period[5:7]),
+                              min(billing_day, calendar.monthrange(int(period[:4]),
+                                                                   int(period[5:7]))[1]))
+        assert (landed - billed).days == 7, (
+            f"rung {r['rung']} of {r['activation_date']} billed {billed} landed {landed}")
+
+
+def test_the_endpoint_reports_the_lags_it_used_and_does_not_nag_about_one_it_never_needed(
+        wired, api_client):
+    out = api_client.get(_pq(ORG_LUXE)).json()
+    lad = out["ladders"][0]
+    assert lad["later_rung_lag_days"] == 7.0
+    # The ladder starts at rung 2, so it has no rung 1 and the first-rung lag governs nothing here.
+    # The notice must stay silent rather than training the reader to ignore it.
+    assert lad["lag_note"] is None
+    assert out["lag_note"] is None
+
+
+def test_the_bill_payment_mechanism_is_on_the_payload_so_the_screen_need_not_invent_it(
+        wired, api_client):
+    out = api_client.get(_pq(ORG_LUXE)).json()
+    assert out["bill_paid_note"], "why a trailing month arrives when it does belongs on the answer"
+    assert "bill" in out["bill_paid_note"].lower()
+
+
+def test_a_lag_crossing_a_month_boundary_is_placed_in_the_month_it_actually_LANDS_in(
+        wired, api_client):
+    """The calendar is a cash calendar, so a rung billed on the 28th and paid a week later belongs on
+    the following month's grid. Asserted against the day grid, not just the rows, because the grid is
+    what a reader nets an invoice against."""
+    out = api_client.get(_pq(ORG_LUXE)).json()
+    by_date = {d["date"]: d for d in out["days"]}
+    for r in out["rows"]:
+        assert r["date"] in by_date, "every projected row must appear on the day it lands on"
+    assert round(sum(d["projected_in"] for d in out["days"]), 2) == out["total"]
+
+
+def test_a_tenant_with_no_declared_ladder_still_gets_no_lag_sentence_instead_of_a_date(
+        wired, api_client):
+    for org in (ORG_HOUSE, ORG_VZONE, ORG_NYL):
+        out = api_client.get(_pq(org)).json()
+        assert out["declared"] is False
+        assert out["total"] is None
+        assert out["note"], "an undeclared tenant is told so in words"
