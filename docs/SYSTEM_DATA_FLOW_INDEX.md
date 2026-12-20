@@ -71591,6 +71591,30 @@ have seen these eleven 500s either. They are uuids now.
 Disarm-verified FOUR ways: un-wiring remediation reds §D2 + §E3; giving `detail` a default reds §G2;
 the sweep forgetting the raiser reds six §F2 counts; asking the shape before the authority reds §G13.
 
+### CORE-105.6c ★ AN ABSENCE LOCK ASKED OF THE TEXT WENT VACUOUS — CI CAUGHT IT ★
+
+§E1 ("no module holds a private copy of the cast"), §E2 ("…and none matches on the store's error
+text") and §G11 ("…and none casts a uuid itself") are ABSENCE claims, so they must read CODE and not
+prose: commcalc's router carries `invalid input syntax for type uuid: "web"` in a **comment**
+explaining a 2026 defect, and keeping that comment is the point.
+
+The first draft stripped comments by TOKENISING, which §CORE-32's own lock refused — PEP 701 made a
+`tokenize.STRING` walk blind to f-strings, and that lock named this file. The second draft fell back
+to `harnesslib.py_code_only`, the right home for *the code of a Python source*, and **passed CI while
+measuring 1,450,631 of commcalc's 3,569,197 characters deleted — 40% of the file.** With 2,598
+`"""` occurrences across 50k lines the triple-quote pairs misalign, so all three claims were being
+asked of a file whose code had largely been thrown away. A planted second copy did not go red.
+
+**An absence claim is asked of the TREE.** `defines()` and `calls_attr()` walk the AST, and the one
+text question left — does a string literal carry the store's error sentence — goes through
+`harnesslib.py_string_parts`, which is AST-based, f-string-aware and leaves docstrings out; comments
+are invisible to a tree, which is exactly the property the lock needed. All three plants now red.
+
+Two harnesses also minted ids their columns cannot hold and were refused by the new raiser —
+`harness_approvals_engine`'s double keyed rows `approval_request-1`, `harness_any_columns` used
+`src-1`. §CORE-71.5b for the third time in one change: **a fixture that cannot occur in production
+hides the class of defect that can.** Both mint uuids now.
+
 ### CORE-105.7 ★ NO LOCKOUT ★ — proved by what the store was asked
 
 A shape refusal and a real miss answer **identically**, which is the design — so a status code cannot

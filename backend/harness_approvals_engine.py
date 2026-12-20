@@ -15,6 +15,7 @@ engine against an in-memory fake Supabase client, proving:
 Run: `python3 harness_approvals_engine.py` from backend/.
 """
 import sys
+import uuid
 
 sys.path.insert(0, ".")
 
@@ -72,7 +73,11 @@ class FakeQuery:
             out = []
             for p in payload:
                 r = dict(p)
-                r.setdefault("id", f"{self.key[1]}-{len(rows) + len(out) + 1}")
+                # A FIXTURE MAY NOT MINT AN ID THE DATABASE CANNOT HOLD (§CORE-71.5b): approval_request.id
+                # is a uuid column, so a readable-but-unstorable key ("approval_request-1") would hide
+                # the very class §CORE-105 refuses. Deterministic, and a uuid.
+                r.setdefault("id", str(uuid.uuid5(uuid.NAMESPACE_URL,
+                                                  f"{self.key[1]}-{len(rows) + len(out) + 1}")))
                 out.append(r)
             rows.extend(out)
             return Result(out)

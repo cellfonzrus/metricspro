@@ -407,17 +407,21 @@ def run():
         check("D10 commission_ledger_provenance: ready=False without `origin`, ready=True with it — the read never fails on the other column",
               prov["ready"] is False and prov_full["ready"] is True, (prov.get("ready"), prov_full.get("ready")))
 
-        ds = [{"org_id": ORG, "id": "src-1", "label": "portal", "processor": "x", "last_pull_diag": {"seen": 3}, "last_pull_at": "2026-09-01",
+        # §CORE-71.5b: data_source.id is a uuid column, so the fixture spells a uuid — an unstorable
+        # key would be refused by the shape gate and D12 would pass for the wrong reason.
+        SRC_ID = "5c111111-0000-4000-8000-000000000001"
+        SRC_ABSENT = "5c111111-0000-4000-8000-0000000009ff"
+        ds = [{"org_id": ORG, "id": SRC_ID, "label": "portal", "processor": "x", "last_pull_diag": {"seen": 3}, "last_pull_at": "2026-09-01",
                "last_status": "ok", "last_run_at": "2026-09-01", "last_attempt_at": "2026-09-01", "auth_status": "ok", "credentials": "SECRET"}]
         R.sb = lambda: Client({**tables(), "data_source": ds})
-        dg = R.data_source_pull_diagnostic("src-1", org_id=ORG)
+        dg = R.data_source_pull_diagnostic(SRC_ID, org_id=ORG)
         R.sb = lambda: Client({**tables(), "data_source": ds}, missing={"data_source": {"last_pull_diag", "last_pull_at"}})
-        dg_pre = R.data_source_pull_diagnostic("src-1", org_id=ORG)
+        dg_pre = R.data_source_pull_diagnostic(SRC_ID, org_id=ORG)
         check("D11 data_source_pull_diagnostic: the diagnostic when mig 242 is applied; pre-242 ready=False with the note and the projected row — the credentials never enter the payload",
               dg.get("ready") is not False and dg_pre["ready"] is False and "242" in dg_pre["note"] and dg_pre["row"]["label"] == "portal"
               and "credentials" not in dg_pre["row"] and "credentials" not in str(dg), (dg.get("ready"), dg_pre.get("ready")))
         try:
-            R.data_source_pull_diagnostic("src-nope", org_id=ORG)
+            R.data_source_pull_diagnostic(SRC_ABSENT, org_id=ORG)
             check("D12 …an unknown source is still 404", False)
         except HTTPException as e:
             check("D12 …an unknown source is still 404", e.status_code == 404)

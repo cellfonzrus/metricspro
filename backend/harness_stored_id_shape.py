@@ -29,6 +29,7 @@ import glob
 import os
 import re
 import sys
+import harnesslib as hl
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -56,34 +57,49 @@ def src(rel):
         return fh.read()
 
 
-def code_only(source):
-    """`source` with COMMENTS and bare docstrings removed, for an ABSENCE claim.
+_TREES = {}
 
-    An absence lock must read CODE, never prose (absence-lock-must-read-code-not-prose). §E2 asks
-    whether a module matches on the STORE'S ERROR TEXT instead of asking the shape; commcalc's
-    router carries the sentence `invalid input syntax for type uuid: "web"` in a COMMENT explaining
-    a 2026 defect, and a raw search called that a second copy. Tokenising is the fix rather than
-    deleting the comment: the comment is the reason somebody will not reintroduce the bug.
+
+def tree_of(source):
+    """The module's AST, parsed once. An ABSENCE claim is asked of the TREE, never of the text."""
+    if id(source) not in _TREES:
+        _TREES[id(source)] = ast.parse(source)
+    return _TREES[id(source)]
+
+
+def defines(source, name):
+    """True when the module defines a function called `name` (sync or async)."""
+    return any(isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == name
+               for n in ast.walk(tree_of(source)))
+
+
+def calls_attr(source, obj, attr):
+    """True when the module CALLS `obj.attr(...)` anywhere — a cast is a call, not a word."""
+    return any(isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == attr
+               and isinstance(n.func.value, ast.Name) and n.func.value.id == obj
+               for n in ast.walk(tree_of(source)))
+
+
+def string_literals(source):
+    """Every string literal of the module, docstrings LEFT OUT and comments invisible — ONE HOME.
+
+    An absence lock must read CODE, never prose. §E2 asks whether a module matches on the STORE'S
+    error text instead of asking the shape; commcalc's router carries the sentence
+    `invalid input syntax for type uuid: "web"` in a COMMENT explaining a 2026 defect, and a raw
+    text search called that a second copy. Keeping the comment is the point — it is the reason
+    somebody will not reintroduce the bug — so the lock reads past it.
+
+    ★ A FIRST DRAFT STRIPPED COMMENTS FROM THE TEXT AND SEARCHED WHAT WAS LEFT, AND THAT IS HOW AN
+    ABSENCE LOCK GOES VACUOUS. ★ Tokenising is forbidden outright (§CORE-32: PEP 701 made a
+    `tokenize.STRING` walk blind to f-strings, and that lock caught this file). Falling back to
+    `harnesslib.py_code_only` — the right home for "the code of a Python source" — passed CI and was
+    MEASURED to delete 1,450,631 of commcalc's 3,569,197 characters, 40% of the file: with 2,598
+    `\"\"\"` occurrences in 50k lines the triple-quote pairs misalign, so §E1/§E2/§G11 were passing
+    on a file whose code had largely been thrown away. The strings of a Python source have one home
+    that is AST-based and f-string-aware, and comments are invisible to a tree — so the question is
+    asked of the tree, and the answer cannot be vacuous.
     """
-    import io
-    import tokenize
-    kept = []
-    try:
-        toks = list(tokenize.generate_tokens(io.StringIO(source).readline))
-    except Exception:
-        return source                     # unparseable: fall back to the raw text, never to silence
-    prev_meaningful = tokenize.INDENT
-    for tok in toks:
-        if tok.type == tokenize.COMMENT:
-            continue
-        if (tok.type == tokenize.STRING
-                and prev_meaningful in (tokenize.INDENT, tokenize.DEDENT, tokenize.NEWLINE,
-                                        tokenize.NL, tokenize.ENCODING)):
-            continue                      # a bare string statement is a docstring, not behaviour
-        if tok.type not in (tokenize.NL, tokenize.COMMENT):
-            prev_meaningful = tok.type
-        kept.append(tok.string)
-    return "\n".join(kept)
+    return [text for _ln, text in hl.py_string_parts(source)]
 
 
 def body_of(source, name):
@@ -241,10 +257,9 @@ for rel, source in (("chat", CHAT), ("helpdesk", HELPDESK), ("hr", HR), ("pos", 
                     ("recovery", RECOVERY), ("approvals", APPROVALS), ("asset", ASSET_PO),
                     ("commcalc", COMMCALC), ("remediation", REMEDIATION),
                     ("storevisit", STOREVISIT)):
-    code = code_only(source)
-    ok("def _is_uuid" not in code,
+    ok(not defines(source, "_is_uuid"),
        f"E1 {rel} holds no private copy of the cast")
-    ok("invalid input syntax" not in code,
+    ok(not any("invalid input syntax" in t for t in string_literals(source)),
        f"E2 {rel} does not match on the store's error text instead of asking the shape")
 
 # The reachability claim, mechanically: EVERY filter on an id column whose value is a
@@ -533,8 +548,7 @@ ok({n for n in _core_fns if not n.startswith("_")} == set(ONE_HOME_ENTRY_POINTS)
 # DEREFERENCE and is pinned in §D; what is forbidden is deciding the shape again beside it.
 for rel, source in (("approvals", APPROVALS), ("asset", ASSET_PO), ("commcalc", COMMCALC),
                     ("remediation", REMEDIATION), ("storevisit", STOREVISIT)):
-    code = code_only(source)
-    ok("uuid.UUID(" not in code,
+    ok(not calls_attr(source, "uuid", "UUID"),
        f"G11 {rel} does not cast a uuid itself to decide whether to refuse")
 
 _core_raises = [n for n in ast.walk(ast.parse(_core)) if isinstance(n, ast.Raise)]
@@ -569,9 +583,8 @@ for rel, gate, shape, fns in _AUTHORITY_BEFORE_SHAPE:
 
 ok(len(_core_raises) == 1,
    f"G12 exactly one raise in the one home — the refusal has ONE wording decision, not two "
-   f"(found {len(_core_raises)}). Counted from the AST, not from the text: `code_only` joins "
-   f"tokens, so a search for 'raise HTTPException' finds nothing in its output and would pass "
-   f"vacuously (a-lock-that-reads-prose-is-not-a-lock, in the other direction)")
+   f"(found {len(_core_raises)}). Counted from the AST, like every other absence claim here — a "
+   f"text search is what went vacuous on commcalc (see `string_literals`)")
 
 
 print(f"\n{'=' * 78}\nstored-id shape lock: {PASS} passed, {FAIL} failed")
