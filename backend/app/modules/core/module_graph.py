@@ -2314,7 +2314,13 @@ FACTS: dict[str, dict] = {
             # `_msp_leg` LEFT 2026-12-20 (§COMMCALC-138): the leg trend's inline per-store read of
             # the account→store index moved into `commcalc/ma_store_money`, which both the trend and
             # the Commission Received breakout dereference. One home, no copy.
-            'app/modules/commcalc/router.py': ('_MA_LEG_COMPONENTS', '_msp', '_msp_gp', '_msp_ma', '_msp_ov', '_rs_gp', '_rsub', 'load_store_index'),
+            # `_rs_cfg` joined 2026-12-20 (§COMMCALC-139): `_ma_spiff_cash_rows` — the ONE resolver
+            # both the breakout and the leg trend call for the month-spiff CASH rows — reads
+            # `load_ma_pnl_config` to learn WHICH FEED states a rung for this org, so a rung the
+            # carrier paid in the transaction feed is reported out of exactly one feed and never
+            # twice. Hand-added, not blessed: `--bless` reformats the whole file and strips these
+            # reasons, and the binding is the fact.
+            'app/modules/commcalc/router.py': ('_MA_LEG_COMPONENTS', '_msp', '_msp_gp', '_msp_ma', '_msp_ov', '_rs_cfg', '_rs_gp', '_rsub', 'load_store_index'),
             # §COMMCALC-138: the one master-agent per-(period, store) read binds the index itself.
             'app/modules/commcalc/ma_store_money.py': ('_msp',),
             'app/modules/commcalc/whatif.py': ('residual_subs',),
