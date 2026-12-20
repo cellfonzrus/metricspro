@@ -272,13 +272,22 @@ ACCUMULATE_SITES = {
     "label/store: the same labelled dollar, one grain finer — same rung",
     "ma/company: the MA bucket, company grain — rung merged from leg_ladder instead (B5)",
     "ma/store: the same MA bucket, one grain finer — rung merged from leg_ladder instead (B5)",
+    # ONE call site serving BOTH grains, deliberately: the company row and the per-store cell are
+    # the same loop over one target list, so a dollar cannot land in one and miss the other. Its
+    # rung is `month_leg_of`'s answer, already decided by the classifier that produced the row, and
+    # it is written to the ladder explicitly right after — so this site opts OUT of `with_ladder`
+    # for the same reason the two MA sites do (§COMMCALC-139).
+    "spiff/both grains: the month-spiff CASH rows the carrier actually pays — rung from "
+    "`ma_store_money.read_spiffs`, written to the ladder explicitly",
 }
 eq("C4a every accumulate call site is accounted for by the declared roster",
    len(CALLS), len(ACCUMULATE_SITES))
 ladderless = [c for c in CALLS if "with_ladder=False" in c]
 laddered = [c for c in CALLS if "with_ladder=False" not in c]
-check("C4 REGRESSION: both MA accumulate calls opt OUT of the ladder (B5's double count)",
-      len(ladderless) == 2 and all("None, _amt, None" in c for c in ladderless),
+check("C4 REGRESSION: every call whose rung is already decided opts OUT of the ladder (B5's double "
+      "count) — the two MA sites and, since §COMMCALC-139, the month-spiff cash site, each of which "
+      "writes the rung it was GIVEN rather than letting the accumulator derive one",
+      len(ladderless) == 3 and all("None, _amt, None" in c for c in ladderless),
       f"with_ladder=False at: {ladderless}")
 check("C4b ... and both label calls keep the ladder, so a labelled rung is never lost",
       len(laddered) == 2 and all("leg," in c for c in laddered),

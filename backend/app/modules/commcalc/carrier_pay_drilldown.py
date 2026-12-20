@@ -99,6 +99,7 @@ SOLD_FEEDS = tuple(_lineage.SALES_DISPLAY_SOURCES)
 FEEDS_BY_STREAM = {
     "comm_epay": (_lineage.PAYMENT_DETAIL, None),
     "comm_ma": (_lineage.MA_COMMISSION, None),
+    "comm_ma_tx": (_lineage.MA_DAILY_TX, "retail_cost"),
     "comp_comm": (_lineage.COMP_REPORT, None),
     "mi": (_lineage.MI_RESIDUAL, "actual_mi_payout"),
     "atu": (_lineage.MI_RESIDUAL, "actual_atu_payout"),
