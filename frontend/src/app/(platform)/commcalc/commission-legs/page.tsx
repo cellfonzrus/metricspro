@@ -70,6 +70,21 @@ type StoreAxis = {
   all_ties: boolean
   ladder_months: string[]; ladder_labels: Record<string, string>
 }
+/** What the store-axis request answers. Typed rather than `any`, because every field below is read
+ *  on screen and a silently missing one would render as a blank figure. */
+type StoreAxisPayload = {
+  periods?: string[]
+  stores?: Record<string, StoreAxis>
+  store_streams?: Record<string, Record<string, unknown>>
+  store_picks?: { picked: string[]; picked_keys: string[]; keys: string[]
+                  bound: string[]; unbound: string[]; basis: string[] }
+  partial_months?: string[]
+  unattributed_label?: string
+  store_basis?: string
+  notes?: string[]
+}
+/** One exported per-store row — the grid's own cells, keyed by the column's `field`. */
+type StoreSheetRow = Record<string, string | number | null>
 
 const LEG_LABEL: Record<string, string> = { m1: '1st Month', trailing: 'M2–M12', unsplit: 'Unsplit' }
 const LEG_TINT: Record<string, string> = { m1: '#065f46', trailing: '#1d4ed8', unsplit: '#9a3412' }
@@ -131,7 +146,7 @@ export default function CommissionLegsPage() {
   // account-grained aggregate in the database, so a store grain means paging the daily-transaction
   // rows (measured 2026-12-20: 2.3s -> 23.7s on a 12-month window for the largest tenant). Asking for
   // it as its own request keeps the figures on screen immediately and fills the grid in behind them.
-  const [sx, setSx] = useState<any>(null)
+  const [sx, setSx] = useState<StoreAxisPayload | null>(null)
   const [sxLoading, setSxLoading] = useState(true)
   const [sxGroup, setSxGroup] = useState('commission')
 
@@ -178,7 +193,7 @@ export default function CommissionLegsPage() {
     setSxLoading(true)
     try {
       setSx(await api(`/api/v1/commcalc/commission-received-breakout?${breakoutQuery(true)}`))
-    } catch (e: any) { setSx(null); setMsg(e?.message || 'Load failed') }
+    } catch (e: unknown) { setSx(null); setMsg(e instanceof Error ? e.message : 'Load failed') }
     finally { setSxLoading(false) }
   }, [breakoutQuery])
 
@@ -193,8 +208,7 @@ export default function CommissionLegsPage() {
     finally { setLoading(false) }
   }, [period, months])
 
-  useEffect(() => { loadBreakout() }, [loadBreakout])
-  useEffect(() => { loadStoreAxis() }, [loadStoreAxis])
+  useEffect(() => { loadBreakout().then(loadStoreAxis) }, [loadBreakout, loadStoreAxis])
   useEffect(() => { if (tab === 'map') load() }, [tab, load])
   useEffect(() => { api(`/api/v1/commcalc/commission-leg-config?org_id=${ORG_ID}`).then(setCfg).catch(() => setCfg(null)) }, [])
 
@@ -277,21 +291,22 @@ export default function CommissionLegsPage() {
   const axisMonths: string[] = useMemo(() => sx?.periods || periods, [sx, periods])
   const axisRungs: string[] = axis?.ladder_months || []
   const partials: string[] = useMemo(() => sx?.partial_months || [], [sx])
-  const storeStreams: Record<string, any> = useMemo(() => sx?.store_streams || {}, [sx])
+  const storeStreams = useMemo(() => sx?.store_streams || {}, [sx])
   // RULE FOUR — the per-store sheet carries exactly the columns the grid shows (WYSIWYG), including
   // the rung columns the DATA produced.
   const storeSheetCols: ExportColumn[] = [
-    { header: 'Store', field: 'store', get: (r: any) => r.store },
-    { header: 'Code', field: 'code', get: (r: any) => r.code },
-    { header: 'Market', field: 'market', get: (r: any) => r.market },
+    { header: 'Store', field: 'store', get: (r: StoreSheetRow) => r.store },
+    { header: 'Code', field: 'code', get: (r: StoreSheetRow) => r.code },
+    { header: 'Market', field: 'market', get: (r: StoreSheetRow) => r.market },
     ...axisMonths.map(p => ({ header: partials.includes(p) ? `${p} (part month)` : p,
-                             field: `p_${p}`, money: true, get: (r: any) => r[`p_${p}`] || 0 })),
+                             field: `p_${p}`, money: true,
+                             get: (r: StoreSheetRow) => r[`p_${p}`] || 0 })),
     ...axisRungs.map(k => ({ header: axis?.ladder_labels?.[k] || legHead(k), field: `r_${k}`,
-                             money: true, get: (r: any) => r[`r_${k}`] || 0 })),
-    { header: 'Total', field: 'total', money: true, get: (r: any) => r.total },
+                             money: true, get: (r: StoreSheetRow) => r[`r_${k}`] || 0 })),
+    { header: 'Total', field: 'total', money: true, get: (r: StoreSheetRow) => r.total },
     { header: 'Change (first → last complete month)', field: 'delta', money: true,
-      get: (r: any) => r.delta },
-    { header: 'Rung that fell hardest', field: 'worst', get: (r: any) => r.worst },
+      get: (r: StoreSheetRow) => r.delta },
+    { header: 'Rung that fell hardest', field: 'worst', get: (r: StoreSheetRow) => r.worst },
   ]
   const storeSheetRow = (r: StoreRow) => ({
     store: r.unattributed ? (sx?.unattributed_label || r.store) : r.store,
@@ -537,7 +552,7 @@ export default function CommissionLegsPage() {
                 ) : !axis || !axis.rows.length ? (
                   <div style={{ fontSize: 12.5, color: 'var(--text2)', lineHeight: 1.7 }}>
                     No money in this window could be placed on a store.{' '}
-                    {(sx?.notes || []).length > 0 ? (sx.notes as string[]).join(' ') : ''}
+                    {(sx?.notes || []).join(' ')}
                   </div>
                 ) : (
                   <div className="table-wrapper">
@@ -618,7 +633,7 @@ export default function CommissionLegsPage() {
                   {(sx?.store_picks?.unbound || []).length > 0 && (
                     <div style={{ color: 'var(--c-fg-9a3412)' }}>
                       Picked but not matched to any store this company has declared:{' '}
-                      {(sx.store_picks.unbound as string[]).join(', ')} — nothing was selected for it.
+                      {(sx?.store_picks?.unbound || []).join(', ')} — nothing was selected for it.
                     </div>
                   )}
                   {Object.keys(storeStreams).length > 0 && (

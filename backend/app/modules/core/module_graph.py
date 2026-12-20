@@ -2241,6 +2241,10 @@ FACTS: dict[str, dict] = {
             'app/modules/commcalc/exec_month_drilldown.py': ('_lineage',),
             'app/modules/commcalc/feed_day_coverage.py': ('_dlr',),
             'app/modules/commcalc/inventory_sold_recon.py': ('_dlr',),
+            # §COMMCALC-138 (owner 2026-12-20): the ONE home for "which store did this master-agent
+            # dollar reach" asks the registry which column names the processor account on each of the
+            # two MA feeds, and spells neither. Hand-added, not blessed — the binding is the fact.
+            'app/modules/commcalc/ma_store_money.py': ('_lineage',),
             'app/modules/commcalc/ma_recon.py': ('SALES_DISPLAY_SOURCES',),
             'app/modules/commcalc/performance_coaching_drilldown.py': ('_lineage',),
             'app/modules/commcalc/processor_ledger.py': ('_lineage',),
@@ -2307,7 +2311,12 @@ FACTS: dict[str, dict] = {
             # `_msp_ov` joined 2026-12-15 (§COMMCALC-129): /ma-overview-recon binds the account→store
             # index to resolve a MARKET pick to processor accounts, and to label the account picker
             # with each account's store. Hand-added, not blessed — the binding is the fact.
-            'app/modules/commcalc/router.py': ('_MA_LEG_COMPONENTS', '_msp', '_msp_gp', '_msp_leg', '_msp_ma', '_msp_ov', '_rs_gp', '_rsub', 'load_store_index'),
+            # `_msp_leg` LEFT 2026-12-20 (§COMMCALC-138): the leg trend's inline per-store read of
+            # the account→store index moved into `commcalc/ma_store_money`, which both the trend and
+            # the Commission Received breakout dereference. One home, no copy.
+            'app/modules/commcalc/router.py': ('_MA_LEG_COMPONENTS', '_msp', '_msp_gp', '_msp_ma', '_msp_ov', '_rs_gp', '_rsub', 'load_store_index'),
+            # §COMMCALC-138: the one master-agent per-(period, store) read binds the index itself.
+            'app/modules/commcalc/ma_store_money.py': ('_msp',),
             'app/modules/commcalc/whatif.py': ('residual_subs',),
             # §COMMCALC-129: the recon reads the one label fold (`account_display_options`), which
             # lives in `ma_store_pnl` beside the index it dereferences.
@@ -3005,6 +3014,9 @@ FACTS: dict[str, dict] = {
             'app/modules/commcalc/watchdog_router.py': ('_IncompleteRead', '_feed_read'),
             'app/modules/commcalc/installment_engine.py': ('_feed_read',),
             'app/modules/commcalc/router.py': ('_feed_read',),
+            # §COMMCALC-138: the daily-transaction feed has no account-grained aggregate, so the
+            # per-store read pages its rows rather than taking a row ceiling.
+            'app/modules/commcalc/ma_store_money.py': ('_feed_read',),
             'app/modules/commcalc/trade_in_return_board.py': ('fr',),
             'app/modules/payables/engine.py': ('_feed_read',),
             # §PAYABLES-04 (2026-12-19). These three joined together, and the reason is the finding:
