@@ -198,7 +198,15 @@ class _Query:
             if op == "is":
                 terms.append(("is", col, None if raw == "null" else raw))
             elif op in ("eq", "neq", "like", "ilike", "gt", "gte", "lt", "lte"):
-                terms.append((op, col, raw))
+                # PostgREST's own grammar: a value carrying a SPACE, a comma or a dot is written
+                # inside double quotes, and the quotes are delimiters, not part of the value. The
+                # double used to compare them literally, so a filter that works in production
+                # matched nothing here — `ma_store_money.read_spiffs` composes exactly this call,
+                # over order-type families whose names are several words (§COMMCALC-139), and a
+                # double that cannot read them sends every such test down a path production never
+                # takes (the §CORE-71 lesson, again). `in` below already stripped them.
+                terms.append((op, col, raw[1:-1] if len(raw) > 1 and raw[0] == raw[-1] == '"'
+                              else raw))
             elif op == "in":
                 terms.append(("in", col, [v.strip('"') for v in raw.strip("()").split(",")]))
             else:
