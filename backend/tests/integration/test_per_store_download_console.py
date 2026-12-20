@@ -52,11 +52,11 @@ def wired(monkeypatch, fake_supabase):
     monkeypatch.setattr("app.modules.commcalc.router.get_supabase", lambda: fake_supabase,
                         raising=False)
     fake_supabase.seed("commcalc.data_source", [
-        _login("src-a1", ORG_A, "B-1115", "store1115"),
-        _login("src-a2", ORG_A, "B-1750", "store1750"),
+        _login("a1a1a1a1-0000-4000-8000-000000000001", ORG_A, "B-1115", "store1115"),
+        _login("a1a1a1a1-0000-4000-8000-000000000002", ORG_A, "B-1750", "store1750"),
         # A login with NO store: it cannot place a file, so it is not a dropdown entry.
-        dict(_login("src-a3", ORG_A, "", "company"), store_code=None),
-        _login("src-b1", ORG_B, "T-9000", "other"),
+        dict(_login("a1a1a1a1-0000-4000-8000-000000000003", ORG_A, "", "company"), store_code=None),
+        _login("b1b1b1b1-0000-4000-8000-000000000001", ORG_B, "T-9000", "other"),
     ])
     fake_supabase.seed("commcalc.raw_epay_daily_tx", [
         _tx(ORG_A, "B-1115", DAYS[0], "A-1"),
@@ -165,7 +165,7 @@ def test_a_database_that_cannot_be_read_says_so_instead_of_reporting_no_stores(a
 
 
 # ── 4. the password the owner asked to SEE, shown only to someone allowed to change it ───────────
-REVEAL = "/api/v1/commcalc/data-sources/src-a1/reveal-password"
+REVEAL = "/api/v1/commcalc/data-sources/a1a1a1a1-0000-4000-8000-000000000001/reveal-password"
 
 
 def test_the_reveal_route_is_registered_at_its_documented_path(app_module):
@@ -200,7 +200,7 @@ def test_an_allowed_caller_gets_the_password_and_the_view_is_recorded(api_client
     audit = wired.rows("core.credential_reveal_audit")
     assert len(audit) == 1
     assert audit[0]["revealed_to"] == "owner@example.com"
-    assert audit[0]["row_id"] == "src-a1" and audit[0]["column"] == "password"
+    assert audit[0]["row_id"] == "a1a1a1a1-0000-4000-8000-000000000001" and audit[0]["column"] == "password"
     assert SECRET not in " ".join(str(v) for v in audit[0].values())
 
 
@@ -209,7 +209,7 @@ def test_one_tenant_cannot_reveal_another_tenants_login(api_client, wired, monke
     own org is "not found" rather than a password."""
     monkeypatch.setattr("app.modules.commcalc.router._require_import_admin",
                         lambda *_a, **_k: None)
-    res = api_client.post("/api/v1/commcalc/data-sources/src-b1/reveal-password",
+    res = api_client.post("/api/v1/commcalc/data-sources/b1b1b1b1-0000-4000-8000-000000000001/reveal-password",
                           params={"org_id": ORG_A}, json={})
     assert res.status_code == 409 and SECRET not in res.text
     assert wired.rows("core.credential_reveal_audit") == []

@@ -1217,9 +1217,24 @@ def support_cases(authorization: str = Header(default=""), x_active_org: str = H
 
 
 def _load_case(cid: str):
+    """★ §CORE-71 ★ The SHAPE first: `support_case.id` is a uuid, so an id Postgres cannot cast made
+    PostgREST refuse the filter and HardeningMiddleware mask it as a 500 — measured on production
+    2026-12-20 (access-probe run 355, `GET /helpdesk/support/cases/123`), where a well-formed uuid
+    answered an honest 404. Same refusal as an unknown case, so no existence oracle."""
+    stored_id.refuse_if_unstorable(cid, "case not found")
     rows = db("support_case").select("*").eq("id", cid).limit(1).execute().data or []
     if not rows:
         raise HTTPException(404, "case not found")
+    return rows[0]
+
+
+def _load_fix_request(fid: str):
+    """THE chokepoint for "which fix request does this id name" — the detail read AND the status
+    write, which each read the row with their own copy of the filter. §CORE-71, as `_load_case`."""
+    stored_id.refuse_if_unstorable(fid, "fix request not found")
+    rows = db("support_fix_request").select("*").eq("id", fid).limit(1).execute().data or []
+    if not rows:
+        raise HTTPException(404, "fix request not found")
     return rows[0]
 
 
@@ -1636,10 +1651,7 @@ def support_fix_request_detail(fid: str, authorization: str = Header(default="")
                                      x_active_org: str = Header(default="")):
     """One fix request + its clubbed failure rows (tenant-named). House-gated."""
     ctx = _require_support(authorization, x_active_org)
-    rows = db("support_fix_request").select("*").eq("id", fid).limit(1).execute().data or []
-    if not rows:
-        raise HTTPException(404, "fix request not found")
-    fr = rows[0]
+    fr = _load_fix_request(fid)
     t = _core_triage()
     ids = [str(i) for i in (fr.get("sample_failure_ids") or []) if i]
     failures = t.fetch_failures(get_supabase(), ids=ids, limit=500) if ids else []
@@ -1663,10 +1675,7 @@ def support_fix_request_status(fid: str, body: SupportFixRequestStatusIn, author
     other transitions are open to any support agent. Resolving with mark_reviewed=true bulk-marks the
     clubbed failure rows reviewed. House-gated. Approving does NOT run anything — it just enters the queue."""
     ctx = _require_support(authorization, x_active_org)
-    rows = db("support_fix_request").select("*").eq("id", fid).limit(1).execute().data or []
-    if not rows:
-        raise HTTPException(404, "fix request not found")
-    fr = rows[0]
+    fr = _load_fix_request(fid)
     target = str(body.status or "").strip().lower()
     ok, reason = _core_triage().status_change(fr.get("status"), target, bool(ctx.get("super_admin")))
     if not ok:

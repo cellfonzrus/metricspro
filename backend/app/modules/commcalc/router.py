@@ -24,6 +24,7 @@ from app.core import column_tolerant as _ct    # 2026-09-22 — ANY-SUBSET colum
 # THE one home of "a status line that must fit a column keeps its ends" (found 2026-10-27).
 from app.core import status_detail as _status_detail
 from app.core import offerable_options as _offerable   # §CORE-103 one home — a picker offers only what the caller's bound reaches
+from app.core import stored_id as _stored_id    # §CORE-71 one home — can this value name a stored row
 from app.modules.commcalc import sweep_due as _sweep_due   # THE one "is this sweep due, and why" (index §COMMCALC-45)
 from app.modules.core import portal_secret as _psec   # 2026-10-12 — THE registry of which stored columns hold a credential (index §CORE-03; pure)
 from app.modules.commcalc import prospect_feed_tally as _pft   # 2026-10-16 — THE per-feed,
@@ -45951,6 +45952,7 @@ def _source_reschedule(client, sid, org_id, next_run_at):
     an attempt (no last_attempt_at, no failure count, no status rewrite — a block is not a delivery and
     not a try), but next_run_at still has to advance or import_audit.sched_silent would report the
     scheduler as dead. Best-effort, org-scoped."""
+    _data_source_id_or_404(sid)  # §CORE-105: idempotent — a helper asks too, so a future caller cannot bypass the chokepoint
     try:
         (client.schema("commcalc").table("data_source").update({"next_run_at": next_run_at})
          .eq("id", sid).eq("org_id", org_id).execute())
@@ -46025,6 +46027,7 @@ def _store_pull_diag(client, sid, org_id, res):
     failing update as missing-for-this-process, so folding a pre-migration-242 column into the same
     write would also disable the already-shipped last_attempt_at write. Best-effort; a missing column
     (mig 242 unrun) simply means no stored diagnostic."""
+    _data_source_id_or_404(sid)  # §CORE-105: idempotent — a helper asks too, so a future caller cannot bypass the chokepoint
     payload = _pull_diag_payload(res)
     if payload is None:
         return
@@ -46084,6 +46087,7 @@ def _store_login_shot(client, sid, org_id, shot):
     """Best-effort: persist the 'what the headless browser saw' JPEG (base64) for the
     /login/screenshot endpoint. A SEPARATE update so a missing login_shot column (migration
     203_commission_login_screenshot.sql not applied yet) can never break the login flow itself."""
+    _data_source_id_or_404(sid)  # §CORE-105: idempotent — a helper asks too, so a future caller cannot bypass the chokepoint
     if not shot:
         return
     try:
@@ -46211,6 +46215,22 @@ class RevealPasswordIn(LaxModel):
     context: Any = None
 
 
+def _data_source_id_or_404(sid):
+    """THE shape question for a data-source (portal login) id, asked before the store ever is.
+
+    ★ §CORE-71 ★ `data_source.id` is a uuid. Measured on production 2026-12-20 by access-probe run
+    355: `GET /commcalc/data-sources/123/reports` answered a masked `500 A system error occurred`
+    while `…/00000000-0000-0000-0000-000000000099/reports` answered an honest
+    `404 That login was not found for this company.` — PostgREST refusing the filter, the client
+    raising, HardeningMiddleware masking. Nothing leaked; the gate did not ANSWER, and the
+    500-vs-404 split tells a stranger which ids are well formed.
+
+    Every `/data-sources/{sid}/…` operation asks here — the twenty of them each carry their own copy
+    of the filter, and one wording in one place is what keeps malformed and unknown indistinguishable
+    (a credential-revealing surface is the last place to hand out a shape oracle)."""
+    _stored_id.refuse_if_unstorable(sid, "That login was not found for this company.")
+
+
 @router.post("/data-sources/{sid}/reveal-password")
 def reveal_source_password(sid: str, body: RevealPasswordIn = Body(default=None),
                            authorization: str = Header(default=""), org_id: str = ORG_ID):
@@ -46231,6 +46251,7 @@ def reveal_source_password(sid: str, body: RevealPasswordIn = Body(default=None)
     # Same gate the other credential-editing routes use (core's registered 'import_health' settings
     # area, FAIL-CLOSED): anyone allowed to CHANGE this login may see its password, and nobody else.
     _require_import_admin(authorization, org_id)
+    _data_source_id_or_404(sid)    # §CORE-71
     from app.modules.core import credential_reveal as _cr
     try:
         rows = _ds_rows(sb().schema("commcalc").table("data_source").select("*")
@@ -46313,6 +46334,8 @@ def _save_source_row(client, org_id, row, sid=None):
 
     `sid` set updates that login of THIS org; absent, inserts. Returns the `_saved()` answer.
     """
+    if sid:
+        _data_source_id_or_404(sid)  # §CORE-105: idempotent — a helper asks too, so a future caller cannot bypass the chokepoint
     for k in ("distributor_id", "carrier_id"):
         if k in row and not (row[k] or "").strip():
             row[k] = None
@@ -46528,6 +46551,7 @@ def import_data_sources(body: ImportDataSourcesIn, org_id: str = ORG_ID,
 def delete_data_source(sid: str, org_id: str = ORG_ID, authorization: str = Header(default="")):
     require_org(org_id)
     _require_import_admin(authorization, org_id)
+    _data_source_id_or_404(sid)    # §CORE-71
     sb().schema("commcalc").table("data_source").delete().eq("id", sid).eq("org_id", org_id).execute()
     return {"ok": True}
 
@@ -46600,6 +46624,7 @@ async def run_data_source(sid: str, org_id: str = ORG_ID, confirm: bool = False,
     instead of pulling. A human MAY override with ?confirm=true — the UI asks first, because another
     attempt during an active block typically extends it."""
     _require_import_admin(authorization, org_id)
+    _data_source_id_or_404(sid)    # §CORE-71
     # §COMMCALC-24 — launches Chromium AND reuses a live session out of _SESSIONS (see the PREFER THE
     # LIVE AUTHENTICATED BROWSER note below), so it must run in the process that holds them.
     from app.modules.commcalc import live_login
@@ -47542,6 +47567,7 @@ def _do_portal_login(sid: str, org_id: str):
     request returns instantly. A synchronous login through a residential proxy easily outlives the gateway
     timeout, which surfaced in the browser as 'Failed to fetch'. Writes the outcome to the row; the UI polls
     /data-sources until auth_status flips to needs_2fa / authenticated / error."""
+    _data_source_id_or_404(sid)  # §CORE-105: idempotent — a helper asks too, so a future caller cannot bypass the chokepoint
     from app.modules.commcalc import vidapay_sweep as vp
     client = sb()
     rows = _ds_rows(client.schema("commcalc").table("data_source").select("*")
@@ -47640,6 +47666,7 @@ def data_source_login_start(sid: str, background_tasks: BackgroundTasks, org_id:
     the one thing that must NEVER happen automatically during a portal block. Human override with
     ?confirm=true, exactly like the live login."""
     _require_import_admin(authorization, org_id)
+    _data_source_id_or_404(sid)    # §CORE-71
     require_browser_service()   # SERVICE_ROLE=api → portal login launches Chromium; run it on the sweeps worker
     require_org(org_id)
     client = sb()
@@ -47678,6 +47705,7 @@ async def data_source_login_verify(sid: str, body: LoginCodeIn, org_id: str = OR
     """Phase 2: submit the 2FA code against the pending session and, on success, store the durable
     authenticated session so scheduled/manual pulls reuse it until the portal invalidates it."""
     _require_import_admin(authorization, org_id)
+    _data_source_id_or_404(sid)    # §CORE-71
     require_browser_service()   # SERVICE_ROLE=api → 2FA verify re-launches Chromium; run it on the sweeps worker
     require_org(org_id)
     from app.modules.commcalc import vidapay_sweep as vp
@@ -47740,6 +47768,7 @@ def data_source_login_screenshot(sid: str, org_id: str = ORG_ID, authorization: 
     Served separately from /data-sources because the list is polled every 3s during a login."""
     _require_import_admin(authorization, org_id)
     require_org(org_id)
+    _data_source_id_or_404(sid)    # §CORE-71
     try:
         rows = (sb().schema("commcalc").table("data_source").select("id,login_shot,login_shot_at")
                 .eq("id", sid).eq("org_id", org_id).limit(1).execute().data) or []
@@ -47896,6 +47925,7 @@ def _live_pull_persist(client, org_id, sid):
 
 
 def _live_source_row(client, sid, org_id):
+    _data_source_id_or_404(sid)  # §CORE-105: idempotent — a helper asks too, so a future caller cannot bypass the chokepoint
     rows = _ds_rows(client.schema("commcalc").table("data_source").select("*")
                     .eq("id", sid).eq("org_id", org_id).limit(1))
     if not rows:
@@ -47914,6 +47944,7 @@ def data_source_pull_diagnostic(sid: str, org_id: str = ORG_ID, authorization: s
     input values). Degrades to an explanatory note before migration 242."""
     _require_import_admin(authorization, org_id)
     require_org(org_id)
+    _data_source_id_or_404(sid)    # §CORE-71
     client = sb()
     # ANY SUBSET OF COLUMNS (index §4b.1): the row is read whole and PROJECTED to the diagnostic fields
     # (a data_source row also holds credentials, which never enter this payload); the mig-242 columns
@@ -48012,6 +48043,7 @@ def live_login_start(sid: str, org_id: str = ORG_ID, confirm: bool = False, auth
     post-login pull stays suppressed for the whole cooldown regardless of the confirm (auto_pull_gate),
     so a human look at the login screen never turns into 5 reports x N months of traffic."""
     _require_import_admin(authorization, org_id)
+    _data_source_id_or_404(sid)    # §CORE-71
     return _live_login_start_body(sid, org_id, confirm)
 
 
@@ -48032,6 +48064,7 @@ def live_login_submit_totp(sid: str, org_id: str = ORG_ID, authorization: str = 
     Reuses the existing live-session submit queue verbatim — the worker fills the code into the SAME
     open page that requested it, exactly as it does for a human-typed code."""
     _require_import_admin(authorization, org_id)
+    _data_source_id_or_404(sid)    # §CORE-71
     from app.modules.commcalc import live_login, portal_totp
     live_login.require_session_host()   # §COMMCALC-24 — run where _SESSIONS is
     require_org(org_id)
@@ -48144,6 +48177,7 @@ def clear_source_block(sid: str, org_id: str = ORG_ID, authorization: str = Head
     the ladder again from its first step."""
     require_org(org_id)
     _require_import_admin(authorization, org_id)
+    _data_source_id_or_404(sid)    # §CORE-71
     _pb().clear_block(sb(), sid, org_id)
     return {"ok": True, "message": ("Cooldown lifted. If the portal is still blocking us the very next "
                                     "attempt will re-arm it, longer than before — wait it out instead.")}
@@ -48154,6 +48188,7 @@ def live_login_state(sid: str, org_id: str = ORG_ID, authorization: str = Header
     """The live session's phase + human message + the LATEST screenshot (data-uri JPEG). Polled ~1s by
     the UI. Screenshot is served ONLY here (never in the polled data-sources list)."""
     _require_import_admin(authorization, org_id)
+    _data_source_id_or_404(sid)    # §CORE-71
     from app.modules.commcalc import live_login
     live_login.require_session_host()   # §COMMCALC-24 — answer from the process that HAS the session
     require_org(org_id)
@@ -48169,6 +48204,7 @@ def live_login_submit(sid: str, body: LoginCodeIn, org_id: str = ORG_ID, authori
     """Enqueue the operator's 2FA code into the LIVE session. The worker thread fills it into the same
     open page, selects the trust radio and clicks Verify — the UI polls /state for the outcome."""
     _require_import_admin(authorization, org_id)
+    _data_source_id_or_404(sid)    # §CORE-71
     from app.modules.commcalc import live_login
     live_login.require_session_host()   # §COMMCALC-24 — run where _SESSIONS is
     require_org(org_id)
@@ -48186,6 +48222,7 @@ def live_login_submit(sid: str, body: LoginCodeIn, org_id: str = ORG_ID, authori
 def live_login_resend(sid: str, org_id: str = ORG_ID, authorization: str = Header(default="")):
     """Click the LIVE page's resend / send-code control — no re-login, no re-navigation."""
     _require_import_admin(authorization, org_id)
+    _data_source_id_or_404(sid)    # §CORE-71
     from app.modules.commcalc import live_login
     live_login.require_session_host()   # §COMMCALC-24 — run where _SESSIONS is
     require_org(org_id)
@@ -48206,6 +48243,7 @@ def live_login_click(sid: str, body: LiveLoginClickIn, org_id: str = ORG_ID, aut
     """'Take control': forward an operator click (NORMALIZED x/y in 0..1 of the streamed image) to the
     live page, so they can press a control the auto-clicker missed (e.g. the portal's Next button)."""
     _require_import_admin(authorization, org_id)
+    _data_source_id_or_404(sid)    # §CORE-71
     from app.modules.commcalc import live_login
     live_login.require_session_host()   # §COMMCALC-24 — run where _SESSIONS is
     require_org(org_id)
@@ -48236,6 +48274,7 @@ def live_login_input(sid: str, body: LiveLoginInputIn, org_id: str = ORG_ID, aut
     streamed image) and multiplied by the live viewport size server-side (DPR-proof — the img is rendered
     smaller than the real viewport). The first human input pauses auto-driving for the rest of pre-auth."""
     _require_import_admin(authorization, org_id)
+    _data_source_id_or_404(sid)    # §CORE-71
     from app.modules.commcalc import live_login
     live_login.require_session_host()   # §COMMCALC-24 — run where _SESSIONS is
     require_org(org_id)
@@ -48271,6 +48310,7 @@ def live_login_frame(sid: str, since: int = 0, org_id: str = ORG_ID, authorizati
     while the modal is open without shipping a frame every time. phase + message are always included so the
     status line stays fresh. No live session → an idle payload (the panel stops polling)."""
     _require_import_admin(authorization, org_id)
+    _data_source_id_or_404(sid)    # §CORE-71
     from app.modules.commcalc import live_login
     live_login.require_session_host()   # §COMMCALC-24 — answer from the process that HAS the session
     require_org(org_id)
@@ -48382,6 +48422,7 @@ def live_login_calibrate(sid: str, body: dict = Body(default={}), org_id: str = 
     Needs a live session that is already signed in: the whole point is to read the page as the portal
     actually renders it to this tenant."""
     _require_import_admin(authorization, org_id)
+    _data_source_id_or_404(sid)    # §CORE-71
     from app.modules.commcalc import live_login
     live_login.require_session_host()   # §COMMCALC-24 — the sessions live in the browser-owning process
     require_org(org_id)
@@ -48418,6 +48459,7 @@ def data_source_reports(sid: str, org_id: str = ORG_ID, authorization: str = Hea
     declared filters could not be set — so a half-declared report cannot quietly produce figures."""
     _require_import_admin(authorization, org_id)
     require_org(org_id)
+    _data_source_id_or_404(sid)    # §CORE-71
     from app.modules.commcalc import report_declaration as rd
     rows = _ds_rows(sb().schema("commcalc").table("data_source")
                     .select("id,label,processor,portal_url,portal_reports,portal_calibration")
@@ -48487,6 +48529,7 @@ def save_data_source_reports(sid: str, body: dict = Body(...), org_id: str = ORG
     configuration while looking like a no-op."""
     _require_import_admin(authorization, org_id)
     require_org(org_id)
+    _data_source_id_or_404(sid)    # §CORE-71
     client = sb()
     rows = _ds_rows(client.schema("commcalc").table("data_source")
                     .select(_REPORTS_WRITE_COLUMNS).eq("id", sid).eq("org_id", org_id).limit(1))
@@ -48614,6 +48657,7 @@ def declare_reports_across_logins(body: DeclareReportsIn, org_id: str = ORG_ID,
 def live_login_cancel(sid: str, org_id: str = ORG_ID, authorization: str = Header(default="")):
     """Cancel + close the live session (frees the headless browser)."""
     _require_import_admin(authorization, org_id)
+    _data_source_id_or_404(sid)    # §CORE-71
     from app.modules.commcalc import live_login
     live_login.require_session_host()   # §COMMCALC-24 — run where _SESSIONS is
     require_org(org_id)
@@ -55705,6 +55749,13 @@ def _prospect_num(v, cast=float):
 
 
 def _prospect_row(client, org_id, prospect_id):
+    """★ §CORE-71 ★ The SHAPE before the store. `store_prospect.id` is a uuid, so an id Postgres
+    cannot cast made PostgREST refuse the filter and HardeningMiddleware mask it as a 500 —
+    measured on production 2026-12-20 (access-probe run 355) on `GET /prospects/123/evaluation` and
+    `…/pl-trend`, where a well-formed uuid answered this function's own honest 404. One chokepoint,
+    so every prospect-keyed route refuses the same way and the answer is no existence oracle."""
+    _stored_id.refuse_if_unstorable(prospect_id,
+                                    "That prospect does not exist for this organisation.")
     rows = (client.schema("commcalc").table("store_prospect").select("*")
             .eq("org_id", org_id).eq("id", prospect_id).limit(1).execute().data) or []
     if not rows:

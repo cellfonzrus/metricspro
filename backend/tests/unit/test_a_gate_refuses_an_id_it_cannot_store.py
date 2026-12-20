@@ -163,3 +163,121 @@ class TestRecoveryRefusesWithoutAskingTheStore:
         row = rec._claim_or_404(_One(), "org", "55c5df6e-0f26-4cca-967b-485bd629c678")
         assert row["id"] == "55c5df6e-0f26-4cca-967b-485bd629c678"
         assert ("id", "55c5df6e-0f26-4cca-967b-485bd629c678") in asked
+
+
+class TestTheOneRaiser:
+    """§CORE-105 — the refusal gets a home too.
+
+    Every module wired before 2026-12-20 invented its own raiser, so wiring the next one meant
+    writing the refusal again — and a module was only ever wired on the day an access-probe run
+    landed on it. Run 355 swept the platform from the ADMIN direction and found ELEVEN record-keyed
+    reads still crashing in six modules, three weeks after the predicate existed.
+    """
+
+    def test_a_storable_id_passes_through_silently(self):
+        assert stored_id.refuse_if_unstorable(
+            "55c5df6e-0f26-4cca-967b-485bd629c678", "not found") is None
+
+    def test_an_unstorable_id_raises_the_routes_own_refusal(self):
+        from fastapi import HTTPException
+        with pytest.raises(HTTPException) as e:
+            stored_id.refuse_if_unstorable("123", "visit not found")
+        assert e.value.status_code == 404
+        assert e.value.detail == "visit not found"
+
+    def test_the_status_is_the_routes_own_so_a_403_route_still_answers_403(self):
+        """A route that answers an unknown id 403 must answer this 403, or the status code becomes
+        an existence oracle — the very thing §CORE-71 exists to close."""
+        from fastapi import HTTPException
+        with pytest.raises(HTTPException) as e:
+            stored_id.refuse_if_unstorable("123", "you are not a member", status=403)
+        assert e.value.status_code == 403
+
+    def test_an_undeclared_kind_is_refused_rather_than_vouched_for(self):
+        from fastapi import HTTPException
+        with pytest.raises(HTTPException):
+            stored_id.refuse_if_unstorable("55c5df6e-0f26-4cca-967b-485bd629c678", "no",
+                                           kind="int8")
+
+    def test_the_predicate_stays_total_and_silent(self):
+        """The raiser is a SECOND function on purpose: callers that must not raise (a chokepoint
+        answering None so two callers keep their own wording) still have the silent predicate."""
+        assert stored_id.can_name_a_stored_row("123") is False
+
+
+class TestRun355Chokepoints:
+    """Each of the six modules run 355 measured asks the one home, at a named chokepoint."""
+
+    def test_approvals_answers_none_rather_than_asking_the_store(self):
+        from app.modules.approvals import engine
+
+        def boom(*a, **k):
+            raise AssertionError("the store was asked about an id it cannot hold")
+
+        assert engine.get_request("org", "123") is None          # never reaches `_sb`
+        assert engine.stored_id is stored_id
+
+    def test_remediation_refuses_the_shape_with_its_own_404(self):
+        from fastapi import HTTPException
+        from app.modules.remediation import router as rem
+
+        def boom(*a, **k):
+            raise AssertionError("the store was asked")
+
+        with pytest.raises(HTTPException) as e:
+            rem._request_row(boom, "org", "zzz-not-an-id")
+        assert e.value.status_code == 404 and e.value.detail == "not found"
+
+    def test_helpdesk_support_readers_refuse_the_shape(self):
+        from fastapi import HTTPException
+        from app.modules.helpdesk import router as hd
+        for fn, detail in ((hd._load_case, "case not found"),
+                           (hd._load_fix_request, "fix request not found")):
+            with pytest.raises(HTTPException) as e:
+                fn("123")
+            assert e.value.status_code == 404 and e.value.detail == detail
+
+    def test_storevisit_has_one_chokepoint_for_every_visit_keyed_route(self):
+        from fastapi import HTTPException
+        from app.modules.storevisit import router as sv
+        assert sv._visit_id_or_404("55c5df6e-0f26-4cca-967b-485bd629c678") is None
+        with pytest.raises(HTTPException) as e:
+            sv._visit_id_or_404("{visit_id}")
+        assert e.value.status_code == 404 and e.value.detail == "visit not found"
+
+    def test_commcalc_prospect_and_data_source_chokepoints_refuse_the_shape(self):
+        from fastapi import HTTPException
+        from app.modules.commcalc import router as cc
+
+        def boom(*a, **k):
+            raise AssertionError("the store was asked")
+
+        with pytest.raises(HTTPException) as prospect:
+            cc._prospect_row(boom, "org", "abc")
+        assert prospect.value.status_code == 404
+
+        with pytest.raises(HTTPException) as source:
+            cc._data_source_id_or_404("abc")
+        assert source.value.status_code == 404
+        assert source.value.detail == "That login was not found for this company."
+
+    def test_a_malformed_and_an_unknown_id_are_indistinguishable(self):
+        """§CORE-71's whole point, re-proved at the new chokepoints: the answer to "that is not a
+        uuid" and to "no such row" must be byte-identical, or the error is an oracle."""
+        from fastapi import HTTPException
+        from app.modules.remediation import router as rem
+
+        class _Empty:
+            def __getattr__(self, _n):
+                return lambda *a, **k: self
+
+            def execute(self):
+                from types import SimpleNamespace
+                return SimpleNamespace(data=[])
+
+        with pytest.raises(HTTPException) as unknown:
+            rem._request_row(_Empty(), "org", "55c5df6e-0f26-4cca-967b-485bd629c678")
+        with pytest.raises(HTTPException) as malformed:
+            rem._request_row(_Empty(), "org", "123")
+        assert unknown.value.status_code == malformed.value.status_code
+        assert str(unknown.value.detail) == str(malformed.value.detail)

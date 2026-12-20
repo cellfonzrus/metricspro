@@ -60,11 +60,11 @@ def wired(monkeypatch, fake_supabase):
     monkeypatch.setattr("app.modules.commcalc.router._require_import_admin", lambda *_a, **_k: None)
     fake_supabase.seed(TABLE, [
         # ★ the owner's row as it stands: no secret, no mailbox flag — no unattended sign-in
-        _login(ORG_NYLOG, "nylog-manual", auth_status="needs_2fa"),
+        _login(ORG_NYLOG, "11777700-0000-4000-8000-000000000a01", auth_status="needs_2fa"),
         # the same login once a secret is saved
-        _login(ORG_NYLOG, "nylog-totp", totp_secret=GOOD_SECRET),
+        _login(ORG_NYLOG, "11777700-0000-4000-8000-000000000b01", totp_secret=GOOD_SECRET),
         # a login that reads its code out of the mailbox, the path that already existed
-        _login(ORG_NYLOG, "nylog-mailbox", oob_enabled=True),
+        _login(ORG_NYLOG, "11777700-0000-4000-8000-000000000c01", oob_enabled=True),
         # another tenant's login, to prove nothing of NY LOGISTICS' reaches it
         _login(ORG_HOUSE, "house-manual", processor="b2bsoft"),
     ])
@@ -85,9 +85,9 @@ def _rows(api_client, org):
 # ── 1. ★ the secret can be SAVED, and a blank never wipes it ──────────────────────────────────────
 def test_a_pasted_secret_is_stored_canonically_and_sealed(api_client, wired):
     res = api_client.put(LIST_PATH, params={"org_id": ORG_NYLOG},
-                         json={"id": "nylog-manual", "totp_secret": "jbsw y3dp ehpk 3pxp"})
+                         json={"id": "11777700-0000-4000-8000-000000000a01", "totp_secret": "jbsw y3dp ehpk 3pxp"})
     assert res.status_code == 200, res.text
-    stored = _stored(wired, "nylog-manual")[0]["totp_secret"]
+    stored = _stored(wired, "11777700-0000-4000-8000-000000000a01")[0]["totp_secret"]
     assert stored and stored.replace("enc:v1:", "").strip(), "nothing was stored"
     # Sealed by the credential registry (core.portal_secret) exactly as the password is, or stored
     # canonically where no encryption key is configured in this environment.
@@ -97,11 +97,11 @@ def test_a_pasted_secret_is_stored_canonically_and_sealed(api_client, wired):
 def test_a_blank_secret_on_a_later_edit_keeps_the_saved_one(api_client, wired):
     """★ The form cannot show a saved secret, so it posts BLANK. A blank that overwrites deletes the
     thing the operator came to keep — the rule `password` already had, now read off the set."""
-    before = _stored(wired, "nylog-totp")[0]["totp_secret"]
+    before = _stored(wired, "11777700-0000-4000-8000-000000000b01")[0]["totp_secret"]
     res = api_client.put(LIST_PATH, params={"org_id": ORG_NYLOG},
-                         json={"id": "nylog-totp", "totp_secret": "", "label": "renamed"})
+                         json={"id": "11777700-0000-4000-8000-000000000b01", "totp_secret": "", "label": "renamed"})
     assert res.status_code == 200, res.text
-    row = _stored(wired, "nylog-totp")[0]
+    row = _stored(wired, "11777700-0000-4000-8000-000000000b01")[0]
     assert row["totp_secret"] == before, "the blank field wiped the saved secret"
     assert row["label"] == "renamed", "the rest of the edit did not land"
 
@@ -109,7 +109,7 @@ def test_a_blank_secret_on_a_later_edit_keeps_the_saved_one(api_client, wired):
 def test_a_secret_that_cannot_be_read_is_refused_at_the_save_with_a_reason(api_client, wired):
     """★ Refused NOW, in front of the operator, rather than at 6 AM inside a pull."""
     res = api_client.put(LIST_PATH, params={"org_id": ORG_NYLOG},
-                         json={"id": "nylog-manual", "totp_secret": "this is not base32 !!!"})
+                         json={"id": "11777700-0000-4000-8000-000000000a01", "totp_secret": "this is not base32 !!!"})
     assert res.status_code == 400, res.text
     assert "authenticator" in res.text.lower()
     assert "not base32" not in res.text, "the refusal quoted the secret back"
@@ -117,7 +117,7 @@ def test_a_secret_that_cannot_be_read_is_refused_at_the_save_with_a_reason(api_c
 
 # ── 2. ★ the secret never leaves the backend ──────────────────────────────────────────────────────
 def test_the_api_never_returns_the_secret_only_whether_one_is_saved(api_client, wired):
-    row = _rows(api_client, ORG_NYLOG)["nylog-totp"]
+    row = _rows(api_client, ORG_NYLOG)["11777700-0000-4000-8000-000000000b01"]
     assert "totp_secret" not in row, "the secret itself reached the browser"
     assert row.get("has_totp") is True
     assert GOOD_SECRET not in str(row), "the secret appeared somewhere in the payload"
@@ -125,18 +125,18 @@ def test_the_api_never_returns_the_secret_only_whether_one_is_saved(api_client, 
 
 
 def test_a_login_with_no_secret_says_so_rather_than_nothing(api_client, wired):
-    row = _rows(api_client, ORG_NYLOG)["nylog-manual"]
+    row = _rows(api_client, ORG_NYLOG)["11777700-0000-4000-8000-000000000a01"]
     assert not row.get("has_totp")
 
 
 # ── 3. the one home, over the rows this tenant really has ────────────────────────────────────────
 def test_the_source_is_the_authenticator_when_a_secret_is_saved(api_client, wired):
-    row = _stored(wired, "nylog-totp")[0]
+    row = _stored(wired, "11777700-0000-4000-8000-000000000b01")[0]
     assert CR.unattended_code_source(row, has_mailbox=False)["source"] == "authenticator"
 
 
 def test_the_source_is_the_mailbox_only_when_the_tenant_has_one(api_client, wired):
-    row = _stored(wired, "nylog-mailbox")[0]
+    row = _stored(wired, "11777700-0000-4000-8000-000000000c01")[0]
     assert CR.unattended_code_source(row, has_mailbox=True)["source"] == "mailbox"
     off = CR.unattended_code_source(row, has_mailbox=False)
     assert off["source"] is None and "mailbox" in off["why"].lower(), (
@@ -144,7 +144,7 @@ def test_the_source_is_the_mailbox_only_when_the_tenant_has_one(api_client, wire
 
 
 def test_the_owners_row_today_has_no_unattended_source_and_names_both_doors(api_client, wired):
-    row = _stored(wired, "nylog-manual")[0]
+    row = _stored(wired, "11777700-0000-4000-8000-000000000a01")[0]
     ans = CR.unattended_code_source(row, has_mailbox=True)
     assert ans["source"] is None
     assert "authenticator" in ans["why"].lower() and "mailbox" in ans["why"].lower()
@@ -160,4 +160,4 @@ def test_one_tenants_secret_never_answers_another_tenants_login(api_client, wire
 
 def test_the_other_tenants_rows_are_not_in_this_tenants_list(api_client, wired):
     assert "house-manual" not in _rows(api_client, ORG_NYLOG)
-    assert "nylog-totp" not in _rows(api_client, ORG_HOUSE)
+    assert "11777700-0000-4000-8000-000000000b01" not in _rows(api_client, ORG_HOUSE)

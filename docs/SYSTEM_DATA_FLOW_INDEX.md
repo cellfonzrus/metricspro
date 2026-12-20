@@ -339,6 +339,7 @@ Primary code homes:
 | CORE-102 | **A gate that cannot answer, in a sixth module — and the lock that was an allowlist** | Found by the daily adversarial access probe (§CORE-42, **run 353, 2026-12-18, module `recovery`**), whose own verdict was CLEAN — 29 probes, 0 findings, `measured: true` with all three personas signed in — the defect again sitting in the blast-radius question after it. **MEASURED on production as the tenant ADMIN** (the caller `/recovery` does not refuse at the door; both confined NY LOGISTICS reps get `403 not_your_access` on all 8 reads, which is why no earlier run could see this): `GET /api/v1/recovery/claims/123`, `/claims/abc`, `/claims/{claim_id}` and each of their `/document` siblings answered `{"detail":"A system error occurred. Reference: …"}` — a masked **500** — while `/claims/00000000-0000-0000-0000-000000000099` answered an honest `404 "not found"`. Deterministic, 12/12 by hand. Fails CLOSED, nothing leaked; **the gate did not ANSWER**, and the 500-vs-404 split is itself a shape oracle. **§CORE-71 arriving in a sixth module** — chat, helpdesk and hr (2026-12-06), pos (run 352), now recovery. One chokepoint `app/modules/recovery/router._claim_or_404`, asking `app.core.stored_id.can_name_a_stored_row` BEFORE the store and refusing with the SAME 404 an unknown claim gets; `_claim_lines` answers the same empty list a claim with no lines gives. All four by-id operations go through it — the two GETs, the PATCH (a write that crashes on an uncastable id is the same defect, found by sweeping rather than by measuring: the probe never writes to production) and the send. ★ **THE HALF THAT MAKES IT A DESIGN FIX: `harness_stored_id_shape.py` §D/§E were an ALLOWLIST.** They pin that a WIRED caller never stops asking; neither can name a module that never started — so each of the five modules wired so far was found by an access-probe run measuring production rather than by CI. That is the §CORE-88 shape (LOOK FOR THE ABSENCE). New **§F** sweeps the whole module tree from `ast`: for every route function it finds each `.eq("<column>", <path param>)` and asks whether the function reaches the one home, directly or through any function in the same file that does (a call-graph fixpoint, never a hand-kept guard list, which would be the second copy this file forbids). Per-module counts are RATCHETED — **a module the sweep has never seen reds the build** (F1), a count may only go down (F2), and a pin left stale after a fix also reds (F3). Honest limit stated in the harness: the sweep cannot know a column's TYPE, so a `store_code` or `period` key is counted but may need nothing; the ratchet's guarantee is direction, not completeness. Harness **134 → 203 checks**; disarmed both ways (un-wiring recovery trips 10, a module nobody has looked at trips 2). Tests: `tests/unit/test_a_gate_refuses_an_id_it_cannot_store.py` (+4) and `tests/integration/…_endpoint.py` (+4, incl. the by-id write), **8 red before the code**. **ALSO MEASURED AND CLEAN:** tenant isolation on `/recovery` holds from a direction never asked before — as a single-tenant admin, plain, `?org_id=<other tenant>`, and `x-active-org: <other tenant>` all returned byte-identical rows of the caller's own tenant; `POST /recovery/run-due` is secret-gated and fails closed. No migration, no money, no permission row. |
 | CORE-103 | **A picker offers only what the caller's bound reaches — four of five option lists were never bounded** | OWNER REPORT 2026-12-19: *"The sales rep on boost are able to see correct action plans and daily goals I checked suanny and Soumya they were able tonsee all stores and not there targets or action plan, check and fix"*. **MEASURED FIRST, read-only, by running the real resolvers against production as the two reps named**: their report ROWS were correctly narrowed — 5 stores for the rep whose December shifts and punches place her at five, 1 for the other — while the STORE and MARKET pick-lists beside those rows offered **all 29 house stores and all 4 markets**. So §COMMCALC-121 was working exactly as designed and a second, wider answer to the same question sat one inch away from it on the screen. **THE CLASS, not the instance (directive 2026-09-20): a pick-list is a statement about what the caller may reach, so it is bounded by the SAME bound that bounds the rows — and that narrowing had FIVE private copies, of which exactly ONE was applied.** `GET /core/filter-options`, the option source behind every adopter of the shared filter bar, resolves the caller's bound HERE and handed it to its `managers` list alone (§CORE-86) while `stores`, `markets` and `reps` — the three controls every adopter has always rendered — stayed org-wide; the Daily Targets summary narrowed its REP options through `payout_audience.mine_names` (flagged by §COMMCALC-121's own security pass) and built its store and market options from the whole roster; the Accessory Target Allocation plan applied the bound AFTER accumulating its market options. One dimension fixed and its siblings not is the same defect wearing a hat. **ONE HOME, DEREFERENCING AND NEVER COPYING**: `app/core/offerable_options.py` owns the APPLICATION of a bound to an option list and nothing else — the intersection itself is `manager_filter.narrow_to_bound`, so there is no second answer to "is this key inside this bound" and no second fold of a store spelling. A store is offerable when ANY of its spellings is in the bound (§CORE-87: the bound names a store by code OR address). **A MARKET IS NOT ASKED SEPARATELY** — it is offered when a store the caller MAY SEE carries it, derived from the options that survived, because two independent narrowings of one fact is how a market dropdown comes to offer an area whose every store has been taken away. **WHICH PEOPLE is a DIFFERENT fact from which stores**, so the rep list dereferences `storeops.schedule_emp_ids`, the one wiring point for "whose rows are mine" — a self-scoped rep is offered themselves alone, and a second derivation off the store bound would have offered them every colleague at every store they ever worked. **THE BOUND IS NEVER READ FOR TRUTHINESS** (`bound is None` is unbounded; an EMPTY bound is exhaustive and offers nothing) — the pair-shaped trap of `bound-and-filter-are-two-facts`. ★ **THE SECOND HALF OF THE REPORT, AND THE SAME SHAPE** ★ — *"not there targets or action plan"*. One Boost rep's login is spelled "Sumay Tasnim" and the sales feed spells her **"Tasnim, Sumaya"**, one letter apart, so no name fold links them and every per-rep block on her targets pages is empty. `payout_audience.mine_names` HAS ALWAYS answered that state — its second return value is `unmatched_self`, "the LOCKOUT state, reported rather than rendered as an empty page" — and `get_target_calendar` surfaced it while `get_targets_summary` assigned it to `_` and threw it away and `get_action_plan` never asked at all. Both now surface it, through ONE wording (`REP_UNMATCHED_HINT`) read by all three screens, asked over the SAME names so one field cannot have two answers, and published as `scope.rep_unmatched` so a page branches on a fact rather than parsing a sentence. **MEASURED LIVE AFTER THE FIX, all four tenants**: an administrator is byte-identical on every one (house 29 options / 4 markets / 37 reps / 28 rows); the Boost reps now read 5 and 1 store options against 5 and 1 rows, NYC alone; LuxeLink 4/4 and NY alone, Vzone and NY LOGISTICS 1/1 on *their own* market vocabulary (`NY` / `Chicago` / `New York`) with no house word anywhere. **REPORTED, NOT REPAIRED**: the "Tasnim, Sumaya" alias and LuxeLink's own unmatched rep are DATA rows and are surfaced for the owner's approval, because commission accrues under the feed's spelling and a canonical change never re-credits (`alias-table-state-2026-11-29`). Locked by `harness_offerable_options.py` (36 checks — purity, no second copy of the intersection, no truthiness test, the public surface held EQUAL to a named set, each wired caller derived from `module_graph`, one definition of the lockout sentence, and an `ast` RATCHET over the whole module tree whose per-module counts may only go down and whose unseen module reds the build; proven red four ways). Tests: `tests/unit/test_a_picker_offers_only_what_the_bound_reaches.py` (8) and `tests/integration/test_filter_options_are_bounded_like_the_rows.py` (36 across 3 tenants, 3 red before the code). No migration, no money moved, no permission row. |
 | CORE-104 | **A write named its own store span — the read bound guarded the door and the form field was the mail slot** | ACCESS PROBE RUN 354 (2026-12-19, module `referral`, index §CORE-42). **THE MODULE'S DOOR WAS SOUND AND MEASURED SO**: a stranger **401** and both confined NY LOGISTICS reps **403 `not_your_access`** on all six referral reads, the tenant admin its own rows only, and 33 malformed record ids (`123`, `abc`, `' or 1=1--`, `%00`, `../../etc/passwd`, an absent uuid) all answering the byte-identical **404 "Referral not found."** — no masked 500, no existence oracle, so §CORE-71's class is absent here. The finding came, as it always does, from the BLAST-RADIUS question after: what can a tenant's signed-in staff DO there. `referral.router._referral_in_span` is a proper one home for *which referral may this caller touch* and refuses one whose store sits outside the caller's reporting span; three lines away `create_referral` wrote `"store_code": body.store_code or caller.store_code`. **THE CLASS, named rather than the instance (directive 2026-09-20): a span is ASKED of the READ and TAKEN FROM THE REQUEST on the WRITE.** A store-scoped manager refused the read of store B's referral could still CREATE one stamped `store_code: B` — a commission payable, an approval routed to store B's manager's inbox, a row in store B's funnel — and then could not see what they had filed, because the read bound correctly hid it from them. The door is locked and the mail slot is not. Same shape as §COMMCALC-103.4 (*a caller's PICK standing in for the server's BOUND*) and §POS-21 (*a bound wired into the list and not into the record*), one step earlier. **THE SIBLINGS, swept from the `ast` of the whole module tree before anything was written: 62 write routes across 12 modules let the request name the store on the row they create, and 59 of them consulted NO span vocabulary at all.** A first, narrower pass found only 26 — it required a `body`/`payload` token in the written dict, and NINETEEN routes park the request's value in a LOCAL first (§CORE-81's trap, one class later). The lock found that in its OWN subject: when `create_expense_line` moved its store out of the dict literal, §D4 went red rather than passing vacuously. **ONE HOME, DEREFERENCING AND NEVER COPYING**: `app/core/filing_span.py` answers *may this caller FILE a record against THIS store* and nothing else — the comparison is `core.scope.in_keyset` and the normalisation AND the refusal sentence are `pos/store_bound`'s, so a store code is spelled one way whether it is read or written and a refused manager reads ONE sentence either way. It does NOT re-case what it stores: how a store code is spelled is a separate open question and a second answer to it here would be the very thing this change forbids. **ONE RAISER platform-wide**, so two screens cannot word one refusal differently. **NEITHER POLICY ARGUMENT MAY DEFAULT** — `unnamed` states what an UNPLACEABLE write means (`UNNAMED_ALLOW`, today's behaviour, versus `UNNAMED_REQUIRE` for a record like a DM's store visit that is meaningless without one) because a house default here would be one module's habit standing in for a ruling nobody made; and `own_store` is REQUIRED because it is the SERVER's answer about the caller, which is what stops the defect being rebuilt inside its own fix. Filling in the caller's own store is NOT part of that policy — it happens either way, because that is exactly what `body.store_code or caller.store_code` did. ★ **NO LOCKOUT, PROVED NOT ASSERTED** ★: an unrestricted caller is untouched and keeps whatever store it named; a bounded caller keeps every store it can already SEE, so this can only refuse what the reads already refuse; an omitted store still fills in from the caller's own; and an EMPTY bound is deny-all while `None` is unrestricted (the `bound-and-filter-are-two-facts` pair-shaped trap). ★ **HONEST LIMIT, STATED IN THE CONTROL ITSELF** ★: the exposure is code- and test-proved and was **NEVER demonstrated against production**, because proving it means WRITING a row into live books and the probe may not. Neither probe account can show it either way — both reps are refused at the module door and the cross-tenant account is unrestricted, so for it no store is "outside my span". Also not measurable today: that tenant holds ZERO referrals, so a leak there would look like an empty list regardless. **WIRED THIS PR (5)**: `POST /referral/referrals`, `POST /crm/leads`, `POST /closing/expense`, `POST /storeops/salary-advance/record`, `POST /storevisit/visits` — the two money ledgers pass `own_store=""` deliberately, because they have always stored NULL when no store was named and filling one in would change booked money rather than merely refuse an attack. **NOT WIRED, MEASURED NOT EXCUSED**: 54 routes across 10 modules, held by an `ast` RATCHET whose per-module counts may only go down and whose unseen module reds the build (§CORE-102's lesson: an allowlist cannot name a module that never started). `hr_create_employee` is named in the pin as answering a DIFFERENT question — its `store_code` is an app_users SCOPE GRANT, a privilege fact, and wiring it to this gate would answer the wrong one. Locked by `harness_filing_span.py` (65 checks, disarm-verified THREE ways: un-wiring a route reds 7, opening the gate reds 3, and the sweep ceasing to follow a local reds 4). Tests: `tests/unit/test_a_write_cannot_name_a_store_it_may_not_see.py` (15) and `tests/integration/test_a_write_cannot_name_a_store_it_may_not_see_endpoint.py` (12 across TWO modules and two tenant shapes, five red before the code and each re-proved red by reverting its line). No migration, no money moved, no permission row. |
+| CORE-105 | **The refusal had no home, so a module was only wired on the day a probe landed on it** | ACCESS PROBE RUN 355 (2026-12-20, module `remediation`, index §CORE-42). **THE MODULE'S DOOR WAS SOUND AND MEASURED SO**: a stranger **401** and both confined NY LOGISTICS reps **403 `not_your_access`** on all five remediation reads, the tenant admin its own rows, and `GET /remediation/whatsapp-webhook` answering every persona the identical `403 verification failed`. The probe's own verdict was 0 findings on 24 probes, `measured: true`. The finding came, as it always does, from the BLAST-RADIUS question after — and this time the question was asked PLATFORM-WIDE rather than of one module: **all 189 id-keyed GET operations swept as the TENANT ADMIN**, the caller no module refuses at the door, with an unstorable id. **ELEVEN answered a masked `500 A system error occurred` in SIX modules that had never been wired** — `/approvals/{id}`, `/asset/po/{id}`, `/commcalc/prospects/{id}/evaluation` + `/pl-trend`, `/commcalc/data-sources/{id}/reports`, `/helpdesk/support/cases/{id}` + `/fix-requests/{id}`, `/remediation/requests/{id}`, `/storevisit/visits/{id}` + `/action` + `/todos` — each confirmed §CORE-71's shape by the same path answering an honest 404 to a well-formed uuid, which is also what PROVES the column is a uuid the coverage sweep cannot type. Fails CLOSED, nothing leaked; the GATE DID NOT ANSWER and the 500-vs-404 split is a shape oracle. **THE CLASS, named rather than the instance (directive 2026-09-20): the PREDICATE had a home since 2026-12-06 and the REFUSAL did not.** chat wrote `_channel_row`, pos `_stored_or_404`, recovery `_claim_or_404` — each re-deciding the status and the wording — so wiring the next module meant writing the refusal again, and a module was only ever wired on the day an access-probe run happened to land on it: six modules in three weeks, one per run, on a rotation that visits each module once every 24 days. **A predicate nobody can reach in one line is a predicate the next module will not ask.** ONE RAISER, `stored_id.refuse_if_unstorable`, where `detail` and `status` are the ROUTE'S OWN — a house sentence behind a default would make every refusal read alike, and a refusal that reads differently from "no such row" is the oracle this rule exists to close. The silent predicate SURVIVES it, for a chokepoint like `approvals.engine.get_request` whose two callers refuse in different words and which therefore answers None. **WIRED THIS PR: 41 call sites across the six modules, taking the coverage ratchet 241 -> 211** (approvals 1->0, asset 9->6, commcalc 67->56, helpdesk 5->2, remediation 2->0, storevisit 14->5). ★ **THE LOCK CAUGHT ITS OWN BLIND SPOT TWICE, AND WAS RE-AIMED NOT RELAXED** ★: §F's sweep seeded only `can_name_a_stored_row`, so six modules wired through the new raiser read as UNTOUCHED and the ratchet would have gone stale pointing at work already done (§CORE-81's class one level down — a lock that names ONE spelling of the thing it asks about); and its call graph was per FILE, so `approvals/router.py` reaching its chokepoint in `approvals/engine.py` counted as unguarded. §E then named ELEVEN internal helpers the first pass missed (`_recompute_po_status`, `_live_source_row`, `_visit_geo_columns`…) — write the lock before calling a sibling sweep complete, true on every run since 2026-12-11. §E2 also had to learn to read CODE and not prose: commcalc's router carries `invalid input syntax for type uuid` in a COMMENT explaining a 2026 defect, and a raw search called that a second copy. ★ **NO LOCKOUT, PROVED NOT ASSERTED** ★: every integration case asserts what the store WAS ASKED, because a shape refusal and a real miss answer identically and only the record of the filter tells them apart. ★ **REPORTED NOT REPAIRED** ★: `/storeops/payroll-expenses/{period}`, `/pto-accrual/{period}` and `/salary-advance/additional-payroll/{period}` answer a masked 500 to a malformed PERIOD where every commcalc sibling answers `400 Unrecognized period` — §CORE-66's refusal reached commcalc and not storeops. A different one home, a different owner, its own PR. Locked by `harness_stored_id_shape.py` (**328 checks**, disarm-verified FOUR ways: un-wiring a module reds 2, defaulting the wording reds 1, the sweep forgetting the raiser reds 6, asking the shape before the caller's AUTHORITY reds 1 — the last being a real bug in the first draft of this very fix, caught by two EXISTING suites). Tests: 11 unit + 25 integration, all red before the code and re-proved red by disarming the raiser. No migration, no money moved, no permission row. |
 | CORE-101 | **The published API map carries the route shape, never the prose beside the code** | OWNER DIRECTIVE 2026-12-17, answering the access probe's run-351 card: *strip the internal notes, keep the route list.* **THE INSTANCE:** `/openapi.json`, `/docs` and `/redoc` answer any anonymous stranger `200` by declaration — policy, and the owner has now ruled on it — but what they CARRIED was measured on 2026-12-16 and it was more than the route shapes the policy note claimed: 1,595 routes and **620 KB of internal engineering prose**, because FastAPI publishes every handler docstring verbatim as the operation's `description` and every request model's class docstring as its schema's. Inside it: owner directives quoted word for word, four tenant and partner names, measured per-tenant business facts ("0 of <tenant>'s 20 stores"), 13 internal `raw_*` landing tables, 155 migration numbers, and prose explaining what a secret-gated bypass header unlocks across tenants. **VERIFIED ABSENT then and re-verified now: no credential value, no token, no email address, no tenant row** — this closes a RECONNAISSANCE surface, it does not repair a data leak, and the report says so every time. **THE CLASS: a docstring is written for whoever reads the code, and nothing asked whether it was also being published.** Deleting the 1,543 offending docstrings would repair the instance and leave the mechanism intact, so the next handler written would publish its notes on the day it merged — the fact belongs in one home that every published document is derived through, not in 1,543 docstrings. One home `app/core/published_api.without_internal_prose`, wired by WRAPPING the framework's own `openapi()` in `main.py`, so `/docs`, `/redoc`, `/openapi.json` and every in-process caller (`core.route_table`, §CORE-52) read one answer. Structural, never a list of paths: the rule is about the POSITION of the key, so a route added tomorrow is covered the moment it exists. **MEASURED: 2,507,628 → 1,839,735 bytes, every one of the 1,597 paths kept**, and every needle gone (owner directives 36 → 0, tenant names 14 → 0, `raw_sales` 43 → 0, migration numbers 17 → 0). ★ **THE OTHER DIRECTION IS THE HALF THAT MATTERS: the route list stays open, because the access probe reads its own daily module rotation from the deployed `/openapi.json` (§CORE-42) — a "fix" that closed it would be the control breaking, not the leak closing.** `harness_published_api_prose.py` (28 checks, stdlib-only so it runs before anything is installed) fails the build BOTH ways, and §B1 is named ★ NO LOCKOUT ★. ★ **TRAP, and it is this repo's own §CORE-53 one level down:** the first draft matched the wiring with a regex, and the disarm run that COMMENTED THE WIRING LINE OUT read green — the text still matched inside the comment. Every wiring check now reads a real statement out of `ast`, and the commented-out form is kept as a negative control (§F3/§F4). ★ **HONEST LIMIT:** the route list, the operation ids and the names of the four secret-gated bypass HEADERS are still published, because they are parameters and not prose — a stranger still learns where to aim, just not what they would find. Tests: 17 unit + 7 integration, **3 red before the code**. No migration, no money, no permission row. Full account: §CORE-101. |
 | CORE-98 | **Sales & Performance is its own sidebar tab** | OWNER DIRECTIVE 2026-12-17: *"move sales and performance to its own tab on the side bar out of the icnentives"*. **THE INSTANCE:** thirteen sales-reporting pages — the daily dashboard, the sales report, comparisons, the custom report, activations, the executive pair, KPI metrics, device history, both productivity reports, retention and what-if — sat as `Incentives` rows in `rbac.NAV`, every one of them `tileOnly`, so their only door was the mig-947 "Sales & Performance" master tile two clicks inside the Incentives dashboard. Sales reporting is not an incentive, and nothing in the suite asked whether a SECTION of a hub had outgrown its group. **THE CLASS: which sidebar group a page belongs to has ONE answer, the page's own NAV row** (§CORE-58's rule for workflows, asked here of a whole section) — so the move IS the fix: the sidebar, the `/home` landing tiles, ⌘K, the Reports directory and `/hub/[group]` all dereference that row, and a stored tile layout FOLLOWS the declaration rather than defining it. **RBAC IS BYTE-IDENTICAL** — every moved row keeps its `module` and `scopes`, pinned href by href, so no viewer gains or loses a page; mig 1169 only trims the house Incentives layout (so one page is not offered by two dashboards) and seeds the new hub's own. ★ **THE DEFECT THE MOVE WOULD HAVE CREATED, and the lock that is the real design fix:** the `ups_store` business type already hides all thirteen pages, so the new group would have given every franchise tenant a tab that opens on an empty dashboard. `Distributors` has hidden its hub for exactly that reason since mig 1020 — one row's good luck, because nothing asked the question. `harness_nav_reachability.py` **§G** now sweeps EVERY business type × EVERY group: a dashboard a type can open must have at least one page behind it. It is §B from the other side — §B asks whether a visible PAGE has a door, §G whether a DOOR has a page. Tests: 8 vitest + 6 integration, red before the change. No money, no schema. Full account: §CORE-98. |
 | CORE-100 | **The scroll bar is on the screen, for all 624 tables** | Owner 2026-12-17: a table wider than the window put its horizontal scroll bar at the bottom of the WHOLE table, so a 300-row employee table had to be scrolled to its end before it could be scrolled sideways. The same report was answered on 2026-09-24 with a CSS class a page asks for BY NAME, and counted on 2026-12-17 only **93 of 624 tables asked** — 247 had copied an `overflowX: 'auto'` of their own and 284 had nothing. An opt-in fix is a list of callers who will forget. So the box is marked by ONE control for every table in the document (`TableScrollGuard`, mounted once in the root layout), `.table-wrapper` survives as an alias inside the same rule, and the HEIGHT is MEASURED per table rather than written as a constant: `calc(100vh - 220px)`, `70vh` and DataGrid's prop were all guesses about how far down a page a table starts, and measured in a real Chromium all three put the bar between 1,223px and 12,421px down an 800px window. 310 per-page copies deleted across 184 files. Full account: §CORE-100. |
@@ -28597,6 +28598,7 @@ status word rather than a blank that reads as nil.
 | CORE-102 | core, recovery |
 | CORE-103 | core, commcalc |
 | CORE-104 | core, referral, crm, closing, storeops, storevisit, pos |
+| CORE-105 | core, approvals, asset, commcalc, helpdesk, remediation, storevisit |
 | COMMCALC-90 | commcalc |
 | ACCOUNT-07 | account, commcalc |
 | ACCOUNT-08 | account |
@@ -28614,9 +28616,12 @@ it is removed.
 
 | Module | Why there is no section yet |
 |---|---|
-| approvals | the approvals engine is covered only by `harness_approvals_engine.py`; no section describes it |
 
 <!-- MODULES-WITHOUT-SECTION:END -->
+
+The list is EMPTY as of 2026-12-20: `approvals` was the last entry and §CORE-105 now registers it
+(its `engine.get_request` is the chokepoint that answers None for an id `approval_requests.id`
+cannot hold). The check still runs — a NEW module folder with no section reds the build.
 
 ### CORE-01.7 Why the 112 existing ids were NOT renumbered
 
@@ -71421,6 +71426,194 @@ alone. A one home wired into five modules needs more than one module's route sen
 a claim and not a measurement. The closing cases also moved the span question AHEAD of the category
 and amount validation, so a caller naming a store they may not see is refused before any other
 answer. ★
+
+No migration, no money moved, no permission row.
+
+## §CORE-105 THE REFUSAL HAD NO HOME (access-probe run 355, 2026-12-20)
+
+### CORE-105.1 WHAT WAS MEASURED FIRST, and found sound
+
+The rotation's module was `remediation`. Harness `harness_security_probe.py` **305/305** before
+anything was trusted, and production's `/health` reported commit `1d6db12`, matching `main`'s HEAD,
+so the thing probed was the thing in the repository.
+
+`python3 security_probe.py --rotate 354` — 8 operations, **24 probes, 0 findings** from the probe's
+own verdict, 10 unprobed (every one a write, by the read-only rule), **`measured: true`** (anon 6,
+both NY LOGISTICS reps 7 each, `cross_tenant: ran (4 probes, 4 unprobed)`).
+
+Hand-reproduced, all five remediation reads × four personas:
+
+| read | anon | NY rep #1 | NY rep #2 | tenant admin |
+|---|---|---|---|---|
+| `GET /remediation/playbooks` | 401 | 403 `not_your_access` | 403 | 200, its own org's rows |
+| `GET /remediation/requests` | 401 | 403 | 403 | 200, its own org's rows |
+| `GET /remediation/requests?status=open` | 401 | 403 | 403 | 200 `{"requests":[]}` |
+| `GET /remediation/requests/{absent uuid}` | 401 | 403 | 403 | 404 "not found" |
+| `GET /remediation/whatsapp-webhook` | 403 | 403 | 403 | 403 "verification failed" |
+
+The 403s carry the GATE's own wording, so `RepSurfaceMiddleware` fired rather than routing failing,
+and `rep_surface.api_allowed` declares every remediation path refused to a confined rep — so they are
+the declaration obeyed and ★ NO LOCKOUT ★, not a lockout. The webhook's GET answers EVERY persona the
+same `403 verification failed`, the stranger included: Meta's verification is its own authenticator
+and holding a tenant credential buys nothing there.
+
+### CORE-105.2 THE BLAST-RADIUS QUESTION, asked platform-wide for the first time
+
+Every run since 326 has found its defect in the question asked AFTER a clean verdict. Runs 341 and
+352 asked *which record-keyed reads crash on an id the column cannot hold*, 341 as a CONFINED REP
+(who is refused at most module doors, so the handler is never reached) and 352 of `pos` alone. With
+the cross-tenant admin configured since 2026-12-17, the question could finally be asked of the WHOLE
+platform from the one direction that reaches handlers.
+
+**All 189 id-keyed GET operations, sent as the tenant admin with the path parameter `123`.** Of them:
+79 answered 200, 53 a 404, 25 a 400, 13 a 403 (a tenant feature switched off, or a super-admin
+surface), 4 a 422 — and **14 a masked `500 A system error occurred`**.
+
+Three of the fourteen were a different question and are reported below. **The other ELEVEN are
+§CORE-71's class in six modules nobody had wired:**
+
+| operation | well-formed uuid | `123`, `abc`, `' or 1=1--` |
+|---|---|---|
+| `GET /approvals/{id}` | 404 "not found" | **500** |
+| `GET /asset/po/{id}` | 404 "Purchase order not found." | **500** |
+| `GET /commcalc/prospects/{id}/evaluation` | 404 "That prospect does not exist…" | **500** |
+| `GET /commcalc/prospects/{id}/pl-trend` | 404 "That prospect does not exist…" | **500** |
+| `GET /commcalc/data-sources/{id}/reports` | 404 "That login was not found…" | **500** |
+| `GET /helpdesk/support/cases/{id}` | 404 "case not found" | **500** |
+| `GET /helpdesk/support/fix-requests/{id}` | 404 "fix request not found" | **500** |
+| `GET /remediation/requests/{id}` | 404 "not found" | **500** |
+| `GET /storevisit/visits/{id}` | 404 "visit not found" | **500** |
+| `GET /storevisit/visits/{id}/action` | 404 "visit not found" | **500** |
+| `GET /storevisit/visits/{id}/todos` | 404 "visit not found" | **500** |
+
+The pairing is what makes each one a finding rather than a status code: the honest 404 on a
+well-formed uuid PROVES the column is a `uuid`, which the coverage sweep cannot know by itself, and
+the 500 on everything else is PostgREST refusing the filter, the client raising and
+`HardeningMiddleware` masking the lot. It fails CLOSED — no row is returned, nobody is let in — but
+the GATE DID NOT ANSWER, and the 500-vs-404 split tells a stranger which identifiers are well formed.
+
+### CORE-105.3 THE CLASS — the predicate had a home and the refusal did not
+
+`app/core/stored_id.can_name_a_stored_row` has been the one home for *could this value name a stored
+row* since 2026-12-06. Every module wired since then invented **its own refusal**: `_channel_row`
+(chat), `_stored_or_404` and `_stored_or_empty` (pos), `_claim_or_404` (recovery) — each re-deciding
+the status, the wording and where in the handler it goes.
+
+So wiring the next module meant writing the refusal again, and a module was only ever wired **on the
+day an access-probe run happened to land on it**: chat, helpdesk and hr on 2026-12-06, pos on run
+352, recovery on run 353 — six modules in three weeks, one per run, on a rotation that reaches a
+given module once every 24 days. Meanwhile eleven record-keyed reads in six other modules went on
+answering a masked 500.
+
+**A predicate nobody can reach in one line is a predicate the next module will not ask.** That is the
+class, and it is not "remediation forgot": it is the same shape as §CORE-102's lesson one level up
+(an allowlist cannot name a module that never started) with the cost moved from the sweep to the
+author.
+
+### CORE-105.4 ONE RAISER, and what may never default
+
+`stored_id.refuse_if_unstorable(value, detail, *, kind="uuid", status=404)` — the one home for the
+refusal, beside the one home for the question.
+
+- **`detail` is a REQUIRED argument.** A house sentence behind a default would make every route's
+  refusal read alike, and a refusal that reads differently from "that id names nothing here" is
+  exactly the existence oracle §CORE-71 exists to close. The wording passed is the route's OWN.
+- **`status` is the route's own too**, keyword-only: a path that answers an unknown id 403 must
+  answer this 403.
+- **The silent predicate survives.** `approvals.engine.get_request` answers **None** rather than
+  raising, because its two callers refuse in different words ("not found" on the read, "unknown
+  request" on the decision) and a raise here would flatten both into one.
+- **The one home holds exactly one `raise`**, counted from the AST, so there is one wording decision
+  and not two.
+
+### CORE-105.5 WIRED THIS PR, and what is deliberately not
+
+**41 call sites across six modules**, at named chokepoints wherever one existed:
+`approvals.engine.get_request`; `asset.purchase_orders` `get_po` / `update_po` / `receive_po_line`
+(+ `_recompute_po_status`, `_po_scope`); `commcalc._prospect_row` and a new
+`commcalc._data_source_id_or_404` asked by all **20** `/data-sources/{sid}/…` operations;
+`helpdesk._load_case` and a new `_load_fix_request` folding the detail read and the status write
+together; `remediation._request_row` serving the read AND the decision; and
+`storevisit._visit_id_or_404` asked by ten visit-keyed routes plus `_visit_window`.
+
+The coverage ratchet moves **241 → 211**: approvals 1→0, asset 9→6, commcalc 67→56, helpdesk 5→2,
+remediation 2→0, storevisit 14→5.
+
+**What is left in those six is named, not forgotten.** `item_id`, `rule_id`, `assignment_id`,
+`vendor_id`, `borrowing_id`, `payment_id`, `schedule_id` and a canned-reply `rid` are columns this
+sweep cannot type and production never measured. Inventing a refusal the store never asked for is the
+lockout this file weighs equally, so they are paid down when a run measures them — never guessed at.
+
+### CORE-105.6 ★ THE LOCK CAUGHT ITS OWN BLIND SPOT TWICE ★
+
+`harness_stored_id_shape.py` went from 204 to **302 checks**, and two of its existing halves had to
+be RE-AIMED rather than extended:
+
+1. **§F's sweep seeded only `can_name_a_stored_row`.** Six modules wired through the new raiser read
+   as UNTOUCHED, and the ratchet would have gone stale pointing at work already done. This is
+   §CORE-81's class one level down: *a lock that names ONE spelling of the thing it asks about*.
+   `ONE_HOME_ENTRY_POINTS` is now the set, and §G10 fails the build if the one home grows a third
+   public entry point the sweep does not know.
+2. **§F's call graph was per FILE.** `approvals/router.py` reaches its chokepoint in
+   `approvals/engine.py`, so a per-file fixpoint called that route unguarded while the question was
+   in fact asked. A module is the unit a chokepoint belongs to.
+
+And then **§E named ELEVEN internal helpers the first pass had missed** — `_recompute_po_status`,
+`_po_scope`, `_source_reschedule`, `_store_pull_diag`, `_store_login_shot`, `_save_source_row`,
+`_do_portal_login`, `_live_source_row`, `_require_the_visit_has_ENDED`, `_visit_geo_columns`. Each is
+reached only from a route already guarded, so none was live, but each asks now: a helper that asks
+too cannot be bypassed by a future caller. **Write the lock before calling a sibling sweep complete**
+— true on every run since 2026-12-11.
+
+**§E2 had to learn to read CODE and not prose.** It asks whether a module matches on the store's error
+text instead of asking the shape; `commcalc/router.py` carries the sentence `invalid input syntax for
+type uuid: "web"` in a COMMENT explaining a 2026 defect, and a raw search called that a second copy.
+Tokenising is the fix rather than deleting the comment — the comment is the reason somebody will not
+reintroduce the bug.
+
+### CORE-105.6b ★ THE ORDER — authority answers before shape ★
+
+**The first draft of this fix put the shape question FIRST, and two EXISTING suites went red.**
+`test_storevisit_route_authority` ("every visit write refuses an individual contributor") and the
+credential-reveal console both assert that a caller who may not be there is told so — and a malformed
+id was turning their **403 into a 404**, which tells an unauthorized stranger that their identifier
+was the wrong shape. A smaller oracle than the 500, but an oracle, and a behaviour change nobody
+asked for.
+
+**The shape question belongs immediately before the STORE, never before the gate.** Seven storevisit
+writes and twenty `/data-sources/{sid}/…` operations were reordered, and §G13 now fails the build if
+any of them asks the shape first. Two controls had encoded the right answer before the fix did.
+
+Also: four test doubles minted `commcalc.data_source.id` values the column cannot hold (`s1`,
+`src-a1`, `nylog-manual`…) — §CORE-71.5b's class again, and the reason no in-process control could
+have seen these eleven 500s either. They are uuids now.
+
+Disarm-verified FOUR ways: un-wiring remediation reds §D2 + §E3; giving `detail` a default reds §G2;
+the sweep forgetting the raiser reds six §F2 counts; asking the shape before the authority reds §G13.
+
+### CORE-105.7 ★ NO LOCKOUT ★ — proved by what the store was asked
+
+A shape refusal and a real miss answer **identically**, which is the design — so a status code cannot
+tell them apart and neither can a test. Every integration case therefore asserts what the store WAS
+ASKED: an unstorable id must never reach a filter, and a STORABLE id must still reach one. A guard
+that quietly stopped asking the store would take the screen away from the people whose job it is, and
+only the record of the filter can see that happen.
+
+Tests: `tests/unit/test_a_gate_refuses_an_id_it_cannot_store.py` (+11) and
+`tests/integration/test_a_gate_refuses_an_id_it_cannot_store_endpoint.py` (+25, all red before the
+code, re-proved red afterwards by disarming the raiser).
+
+### CORE-105.8 ★ REPORTED NOT REPAIRED ★ — the other three of the fourteen
+
+`GET /storeops/payroll-expenses/{period}`, `/storeops/pto-accrual/{period}` and
+`/storeops/salary-advance/additional-payroll/{period}` answer a masked **500** to `november-2026`,
+`2026-13`, `october` and a bare uuid alike, while `2026-11` answers 200 on all three — so they are
+not broken, they refuse nothing. Every commcalc sibling answers the same inputs
+`400 Unrecognized period '123' - expected 'July 2026' or '2026-07'`.
+
+**§CORE-66's refusal reached commcalc and not storeops.** Same class as above, a different one home
+(`parse_period`), a different owner, and its own PR with its own TDD — not folded in here, because two
+classes in one change is how a lock ends up proving neither.
 
 No migration, no money moved, no permission row.
 

@@ -56,6 +56,36 @@ def src(rel):
         return fh.read()
 
 
+def code_only(source):
+    """`source` with COMMENTS and bare docstrings removed, for an ABSENCE claim.
+
+    An absence lock must read CODE, never prose (absence-lock-must-read-code-not-prose). §E2 asks
+    whether a module matches on the STORE'S ERROR TEXT instead of asking the shape; commcalc's
+    router carries the sentence `invalid input syntax for type uuid: "web"` in a COMMENT explaining
+    a 2026 defect, and a raw search called that a second copy. Tokenising is the fix rather than
+    deleting the comment: the comment is the reason somebody will not reintroduce the bug.
+    """
+    import io
+    import tokenize
+    kept = []
+    try:
+        toks = list(tokenize.generate_tokens(io.StringIO(source).readline))
+    except Exception:
+        return source                     # unparseable: fall back to the raw text, never to silence
+    prev_meaningful = tokenize.INDENT
+    for tok in toks:
+        if tok.type == tokenize.COMMENT:
+            continue
+        if (tok.type == tokenize.STRING
+                and prev_meaningful in (tokenize.INDENT, tokenize.DEDENT, tokenize.NEWLINE,
+                                        tokenize.NL, tokenize.ENCODING)):
+            continue                      # a bare string statement is a docstring, not behaviour
+        if tok.type not in (tokenize.NL, tokenize.COMMENT):
+            prev_meaningful = tok.type
+        kept.append(tok.string)
+    return "\n".join(kept)
+
+
 def body_of(source, name):
     """The source of one function — a claim about a chokepoint must read THAT chokepoint, not the
     file (a-check-must-read-the-file-it-asks-about: a whole-file search passes vacuously)."""
@@ -133,6 +163,12 @@ HELPDESK = src("app/modules/helpdesk/router.py")
 HR = src("app/modules/hr/router.py")
 POS = src("app/modules/pos/router.py")
 RECOVERY = src("app/modules/recovery/router.py")
+# the six access-probe run 355 measured (2026-12-20, §CORE-105)
+APPROVALS = src("app/modules/approvals/engine.py")
+ASSET_PO = src("app/modules/asset/purchase_orders.py")
+COMMCALC = src("app/modules/commcalc/router.py")
+REMEDIATION = src("app/modules/remediation/router.py")
+STOREVISIT = src("app/modules/storevisit/router.py")
 
 # The EXACT subject set. A bare lower bound ("at least 3 callers") would be satisfied by adding a
 # sibling while one of these stopped asking — the exact set cannot be (harness_subject_set_lock B1).
@@ -161,11 +197,29 @@ CHOKEPOINTS = {
     # chokepoint, because all four by-id operations (two reads, a PATCH and a send) read the claim.
     ("app/modules/recovery/router.py", "_claim_or_404"),
     ("app/modules/recovery/router.py", "_claim_lines"),
+    # ── the six modules access-probe run 355 measured (2026-12-20, index §CORE-105) ──────────────
+    # Run 354 asked a MODULE-shaped question; 355 asked a PLATFORM-shaped one — all 189 id-keyed GET
+    # operations swept AS THE TENANT ADMIN, the caller no module refuses at the door. ELEVEN
+    # answered a masked 500 in six modules nobody had wired, three weeks after the one home existed.
+    # Each column is a uuid, PROVED by the same path answering an honest 404 to a well-formed one.
+    ("app/modules/approvals/engine.py", "get_request"),
+    ("app/modules/asset/purchase_orders.py", "get_po"),
+    ("app/modules/asset/purchase_orders.py", "update_po"),
+    ("app/modules/asset/purchase_orders.py", "receive_po_line"),
+    ("app/modules/commcalc/router.py", "_prospect_row"),
+    ("app/modules/commcalc/router.py", "_data_source_id_or_404"),
+    ("app/modules/helpdesk/router.py", "_load_case"),
+    ("app/modules/helpdesk/router.py", "_load_fix_request"),
+    ("app/modules/remediation/router.py", "_request_row"),
+    ("app/modules/storevisit/router.py", "_visit_id_or_404"),
+    ("app/modules/storevisit/router.py", "_visit_window"),
 }
-ok(len(CHOKEPOINTS) == 16,
-   "D0 the subject set is exact — the six the sweep measured, hr's shared row read and pos's two\n      guards with the five shared readers behind them, and recovery's claim chokepoint and line\n      reader — not a lower bound a new sibling could satisfy while one of these stopped asking")
-_D_GUARDS = ("can_name_a_stored_row", "_onboarding_row", "_channel_row", "_rows_by_id",
-             "_stored_or_404", "_stored_or_empty", "_claim_or_404")
+ok(len(CHOKEPOINTS) == 27,
+   "D0 the subject set is exact — the six the sweep measured, hr's shared row read and pos's two\n      guards with the five shared readers behind them, recovery's claim chokepoint and line\n      reader, and the eleven run 355 measured across six modules — not a lower bound a new sibling\n      could satisfy while one of these stopped asking")
+_D_GUARDS = ("can_name_a_stored_row", "refuse_if_unstorable",
+             "_onboarding_row", "_channel_row", "_rows_by_id",
+             "_stored_or_404", "_stored_or_empty", "_claim_or_404",
+             "_visit_id_or_404", "_data_source_id_or_404", "_load_fix_request")
 for rel, fn in sorted(CHOKEPOINTS):
     fn_src = body_of(src(rel), fn)
     ok(bool(fn_src), f"D1 {rel}::{fn} still exists (a renamed chokepoint is an un-wired one)")
@@ -173,7 +227,9 @@ for rel, fn in sorted(CHOKEPOINTS):
        f"D2 {rel}::{fn} ASKS the one home (directly or through a named guard that does)")
 
 for rel, source in (("chat", CHAT), ("helpdesk", HELPDESK), ("hr", HR), ("pos", POS),
-                    ("recovery", RECOVERY)):
+                    ("recovery", RECOVERY), ("approvals", APPROVALS), ("asset", ASSET_PO),
+                    ("commcalc", COMMCALC), ("remediation", REMEDIATION),
+                    ("storevisit", STOREVISIT)):
     ok("from app.core import stored_id" in source,
        f"D3 {rel} imports the one home at module level (not inside a branch)")
 
@@ -182,10 +238,13 @@ for rel, source in (("chat", CHAT), ("helpdesk", HELPDESK), ("hr", HR), ("pos", 
 section("§E  LOCK — no second copy of the cast, and no id filter outside a guarded function")
 
 for rel, source in (("chat", CHAT), ("helpdesk", HELPDESK), ("hr", HR), ("pos", POS),
-                    ("recovery", RECOVERY)):
-    ok("def _is_uuid" not in source,
+                    ("recovery", RECOVERY), ("approvals", APPROVALS), ("asset", ASSET_PO),
+                    ("commcalc", COMMCALC), ("remediation", REMEDIATION),
+                    ("storevisit", STOREVISIT)):
+    code = code_only(source)
+    ok("def _is_uuid" not in code,
        f"E1 {rel} holds no private copy of the cast")
-    ok("invalid input syntax" not in source,
+    ok("invalid input syntax" not in code,
        f"E2 {rel} does not match on the store's error text instead of asking the shape")
 
 # The reachability claim, mechanically: EVERY filter on an id column whose value is a
@@ -198,7 +257,10 @@ GUARDS = ("can_name_a_stored_row", "_require_channel_member", "_rows_by_id", "_o
           "_stored_or_404", "_stored_or_empty", "_load_sale", "_sale_with_items", "_customer_row",
           "_customer_or_404", "_activation_row",
           # recovery's chokepoint and the line reader every renderer goes through
-          "_claim_or_404", "_claim_lines")
+          "_claim_or_404", "_claim_lines",
+          # run 355's eleven: the one raiser, and the named chokepoints that ask it
+          "refuse_if_unstorable", "get_request", "_prospect_row", "_data_source_id_or_404",
+          "_load_case", "_load_fix_request", "_request_row", "_visit_id_or_404")
 ID_FILTERS = (
     ('.eq("id", channel_id)', "chat"), ('.eq("channel_id", channel_id)', "chat"),
     ('.eq("id", message_id)', "chat"), ('.eq("message_id", message_id)', "chat"),
@@ -214,12 +276,24 @@ ID_FILTERS = (
     ('.eq("id", import_id)', "pos"), ('.eq("id", order_id)', "pos"),
     # recovery: the claim row itself and its lines, read by the two GETs, the PATCH and the send
     ('.eq("id", claim_id)', "recovery"), ('.eq("claim_id", claim_id)', "recovery"),
+    # run 355: one filter per measured module, on the column production proved is a uuid
+    ('.eq("id", request_id)', "approvals"),
+    ('.eq("id", po_id)', "asset"), ('.eq("po_id", po_id)', "asset"),
+    ('.eq("id", prospect_id)', "commcalc"), ('.eq("id", sid)', "commcalc"),
+    ('.eq("id", cid)', "helpdesk"), ('.eq("id", fid)', "helpdesk"),
+    ('.eq("id", req_id)', "remediation"),
+    ('.eq("id", visit_id)', "storevisit"), ('.eq("visit_id", visit_id)', "storevisit"),
 )
 FILES = {"chat": ("app/modules/chat/router.py", CHAT),
          "helpdesk": ("app/modules/helpdesk/router.py", HELPDESK),
          "hr": ("app/modules/hr/router.py", HR),
          "pos": ("app/modules/pos/router.py", POS),
-         "recovery": ("app/modules/recovery/router.py", RECOVERY)}
+         "recovery": ("app/modules/recovery/router.py", RECOVERY),
+         "approvals": ("app/modules/approvals/engine.py", APPROVALS),
+         "asset": ("app/modules/asset/purchase_orders.py", ASSET_PO),
+         "commcalc": ("app/modules/commcalc/router.py", COMMCALC),
+         "remediation": ("app/modules/remediation/router.py", REMEDIATION),
+         "storevisit": ("app/modules/storevisit/router.py", STOREVISIT)}
 
 FN = re.compile(r"^def ([a-zA-Z_][\w]*)\(", re.M)
 checked = 0
@@ -264,11 +338,18 @@ section("§F  COVERAGE — nobody-has-looked is a red build, not a quiet gap")
 # invent a refusal the store never asked for (the §A4 rule, one level up). What the ratchet
 # guarantees is that the number can only go DOWN, and that a module the sweep has never seen cannot
 # appear without somebody deciding what its number should be.
+# ★ LOWERED 2026-12-20 by access-probe run 355 (§CORE-105): 241 -> 211 ★ Thirty route functions in
+# the six modules the run measured now ask the one home — approvals 1->0, asset 9->6, commcalc
+# 67->56, helpdesk 5->2, remediation 2->0, storevisit 14->5. What is LEFT in those six is named in
+# the PR and is deliberate: a column this sweep cannot type (`item_id`, `rule_id`, `assignment_id`,
+# `vendor_id`, `borrowing_id`, `payment_id`, `schedule_id`, a canned-reply `rid`), never measured
+# against production, where inventing a refusal the store never asked for would be the lockout this
+# file weighs equally. Those are paid down when a run measures them, not guessed at.
 UNGUARDED_BY_MODULE = {
-    "account": 4, "approvals": 1, "asset": 9, "billing": 3, "chat": 0, "closing": 7,
-    "commcalc": 67, "core": 14, "crm": 11, "helpdesk": 5, "hr": 21, "marketing": 10,
-    "notify": 4, "payables": 2, "pos": 19, "recovery": 0, "referral": 1, "remediation": 2,
-    "storeops": 42, "storevisit": 14, "supply": 0, "vision": 5,
+    "account": 4, "approvals": 0, "asset": 6, "billing": 3, "chat": 0, "closing": 7,
+    "commcalc": 56, "core": 14, "crm": 11, "helpdesk": 2, "hr": 21, "marketing": 10,
+    "notify": 4, "payables": 2, "pos": 19, "recovery": 0, "referral": 1, "remediation": 0,
+    "storeops": 42, "storevisit": 5, "supply": 0, "vision": 5,
 }
 
 
@@ -295,21 +376,36 @@ def _called_names(node):
     return out
 
 
+#: The one home's two entry points. A function that reaches EITHER has asked the shape question.
+#: ★ RE-AIMED 2026-12-20, not relaxed (§CORE-105) ★ — the sweep seeded only the PREDICATE, so the
+#: new one raiser was invisible to it: six modules wired through `refuse_if_unstorable` still read
+#: as untouched, and the ratchet would have gone stale pointing at work already done. A lock that
+#: names ONE spelling of the thing it asks about is the §CORE-81 class, one level down.
+ONE_HOME_ENTRY_POINTS = ("can_name_a_stored_row", "refuse_if_unstorable")
+
+
 def _unguarded_counts():
-    """module -> how many of its route functions filter on their own path id without asking."""
+    """module -> how many of its route functions filter on their own path id without asking.
+
+    ★ THE CALL GRAPH IS PER MODULE, NOT PER FILE (2026-12-20) ★ — `approvals/router.py` reaches its
+    chokepoint in `approvals/engine.py`, and a per-file fixpoint called that route unguarded while
+    the question was in fact asked. A module is the unit a chokepoint belongs to."""
     counts = collections.Counter()
     modules = set()
+    by_module = collections.defaultdict(list)
     for path in sorted(glob.glob(os.path.join(HERE, "app/modules/*/*.py"))):
         module = path.split(os.sep + "app" + os.sep + "modules" + os.sep)[1].split(os.sep)[0]
         modules.add(module)
         try:
-            tree = ast.parse(open(path, encoding="utf-8").read())
+            by_module[module].append(ast.parse(open(path, encoding="utf-8").read()))
         except Exception:
             continue
-        fns = [n for n in ast.walk(tree)
+    for module, trees in by_module.items():
+        fns = [n for tree in trees for n in ast.walk(tree)
                if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]
         calls = {n.name: _called_names(n) for n in fns}
-        guarded = {name for name, c in calls.items() if "can_name_a_stored_row" in c}
+        guarded = {name for name, c in calls.items()
+                   if c & set(ONE_HOME_ENTRY_POINTS)}
         changed = True
         while changed:                      # a caller of a guard is guarded, transitively
             changed = False
@@ -366,6 +462,116 @@ ok(UNGUARDED_BY_MODULE.get("recovery") == 0 and _counts["recovery"] == 0,
 ok(set(UNGUARDED_BY_MODULE) == _modules,
    "F5 the ratchet names exactly the modules that exist — a deleted module leaves no stale pin "
    "behind for a future one to inherit")
+
+
+# ── §G the REFUSAL has a home too ────────────────────────────────────────────────────────────────
+section("§G  the one raiser — wiring a module is one line, or the next module will not be wired")
+
+# ★ WHY THIS SECTION EXISTS (§CORE-105, access-probe run 355, 2026-12-20) ★ The predicate had a home
+# from 2026-12-06. The REFUSAL did not: chat wrote `_channel_row`, pos `_stored_or_404`, recovery
+# `_claim_or_404`, each re-deciding the status and the wording. So wiring the next module meant
+# writing the refusal again, and a module was only ever wired on the day an access-probe run landed
+# on it — six in three weeks, while ELEVEN record-keyed reads in six other modules went on crashing.
+# A predicate nobody can reach in one line is a predicate the next module will not ask.
+import inspect                                                   # noqa: E402
+
+_RAISER = getattr(stored_id, "refuse_if_unstorable", None)
+ok(callable(_RAISER), "G1 the one raiser exists in the one home")
+
+_sig = inspect.signature(_RAISER)
+ok(_sig.parameters["detail"].default is inspect.Parameter.empty,
+   "G2 `detail` is a REQUIRED argument — a house sentence behind it would make every route's "
+   "refusal the same words, and a refusal that reads differently from 'no such row' is an oracle")
+ok(_sig.parameters["kind"].kind is inspect.Parameter.KEYWORD_ONLY
+   and _sig.parameters["status"].kind is inspect.Parameter.KEYWORD_ONLY,
+   "G3 `kind` and `status` are keyword-only, so neither is ever passed by accident as the wording")
+
+from fastapi import HTTPException as _HTTPException               # noqa: E402
+
+ok(_RAISER("55c5df6e-0f26-4cca-967b-485bd629c678", "not found") is None,
+   "G4 ★ NO LOCKOUT ★ a storable id passes through silently — the store is still asked")
+
+_raised = None
+try:
+    _RAISER("123", "visit not found")
+except _HTTPException as e:
+    _raised = e
+ok(_raised is not None and _raised.status_code == 404 and _raised.detail == "visit not found",
+   "G5 an unstorable id raises the ROUTE'S OWN refusal, verbatim")
+
+_status_raised = None
+try:
+    _RAISER("123", "you are not a member", status=403)
+except _HTTPException as e:
+    _status_raised = e
+ok(_status_raised is not None and _status_raised.status_code == 403,
+   "G6 the status is the route's own — a 403 route still answers 403, or the code is an oracle")
+
+_kind_raised = False
+try:
+    _RAISER("55c5df6e-0f26-4cca-967b-485bd629c678", "no", kind="int8")
+except _HTTPException:
+    _kind_raised = True
+ok(_kind_raised, "G7 an UNDECLARED key shape is refused rather than vouched for (§A4, through the raiser)")
+
+ok("def can_name_a_stored_row" in _core and "except Exception" in body_of(
+       _core, "can_name_a_stored_row"),
+   "G8 the silent predicate SURVIVES the raiser — a chokepoint answering None (approvals, whose two "
+   "callers refuse in different words) still has a total, non-raising question to ask")
+
+# The sweep must know BOTH ways in, or a module wired through the raiser reads as untouched and the
+# ratchet goes stale pointing at work already done. This is §CORE-81's class one level down: a lock
+# that names ONE spelling of the thing it asks about.
+ok(set(ONE_HOME_ENTRY_POINTS) == {"can_name_a_stored_row", "refuse_if_unstorable"},
+   "G9 §F's sweep names exactly the one home's entry points — no more, and none missing")
+_core_fns = {m.group(1) for m in re.finditer(r"^def (\w+)\(", _core, re.M)}
+ok({n for n in _core_fns if not n.startswith("_")} == set(ONE_HOME_ENTRY_POINTS),
+   f"G10 the one home's PUBLIC surface is exactly what §F sweeps for — a third entry point would be "
+   f"invisible to the coverage half (found: {sorted(n for n in _core_fns if not n.startswith('_'))})")
+
+# No module re-implements the raise. A private `_..._or_404` that asks the one home is a
+# DEREFERENCE and is pinned in §D; what is forbidden is deciding the shape again beside it.
+for rel, source in (("approvals", APPROVALS), ("asset", ASSET_PO), ("commcalc", COMMCALC),
+                    ("remediation", REMEDIATION), ("storevisit", STOREVISIT)):
+    code = code_only(source)
+    ok("uuid.UUID(" not in code,
+       f"G11 {rel} does not cast a uuid itself to decide whether to refuse")
+
+_core_raises = [n for n in ast.walk(ast.parse(_core)) if isinstance(n, ast.Raise)]
+# ★ THE ORDER, learned the hard way on the day this shipped ★ A gate whose refusal is the caller's
+# AUTHORITY must answer BEFORE the identifier's shape: a caller who may not be here is told that, and
+# a malformed id must not turn a 403 into a 404 (which would tell an unauthorized stranger that their
+# id was the wrong shape — a smaller oracle, but an oracle). The first draft put the shape check
+# first and TWO existing suites went red for exactly that reason: `test_storevisit_route_authority`
+# ("every visit write refuses an individual contributor") and the credential-reveal console. The
+# shape question belongs immediately before the STORE, never before the gate.
+_AUTHORITY_BEFORE_SHAPE = (
+    ("app/modules/storevisit/router.py", "require_not_individual_contributor",
+     "_visit_id_or_404", ("end_visit", "update_visit", "submit_visit", "upload_photo",
+                          "save_action_items", "save_action_plan", "signoff")),
+    ("app/modules/commcalc/router.py", "_require_import_admin",
+     "_data_source_id_or_404", ("reveal_source_password", "delete_data_source", "run_data_source",
+                                "data_source_login_start", "data_source_reports",
+                                "save_data_source_reports")),
+)
+for rel, gate, shape, fns in _AUTHORITY_BEFORE_SHAPE:
+    source = src(rel)
+    for fn in fns:
+        fn_src = body_of(source, fn)
+        ok(bool(fn_src), f"G13 {rel}::{fn} still exists")
+        if gate in fn_src and shape in fn_src:
+            ok(fn_src.index(gate) < fn_src.index(shape),
+               f"G13 {rel}::{fn} asks the SHAPE before the caller's AUTHORITY — a caller who may "
+               f"not be here must be told that first, or a malformed id turns a 403 into a 404")
+        else:
+            ok(shape in fn_src,
+               f"G13 {rel}::{fn} no longer asks the shape at all")
+
+ok(len(_core_raises) == 1,
+   f"G12 exactly one raise in the one home — the refusal has ONE wording decision, not two "
+   f"(found {len(_core_raises)}). Counted from the AST, not from the text: `code_only` joins "
+   f"tokens, so a search for 'raise HTTPException' finds nothing in its output and would pass "
+   f"vacuously (a-lock-that-reads-prose-is-not-a-lock, in the other direction)")
 
 
 print(f"\n{'=' * 78}\nstored-id shape lock: {PASS} passed, {FAIL} failed")
