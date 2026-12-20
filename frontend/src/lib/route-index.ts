@@ -344,6 +344,7 @@ export const ROUTES: RouteEntry[] = [
   { path: '/pos/open-balances' },
   { path: '/pos/products' },
   { path: '/pos/receipts' },
+  { path: '/pos/register-reports' },
   { path: '/pos/reports' },
   { path: '/pos/sales' },
   { path: '/pos/settings' },

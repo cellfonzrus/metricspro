@@ -99,7 +99,12 @@ COPY_EXCUSED = {
 # `_with_shared_reads` reach, was run over a WORKTREE OF origin/main and over this tree and the two
 # sets differenced: ADDED exactly `/register/close-sheet`, REMOVED nothing. The by-id pin is
 # unchanged because the new read is keyed on a session id in the QUERY, not in the path.
-POS_STORE_KEYED_READS = 27
+# 2026-12-20 (§POS-27): 27 -> 30. VERIFIED BY HAND, not widened — the same sweep run against a
+# clean worktree of origin/main answers 27, and the difference is exactly the three new GET
+# endpoints `/register/x-report`, `/register/z-report` and `/register/day-reports`. NOTHING was
+# removed. (The pin moving UP is the expected direction when handlers are added; a pin that moves
+# DOWN means the sweep lost sight of something — see §POS-23, where it went 26 -> 25 on a refactor.)
+POS_STORE_KEYED_READS = 30
 POS_STORE_KEYED_BY_ID = 7
 
 FAILED = []

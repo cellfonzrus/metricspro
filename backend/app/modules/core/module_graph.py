@@ -3200,6 +3200,39 @@ FACTS: dict[str, dict] = {
         # import graph.
         "callers": {
             'app/modules/pos/router.py': ('_rcount',),
+            # §POS-27's X and Z reports ARE this count, dereferenced and laid out as a document.
+            'app/modules/pos/register_report.py': ('_rc',),
+        },
+    },
+    # ── §POS-27 (owner ask 2026-12-19) — the X and the Z report of a till that IS the POS ────────
+    'pos_register_x_and_z': {
+        "question": 'WHERE DOES A STORE-DAY\'S TENDER SPLIT COME FROM, AND WHAT DOES THE TILL ITSELF '
+                    'SAY IT TOOK? "Which source answers the closing\'s tender split" had THREE '
+                    'declared answers and EVERY ONE WAS A FILE SOMEBODY UPLOADS — an X report '
+                    'imported from another POS, an invoice export, or one then the other. A tenant '
+                    'running THIS platform as its primary till therefore had nothing it could '
+                    'declare: its closing waited on a file that would never arrive and the money '
+                    'reconciliation answered "no POS data" for ever. The fix is a FOURTH BASIS, not '
+                    'a second comparison: every closing recon already reads ONE resolver, so naming '
+                    'the register as a source reconciles the closing against POS sales with no new '
+                    'comparison anywhere, and the house default does NOT move (a tenant running a '
+                    'secondary system reads exactly what it read yesterday). This home also composes '
+                    'the two documents a till owes a manager — the X (a read of the shift so far, '
+                    'which closes nothing) and the Z (the close itself, with the counted sheet) — '
+                    'and it spells NO tender word: the rows ARE §POS-23\'s sheet and `offered` is a '
+                    'POSITIONAL argument with no default on both entry points. A tender the org '
+                    'offers that the house ladder cannot class is REPORTED as unclassed WITH ITS '
+                    'KEY, never folded into "other" on the authority of nobody. There is '
+                    'deliberately NO closing comparison here: the store-day recon already exists '
+                    'and a second one would drift from it.',
+        "homes": ('app/modules/pos/register_report.py', 'app/modules/pos/register_day.py'),
+        "index": ('POS-27',),
+        "locks": ('harness_pos_register_report.py',),
+        # SNAPSHOT — written BY HAND, never blessed (§50). The lock verifies it against the real
+        # import graph.
+        "callers": {
+            'app/modules/pos/router.py': ('_rreport',),
+            'app/modules/closing/router.py': ('_rday',),
         },
     },
     # ── §POS-16 (owner ask 2026-10-30) — a wholesale customer and their W-9 ─────────────────────

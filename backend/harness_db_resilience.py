@@ -2304,7 +2304,24 @@ _all_routes = _flatten_routes(real_app.routes)
 # ROUTE SETS differenced (not their counts, which a +3/-1 would satisfy just as well as a +2/-0).
 # ADDED exactly `GET /pos/inventory/by-serial` and `POST /pos/sales/serial-check`; REMOVED NOTHING.
 # A naive walk of `app.routes` answers 5 — go through the flattener above or `path_redact`.
-_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1925"))
+# 1927 on this tree: §POS-27 adds THREE routes — `GET /pos/register/x-report`,
+# `GET /pos/register/z-report` and `GET /pos/register/day-reports` (the report surface), owner ask
+# 2026-12-19. ALL THREE ARE READS: they write nothing, close no register and burn no transaction
+# number (the lock asserts the absence of insert/update/upsert/delete/rpc in each), every figure is
+# computed server-side, and all three are org-scoped with the §POS-21 store bound asked of the
+# session's own record (the collection through `_span_filter`). VERIFIED the house way, by importing
+# `app.main` through `app/core/path_redact.route_templates` in a WORKTREE OF origin/main and in this
+# tree and differencing the two sets: ADDED exactly those three templates, REMOVED nothing — never
+# from 1924 + 3.
+# 1928 on this tree: all three notes above are in it — §POS-26's two reads, §POS-27's three
+# report reads and §PAYABLES-04's one — because #984 and #982 are both
+# on main now and this branch carries its own three on top. VERIFIED BY HAND, never by adding the notes together: `app.main` was imported
+# in a WORKTREE OF origin/main and in this tree and the two LEAF ROUTE SETS differenced, not their
+# counts (a +6/-1 would satisfy a count check exactly as well as a +5/-0). ADDED exactly
+# `GET /pos/inventory/by-serial`, `POST /pos/sales/serial-check`, `GET /pos/register/x-report`,
+# `GET /pos/register/z-report` and `GET /pos/register/day-reports`; REMOVED NOTHING. A naive walk of
+# `app.routes` answers 5 — go through the flattener above or `path_redact.route_templates`.
+_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1928"))
 print(f"   (app.main leaf route count = {len(_all_routes)}, top-level entries = "
       f"{len(real_app.routes)}, expecting {_expect_routes})")
 check(f"I0. app.main imports and exposes {_expect_routes} routes — this package adds none",
