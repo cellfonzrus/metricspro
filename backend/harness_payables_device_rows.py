@@ -181,8 +181,14 @@ ck("D11 the drill-down still answers for such a line, saying which it is (an aud
 # is the SAME `owed_read.dated_owed` the other two share (COMMCALC-34), so a window of its own would
 # have been a second opinion about which days are in scope. An exact count is kept because a fourth
 # caller appearing unannounced is the drift this is watching for.
-ck("D12 the default window is applied by ONE helper, so three endpoints cannot differ",
-   RTR.count("_due_window(start, end, all_dates)"), 3)
+# Re-taken 3 -> 4 on 2026-12-19 (PAYABLES-04, the expected-commission projection) the same COUNTED,
+# NAMED way, and again not by relaxing the compare. The fourth caller is
+# `GET /payables/projected-receipts`, and it is the reason this check exists rather than an exception
+# to it: the projection is dated into the SAME day span the owed half is read over, so a window of its
+# own is precisely how the two halves of the net figure would come to disagree about which days are in
+# scope. An exact count is still kept, so a FIFTH caller appearing unannounced fails here.
+ck("D12 the default window is applied by ONE helper, so four endpoints cannot differ",
+   RTR.count("_due_window(start, end, all_dates)"), 4)
 ck("D13 ...which dereferences the window home rather than computing dates itself",
    "date_window.ahead_window(" in RTR, True)
 ck("D14 'all dates' remains reachable, or the full list would be unreachable",
