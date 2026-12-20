@@ -152,14 +152,23 @@ def _blank_cell():
 
 class _Acc:
     """Accumulator for one stream: per-period ladders + a running total. Internal, float-precision;
-    everything is rounded exactly once, in `finish()`."""
+    everything is rounded exactly once, in `finish()`.
 
-    def __init__(self, key, periods):
+    `by_store` adds the STORE GRAIN in the SAME `add` call as the company figure (owner ask
+    2026-12-20: *"i need a reporting per store of much we ahve received"*). One accumulator, two
+    grains — so a dollar cannot land in one and miss the other, which is the same discipline
+    `router._leg_accumulate` already applies to the leg trend. `store=None` means the row carries NO
+    store grain at all: it keeps the company figure and is deliberately absent from the store axis,
+    where `ties_to` then reports the gap rather than letting a short per-store sum look complete."""
+
+    def __init__(self, key, periods, by_store=False):
         self.key = key
+        self.periods = list(periods)
         self.cells = {p: _blank_cell() for p in periods}
+        self.by_store = {} if by_store else None
         self.meta = {}
 
-    def add(self, period, leg, amount, lines=0):
+    def add(self, period, leg, amount, lines=0, store=None):
         c = self.cells.get(period)
         if c is None:
             return
@@ -167,6 +176,12 @@ class _Acc:
         c["legs"][k] = c["legs"].get(k, 0.0) + _sf(amount)
         c["total"] += _sf(amount)
         c["lines"] += int(lines or 0)
+        if self.by_store is not None and store is not None:
+            by = self.by_store.setdefault(str(store), {p: _blank_cell() for p in self.periods})
+            sc_ = by[period]
+            sc_["legs"][k] = sc_["legs"].get(k, 0.0) + _sf(amount)
+            sc_["total"] += _sf(amount)
+            sc_["lines"] += int(lines or 0)
 
     def nonzero(self):
         return any(round(c["total"], 2) or c["legs"] for c in self.cells.values())
@@ -193,20 +208,32 @@ def _split_of(legs, m1):
 
 
 # ── the accumulators, one per source shape ───────────────────────────────────────────────────────
-def add_label_rows(accs, rows, periods, legcls, period_key, passes, comp_is_commission):
+def add_label_rows(accs, rows, periods, legcls, period_key, passes, comp_is_commission,
+                   pay_is_commission=None):
     """ePay Payment Detail + Comprehensive Comp. Each row: {source, period, store_num, label, category,
     amount, n}. `passes(store_num)` is the RULE-FIVE store/market test the caller owns; `period_key`
-    maps any period spelling to the canonical window label."""
+    maps any period spelling to the canonical window label. `store_num` is the row's CANONICAL store
+    key (the caller resolves it through §64's one home) and is therefore also the store axis's key.
+
+    `pay_is_commission` is the caller's DECLARED-CATEGORY ruling — `carrier_dollar_class`'s one home,
+    the same predicate `/commission-leg-trend` uses. It used to be `category != "Commission"` right
+    here: a sixth hand-folded compare against ONE house spelling, which would read $0.00 of
+    commission for any tenant whose own declaration names that money differently (directive
+    2026-10-30: a tenant's vocabulary is never a literal in code). Absent, the house spelling is
+    kept so this stays byte-identical for a caller that has not been wired yet."""
+    pay_is_commission = pay_is_commission or (
+        lambda category: str(category or "").strip() == "Commission")
     for r in rows or []:
         lab = period_key.get(str(r.get("period") or "").strip())
         if not lab or lab not in periods:
             continue
-        if not passes(str(r.get("store_num") or "").strip()):
+        store = str(r.get("store_num") or "").strip()
+        if not passes(store):
             continue
         src = str(r.get("source") or "").strip()
         label = r.get("label")
         if src == "payment_detail":
-            if str(r.get("category") or "").strip() != "Commission":
+            if not pay_is_commission(r.get("category")):
                 continue
             acc = accs["comm_epay"]
         elif src == "comp_report":
@@ -216,7 +243,7 @@ def add_label_rows(accs, rows, periods, legcls, period_key, passes, comp_is_comm
         else:
             continue
         _bucket, leg, _why = legcls.label(label)
-        acc.add(lab, leg, r.get("amount"), r.get("n"))
+        acc.add(lab, leg, r.get("amount"), r.get("n"), store=store)
 
 
 def _ma_commission_columns(components):
@@ -246,13 +273,20 @@ def add_ma_rows(accs, rows, periods, legcls, period_key, components, skip_period
         lab = period_key.get(str(r.get("period") or "").strip())
         if not lab or lab not in periods or lab in skip_periods:
             continue
+        # THE STORE THIS MASTER-AGENT MONEY REACHED, when the caller read the rows per store through
+        # `ma_store_money` (§COMMCALC-138). `None` = the caller only had the per-PERIOD roll-up, so
+        # this money has no store grain and is absent from the store axis rather than guessed onto a
+        # store or silently dropped. '' = the processor account resolved to no store, which is its
+        # own named row and a mapping finding.
+        store = r.get("store")
+        store = None if store is None else str(store)
         # WHICH columns are commission comes from the ONE home (ma_store_pnl), not from a list
         # here: the same classification the P&L books with, so this surface and the books cannot
         # disagree about what the word means. The rest is shown on its own reference row.
         _comm_cols, _ref_cols = _ma_commission_columns(components)
         res = legcls.ma(r, _comm_cols)
         for lk, lv in (res.get("leg_ladder") or {}).items():
-            accs["comm_ma"].add(lab, lk, lv)
+            accs["comm_ma"].add(lab, lk, lv, store=store)
         accs["comm_ma"].cells[lab]["lines"] += int(_sf(r.get("n")))
         uf = res.get("unsplit_fields") or []
         if uf:
@@ -263,11 +297,11 @@ def add_ma_rows(accs, rows, periods, legcls, period_key, components, skip_period
         if _ref_cols and "ma_activation_margins" in accs:
             ref = legcls.ma(r, _ref_cols)
             for lk, lv in (ref.get("leg_ladder") or {}).items():
-                accs["ma_activation_margins"].add(lab, lk, lv)
+                accs["ma_activation_margins"].add(lab, lk, lv, store=store)
             accs["ma_activation_margins"].meta.setdefault("columns", list(_ref_cols))
 
 
-def add_mi_rows(accs, rows, periods, legcls, period_key, passes_sfid):
+def add_mi_rows(accs, rows, periods, legcls, period_key, passes_sfid, store_of_sfid=None):
     """ePay MI/ATU residual. Each row: {period, salesforce_id, leg_month, mi, atu, n} — the shape
     migration 274's `commission_leg_mi_rollup` returns (and which nothing called until now). The
     leg_month is computed in Postgres from `mi_activation_date` vs `period_year/period_month`; NULL
@@ -280,12 +314,17 @@ def add_mi_rows(accs, rows, periods, legcls, period_key, passes_sfid):
         lab = period_key.get(str(r.get("period") or "").strip())
         if not lab or lab not in periods:
             continue
-        if not passes_sfid(str(r.get("salesforce_id") or "").strip()):
+        sfid = str(r.get("salesforce_id") or "").strip()
+        if not passes_sfid(sfid):
             continue
+        # The residual feed names the store by the carrier's own door (`salesforce_id`), so the store
+        # axis asks the caller's index — §64's one home, the same one the filter above tests — rather
+        # than folding a second answer here. No index = no store grain for this feed, said out loud.
+        store = None if store_of_sfid is None else str(store_of_sfid(sfid) or "")
         leg = r.get("leg_month") if split_on else None
         n = int(_sf(r.get("n")))
-        accs["mi"].add(lab, leg, r.get("mi"), n)
-        accs["atu"].add(lab, leg, r.get("atu"), n)
+        accs["mi"].add(lab, leg, r.get("mi"), n, store=store)
+        accs["atu"].add(lab, leg, r.get("atu"), n, store=store)
 
 
 def add_tx_rows(accs, rows, periods, period_key):
@@ -298,17 +337,75 @@ def add_tx_rows(accs, rows, periods, period_key):
         lab = period_key.get(str(r.get("period") or "").strip())
         if not lab or lab not in periods:
             continue
-        accs["ma_airtime"].add(lab, None, r.get("airtime_all"), r.get("n"))
-        accs["ma_residual_orders"].add(lab, None, r.get("residual_orders"), r.get("n_residual"))
+        store = r.get("store")
+        store = None if store is None else str(store)
+        accs["ma_airtime"].add(lab, None, r.get("airtime_all"), r.get("n"), store=store)
+        accs["ma_residual_orders"].add(lab, None, r.get("residual_orders"), r.get("n_residual"),
+                                      store=store)
         m = accs["ma_airtime"].meta
         m["airtime_on_residual_orders"] = round(
             _sf(m.get("airtime_on_residual_orders")) + _sf(r.get("airtime_residual_orders")), 2)
 
 
 # ── the payload ──────────────────────────────────────────────────────────────────────────────────
+def _cell_public(cell, m1, label):
+    """PURE: one accumulator cell in the shape every leg surface already reads — the same keys
+    `router._leg_blank_period` and `commission_leg_store_trend.pivot` use, so the store axis can be
+    PIVOTED by the module that already pivots the leg trend instead of growing a second pivot."""
+    a, b, u = _split_of(cell["legs"], m1)
+    return {"period": label, "m1": a, "m2_12": b, "unsplit": u,
+            "total": round(cell["total"], 2), "lines": cell["lines"],
+            "ladder": {k: round(v, 2) for k, v in cell["legs"].items() if round(v, 2)}}
+
+
+def _store_series(periods, accs, streams, m1):
+    """PURE: the per-GROUP series `commission_leg_store_trend.pivot` consumes — one row per period
+    carrying `by_store` = {store key: cell}, summed over the group's IN-TOTAL streams only.
+
+    Per GROUP and not one grand total, deliberately: Comprehensive Comp is reported BESIDE the
+    commission total and never added into it, and a per-store grid that silently added the two
+    together would invent a figure no other surface shows."""
+    out = {}
+    for s in streams:
+        if not s.get("in_total"):
+            continue
+        acc = accs.get(s["key"])
+        if acc is None or acc.by_store is None:
+            continue
+        g = out.setdefault(s["group"], {})
+        for store, by in acc.by_store.items():
+            for p in periods:
+                cell = by.get(p)
+                if cell is None:
+                    continue
+                tgt = g.setdefault(p, {}).setdefault(store, _blank_cell())
+                tgt["total"] += cell["total"]
+                tgt["lines"] += cell["lines"]
+                for k, v in cell["legs"].items():
+                    tgt["legs"][k] = tgt["legs"].get(k, 0.0) + v
+    series = {}
+    for group, per in out.items():
+        rows = []
+        for p in periods:
+            by = per.get(p) or {}
+            row = {"period": p, "m1": 0.0, "m2_12": 0.0, "unsplit": 0.0, "total": 0.0,
+                   "ladder": {}, "by_store": {}}
+            for store, cell in by.items():
+                pub = _cell_public(cell, m1, p)
+                row["by_store"][store] = pub
+                for k in ("m1", "m2_12", "unsplit", "total"):
+                    row[k] = round(row[k] + pub[k], 2)
+                for k, v in pub["ladder"].items():
+                    row["ladder"][k] = round(row["ladder"].get(k, 0.0) + v, 2)
+            rows.append(row)
+        series[group] = rows
+    return series
+
+
 def build_breakout(periods, legcls, *, label_rows=(), ma_rows=(), mi_rows=(), tx_rows=(),
                    components=(), period_key=None, passes=None, passes_sfid=None,
-                   comp_is_commission=None, skip_periods=(), notes=(), gaps=(), degraded=False):
+                   comp_is_commission=None, pay_is_commission=None, store_of_sfid=None,
+                   by_store=False, skip_periods=(), notes=(), gaps=(), degraded=False):
     """The breakout payload. PURE — every argument is data the caller already fetched.
 
     Returns streams × (period × month-of-life ladder), the per-group totals, and the IDENTITY block
@@ -320,10 +417,12 @@ def build_breakout(periods, legcls, *, label_rows=(), ma_rows=(), mi_rows=(), tx
     comp_is_commission = comp_is_commission or (lambda _l: True)
     components = list(components or [])
 
-    accs = {k: _Acc(k, periods) for k in STREAM_ORDER}
-    add_label_rows(accs, label_rows, periods, legcls, period_key, passes, comp_is_commission)
+    accs = {k: _Acc(k, periods, by_store=bool(by_store)) for k in STREAM_ORDER}
+    add_label_rows(accs, label_rows, periods, legcls, period_key, passes, comp_is_commission,
+                   pay_is_commission=pay_is_commission)
     add_ma_rows(accs, ma_rows, periods, legcls, period_key, components, skip_periods=skip_periods)
-    add_mi_rows(accs, mi_rows, periods, legcls, period_key, passes_sfid)
+    add_mi_rows(accs, mi_rows, periods, legcls, period_key, passes_sfid,
+                store_of_sfid=store_of_sfid)
     add_tx_rows(accs, tx_rows, periods, period_key)
 
     m1 = _m1_month(legcls)
@@ -390,9 +489,32 @@ def build_breakout(periods, legcls, *, label_rows=(), ma_rows=(), mi_rows=(), tx
         gt["unsplit"] = round(gt["unsplit"] + s["unsplit"], 2)
         gt["total"] = round(gt["total"] + s["total"], 2)
 
+    # ── THE STORE AXIS (owner ask 2026-12-20) ────────────────────────────────────────────────────
+    # `by_store_series` is PER GROUP and in the leg trend's own period-row shape, so the router
+    # pivots it with `commission_leg_store_trend` — the module that already turns that shape into
+    # store-major rows with the months side by side, the rung ladder, the partial-month honesty rule
+    # and the `ties_to` reconciliation. No second pivot, no second rung convention.
+    # `by_store_streams` is the same money one grain finer — which STREAM each store's dollars came
+    # out of — because "how much have we received per store" and "out of which feed" are two
+    # questions and the second must not be reconstructed by the browser.
+    by_store_series = _store_series(periods, accs, streams, m1) if by_store else {}
+    by_store_streams = {}
+    if by_store:
+        for s in streams:
+            acc = accs.get(s["key"])
+            if acc is None or acc.by_store is None:
+                continue
+            for store, by in acc.by_store.items():
+                by_store_streams.setdefault(store, {})[s["key"]] = {
+                    "periods": {p: _cell_public(by[p], m1, p) for p in periods},
+                    "total": round(sum(by[p]["total"] for p in periods), 2),
+                    "in_total": s["in_total"], "group": s["group"], "label": s["label"]}
+
     return {
         "periods": periods,
         "leg_columns": leg_columns,
+        "by_store_series": by_store_series,
+        "by_store_streams": by_store_streams,
         "m1_month": m1,
         "streams": streams,
         "groups": [group_totals[g] for g in (G_COMMISSION, G_COMP, G_RESIDUAL) if g in group_totals],

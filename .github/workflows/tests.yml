@@ -1518,6 +1518,10 @@ jobs:
         working-directory: backend
         if: always()   # a red harness must not hide the 60 after it
         run: python3 harness_commission_received_breakout.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: harness_commission_received_store_axis
+        working-directory: backend
+        if: always()   # a red harness must not hide the 60 after it
+        run: python3 harness_commission_received_store_axis.py | tee -a "$GITHUB_STEP_SUMMARY"
       - name: harness_core_grant_universe
         working-directory: backend
         if: always()   # a red harness must not hide the 60 after it

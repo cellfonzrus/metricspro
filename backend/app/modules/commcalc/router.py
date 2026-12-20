@@ -122,6 +122,7 @@ from app.modules.commcalc import installment_engine
 from app.modules.commcalc import commission_legs as _commission_legs
 from app.modules.commcalc import commission_leg_store_trend as _leg_store_pivot  # pure per-store pivot (§COMMCALC-12)
 from app.modules.commcalc import commission_received as _commission_received
+from app.modules.commcalc import ma_store_money as _ma_store_money  # THE one home for MA money per (period, store) (§COMMCALC-138)
 from app.modules.commcalc import commission_engine
 from app.modules.commcalc import plan_options
 from app.modules.commcalc import sale_installment_engine
@@ -27125,19 +27126,58 @@ def _leg_store_index(client, org_id):
     return idx, by_sfid, _leg_resolve
 
 
-def _leg_passes(ent, markets, stores):
+def _leg_passes(ent, markets, store_keys):
     """RULE FIVE filter test. No filters = everything passes. An UNMAPPED carrier row (no store match)
-    passes only when no store/market filter is active — it cannot be claimed for a specific store."""
-    if not markets and not stores:
+    passes only when no store/market filter is active — it cannot be claimed for a specific store.
+
+    `store_keys` is the reader's picks ALREADY RESOLVED to canonical store identity
+    (`store_identity.pick_keys`, the one home) — NOT the raw picks. It used to be the raw picks,
+    compared with `pick in ent['store']`, and `store_idx` is keyed on canonical identity: measured
+    live 2026-12-20, the house org's roster spelling of one store ("1 S 60th St, Philadelphia, PA
+    19139", the ONLY spelling `/core/filter-options` offers) matched 0 of its 31 entries, so ticking
+    that store emptied the whole report. Both sides are in one key space now, which fixes every
+    caller of this predicate rather than one page (§CORE-87, server half)."""
+    if not markets and not store_keys:
         return True
     if not ent:
         return False
     if markets and (ent.get('market') or '').upper() not in markets:
         return False
-    if stores and not any(s and (s in (ent.get('store') or '') or s == ent.get('store_code'))
-                          for s in stores):
+    if store_keys and not ((ent.get('store') or '') in store_keys
+                           or (ent.get('store_code') or '') in store_keys):
         return False
     return True
+
+
+def _leg_store_picks(resolve, raw_values, store_idx=None):
+    """The reader's store filter as (canonical keys, evidence). ONE home for the parse
+    (`store_identity.parse_picks` — a postal address contains commas, and the wire format is a comma
+    list), ONE home for the resolution (`pick_keys`) and ONE home for "did this pick bind anything
+    this org can name" (`picks_bound`), so no endpoint folds a pick itself.
+
+    `raw_values` is the raw parameter string, or several of them (the pick and the browser's own
+    resolution of it). A pick that binds no identity narrows to NOTHING rather than widening to the
+    company, and is named on the payload — nothing declared means nothing identified, and the surface
+    says so."""
+    idx = store_idx or {}
+    codes = [(e or {}).get('store_code') for e in idx.values()]
+    keys, bound, unbound, basis = [], [], [], []
+    for raw in ([raw_values] if isinstance(raw_values, str) else list(raw_values or [])):
+        ev = _store_identity.parse_picks(resolve, raw, index=idx, codes=codes)
+        if ev['basis'] == 'no_pick':
+            continue
+        basis.append(ev['basis'])
+        for k in ev['keys']:
+            if k not in keys:
+                keys.append(k)
+        for k in ev['bound']:
+            if k not in bound:
+                bound.append(k)
+        for k in ev['unbound']:
+            if k not in unbound:
+                unbound.append(k)
+    unbound = [k for k in unbound if k not in bound]
+    return set(keys), {'keys': keys, 'bound': bound, 'unbound': unbound, 'basis': basis}
 
 
 def _leg_blank_period(label):
@@ -27233,6 +27273,9 @@ def _commission_leg_trend_compute(client, org_id, period="", months=12, market="
     except Exception:
         legcls = _commission_legs.default_classifier()
     store_idx, sfid_idx, _leg_resolve = _leg_store_index(client, org_id)
+    # THE PICK AND THE ROW KEY IN ONE KEY SPACE (§CORE-87, server half). Resolved through the one
+    # home, so a store ticked in the roster's spelling selects rows the feed spelled its own way.
+    store_keys, store_pick_evidence = _leg_store_picks(_leg_resolve, store, store_idx)
     # The carrier classification is the ONE HOME's, resolved once per request and shared by both
     # sides of this trend (§58). The trend used to carry its own keyword copy of gp_report's rule.
     _cc_decl, _cc_rules, _cc_cfg = _leg_carrier_class(client, org_id)
@@ -27289,7 +27332,7 @@ def _commission_leg_trend_compute(client, org_id, period="", months=12, market="
             continue
         src = str(r.get('source') or '').strip()
         ent = store_idx.get(str(r.get('store_num') or '').strip())
-        if not _leg_passes(ent, markets, stores):
+        if not _leg_passes(ent, markets, store_keys):
             continue
         amt = safe_float(r.get('amount'))
         label = r.get('label')
@@ -27333,34 +27376,17 @@ def _commission_leg_trend_compute(client, org_id, period="", months=12, market="
     # `ma_store_pnl.canonical_store_index` (the ONE home, §314) and the account COLUMN from
     # `data_lineage_registry.store_account_column` — neither is spelled here.
     ma_rows, ma_store_rows, ma_store_ready = [], [], False
-    if by_store or markets or stores:
-        try:
-            _ma_acct = _lineage.store_account_column('raw_ma_commission')
-            _ma_sel = ','.join(['period', _ma_acct] + list(_MA_LEG_COMPONENTS))
-            _ma_raw = _feed_read.read_all(lambda: sc.table('raw_ma_commission').select(_ma_sel)
-                                          .eq('org_id', org_id).in_('period', variants))
-            from app.modules.account import ma_store_pnl as _msp_leg
-            _ma_idx = _msp_leg.canonical_store_index(client, org_id)
-            _grp = {}
-            for r in (_ma_raw or []):
-                lab = pkey.get(str(r.get('period') or '').strip())
-                if not lab:
-                    continue
-                acct = str(r.get(_ma_acct) or '').strip()
-                # An account the index does not know keeps the honest '' key — the same miss value
-                # `ma_earned_month_ladder` uses — so it reads as "(No store matched)" and is never
-                # guessed onto a store.
-                g = _grp.setdefault((lab, str(_ma_idx.get(acct) or '')), {})
-                for c in _MA_LEG_COMPONENTS:
-                    g[c] = g.get(c, 0.0) + safe_float(r.get(c))
-            ma_store_rows = [{'period': lab, 'store': st, **sums}
-                             for (lab, st), sums in _grp.items()]
-            ma_store_ready = bool(_ma_raw)
-        except Exception as _mae:
-            print(f'WARN commission-leg MA per-store read unavailable: {_mae}')
+    if by_store or markets or store_keys:
+        # THE ONE HOME for "which store did this master-agent dollar reach" (§COMMCALC-138). This
+        # block used to be the only copy of that read; the Commission Received breakout needed the
+        # same answer and had none, so its filters excluded the money instead. Both endpoints now
+        # dereference `ma_store_money` — there is no second copy to drift.
+        ma_store_rows, ma_store_ready, _ma_note = _ma_store_money.read_commission(
+            client, org_id, variants, pkey, _MA_LEG_COMPONENTS)
+        if _ma_note:
             notes.append('VidaPay/master-agent commission could not be read per store for this '
-                         'window, so it is EXCLUDED here. It IS store-attributable (processor '
-                         'account -> store); see the Gross Profit report, the P&L, or '
+                         f'window ({_ma_note}), so it is EXCLUDED here. It IS store-attributable '
+                         '(processor account -> store); see the Gross Profit report, the P&L, or '
                          'MA Commission -> by store.')
     if not ma_store_ready:
         try:
@@ -27380,7 +27406,7 @@ def _commission_leg_trend_compute(client, org_id, period="", months=12, market="
                         for c in _MA_LEG_COMPONENTS:
                             agg[c] = sum(safe_float(x.get(c)) for x in mr)
                         ma_rows.append(agg)
-    if ma_rows and (markets or stores):
+    if ma_rows and (markets or store_keys):
         # Reached only when the per-store read above was unavailable: without the rows there is
         # nothing to attribute, so the money is excluded and SAID to be, never silently dropped.
         notes.append('VidaPay/master-agent commission IS store-attributable (processor account -> '
@@ -27399,12 +27425,12 @@ def _commission_leg_trend_compute(client, org_id, period="", months=12, market="
             continue                      # this month is an ePay month — MA is the ePay-less fallback
         st = r.get('store')
         if st is None:
-            if markets or stores:
+            if markets or store_keys:
                 continue
             st = ''
         else:
             st = str(st)
-            if not _leg_passes(store_idx.get(st), markets, stores):
+            if not _leg_passes(store_idx.get(st), markets, store_keys):
                 continue
         res = legcls.ma(r, _MA_LEG_COMPONENTS)
         for _bk, _amt in (('m1', res['buckets']['m1']), ('trailing', res['buckets']['trailing']),
@@ -27765,7 +27791,8 @@ def _breakout_tx_rows(client, sc, org_id, variants, labels, pattern, sign, out_n
 
 @router.get("/commission-received-breakout")
 def commission_received_breakout(period: str = "", months: int = 12, market: str = "",
-                                       store: str = "", org_id: str = ORG_ID):
+                                       store: str = "", store_keys: str = "",
+                                       by_store: int = 1, org_id: str = ORG_ID):
     """WHAT DID WE MAKE — 1st Month, M2…M6 individually, ATU, MI/residual, and the unsplit margin
     block — per money stream, per month, over the last `months` months ending at `period`.
 
@@ -27786,9 +27813,35 @@ def commission_received_breakout(period: str = "", months: int = 12, market: str
       • Postpaid Residual Orders        — the /ma-overview-recon + What-If residual basis. A
                                           CROSS-CHECK row, in NO total: see `divergence_note`.
 
-    RULE FIVE: period + store + market drive every figure and therefore every export. Carrier money
-    that carries no store address (VidaPay commission, airtime, residual orders) is company-wide and
-    is EXCLUDED while a store or market filter is active, which the payload says out loud.
+    RULE FIVE: period + store + market drive every figure and therefore every export.
+
+    THE STORE AXIS, and the two filter defects it was hiding behind (owner report 2026-12-20,
+    verbatim: *"the store filters pr market filters are not populating , it seems it shows the
+    commission as a whole for the month , i need a reporting per store of much we ahve received"* —
+    index §COMMCALC-138):
+
+      • A STORE PICK NOW SELECTS. `store` arrives in whichever spelling the picker offered (the
+        roster's address, a carrier code, another declared alias); the rows are keyed on CANONICAL
+        store identity. Both sides are resolved through `store_identity.pick_keys` — the one home —
+        so a pick in any declared spelling selects. `store_keys` is the browser's own resolution of
+        the same pick (`lib/store-market.storePickKeys`, §CORE-87) and is accepted BESIDE `store`:
+        the server half is the authority, the browser half is belt and braces. A pick that binds no
+        identity this org can name narrows to NOTHING and is named on `store_picks` — nothing
+        declared means nothing identified, and the surface says so.
+
+      • MASTER-AGENT MONEY IS ATTRIBUTED, NOT EXCLUDED. This endpoint used to state that
+        VidaPay/master-agent money "carries no store address, so it is company-wide" and drop all of
+        it under any filter. That claim was retired on 2026-10-15 for the leg trend (§COMMCALC-12)
+        and never for its sibling here, so for a tenant whose commission is entirely master-agent
+        money EVERY filter returned $0.00 — measured live. Both endpoints now dereference
+        `ma_store_money`, the ONE home for "which store did this master-agent dollar reach"; the
+        apology survives only where a feed genuinely cannot be placed, and an account the org's index
+        cannot name keeps its own "(No store matched)" row rather than being spread or dropped.
+
+      • PER-STORE ROWS. `by_store` (default on) adds one row per store per GROUP, with the months
+        side by side and the M1…Mn rungs the DATA carries — pivoted by `commission_leg_store_trend`,
+        the module that already does exactly that for the leg trend, so Σ(per-store) ties to the
+        company figure to the cent and says so per month (`stores[group].ties`).
 
     MONEY-SAFE: no write, no recompute, no rep_commissions read. Nothing here can change a payout.
     """
@@ -27798,8 +27851,14 @@ def commission_received_breakout(period: str = "", months: int = 12, market: str
     pkey = _leg_period_key(labels)
     variants = sorted(pkey.keys())
     markets = {m.strip().upper() for m in (market or '').split(',') if m.strip()}
+    # The pick ITSELF (what the reader ticked, which an export's scope footer prints) and the
+    # browser's own resolution of it are two facts (§CORE-87); both are offered to the ONE server-side
+    # resolver below, which is the authority. A spelling only the browser knows therefore cannot be
+    # lost, and a browser that sends nothing extra is unaffected.
     stores = [s.strip() for s in (store or '').split(',') if s.strip()]
-    filtered = bool(markets or stores)
+    store_key_picks = [s.strip() for s in (store_keys or '').split(',') if s.strip()]
+    filtered = bool(markets or stores or store_key_picks)
+    want_store_axis = bool(by_store)
 
     try:
         mode = _resolve_carrier_mode(sc.table('carrier').select('*').eq('org_id', org_id)
@@ -27811,9 +27870,14 @@ def commission_received_breakout(period: str = "", months: int = 12, market: str
     except Exception:
         legcls = _commission_legs.default_classifier()
     store_idx, sfid_idx, _leg_resolve = _leg_store_index(client, org_id)
+    # THE PICK AND THE ROW KEY IN ONE KEY SPACE (§CORE-87, server half) — the same one home the leg
+    # trend resolves through, never a compare against the raw pick.
+    store_keys_set, store_pick_evidence = _leg_store_picks(
+        _leg_resolve, [store, store_keys], store_idx)
     # Same one-home classification as /commission-leg-trend, resolved once (§58).
     _cc_decl, _cc_rules, _cc_cfg = _leg_carrier_class(client, org_id)
     _leg_comp_is_commission = _leg_comp_commission_predicate(_cc_decl, _cc_rules, _cc_cfg)
+    _leg_pay_is_commission = _leg_pay_commission_predicate(_cc_cfg)
     notes, gaps, degraded = [], [], False
 
     # ── 1. ePay Payment Detail + Comprehensive Comp (mig 274 rollup, bounded fallback) ───────────
@@ -27855,9 +27919,16 @@ def commission_received_breakout(period: str = "", months: int = 12, market: str
             if lab:
                 skip_periods.add(lab)
 
-    # ── 2. VidaPay / master-agent commission (mig 274 rollup, bounded fallback) ──────────────────
-    ma_rows = []
-    if not filtered:
+    # ── 2. VidaPay / master-agent commission — PER STORE through the one home (§COMMCALC-138) ────
+    # This money is store-attributable (processor account -> store, mig 314) and used to be EXCLUDED
+    # here under any filter on a retired claim that it was not. The per-store read is asked for when
+    # a filter or the store axis needs it; otherwise the cheap per-period roll-up still answers the
+    # company figure, exactly as before.
+    ma_rows, ma_store_note = [], None
+    if filtered or want_store_axis:
+        ma_rows, _ma_ready, ma_store_note = _ma_store_money.read_commission(
+            client, org_id, variants, pkey, _MA_LEG_COMPONENTS)
+    if not ma_rows and not filtered:
         try:
             ma_rows = (sc.rpc('commission_leg_ma_rollup',
                               {'p_org_id': org_id, 'p_periods': variants}).execute().data) or []
@@ -27873,6 +27944,11 @@ def commission_received_breakout(period: str = "", months: int = 12, market: str
                     for c in _MA_LEG_COMPONENTS:
                         agg[c] = sum(safe_float(x.get(c)) for x in mr)
                     ma_rows.append(agg)
+    if ma_store_note and filtered:
+        notes.append('VidaPay/master-agent commission could not be read per store for this window '
+                     f'({ma_store_note}), so it is EXCLUDED while a store or market filter is '
+                     'active. It IS store-attributable (processor account -> store) — see the Gross '
+                     'Profit report, the P&L, or MA Commission -> by store.')
 
     # ── 3. ePay MI/ATU residual — migration 274's rollup, wired here for the FIRST time ──────────
     mi_rows = []
@@ -27898,24 +27974,40 @@ def commission_received_breakout(period: str = "", months: int = 12, market: str
             if mr:
                 degraded = True
 
-    # ── 4. VidaPay daily transactions — airtime margin + postpaid residual orders (mig 278) ──────
-    tx_rows = []
-    if not filtered:
-        try:
-            _wcfg = whatif._whatif_source_config(client, org_id, None, mode)
-        except Exception:
-            _wcfg = {}
-        _pattern = str(_wcfg.get('residual_order_type') or 'Postpaid Residual Order').strip() \
-            or 'Postpaid Residual Order'
-        _sign = -1.0 if str(_wcfg.get('residual_sign') or 'negate').strip().lower() == 'negate' else 1.0
+    # ── 4. VidaPay daily transactions — airtime margin + postpaid residual orders ────────────────
+    # The ORG's own residual order type and sign (config, never code), resolved once and handed to
+    # whichever read answers: migration 278's per-period roll-up for the company figure, or
+    # `ma_store_money`'s per-(period, store) grouping when a filter or the store axis needs the grain
+    # (this is the one feed with no account-grained aggregate in the database, so that read pages the
+    # rows — asked for only when it is needed).
+    tx_rows, tx_store_note = [], None
+    try:
+        _wcfg = whatif._whatif_source_config(client, org_id, None, mode)
+    except Exception:
+        _wcfg = {}
+    _pattern = str(_wcfg.get('residual_order_type') or 'Postpaid Residual Order').strip() \
+        or 'Postpaid Residual Order'
+    _sign = -1.0 if str(_wcfg.get('residual_sign') or 'negate').strip().lower() == 'negate' else 1.0
+    if filtered or want_store_axis:
+        tx_rows, _tx_ready, tx_store_note = _ma_store_money.read_tx(
+            client, org_id, variants, pkey, _pattern, _sign)
+    if not tx_rows and not filtered:
         tx_rows, _tx_degraded = _breakout_tx_rows(client, sc, org_id, variants, labels,
                                                   _pattern, _sign, notes)
         degraded = degraded or _tx_degraded
+    if tx_store_note and filtered:
+        notes.append('VidaPay/master-agent airtime margin and residual orders could not be read per '
+                     f'store for this window ({tx_store_note}), so they are EXCLUDED while a store '
+                     'or market filter is active.')
 
+    # EVERY master-agent row the per-store read produced goes through the SAME RULE-FIVE test as
+    # every other row (one predicate, one key space) — the filter narrows this money now instead of
+    # discarding it.
     if filtered:
-        notes.append('VidaPay/master-agent money (commission, airtime margin, residual orders) carries '
-                     'no store address, so it is company-wide and is EXCLUDED while a store or market '
-                     'filter is active.')
+        ma_rows = [r for r in ma_rows if r.get('store') is not None
+                   and _leg_passes(store_idx.get(str(r.get('store'))), markets, store_keys_set)]
+        tx_rows = [r for r in tx_rows if r.get('store') is not None
+                   and _leg_passes(store_idx.get(str(r.get('store'))), markets, store_keys_set)]
 
     # ONE STORE IDENTITY, whichever path produced the rows (§64) — see the same normalization in
     # /commission-leg-trend. The mig-274 rollup's store column is whatever the DATABASE computed (a
@@ -27928,9 +28020,17 @@ def commission_received_breakout(period: str = "", months: int = 12, market: str
         labels, legcls,
         label_rows=label_rows, ma_rows=ma_rows, mi_rows=mi_rows, tx_rows=tx_rows,
         components=_MA_LEG_COMPONENTS, period_key=pkey,
-        passes=lambda num: _leg_passes(store_idx.get(num), markets, stores),
-        passes_sfid=lambda sf: _leg_passes(sfid_idx.get(sf), markets, stores),
+        passes=lambda num: _leg_passes(store_idx.get(num), markets, store_keys_set),
+        passes_sfid=lambda sf: _leg_passes(sfid_idx.get(sf), markets, store_keys_set),
         comp_is_commission=_leg_comp_is_commission,
+        # The DECLARED-CATEGORY ruling, from §58's one home — the same predicate the leg trend uses.
+        # Without it this module compared the category to one house spelling, which would read $0.00
+        # for a tenant that declares its commission money under its own words.
+        pay_is_commission=_leg_pay_is_commission,
+        # The residual feed's store answer is the carrier's own door; §64's one home resolves it, and
+        # the store axis reads the SAME index the filter above tests.
+        store_of_sfid=lambda sf: str((sfid_idx.get(sf) or {}).get('store') or ''),
+        by_store=want_store_axis,
         skip_periods=skip_periods, notes=notes, gaps=gaps, degraded=degraded)
 
     # WHAT IS MISSING, NAMED. An empty row is either "this tenant does not use that feed" (correct
@@ -27955,6 +28055,48 @@ def commission_received_breakout(period: str = "", months: int = 12, market: str
     out['carrier_mode'] = mode
     out['filtered'] = filtered
     out['window'] = {'period': labels[-1] if labels else period, 'months': len(labels)}
+
+    # ── THE STORE AXIS — one row per store, the months side by side (owner ask 2026-12-20) ────────
+    # PIVOTED by the module that already does this for the leg trend (§COMMCALC-12): the same rung
+    # convention, the same partial-month honesty rule, the same `(No store matched)` row and the same
+    # `ties_to` reconciliation. No second pivot; the rung columns come from the DATA
+    # (`commission_legs.months_present`), never from a hardcoded 6 or 12.
+    _now = _datetime.now(_timezone.utc)
+    _partials = _leg_store_pivot.partial_months(labels, _now.year, _now.month)
+    stores_out = {}
+    for _g, _series in (out.get('by_store_series') or {}).items():
+        _rows, _lk = _leg_store_pivot.pivot(labels, _series, store_idx, _partials)
+        _totals = _leg_store_pivot.totals_row(labels, _rows, _lk, _partials)
+        stores_out[_g] = {
+            'group': _g, 'label': _commission_received.GROUP_LABELS.get(_g, _g),
+            'rows': _rows, 'totals': _totals,
+            'ties': _leg_store_pivot.ties_to(labels, _totals, _series),
+            **_leg_store_pivot.ladder_public(_lk)}
+        stores_out[_g]['all_ties'] = all(v.get('ok') for v in stores_out[_g]['ties'].values())
+    out['stores'] = stores_out
+    out['store_axis'] = want_store_axis
+    out['partial_months'] = _partials
+    out['unattributed_label'] = _leg_store_pivot.UNATTRIBUTED_LABEL
+    # WHICH STREAM EACH STORE'S MONEY CAME OUT OF — already folded in the pure module, never
+    # reconstructed in the browser.
+    out['store_streams'] = out.pop('by_store_streams', {})
+    out.pop('by_store_series', None)
+    # WHAT THE READER'S PICK BOUND. A pick that names no store this org can identify narrows to
+    # nothing and is NAMED here, because a silently empty report reads as "this store earned nothing".
+    out['store_picks'] = {'picked': list(stores), 'picked_keys': list(store_key_picks),
+                          **store_pick_evidence}
+    if stores and not store_pick_evidence.get('bound'):
+        notes.append('None of the picked store(s) match a store this company has declared, so '
+                     'nothing is selected. The picks are shown as they were received; add the '
+                     'spelling to Store Matching to make them selectable.')
+    out['store_basis'] = (
+        'One row per store, one column per month, within each group. The money is this report\'s '
+        'own — nothing is re-derived — attributed to the store the carrier wrote on the line, '
+        'resolved through the one home for store identity; master-agent money through the processor '
+        'account the org\'s own index names. A line that matched no store is its own row, never '
+        'spread over the stores. A month that has not finished is marked partial and excluded from '
+        'every delta. `ties` states per month whether the per-store rows re-sum to the group total.')
+    out['notes'] = list(notes)
     # §CORE-17.3k — every group tile and every stream total opens to the (stream × month) cells it was
     # folded from, each naming the feed it was read out of. Folded over the SAME `out` the response
     # serves, after the store/market filter has already shaped it (every filter on this report is a

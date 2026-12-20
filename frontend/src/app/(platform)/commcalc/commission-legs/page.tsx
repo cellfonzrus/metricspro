@@ -49,6 +49,27 @@ type GroupTotal = {
   group: string; label: string; by_period: Record<string, number>
   legs: Record<string, number>; m1: number; m2_12: number; unsplit: number; total: number
 }
+// THE STORE AXIS (owner ask 2026-12-20) — one row per store, the months side by side, pivoted by the
+// SAME server module that pivots the leg trend. `months_present` decides the rung columns, so M7
+// appears the day the feed carries it and nothing here counts to 6 or 12.
+type StoreMonth = {
+  period: string; m1: number; m2_12: number; unsplit: number; total: number
+  partial?: boolean; ladder: Record<string, number>
+}
+type StoreRow = {
+  store_key: string; store: string; store_code: string; market: string; unattributed: boolean
+  months: Record<string, StoreMonth>; ladder: Record<string, number>
+  total: number; complete_total: number
+  first: string | null; last: string | null
+  delta: number | null; delta_pct: number | null
+  worst_rung: { key: string; label: string; delta: number; from: number; to: number } | null
+}
+type StoreAxis = {
+  group: string; label: string; rows: StoreRow[]; totals: StoreRow
+  ties: Record<string, { shown: number; company: number; ok: boolean; gap: number }>
+  all_ties: boolean
+  ladder_months: string[]; ladder_labels: Record<string, string>
+}
 
 const LEG_LABEL: Record<string, string> = { m1: '1st Month', trailing: 'M2–M12', unsplit: 'Unsplit' }
 const LEG_TINT: Record<string, string> = { m1: '#065f46', trailing: '#1d4ed8', unsplit: '#9a3412' }
@@ -106,6 +127,13 @@ export default function CommissionLegsPage() {
   const [win, setWin] = useState(6)
   const [pivot, setPivot] = useState<'legs' | 'months'>('legs')
   const [filt, setFilt] = useState<StandardFilterValue>(emptyStandardFilter())
+  // The STORE AXIS is loaded BESIDE the headline rather than inside it. Master-agent money has no
+  // account-grained aggregate in the database, so a store grain means paging the daily-transaction
+  // rows (measured 2026-12-20: 2.3s -> 23.7s on a 12-month window for the largest tenant). Asking for
+  // it as its own request keeps the figures on screen immediately and fills the grid in behind them.
+  const [sx, setSx] = useState<any>(null)
+  const [sxLoading, setSxLoading] = useState(true)
+  const [sxGroup, setSxGroup] = useState('commission')
 
   // ── tab 2: the label map (unchanged) ─────────────────────────────────────────────────────────
   const [rows, setRows] = useState<Row[]>([])
@@ -122,17 +150,37 @@ export default function CommissionLegsPage() {
 
   const marketsKey = filt.markets.join(',')
   const storesKey = filt.stores.join(',')
+  // THE STORE THE READER TICKED IS ONE STORE, HOWEVER THIS REPORT'S FEED SPELLS IT (§CORE-87).
+  // `storeKeys` is the pick resolved into every spelling the roster knows, computed by
+  // `StandardFilterBar` through `lib/store-market.storePickKeys`; this page used to send only the
+  // pick itself. The SERVER resolves both through the one home for store identity, so the figures do
+  // not depend on which half answered — sending it is belt and braces, not the mechanism.
+  const storeKeysKey = (filt.storeKeys || []).join(',')
+
+  const breakoutQuery = useCallback((byStore: boolean) => {
+    const qs = new URLSearchParams({ period, months: String(win), org_id: ORG_ID,
+                                     by_store: byStore ? '1' : '0' })
+    if (marketsKey) qs.set('market', marketsKey)
+    if (storesKey) qs.set('store', storesKey)
+    if (storeKeysKey) qs.set('store_keys', storeKeysKey)
+    return qs.toString()
+  }, [period, win, marketsKey, storesKey, storeKeysKey])
 
   const loadBreakout = useCallback(async () => {
     setBoLoading(true)
     try {
-      const qs = new URLSearchParams({ period, months: String(win), org_id: ORG_ID })
-      if (marketsKey) qs.set('market', marketsKey)
-      if (storesKey) qs.set('store', storesKey)
-      setBo(await api(`/api/v1/commcalc/commission-received-breakout?${qs.toString()}`))
+      setBo(await api(`/api/v1/commcalc/commission-received-breakout?${breakoutQuery(false)}`))
     } catch (e: any) { setBo(null); setMsg(e?.message || 'Load failed') }
     finally { setBoLoading(false) }
-  }, [period, win, marketsKey, storesKey])
+  }, [breakoutQuery])
+
+  const loadStoreAxis = useCallback(async () => {
+    setSxLoading(true)
+    try {
+      setSx(await api(`/api/v1/commcalc/commission-received-breakout?${breakoutQuery(true)}`))
+    } catch (e: any) { setSx(null); setMsg(e?.message || 'Load failed') }
+    finally { setSxLoading(false) }
+  }, [breakoutQuery])
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -146,6 +194,7 @@ export default function CommissionLegsPage() {
   }, [period, months])
 
   useEffect(() => { loadBreakout() }, [loadBreakout])
+  useEffect(() => { loadStoreAxis() }, [loadStoreAxis])
   useEffect(() => { if (tab === 'map') load() }, [tab, load])
   useEffect(() => { api(`/api/v1/commcalc/commission-leg-config?org_id=${ORG_ID}`).then(setCfg).catch(() => setCfg(null)) }, [])
 
@@ -221,6 +270,39 @@ export default function CommissionLegsPage() {
     total: s.total,
   }))
 
+  // ── THE STORE AXIS — how much each store RECEIVED, by month and by rung ──────────────────────
+  const storeAxes: Record<string, StoreAxis> = useMemo(() => sx?.stores || {}, [sx])
+  const axisGroups = useMemo(() => Object.keys(storeAxes), [storeAxes])
+  const axis: StoreAxis | null = storeAxes[sxGroup] || storeAxes[axisGroups[0]] || null
+  const axisMonths: string[] = useMemo(() => sx?.periods || periods, [sx, periods])
+  const axisRungs: string[] = axis?.ladder_months || []
+  const partials: string[] = useMemo(() => sx?.partial_months || [], [sx])
+  const storeStreams: Record<string, any> = useMemo(() => sx?.store_streams || {}, [sx])
+  // RULE FOUR — the per-store sheet carries exactly the columns the grid shows (WYSIWYG), including
+  // the rung columns the DATA produced.
+  const storeSheetCols: ExportColumn[] = [
+    { header: 'Store', field: 'store', get: (r: any) => r.store },
+    { header: 'Code', field: 'code', get: (r: any) => r.code },
+    { header: 'Market', field: 'market', get: (r: any) => r.market },
+    ...axisMonths.map(p => ({ header: partials.includes(p) ? `${p} (part month)` : p,
+                             field: `p_${p}`, money: true, get: (r: any) => r[`p_${p}`] || 0 })),
+    ...axisRungs.map(k => ({ header: axis?.ladder_labels?.[k] || legHead(k), field: `r_${k}`,
+                             money: true, get: (r: any) => r[`r_${k}`] || 0 })),
+    { header: 'Total', field: 'total', money: true, get: (r: any) => r.total },
+    { header: 'Change (first → last complete month)', field: 'delta', money: true,
+      get: (r: any) => r.delta },
+    { header: 'Rung that fell hardest', field: 'worst', get: (r: any) => r.worst },
+  ]
+  const storeSheetRow = (r: StoreRow) => ({
+    store: r.unattributed ? (sx?.unattributed_label || r.store) : r.store,
+    code: r.store_code, market: r.market,
+    ...Object.fromEntries(axisMonths.map(p => [`p_${p}`, r.months?.[p]?.total || 0])),
+    ...Object.fromEntries(axisRungs.map(k => [`r_${k}`, r.ladder?.[k] || 0])),
+    total: r.total, delta: r.delta,
+    worst: r.worst_rung ? `${r.worst_rung.label} ${fmt(r.worst_rung.delta)}` : '',
+  })
+  const storeSheetRows = axis ? [...axis.rows.map(storeSheetRow), storeSheetRow(axis.totals)] : []
+
   return (
     <div style={{ padding: 24, maxWidth: 1400 }}>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, flexWrap: 'wrap' }}>
@@ -278,6 +360,8 @@ export default function CommissionLegsPage() {
                   sheets={[
                     { name: 'By month of life', columns: legSheetCols, rows: legSheetRows },
                     { name: 'By month received', columns: monthSheetCols, rows: monthSheetRows },
+                    ...(axis ? [{ name: `Per store — ${axis.label}`, columns: storeSheetCols,
+                                  rows: storeSheetRows }] : []),
                   ]}
                 />
               </>
@@ -426,6 +510,122 @@ export default function CommissionLegsPage() {
                   )}
                 </div>
               )}
+
+              {/* ═══ PER STORE — "i need a reporting per store of much we ahve received" (owner
+                   2026-12-20). One row per store, the months side by side and the rung ladder the
+                   DATA carries. Σ(stores) ties to the group total; a month where it does not is said
+                   so on the month rather than smoothed over. ═══ */}
+              <div style={{ border: '1px solid var(--border)', borderRadius: 10, padding: 12, marginBottom: 18 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 8 }}>
+                  <div style={{ fontSize: 13, fontWeight: 600 }}>🏬 What each store received</div>
+                  {axisGroups.length > 1 && (
+                    <select style={inp} value={axis?.group || ''} onChange={e => setSxGroup(e.target.value)}>
+                      {axisGroups.map(g => (
+                        <option key={g} value={g}>{storeAxes[g]?.label || g}</option>
+                      ))}
+                    </select>
+                  )}
+                  {sxLoading && <span className="spinner" style={{ width: 14, height: 14 }} />}
+                  {axis && !axis.all_ties && (
+                    <span style={{ fontSize: 11.5, color: 'var(--c-fg-9a3412)' }}>
+                      Some months do not re-sum to the company figure — see the per-month note below.
+                    </span>
+                  )}
+                </div>
+                {sxLoading && !axis ? (
+                  <div style={{ fontSize: 12.5, color: 'var(--text2)' }}>Reading the per-store grain…</div>
+                ) : !axis || !axis.rows.length ? (
+                  <div style={{ fontSize: 12.5, color: 'var(--text2)', lineHeight: 1.7 }}>
+                    No money in this window could be placed on a store.{' '}
+                    {(sx?.notes || []).length > 0 ? (sx.notes as string[]).join(' ') : ''}
+                  </div>
+                ) : (
+                  <div className="table-wrapper">
+                    <table style={{ borderCollapse: 'collapse', width: '100%' }}>
+                      <thead>
+                        <tr style={{ borderBottom: '2px solid var(--border)' }}>
+                          <th style={thL}>Store</th>
+                          <th style={thL}>Market</th>
+                          {axisMonths.map(p => (
+                            <th key={p} style={th}>
+                              {shortP(p)}{partials.includes(p) ? ' *' : ''}
+                            </th>
+                          ))}
+                          {axisRungs.map(k => (
+                            <th key={k} style={{ ...th, color: 'var(--text2)' }}>
+                              {axis.ladder_labels?.[k] || legHead(k)}
+                            </th>
+                          ))}
+                          <th style={th}>Total</th>
+                          <th style={th}>Change</th>
+                          <th style={thL}>Fell hardest</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {axis.rows.map(r => (
+                          <tr key={r.store_key || 'unattributed'} style={{ borderBottom: '1px solid var(--border)' }}>
+                            <td style={{ ...tdL, fontWeight: r.unattributed ? 400 : 600,
+                                         color: r.unattributed ? 'var(--c-fg-9a3412)' : undefined }}>
+                              {r.unattributed ? (sx?.unattributed_label || r.store) : r.store}
+                              {r.store_code ? <span style={{ color: 'var(--text3)', fontWeight: 400 }}> · {r.store_code}</span> : null}
+                            </td>
+                            <td style={tdL}>{r.market || '—'}</td>
+                            {axisMonths.map(p => (
+                              <td key={p} style={{ ...td, color: partials.includes(p) ? 'var(--text3)' : undefined }}>
+                                {fmt(r.months?.[p]?.total || 0)}
+                              </td>
+                            ))}
+                            {axisRungs.map(k => (
+                              <td key={k} style={{ ...td, color: 'var(--text2)' }}>{fmt(r.ladder?.[k] || 0)}</td>
+                            ))}
+                            <td style={{ ...td, fontWeight: 600 }}>{fmt(r.total)}</td>
+                            <td style={{ ...td, color: r.delta == null ? 'var(--text3)'
+                                         : r.delta < 0 ? 'var(--c-fg-9a3412)' : 'var(--c-fg-065f46)' }}>
+                              {r.delta == null ? '—' : fmt(r.delta)}
+                            </td>
+                            <td style={{ ...tdL, fontSize: 12 }}>
+                              {r.worst_rung ? `${r.worst_rung.label} ${fmt(r.worst_rung.delta)}` : '—'}
+                            </td>
+                          </tr>
+                        ))}
+                        <tr style={{ borderTop: '2px solid var(--border)', fontWeight: 700 }}>
+                          <td style={tdL}>{axis.totals.store}</td>
+                          <td style={tdL} />
+                          {axisMonths.map(p => (
+                            <td key={p} style={td}>{fmt(axis.totals.months?.[p]?.total || 0)}</td>
+                          ))}
+                          {axisRungs.map(k => (
+                            <td key={k} style={td}>{fmt(axis.totals.ladder?.[k] || 0)}</td>
+                          ))}
+                          <td style={td}>{fmt(axis.totals.total)}</td>
+                          <td style={td} />
+                          <td style={tdL} />
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+                <div style={{ fontSize: 11.5, color: 'var(--text3)', lineHeight: 1.6, marginTop: 8, maxWidth: 1040 }}>
+                  {sx?.store_basis}
+                  {partials.length > 0 && <> <b>*</b> {partials.join(', ')} {partials.length > 1 ? 'have' : 'has'} not
+                    finished, so {partials.length > 1 ? 'they are' : 'it is'} shown but left out of every change figure.</>}
+                  {axis && Object.entries(axis.ties).filter(([, v]) => !v.ok).map(([p, v]) => (
+                    <div key={p} style={{ color: 'var(--c-fg-9a3412)' }}>
+                      {p}: the stores add to {fmt(v.shown)} against a company figure of {fmt(v.company)} —
+                      a difference of {fmt(v.gap)} that no store could be given.
+                    </div>
+                  ))}
+                  {(sx?.store_picks?.unbound || []).length > 0 && (
+                    <div style={{ color: 'var(--c-fg-9a3412)' }}>
+                      Picked but not matched to any store this company has declared:{' '}
+                      {(sx.store_picks.unbound as string[]).join(', ')} — nothing was selected for it.
+                    </div>
+                  )}
+                  {Object.keys(storeStreams).length > 0 && (
+                    <> Each store&apos;s figure is the sum of the streams above that belong to this group.</>
+                  )}
+                </div>
+              </div>
 
               {periods.length > 1 && (
                 <div className="card" style={{ padding: '12px 12px 6px', marginBottom: 20 }}>

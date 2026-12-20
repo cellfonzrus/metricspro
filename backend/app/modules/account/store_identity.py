@@ -291,6 +291,73 @@ def store_key(resolve, raw) -> str:
         return raw_s
 
 
+def pick_keys(resolve, picks) -> list:
+    """THE canonical keys a READER'S STORE PICKS name — the other half of `store_key`, and the one
+    home for "does this pick select this row".
+
+    A report's rows are keyed on canonical store identity (`store_key`); a picker offers whichever
+    spelling the ROSTER holds, and a reader may also paste a carrier code. Comparing the two
+    letter-for-letter answers NOTHING on a report whose feed spells the store its own way, and an
+    empty report under a store's own name reads as "this store earned nothing" — the §CORE-87 class,
+    in the server half where a browser-side fold cannot reach it.
+
+    Resolving each pick through the SAME resolver that keyed the rows puts both sides in one key
+    space, so a pick in any declared spelling selects. A pick the resolver cannot place keeps its own
+    text (that is `store_key`'s own posture): nothing a report can show becomes unselectable, and a
+    pick that binds no identity narrows to nothing rather than widening to the company — the caller
+    reports that, it is not papered over here.
+
+    PURE: order-preserving, deduped, blanks dropped. `resolve` None = the picks themselves."""
+    out = []
+    for p in picks or []:
+        k = store_key(resolve, p)
+        if k and k not in out:
+            out.append(k)
+    return out
+
+
+def picks_bound(resolve, picks, index=None, codes=None) -> dict:
+    """PURE: which of `picks` bound a store this org can name, and which bound NOTHING.
+
+    `index` is a `store_identity_index` (canonical address -> identity); `codes` the store CODES it
+    offers. A pick that binds neither is REPORTED (`unbound`), because "nothing declared means
+    nothing identified and the surface says so" — a store filter that silently selects no rows is
+    indistinguishable from a store that earned nothing."""
+    keys = pick_keys(resolve, picks)
+    known = set(index or ())
+    known_codes = {str(c or "").strip() for c in (codes or ()) if str(c or "").strip()}
+    bound = [k for k in keys if k in known or k in known_codes]
+    return {"keys": keys, "bound": bound,
+            "unbound": [k for k in keys if k not in known and k not in known_codes]}
+
+
+def parse_picks(resolve, raw, index=None, codes=None) -> dict:
+    """PURE: a store-filter parameter -> the canonical keys it names, with the evidence.
+
+    WHY A PARSE RULE IS NEEDED AT ALL. The wire format for a multi-store pick is a COMMA-SEPARATED
+    list, and a postal address contains commas: the live house roster spells one store
+    "1 S 60th St, Philadelphia, PA 19139" — the ONLY spelling its picker offers — and splitting that
+    on commas yields three fragments, none of which is a store. A report that answered anything at
+    all for such a pick answered by accident, on whichever fragment happened to resolve.
+
+    THE RULE: a pick is the WHOLE VALUE when the whole value names a store this org has declared;
+    otherwise the value is a LIST. Deterministic, and it cannot widen a selection — the list reading
+    is only reached when the whole value binds nothing.
+
+    Returns `{'keys', 'bound', 'unbound', 'basis'}`, where `basis` says which reading was used, so a
+    surface can show it rather than leaving a reader to guess why a pick matched nothing."""
+    text = str(raw or "").strip()
+    if not text:
+        return {"keys": [], "bound": [], "unbound": [], "basis": "no_pick"}
+    whole = picks_bound(resolve, [text], index=index, codes=codes)
+    if whole["bound"]:
+        return {**whole, "basis": "whole_value"}
+    parts = [p.strip() for p in text.split(",") if p.strip()]
+    if len(parts) <= 1:
+        return {**whole, "basis": "whole_value"}
+    return {**picks_bound(resolve, parts, index=index, codes=codes), "basis": "comma_separated"}
+
+
 def store_identity_index(mapping_rows, resolve=None, include_inactive=True) -> dict:
     """PURE: `store_mapping` rows -> {CANONICAL store_address: identity}, where identity is
     `{'store': …, 'store_code', 'market', 'salesforce_id', 'codes': [...], 'ambiguous': bool}`.
