@@ -18,7 +18,7 @@ Runs the REAL functions from app.modules.storeops.router against an in-memory fa
 from backend/.
 """
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, time as dt_time, timedelta, timezone
 
 sys.path.insert(0, ".")
 
@@ -154,8 +154,40 @@ R.sb = lambda: fake.schema("storeops")
 
 ORG = "org-test-1"
 ORG2 = "org-test-2"
-TODAY = datetime.now(timezone.utc).astimezone(R._biz_tz_for(ORG)).date().isoformat()
+_BIZ_NOW = datetime.now(timezone.utc).astimezone(R._biz_tz_for(ORG))
+TODAY = _BIZ_NOW.date().isoformat()
 YEST = "2020-01-01"   # any date != TODAY
+
+# ★ A SHIFT END WRITTEN AS A LITERAL CLOCK TIME ASKS A DIFFERENT QUESTION DEPENDING ON WHEN THE
+# HARNESS RUNS. `_closing_gate_block` decides "has this shift ended yet" with
+# `datetime.now(timezone.utc) < sched_end`, so a fixture meaning "already over" could not be spelled
+# "00:01" and one meaning "still to come" could not be spelled "23:59": each was FALSE for one minute
+# of every business day — 00:00-00:01 and 23:59-00:00 local, which is 05:00-05:01 and 04:59-05:00 UTC
+# in America/New_York. Check 1l went red in its own minute on 2026-12-20 at 05:00:03Z, reddening a PR
+# that touches none of this, and passed every other minute, which is what made it look like a flake.
+#
+# Deriving the two ends from the wall clock does NOT fix it: at 00:00 local, "five minutes ago" is
+# 23:55 YESTERDAY, while `shift_date` is today, so the gate still reads the end as being ahead. The
+# question ("is a shift past its end gated?") is the right one and is not widened; what it may not
+# depend on is the minute the suite happens to run. So the GATE'S OWN CLOCK is pinned to midday — far
+# from any date boundary — and the two ends sit either side of that pinned instant. Proven by putting
+# the business clock at 00:00:13 local: the old literal reproduces the CI red there, this does not.
+class _ClockAt:
+    """`datetime` for the gate with only `now` pinned; every other attribute is the real one."""
+
+    def __init__(self, instant):
+        self._instant = instant
+
+    def __getattr__(self, name):          # fromisoformat, strptime, combine, ... stay real
+        return getattr(datetime, name)
+
+    def now(self, tz=None):
+        return self._instant.astimezone(tz) if tz is not None else self._instant.replace(tzinfo=None)
+
+
+_MIDDAY = datetime.combine(_BIZ_NOW.date(), dt_time(12, 0), tzinfo=_BIZ_NOW.tzinfo)
+_PAST_END = (_MIDDAY - timedelta(minutes=5)).strftime("%H:%M")     # 11:55, behind the pinned clock
+_FUTURE_END = (_MIDDAY + timedelta(minutes=5)).strftime("%H:%M")   # 12:05, ahead of the pinned clock
 
 
 def reset():
@@ -189,8 +221,12 @@ fake.seed("storeops", "timelog", [
     {"org_id": ORG, "employee_id": "E1", "work_date": TODAY, "store_code": "S1", "clock_out": "2026-01-01T13:00:00+00:00"},
     {"org_id": ORG, "employee_id": "E1", "work_date": TODAY, "store_code": "S1", "clock_out": None},
 ])
-b = R._closing_gate_block(ORG, "E1", "S1", TODAY)
-check("1b static closer worked today -> gated on their 2nd clock-out", b is not None, b)
+_real_dt, R.datetime = R.datetime, _ClockAt(_MIDDAY)
+try:
+    b = R._closing_gate_block(ORG, "E1", "S1", TODAY)
+    check("1b static closer worked today -> gated on their 2nd clock-out", b is not None, b)
+finally:
+    R.datetime = _real_dt
 
 # 1b2. 2026-07-25 UNIVERSAL FIX: the SAME static closer's FIRST clock-out of the day (no prior closed
 #      session at this store yet, no schedule) is NEVER gated — this is the luxelink lunch-break bug
@@ -274,9 +310,13 @@ fake.seed("storeops", "timelog", [
     {"org_id": ORG, "employee_id": "E1", "work_date": TODAY, "store_code": "S1", "clock_out": None},
 ])
 fake.seed("storeops", "shifts", [{"org_id": ORG, "employee_id": "101", "employee_name": "Alice",
-                                  "store_code": "S1", "shift_date": TODAY, "end_time": "23:59", "is_deleted": False}])
-check("1k SCHEDULED employee mid-shift (end 23:59, far in the future) is NEVER gated regardless of session count",
-      R._closing_gate_block(ORG, "E1", "S1", TODAY) is None)
+                                  "store_code": "S1", "shift_date": TODAY, "end_time": _FUTURE_END, "is_deleted": False}])
+_real_dt, R.datetime = R.datetime, _ClockAt(_MIDDAY)
+try:
+    check("1k SCHEDULED employee mid-shift (end 5 minutes from now) is NEVER gated regardless of session count",
+          R._closing_gate_block(ORG, "E1", "S1", TODAY) is None)
+finally:
+    R.datetime = _real_dt
 
 # 1l. SCHEDULED employee: past their shift's scheduled end -> gated exactly as before (precise signal,
 #     no regression) even on their FIRST clock-out of the day.
@@ -284,9 +324,13 @@ reset()
 fake.seed("storeops", "store_closer", [{"org_id": ORG, "store_code": "S1", "employee_id": "E1"}])
 fake.seed("storeops", "timelog", [{"org_id": ORG, "employee_id": "E1", "work_date": TODAY, "store_code": "S1", "clock_out": None}])
 fake.seed("storeops", "shifts", [{"org_id": ORG, "employee_id": "101", "employee_name": "Alice",
-                                  "store_code": "S1", "shift_date": TODAY, "end_time": "00:01", "is_deleted": False}])
-b = R._closing_gate_block(ORG, "E1", "S1", TODAY)
-check("1l SCHEDULED employee past shift end (00:01, already passed) IS gated on their FIRST clock-out too",
+                                  "store_code": "S1", "shift_date": TODAY, "end_time": _PAST_END, "is_deleted": False}])
+_real_dt, R.datetime = R.datetime, _ClockAt(_MIDDAY)
+try:
+    b = R._closing_gate_block(ORG, "E1", "S1", TODAY)
+finally:
+    R.datetime = _real_dt
+check("1l SCHEDULED employee past shift end (ended 5 minutes ago) IS gated on their FIRST clock-out too",
       b is not None, b)
 
 # 1g. Stale punch (work_date != today) is NEVER gated, regardless of closer/last-out status
