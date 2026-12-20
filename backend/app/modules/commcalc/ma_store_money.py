@@ -277,6 +277,14 @@ def read_tx(client, org_id, variants, period_key, residual_pattern, sign=1.0, in
 # filed as commission, with the rung it handed out. There is no second parser to drift.
 CARRIER_COMM_LINE = "carrier_comm"
 
+#: The characters a DECLARED order-type family may contain for it to be safe to write into a
+#: PostgREST filter expression. An allow-list and not an escaping rule, deliberately: a declaration
+#: is tenant-supplied text, and the only narrowing this file performs is one it can build from these
+#: characters alone. A family holding anything else is still honoured — by reading the whole feed and
+#: letting the classifier decide — so the control costs correctness nothing.
+SAFE_FILTER_CHARS = frozenset(
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 .-_/+'")
+
 
 def group_spiffs(rows, period_key, store_of, pnl_cfg, cfg, leg_cfg=None):
     """PURE: raw `raw_ma_daily_tx` rows -> one row per (period label, store, rung) carrying the
@@ -412,13 +420,18 @@ def read_spiffs(client, org_id, variants, period_key, pnl_cfg, cfg, index=None, 
             # `ilike` and not `in_`, because the rule it narrows for compares CASE-INSENSITIVELY and
             # a server-side filter stricter than its own rule drops rows silently. (`ilike_any_of`
             # was MEASURED returning zero rows for a family containing spaces — a narrowing that
-            # fails closed is worse than none, so it is not used.) A declared family carrying a
-            # character the filter grammar itself uses cannot be expressed, and then NOTHING is
-            # narrowed and the whole feed is read: slower, never wrong.
+            # fails closed is worse than none, so it is not used.)
+            #
+            # A DECLARED FAMILY IS TENANT-SUPPLIED TEXT GOING INTO A FILTER GRAMMAR, so it is
+            # ALLOW-LISTED rather than escaped: a family is only narrowed on when every character of
+            # it is one `SAFE_FILTER_CHARS` names. Anything else — a quote, a comma, a parenthesis, a
+            # `&`, a control character — and NOTHING is narrowed: the whole feed is read and the
+            # classifier decides, which is slower and exactly as correct. Refusing to build the
+            # expression is the control; there is no escaping rule here to get wrong.
             _want = sorted({str(t).strip() for t in ((cfg or {}).get("spiff_order_types") or ())
                             if str(t).strip()})
             _narrow = (",".join('order_type.ilike."%s"' % t for t in _want)
-                       if _want and not any(ch in t for t in _want for ch in '",()*\\') else None)
+                       if _want and all(set(t) <= SAFE_FILTER_CHARS for t in _want) else None)
 
             def _page():
                 q = (client.schema("commcalc").table(_lineage.MA_DAILY_TX)

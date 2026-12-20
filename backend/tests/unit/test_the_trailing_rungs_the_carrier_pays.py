@@ -158,6 +158,16 @@ def test_the_house_default_is_no_carrier_s_words():
     assert MSP.declared_spiff_order_types(MSP.default_config()) == frozenset()
 
 
+def test_a_declared_family_is_allow_listed_before_it_reaches_a_filter_expression():
+    """A declaration is TENANT-SUPPLIED TEXT and the narrowing is a PostgREST filter grammar, so the
+    control is an allow-list, not an escaping rule: a family holding anything else is still honoured
+    — by reading the whole feed and letting the classifier decide — so refusing to narrow costs
+    correctness nothing and leaves no escaping rule to get wrong."""
+    assert set("PostPaid Additional Spiff") <= MSM.SAFE_FILTER_CHARS
+    for hostile in ('x","y', "a&select=*", "a(b)", "a,b", "a\nb", "a*b", "a\\b"):
+        assert not set(hostile) <= MSM.SAFE_FILTER_CHARS, hostile
+
+
 # ── C. THE REPORT — THE MEASURED GAP, AND THE RUNG REPORTED ONCE ────────────────────────────────
 #: The sheet row behind the $6,486.26 the report used to show. `spiff_m2`/`spiff_m4` carry a few
 #: hundred dollars a month and `spiff_m3`/`m5`/`m6` are literally 0.00 every month (measured).

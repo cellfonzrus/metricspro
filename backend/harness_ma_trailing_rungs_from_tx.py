@@ -248,6 +248,15 @@ check("E5 the index is REQUIRED — no index means nothing is identified, not an
       [r["store"] for r in MASM.group_spiffs(
           [row("170075", "PostPaid Additional Spiff", "TBV MONTH 2 x", -1.0)], PKEY,
           MASM.store_of_index(None), None, CASH_CFG)] == [MASM.MISS_KEY])
+check("E7 a declared family is ALLOW-LISTED before it reaches a filter expression — never escaped",
+      set("PostPaid Additional Spiff") <= MASM.SAFE_FILTER_CHARS
+      and not set('x","y') <= MASM.SAFE_FILTER_CHARS
+      and not set("a&select=*") <= MASM.SAFE_FILTER_CHARS
+      and not set("a(b)") <= MASM.SAFE_FILTER_CHARS
+      and not set("a\nb") <= MASM.SAFE_FILTER_CHARS)
+check("E8 ...and refusing to narrow is the control: the read is composed only from those characters",
+      re.search(r"all\(set\(t\) <= SAFE_FILTER_CHARS for t in _want\)", MASM_SRC) is not None,
+      "a family holding anything else is honoured by reading the whole feed, never by escaping")
 check("E6 the cell fold keeps the row count exact",
       [(r["rung"], r["amount"], r["n"]) for r in group(
           rows=[row("170075", "PostPaid Additional Spiff", "TBV MONTH 2 x", -7.0)] * 3)]
