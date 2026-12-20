@@ -20,7 +20,12 @@ homes and a fake PostgREST directly, so it cannot see the four things only the W
 THE FOUR TENANTS ARE THE REAL FOUR (production org ids, read 2026-11-09), because "works for every
 tenant" is a claim about these orgs and not about two placeholders.
 """
+import calendar
+import datetime
+
 import pytest
+
+from app.modules.commcalc import commission_legs as cl
 
 ORG_HOUSE = "00000000-0000-0000-0000-000000000001"     # Cellfonz R Us
 ORG_LUXE = "854f6d7b-6590-4e4d-88ab-646f560d4f4c"      # Luxelink Wireless LLC
@@ -28,6 +33,7 @@ ORG_VZONE = "f4f1c16e-2acf-4221-854a-c29a605754a7"     # Vzone
 ORG_NYL = "ba084e25-adcf-4d4d-9cc5-d3728775513f"       # NY LOGISTICS
 
 PATH = "/api/v1/payables/cash-calendar"
+PROJ_PATH = "/api/v1/payables/projected-receipts"
 SOURCES_PATH = "/api/v1/payables/receipt-sources"
 WIN = "start=2026-11-01&end=2026-11-30"
 
@@ -84,11 +90,11 @@ def wired(monkeypatch, fake_supabase, app_module, api_client):
     # THE FEEDS — each tenant's rows, and deliberately one tenant's rows inside the OTHER tenant's
     # declared table. An unscoped read would hand the house $9,999 of Luxelink's money.
     fake_supabase.seed("commcalc.raw_payment_detail", [
-        {"org_id": ORG_HOUSE, "payment_date": "2026-11-02", "amount": 400.00,
+        {"id": "pd-1", "org_id": ORG_HOUSE, "payment_date": "2026-11-02", "amount": 400.00,
          "business_address": STORE_HOUSE},
-        {"org_id": ORG_HOUSE, "payment_date": "2026-11-03", "amount": 100.00,
+        {"id": "pd-2", "org_id": ORG_HOUSE, "payment_date": "2026-11-03", "amount": 100.00,
          "business_address": STORE_HOUSE},
-        {"org_id": ORG_LUXE, "payment_date": "2026-11-03", "amount": 9999.00,
+        {"id": "pd-3", "org_id": ORG_LUXE, "payment_date": "2026-11-03", "amount": 9999.00,
          "business_address": STORE_LUXE},
     ])
     # ★ THE REAL COLUMN, NOT THE ONE THIS FIXTURE USED TO INVENT ★ (§PAYABLES-03). These rows carried
@@ -96,11 +102,37 @@ def wired(monkeypatch, fake_supabase, app_module, api_client):
     # no columns, so the fixture agreed with a defaulted literal instead of with the database, and a
     # tenant whose calendar was blank in production read green here for five weeks. The sheet names a
     # processor ACCOUNT (`merchant_account_id`), which reaches a store only through the mig-314 index.
+    # `mrc_net_discount` is the column §PAYABLES-04 prices a trailing rung off, and `id` is the key
+    # the paged read now cuts its pages on — a fixture without one is a fixture the real feed could
+    # not be (every registered feed carries it, verified live 2026-12-19).
     fake_supabase.seed("commcalc.raw_ma_commission", [
-        {"org_id": ORG_LUXE, "tx_date": "2026-11-04", "total_commission": 250.00,
-         "merchant_account_id": ACCOUNT_LUXE},
-        {"org_id": ORG_HOUSE, "tx_date": "2026-11-04", "total_commission": 7777.00,
-         "merchant_account_id": "acct-house"},
+        {"id": "mc-1", "org_id": ORG_LUXE, "tx_date": "2026-11-04", "total_commission": 250.00,
+         "merchant_account_id": ACCOUNT_LUXE, "mrc_net_discount": 36.60},
+        {"id": "mc-2", "org_id": ORG_HOUSE, "tx_date": "2026-11-04", "total_commission": 7777.00,
+         "merchant_account_id": "acct-house", "mrc_net_discount": 36.60},
+    ])
+    # ONE TENANT DECLARES A TRAILING LADDER AND THREE DECLARE NONE (§PAYABLES-04) — the same split
+    # the multi-tenant rule asks for, and the three are the half that hides, because an undeclared
+    # schedule drawn as $0.00 looks exactly like a quiet month.
+    fake_supabase.seed("commcalc.carrier_expected_comp", [
+        {"id": "ec-1", "org_id": ORG_LUXE, "carrier_id": None, "product_key": None,
+         "component_key": "trailing residual", "plan_category": None, "rate_type": "pct_mrc",
+         "value": 0.75, "first_month": 2, "duration_months": 6,
+         "payout_day_convention": "anniversary", "payout_fixed_day": None, "mrc_gross_up": 0.915,
+         # OWNER RULING 2026-12-19: no payout day. Rung 1 lands a few days after the ACTIVATION;
+         # every later rung lands once the subscriber has paid that month's bill. This ladder starts
+         # at rung 2, so only the later lag is ever read — the first is seeded anyway so a test can
+         # prove it is NOT applied to a rung it does not govern.
+         "first_rung_lag_days": 10, "later_rung_lag_days": 7,
+         "effective_date": "2026-01-01", "notes": "OWNER DIRECTIVE 2026-12-09"},
+        # A rate that says WHAT but not WHEN. It must be counted as incomplete and must not be
+        # completed with an assumption — absence is never a declaration.
+        {"id": "ec-2", "org_id": ORG_HOUSE, "carrier_id": None, "product_key": None,
+         "component_key": "activation", "plan_category": None, "rate_type": "flat", "value": 25.0,
+         "first_month": None, "duration_months": None, "payout_day_convention": None,
+         "payout_fixed_day": None, "mrc_gross_up": None,
+         "first_rung_lag_days": None, "later_rung_lag_days": None, "effective_date": "2026-01-01",
+         "notes": None},
     ])
     # THE OWED SIDE — the per-IMEI payable ledger the SHARED read answers off.
     fake_supabase.seed("commcalc.device_payable_ledger", [
@@ -397,3 +429,225 @@ def test_the_fourth_tenant_declares_nothing_and_owes_nothing_and_says_both(wired
     assert out["expected_declared"] is False
     assert out["owed_source"] is None             # never "$0.00 is owed"
     assert out["total_net"] is None
+
+
+# ══════════════════════════════════════════════════════════════════════════════════════════════════
+# §PAYABLES-04 — THE FORWARD HALF: WHAT IS STILL COMING, AND WHEN
+#
+# OWNER ASK 2026-12-19: *"i need to know the date of expected commision when we will get paid based on
+# the activation date and also with a date range report what amount im getting paid on a certain days
+# for teh date range selected ... then it will give one report where the commision date is coinciding
+# with the invoice due date and what is the net amount postive or negative for that day"*.
+#
+# The IN side above reads a feed, so it can only show money that has already posted; asked for a
+# future month it is empty, and an empty future reads as "nothing is coming". These tests are about
+# the leg that fills it — and mostly about what it REFUSES to fill it with. Three of the four tenants
+# declare no trailing schedule, and every assertion that they get a SENTENCE rather than a zero is
+# the multi-tenant rule's other half: nothing declared means nothing identified, and the surface says
+# so.
+# ══════════════════════════════════════════════════════════════════════════════════════════════════
+FUTURE = "start=2027-01-01&end=2027-01-31"
+
+
+def _pq(org, extra=""):
+    return f"{PROJ_PATH}?{FUTURE}&org_id={org}" + (f"&{extra}" if extra else "")
+
+
+def test_the_tenant_that_declared_a_ladder_gets_dated_future_money(wired, api_client):
+    out = api_client.get(_pq(ORG_LUXE, "as_of=2026-12-19")).json()
+    assert out["declared"] is True
+    assert out["total"] > 0
+    assert out["days"], "a declared ladder over real activations must place money on days"
+    # The total is the SUM OF THE DAYS and never a second arithmetic over the same inputs
+    # (§CORE-17.3h): a figure with no set of rows adding up to it cannot be tied out.
+    assert out["total"] == round(sum(d["projected_in"] for d in out["days"]), 2)
+
+
+def test_every_projected_rung_is_inside_the_declared_ladder(wired, api_client):
+    out = api_client.get(_pq(ORG_LUXE, "as_of=2026-12-19")).json()
+    for d in out["days"]:
+        for rung in d["rungs"]:
+            assert 2 <= rung <= 6, f"rung {rung} is outside the declared months 2-6"
+
+
+def test_the_amount_is_the_declared_rate_over_the_grossed_up_list_price(wired, api_client):
+    """36.60 net / 0.915 = 40.00 list; 75% of that is 30.00 a rung. The gross-up is the part that
+    moves money: applying the rate to the netted column would quietly pay 27.45."""
+    out = api_client.get(_pq(ORG_LUXE, "as_of=2026-12-19")).json()
+    amounts = {d["projected_in"] for d in out["days"]}
+    assert amounts, "no projected days to check"
+    assert amounts == {30.0}, f"expected 30.00 a rung, got {sorted(amounts)}"
+
+
+def test_a_tenant_that_declared_nothing_is_told_rather_than_shown_a_zero(wired, api_client):
+    for org in (ORG_VZONE, ORG_NYL):
+        out = api_client.get(_pq(org)).json()
+        assert out["declared"] is False
+        assert out["total"] is None, "an undeclared schedule must never total 0.00"
+        assert out["days"] == []
+        assert out["note"], "a refusal has to say what to declare"
+
+
+def test_a_rate_that_says_what_but_not_when_is_counted_not_completed(wired, api_client):
+    """The house org declares a flat $25 activation rate with no first month, no duration and no day
+    convention. A partial ladder is NO ladder, and the count is on the face of the report so the
+    owner can see there is a declaration half-made rather than none at all."""
+    out = api_client.get(_pq(ORG_HOUSE)).json()
+    assert out["declared"] is False
+    assert out["ladders_incomplete"] == 1
+    assert out["total"] is None
+
+
+def test_one_tenants_ladder_never_reaches_another(wired, api_client):
+    """Luxelink's declaration and the house org's activations sit in the same physical tables. An
+    unscoped read would price one company's lines with the other's contract."""
+    luxe = api_client.get(_pq(ORG_LUXE, "as_of=2026-12-19")).json()
+    assert luxe["declared"] is True and luxe["total"] > 0
+    for org in (ORG_HOUSE, ORG_VZONE, ORG_NYL):
+        other = api_client.get(_pq(org)).json()
+        assert other["declared"] is False
+        assert other["total"] is None
+
+
+def test_the_caveats_travel_with_every_answer(wired, api_client):
+    """The day is a convention and the figure is a ceiling. Both are the server's words, so the page
+    cannot word them a second way and drift."""
+    out = api_client.get(_pq(ORG_LUXE, "as_of=2026-12-19")).json()
+    assert out["spread_note"] and "month" in out["spread_note"].lower()
+    assert out["ceiling_note"]
+    assert out["feed"]["table"] == "raw_ma_commission"
+    assert out["feed"]["mrc_basis"] == "net"
+
+
+def test_a_rung_that_has_already_fallen_due_is_held_back_and_counted(wired, api_client):
+    """What has already landed is MEASURED on the other side of the calendar. Projecting it again
+    would put one dollar on the calendar twice — so it is held back, and counted, because a rung that
+    fell due and was never paid is itself worth seeing."""
+    out = api_client.get(f"{PROJ_PATH}?start=2026-11-01&end=2027-06-30&as_of=2026-12-19"
+                         f"&org_id={ORG_LUXE}").json()
+    leg = out["ladders"][0]
+    assert leg["already_due_rows"] >= 1
+    assert leg["already_due_amount"] > 0
+    for d in out["days"]:
+        assert d["date"] > "2026-12-19", "a rung at or before the as-of date must not be projected"
+
+
+# ── the combined grid: commission coming in against phone invoices falling due ────────────────────
+def test_the_calendar_carries_both_halves_and_nets_them_per_day(wired, api_client):
+    out = api_client.get(f"{PATH}?{FUTURE}&as_of=2026-12-19&org_id={ORG_LUXE}").json()
+    assert out["projected_total"] is not None
+    for d in out["days"]:
+        if d["net_with_projected"] is None:
+            continue
+        assert d["net_with_projected"] == round(
+            (d["expected_in"] or 0.0) + (d["projected_in"] or 0.0) - (d["owed_out"] or 0.0), 2)
+
+
+def test_turning_the_forecast_on_moves_no_measured_figure(wired, api_client):
+    """The forecast is drawn BESIDE the proven netting, never inside it. A cent of movement here
+    would mean the two had been folded together somewhere, and a reader could no longer tell which
+    of the two they were acting on."""
+    for org in (ORG_HOUSE, ORG_LUXE, ORG_VZONE, ORG_NYL):
+        off = api_client.get(_q(org, "with_projection=false")).json()
+        on = api_client.get(_q(org)).json()
+        for k in ("total_in", "total_out", "total_net", "opening_balance", "closing_balance",
+                  "in_measured", "out_measured"):
+            assert off[k] == on[k], f"{k} moved for {org} when the forecast was switched on"
+        for a, b in zip(off["days"], on["days"]):
+            for k in ("date", "expected_in", "owed_out", "net", "running"):
+                assert a[k] == b[k], f"{k} moved on {a['date']} for {org}"
+
+
+def test_the_combined_net_is_withheld_unless_both_halves_exist(wired, api_client):
+    """A forecast plus an unknown is not a cash position. Two of these tenants have no measured owed
+    read and three have no declared ladder, and none of them gets a combined figure."""
+    for org in (ORG_HOUSE, ORG_VZONE, ORG_NYL):
+        out = api_client.get(f"{PATH}?{FUTURE}&org_id={org}").json()
+        assert out["projected_total"] is None
+        assert out["total_net_with_projected"] is None
+        for d in out["days"]:
+            assert d["net_with_projected"] is None
+
+
+# ── the regression for the defect this change found in production ────────────────────────────────
+def test_the_inbound_total_is_the_same_on_every_read(wired, api_client):
+    """THE DEFECT, REPRODUCED. The inbound read paged `.order(payment_date).range(...)` — an order
+    that is only PARTIAL, because a payment date is not unique. The rows sharing a date had no
+    position of their own, so PostgREST was free to serve a different slice of each page boundary on
+    every request: measured live on the house org, three successive reads of December 2026 returned
+    $291,655.15, $312,712.39 and $341,146.07 from a table nothing was writing to. The read was
+    drawing a different sample each time."""
+    for org in (ORG_HOUSE, ORG_LUXE, ORG_VZONE, ORG_NYL):
+        seen = {tuple(api_client.get(_q(org)).json()[k]
+                      for k in ("total_in", "total_out", "total_net")) for _ in range(4)}
+        assert len(seen) == 1, f"{org} returned {len(seen)} different totals from one window"
+
+
+# ═════════════════════════════════════════════════════════════════════════════════════════════════
+# §PAYABLES-04.8 — OWNER RULING 2026-12-19: THE CARRIER PAYS N DAYS AFTER AN EVENT, NOT ON A DAY
+#
+# *"we are not decalring a fixed day as the first commission comes within 10-3 days of the date a line
+# is activated and the second month is paid when after the customer pays the second bill and there
+# on."* The seeded LuxeLink ladder declares both lags; the house rate declares neither and is
+# incomplete for other reasons besides. These assert the lag END TO END, through the real endpoint.
+# ═════════════════════════════════════════════════════════════════════════════════════════════════
+def test_a_projected_rung_lands_the_declared_days_after_its_billing_day(wired, api_client):
+    """The seeded ladder is rungs 2-6, anniversary, later lag 7 days. An activation on the 14th is
+    therefore billed on the 14th and paid on the 21st — the 21st is the assertion, because the 14th
+    would mean the lag never reached the arithmetic."""
+    out = api_client.get(_pq(ORG_LUXE)).json()
+    assert out["declared"] is True
+    rows = out["rows"]
+    assert rows, "no projected rows to check"
+    acts = {r["activation_date"] for r in rows}
+    assert acts, "a projected row must name the activation it came from"
+    for r in rows:
+        billing_day = int(r["activation_date"][8:10])
+        landed = datetime.date.fromisoformat(r["date"])
+        # The lag may carry the money into the next month, so the day-of-month is not billing_day + 7
+        # in general. What IS invariant is the gap from the rung's own billing day.
+        period = cl.period_of_leg(r["activation_date"], r["rung"])
+        billed = datetime.date(int(period[:4]), int(period[5:7]),
+                              min(billing_day, calendar.monthrange(int(period[:4]),
+                                                                   int(period[5:7]))[1]))
+        assert (landed - billed).days == 7, (
+            f"rung {r['rung']} of {r['activation_date']} billed {billed} landed {landed}")
+
+
+def test_the_endpoint_reports_the_lags_it_used_and_does_not_nag_about_one_it_never_needed(
+        wired, api_client):
+    out = api_client.get(_pq(ORG_LUXE)).json()
+    lad = out["ladders"][0]
+    assert lad["later_rung_lag_days"] == 7.0
+    # The ladder starts at rung 2, so it has no rung 1 and the first-rung lag governs nothing here.
+    # The notice must stay silent rather than training the reader to ignore it.
+    assert lad["lag_note"] is None
+    assert out["lag_note"] is None
+
+
+def test_the_bill_payment_mechanism_is_on_the_payload_so_the_screen_need_not_invent_it(
+        wired, api_client):
+    out = api_client.get(_pq(ORG_LUXE)).json()
+    assert out["bill_paid_note"], "why a trailing month arrives when it does belongs on the answer"
+    assert "bill" in out["bill_paid_note"].lower()
+
+
+def test_a_lag_crossing_a_month_boundary_is_placed_in_the_month_it_actually_LANDS_in(
+        wired, api_client):
+    """The calendar is a cash calendar, so a rung billed on the 28th and paid a week later belongs on
+    the following month's grid. Asserted against the day grid, not just the rows, because the grid is
+    what a reader nets an invoice against."""
+    out = api_client.get(_pq(ORG_LUXE)).json()
+    by_date = {d["date"]: d for d in out["days"]}
+    for r in out["rows"]:
+        assert r["date"] in by_date, "every projected row must appear on the day it lands on"
+    assert round(sum(d["projected_in"] for d in out["days"]), 2) == out["total"]
+
+
+def test_a_tenant_with_no_declared_ladder_still_gets_no_lag_sentence_instead_of_a_date(
+        wired, api_client):
+    for org in (ORG_HOUSE, ORG_VZONE, ORG_NYL):
+        out = api_client.get(_pq(org)).json()
+        assert out["declared"] is False
+        assert out["total"] is None
+        assert out["note"], "an undeclared tenant is told so in words"
