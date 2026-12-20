@@ -27,6 +27,7 @@ Stdlib only. No network, no credentials, no postgrest import.
 from __future__ import annotations
 
 import re
+from decimal import Decimal
 import copy
 import uuid as _uuid
 from typing import Any, Dict, Iterable, List, Optional
@@ -55,6 +56,25 @@ class _FakeRequest:
 
     def __init__(self) -> None:
         self.params: Dict[str, str] = {}
+
+
+def _as_the_column_holds_it(got: Any, val: Any) -> Any:
+    """A filter value as the COLUMN would hold it.
+
+    PostgREST receives every filter as text and coerces it to the column's type, so
+    `product_code.eq.1212` matches the bigint 1212. The double compares Python values, so without
+    this it compared the string "1212" to the int 1212 and answered False for a filter that works in
+    production — found while testing the §POS-25 product-code search, 2026-12-19. Only a numeric
+    column pulls a numeric string across; everything else is left exactly as the caller wrote it.
+    """
+    if not isinstance(val, str) or isinstance(got, bool) or got is _MISSING or got is None:
+        return val
+    if isinstance(got, (int, float, Decimal)):
+        try:
+            return type(got)(val)
+        except (ArithmeticError, TypeError, ValueError):
+            return val
+    return val
 
 
 class _Query:
@@ -136,25 +156,54 @@ class _Query:
         double parses that same string rather than inventing a kinder signature: a test that proves
         a route works has to prove it works with what the route actually sends.
 
-        Only the term forms this codebase composes are understood (`eq`, `is`, `neq`, `in`); an
-        unknown one raises rather than quietly matching nothing, which is how a row filter that
-        stopped filtering would otherwise pass a suite.
+        A term may also be a nested `and(a.gte.1,a.lte.9)` group, which PostgREST reads as "all of
+        these hold" — the product search composes one range group per code width (§POS-25), so a
+        double that could not read them would send every product-search test down a path production
+        never takes.
+
+        Only the term forms this codebase composes are understood (`eq`, `neq`, `is`, `in`, `like`,
+        `ilike`, `gt`, `gte`, `lt`, `lte` and `and(...)`); an unknown one raises rather than quietly
+        matching nothing, which is how a row filter that stopped filtering would otherwise pass a
+        suite.
         """
+        self._filters.append(("or", None, self._or_terms(str(expr or "")))); return self
+
+    @staticmethod
+    def _split_top_level(expr: str) -> List[str]:
+        """`expr` on its TOP-LEVEL commas — the ones outside any parentheses. A plain `split(",")`
+        tears `and(a.gte.1,a.lte.9)` in half and reads the halves as two broken terms."""
+        parts, depth, start = [], 0, 0
+        for i, ch in enumerate(expr):
+            if ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+            elif ch == "," and depth == 0:
+                parts.append(expr[start:i]); start = i + 1
+        parts.append(expr[start:])
+        return [p for p in (p.strip() for p in parts) if p]
+
+    def _or_terms(self, expr: str) -> List[tuple]:
+        """The `or=` list as (op, col, value) tuples `_term` can evaluate. A nested `and(...)` group
+        becomes ("and", None, [inner terms])."""
         terms = []
-        for part in str(expr or "").split(","):
-            bits = part.strip().split(".", 2)
+        for part in self._split_top_level(expr):
+            if part.startswith("and(") and part.endswith(")"):
+                terms.append(("and", None, self._or_terms(part[4:-1])))
+                continue
+            bits = part.split(".", 2)
             if len(bits) != 3:
                 raise NotImplementedError(f"the Supabase double cannot read or_ term {part!r}")
             col, op, raw = bits
             if op == "is":
                 terms.append(("is", col, None if raw == "null" else raw))
-            elif op in ("eq", "neq"):
+            elif op in ("eq", "neq", "like", "ilike", "gt", "gte", "lt", "lte"):
                 terms.append((op, col, raw))
             elif op == "in":
                 terms.append(("in", col, [v.strip('"') for v in raw.strip("()").split(",")]))
             else:
                 raise NotImplementedError(f"the Supabase double cannot read or_ operator {op!r}")
-        self._filters.append(("or", None, terms)); return self
+        return terms
 
     # ── shaping ──────────────────────────────────────────────────────────────────────────────
     def order(self, col: str, desc: bool = False, **_kw) -> "_Query":
@@ -203,7 +252,11 @@ class _Query:
     def _term(self, row: dict, op: str, col: str, val: Any) -> bool:
         """One `col op value` test. Shared by the AND chain and by `or_`, so the two can never
         disagree about what `is null` or `eq` means."""
+        if op == "and":
+            # A nested `and(...)` group inside an `or=` list: every term in it must hold.
+            return all(self._term(row, *t) for t in val)
         got = row.get(col, _MISSING)
+        val = _as_the_column_holds_it(got, val)
         if op == "eq":
             return got == val
         if op == "neq":
