@@ -99,6 +99,7 @@ Primary code homes:
 | POS-19 | **What a customer still owes us, and which certificate lapses when** | "Build them" — the two reports the terms tender and the wholesale W-9 imply. A sale on terms is the platform's first receivable, and nothing measured it. Building it found that the mismatch log would have called every terms sale a $100 refund owed to the customer: "what was tendered" and "what the till has" were one figure until a tender settled later. Which sales are receivables at all, when is a balance late, and what does a report say about a payment the platform cannot yet record? |
 | POS-23 | **The register opens on a declared float and closes on a counted tender sheet** | "Open the POs for all sales rep in Cellfonz r us boost and create a cash register open and close process for all stores with tender count at the end of the day and cash declare at the beginning of the day" (owner, 2026-12-19). The opening declaration has existed since mig 725; the CLOSE took one number and compared it against the cash drawer alone, so the card batch, the checks and the external terminal were closed with nothing counted. And a confined sales rep — the person who actually rings the sale — could not open the till at all, on a tenant whose Roles screen already said they could. Which tenders does a close count, who may stand at the register, and what does an uncounted leg mean? |
 | POS-24 | **The register is the POS front door, and the modules sit across the top** | "the pos tile on the employee dashboard should show the options of using the register right away and all the other modules should be shown on top spread from left t right so the employees dont have to go out of the reqguter to use the customer screen or product scrteen" (owner, 2026-12-19). Every POS page is `tileOnly`, so none of them is in the sidebar and the only route between two POS screens was out to the group's hub dashboard and back in — and the tile itself opened that dashboard, so reaching the till took two presses and a read. Which page is a NAV group's front door, who decides what goes in a working page's module bar, and why is the answer never a list written in the component? |
+| POS-25 | **A typed number names the product it identifies** | "the search for 121 return a sim card instead of the activation bundle" (register report, 2026-12-19, hours after §POS-22 made item 1212 exist). The product search matched name, full name and UPC and never the product CODE, so the number the catalog prints on every product was the one thing no till could search by — and a SIM card carries its ICCID inside its own name, so the digits landed on 62 SIMs instead. Does this product match what the cashier typed, in what order does a till see the answers, and how many places answer that question? |
 | 33 | **POS product filters** | "On the register's product picker and the product catalog, how do I narrow the products by department, category, system category, manufacturer, serial / standard and what is in stock here — and does it reach past the 500-row list?" |
 | 34 | **Vendor product pricing (UPS Store tenant, phase 1 kit)** | "Which of our supply vendors is cheaper for this item, is it in stock, and what would one order cost at each? How do the vendor logins, the catalog read and the cross-vendor match work, and where will it live in the app?" |
 | 35 | **Tenant vertical (business type) + the Store Operations dashboard** | "What kind of business is this tenant, where is that declared, and why does a franchise store not see commission, activations or distributor pages? Where is the Store Operations dashboard and what does each tile read?" |
@@ -28471,6 +28472,7 @@ status word rather than a blank that reads as nil.
 | POS-22 | pos |
 | POS-23 | pos |
 | POS-24 | pos |
+| POS-25 | pos |
 | PAYABLES-01 | payables |
 | CORE-25 | core |
 | CORE-26 | core |
@@ -37656,6 +37658,138 @@ card rather than being decided here.
 | Tests | `frontend/src/lib/__tests__/pos-front-door.test.ts` — 17, incl. the two fallbacks, the front door the group does not declare, and the orderer's stability |
 
 No migration, no endpoint, no money path, no tenant vocabulary.
+
+## §POS-25. A TYPED NUMBER NAMES THE PRODUCT IT IDENTIFIES (register report 2026-12-19)
+
+> *"the search for 121 return a sim card instead of the activation bundle"* — reported from a live
+> register, hours after §POS-22 made item 1212 exist.
+
+A product had just been given a number nobody could search by. §POS-22 made `product_code`
+**nameable**; this makes it **findable**. The two are one fact seen from the two ends of a till.
+
+### §POS-25.1 What was measured, before a line was written
+
+Against production (read-only, 2026-12-19), `pos.products`:
+
+| measured | answer |
+| --- | --- |
+| What `GET /pos/products` matches a search against | `short_name`, `full_name`, `upc` — and **not** `product_code` |
+| Products in Cellfonz R Us whose NAME contains "121" | **62**, nearly all SIM cards |
+| Why | a SIM's ICCID is printed inside its own name: `BM ATT DOP SIM - SIM Card # 890141073346627121`**`40`** |
+| Products in that tenant whose CODE begins with "121" | **1** — the one coded 1212 |
+| Products whose NAME contains "1212" | 1, and it is **not** the product coded 1212 |
+| Where the list is ordered | `product_code desc`, capped at 500 — so a low code sits beneath every high-numbered name match |
+| Which till screens SHOW a product's code | the catalog page only; **neither** the register's picker nor the phone's product row |
+
+So the reported search was not mis-ranked. The code was **not asked about at all**, and the digits
+landed in the one place they appear by accident.
+
+### §POS-25.2 THE CLASS, not the instance
+
+> **The number that identifies a record is not automatically one of the things a search for that
+> record looks at.**
+
+Seeding a synonym, renaming the product or teaching the register one special case would each have
+answered for item 1212 and left every other numbered product exactly as unfindable. The general fact
+that was wrong is that *"does this product match what the cashier typed"* had **three** answers and
+none of them knew a product has a number:
+
+| who answered | where | knew about `product_code` |
+| --- | --- | --- |
+| the server | `pos/product_filters.search_clause` | no |
+| the register's picker, when it filters client-side | `pos/sales/page.tsx`, inline `.filter(…)` | no |
+| the register's quick-scan / Enter handler | `pos/sales/page.tsx`, inline `.find(…)` | no |
+
+Two paths answering one question is the duplicate defect the index rules forbid; **three** of them,
+all wrong the same way, is why fixing the server alone would have left the picker lying whenever it
+fell back to its own filter.
+
+### §POS-25.3 A typed number is a code — and what is NOT one
+
+`product_filters.code_digits` is the one answer, and every refusal carries its reason:
+
+| typed | read as | why |
+| --- | --- | --- |
+| `1212` | code 1212 | a code is the whole search and nothing else |
+| `121` | codes beginning 121 | a cashier halfway through typing narrows **towards** the code |
+| `SIM 1212` | text | a number inside words is not an identifier |
+| `0121` | text | no row stores a leading zero; reading it as 121 answers a question nobody asked |
+| `89014107334662712140` | text | past `CODE_SEARCH_MAX_DIGITS` (9) it is a barcode — a UPC, an ICCID, an IMEI |
+| `١٢١` | text | `"١٢١".isdigit()` is `True` in Python and `int()` takes it, but it cannot go into a filter |
+
+`code_terms` turns the digits into PostgREST terms, exact first, then one range per code width
+(`121` → `product_code.eq.121`, `1210..1219`, `12100..12199`, …). A prefix on a **number** is not a
+`like`: the column is a `bigint`, so the only honest spelling is a union of ranges.
+
+### §POS-25.4 Ranking is part of the answer, not decoration
+
+Adding the code to the `or=` clause alone would have returned the product and left it in 63rd place,
+under every SIM, because the list is ordered `product_code desc` and 1212 is a low number. So
+`rank` is part of the one home: **exact code first, then codes beginning with the digits (lowest
+first — the shortest completion of what was typed), then every other row in the order it arrived.**
+A non-numeric search is returned untouched, so nothing about a word search moved.
+
+### §POS-25.5 The promise, and the one case that would have broken it
+
+> **If a product with that code exists in this company, a search for that number returns it.**
+
+`LIST_CAP` is 500 and the order is `product_code desc`, so in a catalog of 6,561 products a low code
+with thousands of higher-numbered name matches ahead of it could fall off the page entirely and read
+as *"no such product"* — the original complaint, wearing the new fix as a hat. `list_rows` therefore
+checks the capped page for the exactly-coded row and, only when it is **not** there, reads it on its
+own: one extra request in precisely the case that would otherwise be wrong, and none in the normal
+case. That read carries the **same equality filters** — a department or category filter must still
+exclude the product, or the filter would be a door around itself — and no search clause.
+
+An `in_stock=true` search is deliberately **not** rescued: that filter is bounded by what is on hand,
+and returning a product with no units would make the filter a lie.
+
+### §POS-25.6 One rule, two languages, locked
+
+The browser needs the same rule to filter a list it already holds, so `frontend/src/lib/product-match.ts`
+is its one copy (`codeDigits`, `codeMatches`, `textMatches`, `productMatches`, `scanMatch`) and both
+register call sites dereference it. A scan is an exact identifier, so `scanMatch` tries an exact UPC,
+then an exact code, then the picker's own match — the middle step is the one that was missing, which
+is why typing a catalog number and pressing Enter opened the picker on a search that could not find
+it either.
+
+`harness_pos_product_search_code.py` fails the build if `search_clause` stops calling `code_terms`,
+if `list_rows` stops calling `rank` or `code_digits`, if the register grows a private
+`short_name.toLowerCase().includes` or `upc.includes` rule back, if the two files disagree about the
+digit ceiling, or if either till screen stops showing the number.
+
+### §POS-25.7 A till now shows the number
+
+A cashier told to ring up "1212" could not see the number on either till. The register's picker row
+and the phone's product row now lead with `#<code>`, and all three search boxes say so
+("Search by number, name or UPC"). The catalog page already showed it.
+
+### §POS-25.8 Honest limits
+
+- **A code prefix is capped at 9 digits.** A longer number is a barcode and stays a name/UPC search.
+  A catalog that one day holds 10-digit codes would need `CODE_SEARCH_MAX_DIGITS` raised in both
+  files; the lock checks they agree.
+- **The rescue read is one extra round trip** when the page cap hides the match. Measured as rare:
+  no tenant today has enough name matches on a numeric search to fill 500 rows.
+- **A deactivated product is still not returned** by default (`active_only`), code or no code.
+- **The phone's list is server-driven**, so it needed no matcher of its own — only the number on the
+  row. A future offline product list on the phone must dereference the same shared matcher.
+
+### §POS-25.9 Files, locks, routes
+
+| what | where |
+| --- | --- |
+| The one home | `backend/app/modules/pos/product_filters.py` (`CODE_SEARCH_MAX_DIGITS`, `code_digits`, `code_terms`, `search_clause`, `rank`, `list_rows`) |
+| The browser's one copy | `frontend/src/lib/product-match.ts` |
+| Route | `GET /pos/products` (the register picker, the catalog, the phone POS tab) and the special-order catalog's search, which dereferences the same `search_clause` |
+| Proof + design lock | `backend/harness_pos_product_search_code.py` |
+| Unit | `backend/tests/unit/test_a_typed_number_finds_the_product_it_names.py` |
+| Integration | `backend/tests/integration/test_a_typed_number_finds_the_product_endpoint.py` |
+| Browser unit | `frontend/src/lib/product-match.test.ts` |
+| Graph fact | `pos_product_search` in `app/modules/core/module_graph.py` |
+
+Cross-references: §POS-22 (which number identifies a product — the other end of this fact), §33 (POS
+product filters — the module this extends), §POS-01.7 (the cart line's own wording and price).
 
 ## §COMMCALC-20. A HANDSET THAT BOOKS A REBATE BOOKS A COST (owner report 2026-10-19)
 

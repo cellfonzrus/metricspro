@@ -35,7 +35,7 @@ neither and which holds 49 jobs. Workflow filenames are not a map. This is. (§C
 | `vision-health-guard.yml` | 1 | `pull_request`, `push`, `workflow_dispatch` |
 | `watchdog-guard.yml` | 1 | `pull_request`, `push`, `workflow_dispatch` |
 
-## Gated — 774 gates
+## Gated — 775 gates
 
 A gate whose workflow does not run on `pull_request` is **not** gating your PR, and
 the Runs on column is how you can tell.
@@ -575,6 +575,7 @@ the Runs on column is how you can tell.
 | `harness_pos_product_filters.py` | `carrier-vocab-guard.yml` | Customer master proof (DB-free, the real functions) (`customer-master-proof`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_pos_product_filters_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_pos_product_form_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
+| `harness_pos_product_search_code.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_pos_receipt_document.py` | `carrier-vocab-guard.yml` | POS receipts — one renderer, one declared format (DB-free, the real router) (`pos-receipt-render-proof`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_pos_receipt_parse.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_pos_receipt_render.py` | `carrier-vocab-guard.yml` | POS receipts — one renderer, one declared format (DB-free, the real router) (`pos-receipt-render-proof`) | `pull_request`, `push`, `workflow_dispatch` |

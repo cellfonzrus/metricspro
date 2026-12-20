@@ -49,15 +49,54 @@ def raises(fn, needle=""):
 
 
 # ── the fake PostgREST client ────────────────────────────────────────────────────────────────────
-def _or_match(row, clause):
-    """PostgREST `or=(a.ilike.%x%,b.ilike.%x%)` — any term matches."""
-    for term in clause.split(","):
-        col, op, val = term.split(".", 2)
-        assert op == "ilike", op
+def _split_top(expr):
+    """`expr` on its TOP-LEVEL commas. A plain split tears `and(a.gte.1,a.lte.9)` in half."""
+    parts, depth, start = [], 0, 0
+    for i, ch in enumerate(expr):
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+        elif ch == "," and depth == 0:
+            parts.append(expr[start:i]); start = i + 1
+    parts.append(expr[start:])
+    return [p for p in (x.strip() for x in parts) if p]
+
+
+def _one_term(row, term):
+    """One `col.op.value`, or a nested `and(...)` group in which every term must hold.
+
+    The product search composes code terms as well as name terms since §POS-25 — `product_code.eq.N`
+    and one `and(product_code.gte.X,product_code.lte.Y)` range per code width — so a double that
+    understood `ilike` alone would send this proof down a path production never takes. Values arrive
+    as text, as PostgREST receives them, and are compared as the COLUMN holds them.
+    """
+    if term.startswith("and(") and term.endswith(")"):
+        return all(_one_term(row, t) for t in _split_top(term[4:-1]))
+    col, op, val = term.split(".", 2)
+    got = row.get(col)
+    if op == "ilike":
         needle = val.strip("%").lower()
-        if row.get(col) is not None and needle in str(row.get(col)).lower():
-            return True
-    return False
+        return got is not None and needle in str(got).lower()
+    if got is None:
+        return False
+    if isinstance(got, int) and not isinstance(got, bool):
+        try:
+            val = int(val)
+        except ValueError:
+            return False
+    if op == "eq":
+        return got == val
+    if op == "gte":
+        return got >= val
+    if op == "lte":
+        return got <= val
+    raise AssertionError(f"the double does not implement or_ operator {op!r}")
+
+
+def _or_match(row, clause):
+    """PostgREST `or=(…)` — any term matches."""
+    return any(_one_term(row, t) for t in _split_top(clause))
 
 
 class _Q:
@@ -223,7 +262,10 @@ def expect(fc, pred, active_only=True):
 # ═════════════════════════════════════════════════════════════════════════════════════════════════
 print("\n=== A · no new param = the old query and the old answer ===")
 fc = use(build())
-matrix = [dict(), dict(search="case"), dict(search="  Phone "), dict(search="100001"),
+# A NUMERIC search is deliberately NOT in this matrix: §POS-25 changed its answer on purpose (the
+# product CODE is now asked about), and §A' below states that change rather than letting it hide
+# here as a failure. Every other shape must still be byte-identical to the pre-refactor handler.
+matrix = [dict(), dict(search="case"), dict(search="  Phone "),
           dict(department_id="D-AC"), dict(system_category="Cell Phone"),
           dict(department_id="D-PH", system_category="Cell Phone", search="x"),
           dict(active_only=False), dict(active_only=False, search="case"),
@@ -237,6 +279,23 @@ for m in matrix:
     new_log = list(fc.log)
     ok(old == new, f"A rows identical for {m or 'no params'} ({len(new['products'])} rows)")
     ok(old_log == new_log, f"A query chain identical for {m or 'no params'}")
+
+print("\n=== A' · a NUMERIC search asks about the product code too (§POS-25) ===")
+fc = use(build())
+fc.log.clear()
+old_numeric = before_list_products(org_id=ORG, search="100001")
+old_log = list(fc.log)
+fc.log.clear()
+new_numeric = call(search="100001")
+new_log = list(fc.log)
+old_codes, new_codes = codes(old_numeric), codes(new_numeric)
+ok(old_log != new_log, "A' the query chain DID change for a numeric search")
+ok(any("product_code.eq.100001" in str(f) for t, f, o, l in new_log),
+   "A' the new chain asks about the product code")
+ok(set(old_codes) <= set(new_codes),
+   "A' every row the old search found is still found")
+ok(all(str(c).startswith("100001") or c in old_codes for c in new_codes),
+   "A' nothing new came back except rows whose CODE the number names")
 
 print("\n=== B · each filter narrows to exactly the right rows ===")
 fc = use(build())

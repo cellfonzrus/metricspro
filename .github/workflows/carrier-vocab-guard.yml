@@ -1100,6 +1100,10 @@ on:
       - "backend/harness_pos_product_form_lock.py"
       - "backend/harness_pos_product_code.py"
       - "backend/app/modules/pos/product_code.py"
+      - "backend/harness_pos_product_search_code.py"
+      - "backend/app/modules/pos/product_filters.py"
+      - "frontend/src/lib/product-match.ts"
+      - "mobile/app/(app)/(tabs)/pos.tsx"
       - "database/migrations/1173_pos_open_item_phone_bundle.sql"
       - "frontend/src/app/(platform)/pos/product-form.tsx"
       - "frontend/src/lib/pos-held-sale.ts"
@@ -2390,6 +2394,9 @@ jobs:
       - name: Run the POS product-code proof and lock (one home for which number identifies a product; blank still auto-numbers; a named code is judged against the shared identity's ceiling and this tenant's own catalog; a product keeps the code it was created with — index §POS-22)
         working-directory: backend
         run: python3 harness_pos_product_code.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run the POS product-search code lock (a typed number names a product's code, exactly or as its start; the exact match is ranked first and survives the page cap; ONE browser copy of the match rule; a till shows the number — index §POS-25)
+        working-directory: backend
+        run: python3 harness_pos_product_search_code.py | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Run the POS standard-stock landing proof (one home for a single-row receipt; the receipt/count distinction declared not guessed; the in-database and CSV siblings pinned — index §POS-01)
         working-directory: backend
         run: python3 harness_pos_stock_landing.py | tee -a "$GITHUB_STEP_SUMMARY"
