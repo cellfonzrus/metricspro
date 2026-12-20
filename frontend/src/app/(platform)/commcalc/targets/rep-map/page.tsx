@@ -6,7 +6,7 @@ import { SetupNotice } from '@/lib/setupNotice'
 const inp: React.CSSProperties = { padding: '6px 10px', borderRadius: 8, border: '1px solid var(--border)', fontSize: 13, background: 'var(--surface)' }
 
 export default function RepMapPage() {
-  const [data, setData] = useState<any>({ configured: true, aliases: [], names: [] })
+  const [data, setData] = useState<any>({ configured: true, aliases: [], names: [], roster_unnamed: [], roster_no_sales_name: [] })
   const [loading, setLoading] = useState(true)
   const [sel, setSel] = useState<Set<string>>(new Set())
   const [canonical, setCanonical] = useState('')
@@ -87,6 +87,41 @@ export default function RepMapPage() {
                 <button className="btn btn-primary" onClick={merge} disabled={busy}>
                   {busy ? 'Merging…' : `Merge ${sel.size} → canonical`}
                 </button>
+              </div>
+            )}
+          </div>
+
+          {/* ★ THE OTHER HALF OF THE SCREEN (§COMMCALC-137) ★. This page could only ever show the
+              spellings a FEED carried, so a rostered person no till names — the owner's 2026-12-20
+              report, a rep onboarded with no POS login — appeared nowhere, and every notice that
+              sends a reader here left them with nothing to find. The server answers it now, and
+              answers it for the SALES vocabularies separately: a person the schedule names is named,
+              and still has no sales figure anywhere. It asserts no cause, because the server cannot
+              tell a missing till login from a quiet month. */}
+          <div className="card" style={{ padding: 16 }}>
+            <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 4 }}>
+              On the roster, with no sales under their name ({(data.roster_no_sales_name || []).length})
+            </div>
+            <div style={{ color: 'var(--text2)', fontSize: 12.5, marginBottom: 10 }}>
+              No sales row is filed under these people at all. Either they have sold nothing, or the
+              till spells them differently — and if the till&apos;s spelling is in the list on the left,
+              merging the two is what makes their figures appear.
+              {data.sales_seen_back_to
+                ? ` Measured over the sales rows back to ${data.sales_seen_back_to}.`
+                : ''}
+            </div>
+            {(data.roster_no_sales_name || []).length === 0 ? (
+              <div style={{ color: 'var(--text3)', fontSize: 13 }}>Everybody on the roster has sales filed under their name.</div>
+            ) : (
+              <div style={{ maxHeight: 240, overflowY: 'auto', border: '1px solid var(--border)', borderRadius: 8 }}>
+                {(data.roster_no_sales_name || []).map((n: string) => (
+                  <div key={n} style={{ padding: '6px 10px', borderBottom: '1px solid var(--border)', fontSize: 13, display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                    <span>{n}</span>
+                    {(data.roster_unnamed || []).includes(n) && (
+                      <span style={{ color: 'var(--text3)', fontSize: 11 }}>no schedule or closing either</span>
+                    )}
+                  </div>
+                ))}
               </div>
             )}
           </div>

@@ -1,0 +1,61 @@
+# REP-FILTERED REPORTS WHOSE PICK IS NOT YET RESOLVED TO A PERSON (index §COMMCALC-137) — SHRINK-ONLY.
+#
+# WHY THIS FILE EXISTS. The owner asked why a LuxeLink rep's accessory sales could not be seen
+# (2026-12-20). She has no till identity at all — a DATA state, reported — but measuring it found the
+# mechanism: a rep filter compared the pick LETTER-FOR-LETTER while the options come from the ROSTER
+# and the rows carry whatever the till wrote. Live, December 2026: NOT ONE of LuxeLink's 49 active
+# roster names equals a feed spelling, and only 9 of the house org's 54 do. An empty report under a
+# productive person's own name reads as "they sold nothing".
+#
+# `rep_name_universe.rows_for` / `.scope_note` is the one home, resolving through
+# `person_identity.people` — a DECLARED merge unioned with an order-free spelling match. The
+# accessory surfaces dereference it through `router._ad_sales`. The endpoints below take a rep or
+# employee filter and have NOT been handed it yet.
+#
+# TWO KINDS ARE LISTED HERE, and only the first is a defect:
+#   (a) THE PICK COMES FROM THE ROSTER-BACKED FILTER BAR. These are empty today for any rep whose
+#       till spelling differs, and each one is work to do. They stay listed until they dereference
+#       the home.
+#   (b) THE PICK IS A VALUE THE REPORT'S OWN ROWS GAVE BACK — a drill-down into a cell the report
+#       itself labelled with the feed's spelling (`/sales-report/detail` is the clearest). Resolving
+#       such a pick to a PERSON would merge two spellings into a cell the report keyed on one of
+#       them, so these are deliberately left alone. They stay listed so the next reader sees the
+#       judgement rather than re-deriving it, and so a NEW endpoint cannot hide among them.
+#
+# NOTHING HERE IS SILENTLY WRONG IN A NEW WAY: these behave exactly as they did before this change.
+# The ratchet exists so that a new rep-filtered report must either dereference the home or be added
+# here on purpose, with a reason, in its own PR.
+#
+# DECLARED-TOTAL: 31
+
+closing   GET /attempts
+closing   GET /declared-vs-captured
+closing   GET /pickups
+closing   GET /cash-position
+closing   GET /store-cash-on-hand
+closing   GET /billpay-pickups
+closing   GET /cash-recon-management
+closing   GET /deposit-accountability
+closing   GET /accountability-chain
+commcalc  GET /whatif/activation-baseline
+commcalc  GET /pay-simulator/context
+commcalc  GET /ma-product-class/preview
+commcalc  GET /ma-product-class
+commcalc  GET /accessory-flags
+commcalc  GET /expected-commission/{period}
+commcalc  GET /commission-statement
+commcalc  GET /commission-plans/coverage-unmatched
+commcalc  GET /sales-report/detail
+commcalc  GET /commission-drill
+commcalc  GET /commission-explain
+commcalc  GET /accessory-cost-audit/{period}
+commcalc  GET /commission-withholding
+commcalc  GET /sales-analyzer/{period}
+commcalc  GET /targets/{period}/backward
+commcalc  GET /targets/{period}/calendar
+commcalc  GET /coaching/{period}
+commcalc  GET /targets/{period}/action-plan
+commcalc  GET /zero-sales
+commcalc  GET /rep-tier-targets/{period}
+commcalc  GET /never-paid-months
+storeops  GET /schedule/hours-trend

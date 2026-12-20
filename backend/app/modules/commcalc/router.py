@@ -11,6 +11,7 @@ import uuid as _uuid_mod   # _caller_uid: an actor id is a UUID or None, never a
 from app.core.database import get_supabase
 from app.modules.commcalc import vip_invoice_filter as _vip_filter
 from app.modules.commcalc import money_path_inputs as _money_path_inputs   # 2026-12-04 — THE one home of the money path's per-org inputs: who a POS name is, and which sales universe counts (index §COMMCALC-90.8; client-only, no fastapi)
+from app.modules.commcalc import rep_name_universe as _rnu   # 2026-12-20 — THE one home for "which stored vocabularies name a rep" and for resolving a rep PICK to the till's own spelling of that person (index §COMMCALC-137; pure)
 from app.core.service_role import (require_browser_service,   # SERVICE_ROLE=api → clean 503 on browser endpoints
                                     browser_allowed as _browser_allowed,
                                     browser_service_url as _browser_service_url,
@@ -10987,14 +10988,27 @@ def _ad_sales(client, org_id, period="", store="", rep="", cap=200000):
         rows, umeta = [], {}
     if store:
         rows = [r for r in rows if str(r.get('store') or '').strip() == str(store).strip()]
+    # THE REP PICK NAMES A PERSON, NOT A STRING (§COMMCALC-137). This compared the pick
+    # letter-for-letter, and the pick comes from the ROSTER while these rows carry whatever the till
+    # wrote: measured live for December 2026, NONE of LuxeLink's 49 active roster names equals a feed
+    # spelling and only 9 of the house org's 54 do, so this filter returned an empty report under a
+    # productive rep's own name on every accessory surface below. Resolved through
+    # `rep_name_universe.rows_for` — `person_identity.people`, the one home for "are these spellings
+    # one person", which unions the tenant's DECLARED merges with an order-free spelling match — and
+    # resolved against the spellings THESE ROWS carry, so no vocabulary this reader may not see can
+    # name their rep. A pick nothing names EMPTIES the report and is REPORTED in `scope`, never
+    # widened (§CORE-87: a bound is not a filter).
+    _seen = _rnu.names_in(rows) if rep else ()
+    _links = _rep_canon_map(client, org_id) if rep else None
+    _rep_scope = _rnu.scope_note(rep, _seen, _links)
     if rep:
-        rows = [r for r in rows if str(r.get('salesperson') or '').strip() == str(rep).strip()]
+        rows = _rnu.rows_for(rows, rep, seen_names=_seen, links=_links)
     truncated = len(rows) >= cap
     if truncated:
         rows = rows[:cap]
     return rows, {"rows_read": len(rows), "truncated": truncated, "cap": cap, "error": err,
                   "source": "raw_sales u daily_sales_feed (trans_id-deduped union)",
-                  "union": umeta,
+                  "union": umeta, "scope": _rep_scope,
                   "filters": {"period": period or None, "store": store or None, "rep": rep or None}}
 
 
@@ -41987,10 +42001,37 @@ async def get_action_plan(period: str, today: str = "", store_code: str = "", re
 
 
 # ── Rep name mapping / merge (#4 — dedupe same-person variants) ────────────────
+#: How many rows of ONE vocabulary the merge screen reads per load. Bounded because this is a
+#: screen, not a report: the owner rule of 2026-12-08 sizes this platform for at least 1,000
+#: stores, and an unbounded distinct-name scan of a sales feed grows with every month traded.
+#: Truncation is REPORTED per vocabulary, never silent.
+_REP_NAME_CAP = 50000
+
+
 @router.get("/rep-aliases")
 def get_rep_aliases(org_id: str = ORG_ID):
-    """Existing alias->canonical merges + all distinct rep name-strings seen (shifts +
-    DLAR), to drive the merge UI."""
+    """Existing alias->canonical merges, every distinct rep name-string the tenant's OWN
+    vocabularies carry, and the roster people none of them names.
+
+    ★ THE REMEDY SCREEN COULD NOT EXPRESS THE REMEDY (owner report 2026-12-20, §COMMCALC-137) ★.
+    `REP_UNMATCHED_HINT` and every "check the spelling" notice send their reader HERE, and this
+    endpoint built the name universe from two HAND-LISTED reads — `storeops.shifts` and the carrier
+    advocate report — and NEVER the sales feed every per-rep report keys on. Measured live:
+    LuxeLink's advocate report holds zero names, so this screen offered 64 schedule spellings and NOT
+    ONE of the nine POS spellings that needed merging ("Vega, Carlos" against a roster reading
+    "Cartos Vega", and eight more carrying $48,313.16 of December sales). A reader could follow the
+    notice and find nothing to fix.
+
+    WHICH VOCABULARIES NAME A REP is now one declared fact, `rep_name_universe.REP_NAME_SOURCES`,
+    DEREFERENCED here rather than copied: a feed registered there appears on this screen without
+    another edit, and a reader of the hint can always reach the spelling they were sent to find.
+    Each source is best-effort, exactly as the two hand-listed reads were — a missing table or
+    migration leaves that vocabulary out rather than failing the screen.
+
+    `roster_unnamed` is the OTHER HALF, and it is what answers the owner's question: the roster
+    people NO vocabulary names (live, LuxeLink: "Rosa Mata", onboarded with no POS login, so every
+    sale she rang went out under a colleague's). It states the fact and asserts no cause — this
+    endpoint cannot tell a missing till login from a quiet month."""
     client = sb()
     configured = True
     aliases = []
@@ -42000,23 +42041,74 @@ def get_rep_aliases(org_id: str = ORG_ID):
     except Exception:
         configured = False  # migration 016 not run yet — still return names so the UI shows dupes
     names = set()
+    sales_names = set()
+    per_source = {}
+    for src in _rnu.REP_NAME_SOURCES:
+        got, read, oldest = set(), 0, None
+        try:
+            q = (client.schema(src.schema).table(src.table)
+                 .select(f'{src.column},{src.date_column}').eq('org_id', org_id))
+            if src.table == 'shifts':
+                q = q.eq('is_deleted', False)
+            # MOST RECENT FIRST, AND SAY HOW FAR BACK IT GOT. An unordered `.limit()` over a feed
+            # bigger than the cap returns an arbitrary slice — the house org's two sales feeds hold
+            # 159,073 and 155,677 rows — so a name a reader came here to merge could simply not be
+            # on the screen, with nothing saying so.
+            rows_ = (q.order(src.date_column, desc=True).limit(_REP_NAME_CAP).execute().data or [])
+            read = len(rows_)
+            for r in rows_:
+                n = (r.get(src.column) or '').strip()
+                if n:
+                    got.add(n)
+                d = str(r.get(src.date_column) or '')[:10]
+                if d and (oldest is None or d < oldest):
+                    oldest = d
+        except Exception:
+            pass                       # a vocabulary this tenant has not landed yet
+        per_source[src.label] = {"names": len(got), "rows_read": read,
+                                 "truncated": read >= _REP_NAME_CAP, "back_to": oldest}
+        names |= got
+        if src in _rnu.SALES_NAME_SOURCES:
+            sales_names |= got
+    roster = []
     try:
-        for s in (client.schema('storeops').table('shifts').select('employee_name')
-                  .eq('org_id', org_id).eq('is_deleted', False).limit(50000).execute().data or []):
-            n = (s.get('employee_name') or '').strip()
-            if n:
-                names.add(n)
+        from app.modules.core import roster_visibility as _rv
+        for e in (client.schema('storeops').table('employees').select('name,is_active')
+                  .eq('org_id', org_id).limit(10000).execute().data or []):
+            nm = (e.get('name') or '').strip()
+            if nm and _rv.is_active(e):
+                roster.append(nm)
     except Exception:
         pass
+    links = {}
     try:
-        for r in (client.schema('commcalc').table('raw_dlar_rep').select('rep_name')
-                  .eq('org_id', org_id).limit(50000).execute().data or []):
-            n = (r.get('rep_name') or '').strip()
-            if n:
-                names.add(n)
+        links = _rep_canon_map(client, org_id)
     except Exception:
         pass
-    return {"configured": configured, "aliases": aliases, "names": sorted(names)}
+    roster = sorted(set(roster))
+    # ★ A BOUNDED READ MAKES A BOUNDED ANSWER, AND IT SAYS SO ★. Where a vocabulary hit the cap, this
+    # endpoint has not seen its older rows, so "no vocabulary names this person" is true only back to
+    # the newest horizon any truncated vocabulary reached. Publishing that date is what keeps the
+    # answer from being a confident falsehood about somebody who last sold before it (live
+    # 2026-12-20 the house feed read back to 2026-10-09 only) — an unmeasured span is not a zero
+    # (§COMMCALC-115).
+    def _horizon(sources):
+        got = [per_source[x.label]["back_to"] for x in sources
+               if per_source.get(x.label, {}).get("truncated")
+               and per_source[x.label].get("back_to")]
+        return max(got) if got else None
+    unnamed = _rnu.unnamed_by_feed(roster, sorted(names), links)
+    # TWO QUESTIONS, AND THE SECOND IS THE ONE THAT WAS ASKED. A person the SCHEDULE names is named
+    # by a vocabulary — and still has no sales figure anywhere, because a sales report is keyed on a
+    # till spelling. "Rosa Mata" is exactly that shape: rostered, scheduled for nine-hour shifts, and
+    # absent from both sales feeds in every month. Reporting only `roster_unnamed` would have
+    # answered the owner's question with her name missing from the list.
+    no_sales_name = _rnu.unnamed_by_feed(roster, sorted(sales_names), links)
+    return {"configured": configured, "aliases": aliases, "names": sorted(names),
+            "roster_unnamed": list(unnamed), "roster_no_sales_name": list(no_sales_name),
+            "name_sources": per_source,
+            "seen_back_to": _horizon(_rnu.REP_NAME_SOURCES),
+            "sales_seen_back_to": _horizon(_rnu.SALES_NAME_SOURCES)}
 
 
 class PostRepAliasesIn(LaxModel):
