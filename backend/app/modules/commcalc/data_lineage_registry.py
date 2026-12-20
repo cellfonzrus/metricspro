@@ -1171,6 +1171,69 @@ def states_its_own_settlement_date(source_table) -> bool:
     that cadence, so a tenant cannot declare a rhythm its feed could never honour."""
     return settlement_date_column(source_table) is not None
 
+
+# ── WHICH COLUMN STATES A LINE'S RECURRING PRICE, AND ON WHAT BASIS (§PAYABLES-04) ────────────────
+#: A trailing commission rate is almost always a PERCENTAGE OF THE PLAN'S MONTHLY PRICE, so a
+#: projection has to find that price — and only one of these feeds carries it. Spelling the column in
+#: the projector would have been the §PAYABLES-03 defect again one report later, so the answer lives
+#: here beside the other column facts and the projector dereferences it.
+#:
+#: THE SECOND HALF OF EACH ANSWER IS THE BASIS, AND IT IS THE PART THAT MOVES MONEY. A column may
+#: hold the LIST price a subscriber is billed, or a price the carrier has already taken its own cut
+#: out of. A rate declared against one and applied to the other is wrong by exactly that cut, in
+#: silence, because both numbers look like plausible money. So the basis is DECLARED and travels with
+#: the figure to the surface, where the reader sees which one their rate is being applied to.
+MRC_BASIS_LIST = "list"      # the price the subscriber is billed
+MRC_BASIS_NET = "net"        # the carrier has already removed something from it; see the note below
+
+#: Said to a reader of any report that prices off a NET basis. The gross-up from net back to list is
+#: a CONTRACT rate, not a property of the feed, and it is declared nowhere in this platform today —
+#: so it is reported rather than assumed (owner directive 2026-09-20: a defect found in live data is
+#: reported, never coded around).
+MRC_NET_BASIS_NOTE = (
+    "This company's statement states each line's monthly price with the carrier's own bill-payment "
+    "commission already taken out, so it is lower than the price the subscriber is billed. Declare "
+    "the trailing rate against THIS figure, or the projection will come out low by that cut.")
+
+MRC_COLUMN_BY_TABLE = {
+    MA_COMMISSION: ("mrc_net_discount", MRC_BASIS_NET),
+    # Every other feed registered here states what was SOLD or what was PAID, never what a line costs
+    # its subscriber each month. None is a declaration: "this feed cannot price a rung."
+    MA_DAILY_TX: None,
+    PAYMENT_DETAIL: None,
+    COMP_REPORT: None,
+    LIVE_SALES_FEED: None,
+    MONTHLY_SALES: None,
+    "raw_sales_invoice": None,
+    "raw_sales_invoice_tender": None,
+    "raw_ma_fulfillment": None,
+    DLAR_REP: None,
+    DLAR_STORE: None,
+    "pos_tender_summary": None,
+    INVENTORY_VALUE_SNAPSHOT: None,
+    ASSET_LEDGER: None,
+    "portal_metric_day": None,
+    "trade_in_return": None,
+    "storeops.raw_clock_punch": None,
+    MI_RESIDUAL: None,
+    COMMISSION_PER_DEVICE_FEED: None,
+    EPAY_DAILY: None,
+}
+
+
+def mrc_column(source_table):
+    """(column, basis) for the feed that states a line's recurring price, or None when it states
+    none. KeyError for a table nobody has declared — an omission must not read as 'no price'."""
+    return MRC_COLUMN_BY_TABLE[source_table]
+
+
+def declares_mrc_column(source_table) -> bool:
+    """Can a trailing rung be priced off this feed at all? A projector asks before offering to."""
+    try:
+        return mrc_column(source_table) is not None
+    except KeyError:
+        return False
+
 # ── DAY GRAIN vs PERIOD GRAIN — WHICH MONTH A ROW BELONGS TO, AND WHAT AN UPLOAD REPLACES ─────────
 # THE DEFECT THIS CLOSES (house org, measured 2026-10-05). `commcalc.raw_payment_detail` is stamped
 # with the period an operator PICKS at upload, and replaced per (org, period). The ePay portal serves

@@ -59,6 +59,7 @@ NO CARRIER, TENANT OR PRODUCT NAME (RULE TWO), and no feed name of its own.
 from app.modules.commcalc import commission_ledger as _ledger
 from app.modules.commcalc import data_lineage_registry as _lineage
 from app.modules.commcalc import date_window
+from app.modules.core import feed_read as _feed_read
 from app.modules.payables import receipt_schedule as _rs
 
 #: The tenant's declaration of its own inbound money sources.
@@ -260,20 +261,23 @@ def _source_rows(client, org_id, src, win, date_field, extra_fields=()):
     table = str(src.get("source_table") or "").strip()
     amount_field = str(src.get("amount_field") or "").strip()
     cols = ",".join(sorted({date_field, amount_field} | {f for f in extra_fields if f}))
-    out, page, truncated = [], 0, False
-    while True:
-        q = (client.schema("commcalc").table(table).select(cols).eq("org_id", org_id))
-        if win:
-            q = date_window.apply_window(q, date_field, win)
-        got = q.order(date_field).range(page * PAGE, (page + 1) * PAGE - 1).execute().data or []
-        out.extend(got)
-        if len(got) < PAGE:
-            break
-        page += 1
-        if page >= MAX_PAGES:
-            truncated = True
-            break
-    return out, truncated
+
+    def make_query():
+        q = (client.schema("commcalc").table(table)
+             .select(_feed_read.with_key(cols)).eq("org_id", org_id))
+        return date_window.apply_window(q, date_field, win) if win else q
+
+    # PAGED THROUGH THE §CORE-05 ONE HOME, and the loop it replaces was WRONG ON LIVE DATA.
+    # It cut its pages with `.range()` over `.order(date_field)` alone — and a payment date is not
+    # unique, so the rows sharing a date have no order of their own. PostgREST served a different
+    # slice of each boundary on every call: measured on the house org, three successive reads of
+    # December 2026 returned $291,655.15, $312,712.39 and $341,146.07 from a table nothing was
+    # writing to. The figure was not drifting with the feed; the READ was drawing a different
+    # sample each time, serving some rows twice and never serving others. `read_all` pages on the
+    # table's own unique key, has no ceiling that silently truncates, and RAISES rather than
+    # returning a partial feed — which this function's caller already turns into a reported setup
+    # fault, the only safe answer about money nobody managed to read.
+    return _feed_read.read_all(make_query), False
 
 
 def dated_receipts(client, org_id, win, *, want_store=None, want_markets=None, market_of=None,

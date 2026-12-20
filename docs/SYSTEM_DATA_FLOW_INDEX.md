@@ -266,6 +266,7 @@ Primary code homes:
 | COMMCALC-89 | **A TARGET IS PROPORTIONAL TO THE HOURS THE PERSON IS SCHEDULED — and the parts must FOOT** | ★ **A STATED PRODUCT USP.** the owner, 2026-12-02: *"we have to create the employe targets in teh system based on how many hours theya re schduled for a person with 30 hours cannot ahve the same target as the one with 100 hours, the system was orriginally built around it and that is the USp for this platform and we need ot keep it that way."* ★ He is right that it was built around it — §CORE-17.3's grain is *"a SCOPE-DAY's SCHEDULED HOURS … one calendar day of one store **or one rep**"* and the proration has been live since #10/#11. Measured on LuxeLink's own October data, store 957's two reps on 255.00 and 11.00 scheduled hours are targeted 95.86 and 4.14 activations and $7,669.17 and $330.83 of accessories against a 100 / $8,000 store goal, so a 30-hour rep has never had a 100-hour rep's target. **TWO defects in how the share was derived.** (1) It was taken on PROJECTED hours, and projections do not add up: `project_future_hours` was applied independently to the rep's calendar and the store's, and a store with a concrete shift nearly every day projects almost nothing while an individual rep gets every matching weekday filled in — so each numerator grew and the denominator did not. Measured live as at 15 October 2026, Σ(rep share) was **1.5756** at Diversey and 1.5510 at Grand: the reps of one store collectively targeted at **158% of their store's own goal**, invisible because nobody adds rep targets up and invisible at month end because a complete schedule sums to 1 either way. The share is now taken on CONCRETE hours and projection stays on the per-day spread, which is what it was built for — verified live at `share_total = 1.000000` for all 18 targeted stores at both mid-month and month end. (2) A share that could not be measured was a share of ZERO: 22 of 86 live rep-rows have no shift row and were handed a $0.00 target that reads as *"you have no goal"* rather than *"nobody published your hours"* — nine of them sold boxes. Now REPORTED by name with goals BLANKED, not zeroed. `commcalc/proportional_split` is the one home for the share, the refusal and the footing rule, and it draws its basis vocabulary from `plan_productivity` so the commission tier ladder (boxes per 100 SCHEDULED hours) and the target ladder express ONE principle rather than two. `accessory_order_plan`'s private `_largest_remainder` is moved there and dereferenced; `largest_remainder_cents` is its money sibling and fixes the independently rounded shares that left Narragansett's rep goals a cent short of $1,690.00. |
 | COMMCALC-76 | **A weekly review pack is one fold, read from the reports that own its figures** | The owner asked for the LuxeLink performance deck as an in-app report on the Management tile, admins only, one report per market plus a consolidated one, with inventory aging per carrier among its items, generated at the end of each week for the Monday review with the DMs — and on demand. It derives nothing: profit, commission, the accessory gap, growth, the reps behind, aging and payroll are each QUOTED from the surface that already owns them, and the fold is pure, so a second derivation cannot grow beside the report it quotes. An item nobody measured carries no figure and says why in words; a store no market claims gets its own named scope rather than vanishing between the market packs and the company one; and the market vocabulary is a required argument, so nothing declared means nothing identified. The gate is the server's on every door — a company-wide reporting scope is not an administrator. **Corrected 2026-11-17 (§COMMCALC-76.8):** profit now quotes the P&L's own `profit_by_store`, not the GP report (the two differed by $366k on one org in one month); aging quotes the whole shelf per carrier, not the owed>0 subset in which everything is already overdue; and a row the scope cannot match is kept on the consolidated pack and counted, never dropped — which is what had made October's commission read as nothing. Every item now carries the sentences that explain it, and the pack downloads as a deck (§COMMCALC-76.9) whose DESIGN has one home in `notify/render.build_pptx` — tone, stat cards, charts and banded tables, so every caller of the house file writer gets the same face (§COMMCALC-76.10). **Extended 2026-11-30 (§COMMCALC-76.3):** two tiers — an administrator keeps every scope, the config write and the stored run; a manager at market level or wider opens one pack per market they are ASSIGNED to manage (explicit `org_managers` rows, never a placement and never a market pin) and no consolidated pack, and a manager with no assignment is refused in words rather than handed an empty review. |
 | PAYABLES-03 | **The calendar reads the feed that states the dates** | *"we tried making somehting earlier but it does not give the accurate info"* — and he is right. Measured live 2026-12-17 against production: the processor-fed tenant's cash calendar was **entirely blank**, its only content `column raw_ma_commission.business_address does not exist`, while the house org's showed \$268,202.70 in against \$75,724.20 out for the same month. The inbound read took `store_field="business_address"` as a KEYWORD DEFAULT and selected that column — ONE org's feed column — from whatever feed any tenant declared; the other tenant's commission sheet names its store `merchant_account_id` and has no address column of any spelling, so all twelve of its declarations failed to read and, because an unmeasured side correctly refuses to net, the MEASURED owed half was blanked with it. And it shipped green: the integration fixture SEEDED that column onto a table that has never had it, and the in-memory double validates no columns. What else is a house default really one tenant's vocabulary, and which column does a carrier use to say when the money MOVES rather than when it was earned? |
+| PAYABLES-04 | **The calendar could not see the future** | *"i need to know the date of expected commision when we will get paid based on the activation date … then it will give one report where the commision date is coinciding with the invoice due date and what is the net amount postive or negative for that day"* — two of the three reports already existed and were extended, not rebuilt. The third could not exist: both of the calendar's inputs READ A FEED, so it can only show money that has already posted and a future month reads as nothing coming. What four facts must a company declare before a forecast may be drawn at all, why is the day a CONVENTION rather than a date, and — found while proving the forecast had moved nothing — **why did the same window return \$291,655.15, \$312,712.39 and \$341,146.07 on three successive reads of a table nothing was writing to?** |
 | PAYABLES-02 | **A payment date nobody declared is not a payment date** | "i need a report for the expected payments for teh next payout cycle by the day as acalender display for all tenants, also the foloowing report will be how much is owed, which we already ahave and the thent eh irs will be after offseting the payments what isteh cash flow" — and he is right that the owed half exists. The inbound half never did: *when does a carrier pay us* has never been a fact anywhere in this platform. The obvious build puts a day-of-month literal in the report, or infers a weekday from the last few statements, which is one tenant's commercial arrangement answering for all four. What may a calendar draw on a day nobody named, and which way must a cash position point when half of it was never measured? |
 | STOREOPS-01 | **A typed payroll figure saves on its own, and a save says what it will cost before it lands** | "i havd to enter hours for simarjyot 3 times to get the correct horus and still i cannot see the correnct hours" — and the board had no Save button at all: the only way to persist a figure was to approve in the same click, and every reload threw the typed boxes away, including the reload after a refusal. Three attempts, one change-log row. Which click is a measurement and which is a signature, and what may a screen show a reviewer that is not the number the server will pay? |
 | STOREOPS-02 | **A card for many stores costs a fixed number of reads** | "Give me the fixes [for the extra round trips]. Which screens ask the database once per store, what does one store's card cost, and what stops the next caller from looping over it again?" |
@@ -8259,6 +8260,9 @@ every store's record is a report (§STOREOPS-12, §CORE-33.1).
 | **Which column states when the money SETTLES — not when it arrived, and not what day it is about?** | `commcalc.data_lineage_registry.SETTLEMENT_DATE_COLUMN_BY_TABLE` — the third date. The processor's wallet feed stamps a `due_date` on every row, for the money it charges us and the money it credits us alike; the monthly commission sheet states none and says so | `data_lineage_registry.settlement_date_column` / `states_its_own_settlement_date` — read ONLY by `receipt_schedule`'s `statement_date` cadence, which **fails closed** without it. Every derived cadence ignores it, or it becomes a second statement-date reading no basis names. Lock: §A/§E (§PAYABLES-03) |
 | **Is this line on an inbound source money ARRIVING?** | the amount AFTER the tenant's declared sign convention is applied — never the column as written, which answers about the file's spelling | `payables/expected_receipts.moves_money_in`, over `commission_ledger.signed_amount`. **Zero moves nothing**; money going the other way is REPORTED (`outbound_rows` / `outbound_amount`), never netted and never dropped. Lock: §F (§PAYABLES-03) |
 | **On what day will this earned money reach us?** | the carrier's DECLARED payout cycle — its own statement date, one or more declared weekdays (`payout_weekdays`, mig `1133`), declared days of the month, a declared day of the month, or a declared net-days lag | `payables/receipt_schedule.receipt_date` / `receipt_date_of_row` — THE one home, returning the date WITH the basis so no caller can show one without the other. **No house default**, unlike the outbound `billing_period`: inbound there is only an EARNING date, so a default would invent a payment date out of a sale date. Nothing declared → `cadence_undeclared`, no date, NOT measured. `is_measured` is an ALLOWLIST (§66). Lock: `harness_cash_calendar.py` (§PAYABLES-02) |
+| **On what date will money we have NOT been paid yet arrive, and how much?** | four facts the tenant declares on `commcalc.carrier_expected_comp` (mig 1174): the rate, `first_month`, `duration_months` and `payout_day_convention`. **No house default behind any of them** — a trailing residual rate is one company's contract, and nothing declared yields `None` with a sentence, never `0.00` | `payables/projected_receipts.project` — THE one home. The MONTH is `commission_legs.period_of_leg` (the inverse of a convention that already had a home, proved its mutual inverse by the lock); the DAY is the declared convention and is a PLACEMENT, not a date the carrier stated. Lock: `harness_projected_receipts.py` (§PAYABLES-04) |
+| **Which rung of its ladder does rung n of this activation fall in?** | measured: activation month + (n−1), rung 1 being the activation month itself | `commcalc/commission_legs.period_of_leg` and its forward twin `leg_month_from_dates` — ONE convention asked from two directions, never two derivations. A caller projecting a ladder dereferences it rather than computing `month + n`. Lock: `harness_projected_receipts.py` §A |
+| **Which column states a line's monthly price, and is it the price the subscriber is billed?** | `data_lineage_registry.MRC_COLUMN_BY_TABLE` — the column AND its basis (`list` / `net`). `None` is a declaration: this feed cannot price a rung | `data_lineage_registry.mrc_column` / `declares_mrc_column`, converted by `payables/projected_receipts.list_mrc`. A list rate applied to a netted figure is wrong by exactly the carrier's own cut, in silence, so a net basis with no `mrc_gross_up` declared REFUSES. Lock: `harness_projected_receipts.py` §F |
 | **What money is expected to come IN, and out of which feed?** | each tenant's OWN declared source (`commcalc.receipt_source_map`, migs `1115` + `1133`), dated through the lineage registry's day column and signed through the tenant's declared sign convention | `payables/expected_receipts.dated_receipts` — org-scoped on every read including the declaration itself, because two tenants' rows sit in the same physical tables. A declaration that cannot be READ is `declared: True` with the failure in words (§COMMCALC-29); a declaration TABLE that does not exist is `declared: False` with the migration named. An empty result is **never** \$0.00 (§PAYABLES-02) |
 | **What is left after offsetting — the net cash position, by day?** | this day's expected in minus this day's owed out, folded PER DAY and then added up (§CORE-17.3h), with the opening balance carried forward | `payables/cash_calendar.build` — pure, and it reads nothing: the OUT side is `owed_read.dated_owed`, the SAME read the Daily Owed surface and the weekly roll-up share (§COMMCALC-34), so the calendar cannot total what those screens disagree with. **An unmeasured side REFUSES to net**: `expected_in` / `net` / `running` go to None and the measured side is still shown in full (§PAYABLES-02) |
 | **Was this punch made at the store it is for?** | ONE reported position vs the store's DECLARED pin, judged over the interval [distance − accuracy, distance + accuracy] against the tenant's (or the store's own) radius | `core/store_geofence.evaluate_presence` → `core/geo.evaluate_checkin` — THE one decision, for the clock-in, the clock-out and the DM store visit alike. No pin / no fix / a fix too coarse → an `unverified_*` with `within_geofence = NULL`, which is never "they were not there". Lock: `harness_store_geofence_lock.py` (§STOREOPS-04) |
@@ -28449,6 +28453,7 @@ status word rather than a blank that reads as nil.
 | COMMCALC-136 | commcalc |
 | PAYABLES-02 | payables |
 | PAYABLES-03 | payables |
+| PAYABLES-04 | payables |
 | POS-01 | pos |
 | POS-02 | pos |
 | POS-03 | pos |
@@ -52240,6 +52245,210 @@ dereferenced — never copied) · §COMMCALC-26.1/.3 (a carrier's commercial arr
 computed out of a sale date) · §64 (store identity) · §15 (mig 314, the account→store index) ·
 §COMMCALC-03 (the ledger's sign conventions) · §CORE-89 (the finance gate this endpoint already sits
 behind) · §COMMCALC-133 (the upgrade-exclusion rule the measurement contradicts).
+
+## §PAYABLES-04. THE CALENDAR COULD NOT SEE THE FUTURE (owner ask 2026-12-19)
+
+**Owner, verbatim:** *"i need to know the date of expected commision when we will get paid based on
+the activation date and also with a date range report what amount im getting paid on a certain days
+for teh date range selected , the next report will show how much we owe for the phones and when those
+payments are coming , then it will give one report where the commision date is coinciding with the
+invoice due date and what is the net amount postive or negative for that day and those days for the
+date range selected"*.
+
+**Modules:** `payables/projected_receipts.py` (NEW, pure) · `commcalc/commission_legs.period_of_leg`
+(the inverse of a convention that already had a home) · `commcalc/data_lineage_registry`
+(`MRC_COLUMN_BY_TABLE`) · `payables/router.py` (`/projected-receipts`, and the forward column on
+`/cash-calendar`) · `frontend/.../commcalc/cash-calendar/page.tsx`
+**Migration:** 1174 (four nullable columns on `commcalc.carrier_expected_comp`; SURFACED for owner
+approval, nothing seeded)
+**Locks:** `backend/harness_projected_receipts.py` (45 checks, armed control per section) ·
+`backend/harness_feed_read_lock.py` §C5 (NEW, the blind spot below) ·
+`backend/harness_cash_calendar.py` (119, unchanged expectations)
+**Tests:** `tests/unit/test_a_receipt_is_projected_from_the_activation.py` (37, written first and
+red) · `tests/integration/test_cash_calendar_endpoint.py` (22 → 34, the 12 new ones red before)
+
+### §PAYABLES-04.1 TWO OF THE THREE REPORTS ALREADY EXISTED, AND THE DUPLICATE CHECK SAID SO
+
+The build gate was run before a line was written, over `docs/SYSTEM_DATA_FLOW_INDEX.md`:
+
+| the owner's report | what already answers it |
+| --- | --- |
+| *"how much we owe for the phones and when those payments are coming"* | `payables/owed_read.dated_owed` (§COMMCALC-34), dated by the carrier's own `due_date` on its wallet feed, surfaced at `GET /payables/owed-by-date` and as the OUT column of the cash calendar. **Not rebuilt.** |
+| *"one report where the commision date is coinciding with the invoice due date and what is the net amount"* | `payables/cash_calendar.build` (§PAYABLES-02) already folds a net PER DAY. **Not rebuilt — extended.** |
+| *"the date of expected commision when we will get paid based on the activation date"* | **Nothing.** Both of the calendar's inputs READ A FEED, so it can only ever show money that has already posted. Asked for next March it is empty, and an empty March reads as *"nothing is coming"*. |
+
+**THE NEAR-DUPLICATE THAT IS NOT ONE, recorded so the next reader does not re-derive it.**
+`commcalc/expected_commission.py` (mig 258) owns the words *"expected commission"* for a DIFFERENT
+fact in the OPPOSITE direction of money: what this company owes its REP over a sale's installment
+months, and whether a month may be promoted from expected to earned on the rep's ledger. It even
+carries a `from_month`/`to_month` window — but that window is the REP'S. The new module is named
+`projected_receipts` for exactly this reason, and sits beside `expected_receipts` as its forward
+twin: **measured receipts, projected receipts.** Neither consumes the other.
+
+### §PAYABLES-04.2 WHAT THE CARRIER'S OWN FEED SAYS ABOUT TIMING (measured, do not re-derive)
+
+Read-only against production, 23,925 rung-bearing payment rows on the one tenant that has them:
+
+- **Every rung settles about 1.4 days after it posts** — M1 1.41, M2 1.41, M3 1.45, M4 1.38, M5 1.43,
+  M6 1.47. `due_date` is populated on every row.
+- **There is no payout day to find.** Each rung's posting is spread across ALL 31 days of its month,
+  median day 13 to 14, every rung alike. So any single date a projection prints is a CONVENTION, and
+  `SPREAD_NOTE` travels with every answer saying so.
+- **A rung lands in activation month + (n−1)**, cohort-measured (§PAYABLES-03 and the 2026-12-09
+  cohort work). Rung 1 is the activation month ITSELF, which is why the inverse takes `n-1` and not
+  `n`: one rung of drift is a whole month of money on the wrong side of a date range.
+
+### §PAYABLES-04.2b ★ THE SPREAD IS NOT NOISE — THE OWNER NAMED THE MECHANISM (ruling 2026-12-19) ★
+
+OWNER RULING, verbatim: *"we are not decalring a fixed day as the first commission comes within 10-3
+days of the date a line is activated and the second month is paid when after the customer pays the
+second bill and there on."*
+
+**This explains §PAYABLES-04.2's own measurement rather than contradicting it.** There is no payout
+day because the carrier pays a fixed number of days after an **EVENT**, and the event is different for
+the first rung than for the ones after it:
+
+- **Rung 1 lands three to ten days after the ACTIVATION.** The line is sold, the carrier checks it,
+  the money follows. Nothing waits on a subscriber.
+- **Every later rung lands once the subscriber has paid THAT MONTH'S BILL.** The bill falls on the
+  subscriber's own billing day, which is the activation's day-of-month.
+
+So the spread across all 31 days is **one date per subscriber, anchored on that subscriber's own
+billing day, seen in aggregate**. The `anniversary` convention was already landing on the right day;
+what was missing was the days it takes the money to clear.
+
+**Tested against the feed, and the result is partly confirming and partly not.** Activations are
+near-uniform across the month (2.50% to 4.57% per day, mean 3.2%). Rung payments are NOT uniform:
+day 2 carries 8.75% of all rung rows and recurs every month (196 / 567 / 239 / 226 / 242 rows,
+Aug–Dec), the first third of the month is elevated, and days 30 and 31 are nearly empty (0.96% and
+0.26%). One-off spikes exist too (Sep day 2 at 567, Nov day 17 at 501). All 22,563 rows are the one
+`order_type` `PostPaid Additional Spiff`, average day 13.8, so this is not a retroactive bucket mixed
+in. **So the per-subscriber billing anchor is the right model and something else also batches** —
+whatever it is cannot be chained to a line from these feeds, because a payment row and an activation
+row carry disjoint order-number spaces (§4a.2). Reported, not modelled.
+
+**Shape:** two declared columns, `first_rung_lag_days` and `later_rung_lag_days`, read by
+`projected_receipts.lag_for_rung` (ONE home for "which of the two lags is this rung's" — rung 1 takes
+the activation lag, every later rung the bill-payment lag) and added by `rung_date` as plain day
+arithmetic. **The lag is deliberately NOT clamped back inside the period month**: a line activated on
+the 28th is billed on the 28th and paid in the following month, and clamping would place money on a
+day it has never been paid on. The rung still BELONGS to its own period — `period_of_leg` decides
+that and the lag never moves it — while the cash lands when it lands. A negative lag is refused in
+both the reader and the migration's CHECK. An undeclared lag is a **sentence**
+(`LAG_NOT_DECLARED_NOTE`), never a silent zero, and the notice stays silent for a ladder whose own
+rungs are all dated, so a rung-2 ladder is not nagged about a first-rung lag it never uses.
+
+**And it answers the collection gap better than anything else does.** A trailing rung waits on a
+stranger paying a bill, so the subscribers who stop paying produce no rung at all. `BILL_PAID_NOTE`
+carries that onto every answer, declared or not, beside `CEILING_NOTE`'s measured 71–75%.
+
+### §PAYABLES-04.3 FOUR FACTS MUST BE DECLARED BEFORE ANYTHING IS DRAWN
+
+Every figure here is about money that has not arrived, so there is nothing to tie it out against.
+The only thing between the owner and a confident invented forecast is that four facts are the
+TENANT'S OWN CONTRACT and each must be stated: the rate, where the ladder starts, how long it lasts,
+and which day of its month a rung is expected on. **There is no house default behind any of them** —
+a trailing residual rate is not a policy a platform may hold an opinion about. A tenant that has
+declared nothing gets a sentence; `total` is `None` and never `0.00`.
+
+`duration_months` is the ladder's last rung, and **this is its first reader** — §COMMCALC-130 recorded
+that column as declared and read by nobody. `first_month`, `payout_day_convention`,
+`payout_fixed_day` and `mrc_gross_up` join it in migration 1174, all nullable, nothing seeded, and
+the table holds zero rows on all four tenants as of 2026-12-19, so nothing moves when it runs.
+
+**THE BASIS IS THE PART THAT MOVES MONEY.** A rate is declared against the price the subscriber is
+billed. The commission sheet states something lower, because the carrier has already removed its own
+bill-payment commission — `MRC_COLUMN_BY_TABLE` declares the column AND the basis, and
+`projected_receipts.list_mrc` is the one home that converts. Applying a list rate to a netted figure
+is wrong by exactly that cut, in silence, because both numbers look like plausible money. A net basis
+with no `mrc_gross_up` declared **refuses** rather than quietly under-projecting.
+
+### §PAYABLES-04.4 MEASURED LIVE, WITH THE DECLARATION SIMULATED IN MEMORY
+
+Nothing was written. The owner's 2026-12-09 words (months 2–6 at 75% of the plan's monthly price)
+were handed to the endpoint in-process and the real activations read from production:
+
+| window | projected in | days | already fallen due | still to come beyond the window |
+| --- | --- | --- | --- | --- |
+| Jan 2027 | \$144,474.38 | 31 | 13,056 rungs / \$358,461.98 | \$318,310.04 |
+| Jan–Jun 2027 | \$401,791.50 | 136 | 13,228 / \$362,219.21 | \$55,740.99 |
+
+And the combined grid the owner asked for, January 2027 on that tenant: **owed out \$10,139.55 ·
+projected in \$143,523.25 · net +\$133,383.70**, with 1 January reading owe \$719.96 against expect
+\$6,328.27 for a net of **+\$5,608.31**. The other three tenants are unchanged and correctly read
+*not declared*.
+
+**REPORTED, NOT SMOOTHED OVER: a projection is a CEILING.** Measured realisation on that tenant runs
+roughly 71%–75% of the declared entitlement, mostly because many activated lines carry no trailing
+schedule at all. `CEILING_NOTE` says so on the face of the report rather than a realisation factor
+being applied — a measurement dressed as a declaration is the thing this section exists to avoid. 356
+to 364 lines a month also carry no plan price at all and are counted as `unpriced_rows`, never as
+zero.
+
+### §PAYABLES-04.5 ★ THE LIVE DEFECT FOUND ON THE WAY: A PARTIAL ORDER IS NOT AN ORDER ★
+
+Found while proving the forecast had not disturbed the measured calendar, by reading the same window
+twice. **The house org's December 2026 inbound total came back as a different number on every call** —
+\$291,655.15, then \$312,712.39, then \$341,146.07 — **from a table nothing was writing to** (12,960
+rows, newest `created_at` hours earlier). The figure was not drifting with the feed; the READ was
+drawing a different sample each time.
+
+**The cause, and it is a class.** `expected_receipts._source_rows` cut its pages with
+`.order(date_field).range(...)`. A payment date is **not unique**, so the rows sharing a date have no
+position of their own and the backend is free to put them in a different place on every request:
+some rows are served twice, others never, and the loop still ends on a short page, so the read
+reports success over a scrambled sample. §CORE-05's `core/feed_read.read_all` exists for exactly this
+and had not been wired to two payables reads — `_source_rows`, and `owed_read.vendor_rows`, which
+paged with **no order at all** and carried a 60-page ceiling that would have dropped everything past
+60,000 rows in silence.
+
+**And the new read had it too.** The activation read in this very change was first written with
+`.range(` and no order, by hand, within the hour. That is the argument for the one home rather than
+for care: the mistake is not hard to make, it is hard to NOT make. All three now page through
+`read_all` on the table's own unique key.
+
+**FIXED AND PROVED ON LIVE DATA:** four successive reads of the same window now return one answer —
+house \$307,089.18 in / \$75,724.20 out, LuxeLink \$170,065.72 / \$549,041.64 — and the regression is
+in the integration suite for all four tenants.
+
+**★ THE LOCK THAT EXISTS TO CATCH THIS WAS BLIND TO HALF OF IT ★** `harness_feed_read_lock.py` §C1
+counts paged reads with NO `.order()`; it does not count one ordered on a column that can have TIES,
+which is just as wrong. A guard that counts one shape of a defect and not another reports a clean
+build over a wrong figure (§CORE-10). New **§C5** counts the tied-order shape with its own
+down-only pin, currently **8**, each one named and **excused rather than fixed**: three listing pages
+and `asset/invoice_due.py` in the ASSET module (which has its own owner, and whose `due_date` walk IS
+the same money defect), two in POS where `sale_id`+`created_at` is still a partial order, and two
+one-shot encryption backfills where a re-served row is re-encrypted idempotently. None of them
+answers the question this change's reads answer, so none is a sibling to repair here; the pin is what
+stops the class growing while they wait. `PINNED_UNORDERED` 95 → **94**.
+
+### §PAYABLES-04.6 THE FORECAST IS DRAWN BESIDE THE FACT, NEVER INSIDE IT
+
+`cash_calendar.build` is untouched and knows nothing about a projection: its 119 harness checks hold
+their existing expectations, and the integration suite asserts that switching the forecast on moves
+no measured total and no measured day cell by a cent, on all four tenants. Each day gains
+`projected_in` and `net_with_projected` **alongside** its measured `net`, and the combined figure is
+withheld unless both halves exist — a forecast plus an unknown is not a cash position. The page draws
+a projected figure dimmed and prefixed `~`, so a reader acting on a forecast can see that that is
+what it is.
+
+### §PAYABLES-04.7 STILL OPEN — DATA, REPORTED NOT CODED AROUND
+
+1. **No tenant has declared a trailing schedule**, so the report correctly says so everywhere today.
+   Migration 1174 ships the columns and seeds NOTHING: one tenant's contract written into a file is
+   the per-tenant behaviour RULE TWO forbids, and the one place this repository already seeded prose
+   about config went stale in silence. The statement to run is commented at the foot of 1174.
+1b. **Two lag numbers are the owner's to fill and neither is guessed.** `first_rung_lag_days` is a
+   RANGE in his words (three to ten days) and a projection prints one day; the LATER end is the safe
+   one for a payables calendar, because placing income earlier than it arrives overstates a day's net.
+   `later_rung_lag_days` — how long after a subscriber pays before the carrier settles it — **cannot
+   be measured from any feed here** (disjoint order-number spaces again), so it is asked for rather
+   than inferred. Both NULL is a safe state: the rung is dated on the bare billing day and the report
+   says the dates read early.
+2. **The twelve declarations on the measured side still date incoming money by the ACTIVATION day**
+   (`net_days_after_period_end`, lag 0 over `tx_date`), so the measured inbound restates the sheet
+   rather than saying when the money moved. They should become the wallet feed under
+   `statement_date`, which §PAYABLES-03 made possible and nobody has switched over.
 
 ## §CORE-39. A SETUP GAP CARRIES THE STEPS THAT CLOSE IT, THE PAGE THAT CLOSES IT, AND WHOEVER MAY (owner directive 2026-11-09)
 
