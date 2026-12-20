@@ -130,7 +130,7 @@ export default function PosInventoryPage() {
   const [statusFilter, setStatusFilter] = useState('')
   const [selected, setSelected] = useState<SerialUnit | null>(null)
 
-  // ── THE RECEIVE HAND-OFF from the register (§POS-25) ──────────────────────────────────────────
+  // ── THE RECEIVE HAND-OFF from the register (§POS-26) ──────────────────────────────────────────
   // Owner 2026-12-19: *"everytime a sale is made and the item is not in the inventory then the sales
   // rep will have to first receive then sell, the sale in the mean time will be suspended for the
   // employee to come back and do it"*. The register sends the rep here with the scan already in

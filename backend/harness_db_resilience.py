@@ -2281,7 +2281,7 @@ _all_routes = _flatten_routes(real_app.routes)
 # importing `app.main` through `app/core/path_redact.route_templates` in a WORKTREE OF origin/main and
 # in this tree and differencing the two sets: ADDED exactly `/api/v1/pos/register/close-sheet`,
 # REMOVED nothing — never from 1921 + 1.
-# 1924 on this tree: §POS-25 adds TWO routes, `GET /pos/inventory/by-serial` (which item is this IMEI)
+# 1924 on this tree: §POS-26 adds TWO routes, `GET /pos/inventory/by-serial` (which item is this IMEI)
 # and `POST /pos/sales/serial-check` (what would stop this cart), owner ask 2026-12-19. BOTH are
 # READS: they write nothing, move no stock and burn no transaction number; both are org-scoped, the
 # first asks the caller's store bound of the unit's own record and the second of the typed store

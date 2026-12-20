@@ -23,7 +23,7 @@ from __future__ import annotations
 # is deliberately NOT the whole registry: a key the server never reads needs no copy of its default,
 # and copying all of them would be a second registry.
 SERVER_DEFAULTS: dict[str, object] = {
-    # ── DOES THIS COMPANY TRACK ITS UNITS (owner ask 2026-12-19, index §POS-25) ──────────────────
+    # ── DOES THIS COMPANY TRACK ITS UNITS (owner ask 2026-12-19, index §POS-26) ──────────────────
     # *"during the set up the compnay will be asked if the imei numbers are tracked or not, if they
     # are tracked then a full inventory of those will be maintained"*. Read by the serial gate the
     # register and `POST /pos/sales/checkout` both ask, and by mig 1175's checkout trigger — three

@@ -53,7 +53,7 @@ BACKEND_PRODUCT_FIELDS = {
     "product_code", "upc", "short_name", "full_name", "department_id", "category_id",
     "system_category", "inventory_type", "manufacturer", "cost", "retail_price", "msrp",
     "is_taxable", "calculate_as_profit", "body_style", "is_active", "end_of_life",
-    # §POS-25 — the admin's per-item serial exception. It is NAMED here, not counted: a column that
+    # §POS-26 — the admin's per-item serial exception. It is NAMED here, not counted: a column that
     # the form offers and the whitelist drops is saved as a 200 that changed nothing, which is
     # exactly how `product_code` was lost for every create path until §POS-22 measured it.
     "serial_exempt",
@@ -76,7 +76,7 @@ def strip_comments(src):
     """Line comments FIRST, then block comments — never the other way round (the 2026-11-29 lesson:
     prose inside a `//` line can hold `/*`, and stripping blocks first swallows the code after it).
 
-    Added 2026-12-19 for §POS-25: `e7` is an ABSENCE check, and the register grew a COMMENT naming
+    Added 2026-12-19 for §POS-26: `e7` is an ABSENCE check, and the register grew a COMMENT naming
     `pos.inventory_serial` to explain what a scan can be. A comment is not a write, and an absence
     check that reads prose answers a question nobody asked.
     """
@@ -212,8 +212,8 @@ check("d1 the picker offers to create what was searched for",
       "openProductCreate(" in register and "is not in the catalog" in register)
 check("d2 it fires when the server search came back EMPTY",
       re.search(r"pickerResults\.length === 0[^\n]*\n(?:.*\n){0,24}?.*openProductCreate\(", register) is not None)
-# RE-AIMED 2026-12-19 (§POS-25), never relaxed. This asked for the picker within 420 characters of
-# `handleQuickScan`, which is a question about how long the function is. §POS-25 taught the scan a
+# RE-AIMED 2026-12-19 (§POS-26), never relaxed. This asked for the picker within 420 characters of
+# `handleQuickScan`, which is a question about how long the function is. §POS-26 taught the scan a
 # third thing it can be (an IMEI the inventory knows), which pushed the fall-through past the window
 # while leaving the FACT this lock exists for exactly true. So it now reads the function's OWN body:
 # the picker must be reached from it, and nothing else may prompt.

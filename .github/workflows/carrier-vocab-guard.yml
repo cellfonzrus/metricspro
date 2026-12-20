@@ -2447,7 +2447,7 @@ jobs:
       - name: Run the POS front-door and module-bar lock (which page a NAV group's tile opens is DECLARED on the group and resolved in one place, the tile builder dereferences it, and the bar across every POS page asks the one hub gate rather than writing a predicate or a page list of its own — index §POS-24)
         working-directory: backend
         run: python3 harness_pos_module_bar.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Run the serial-sale lock (which unit a scanned IMEI names has ONE author, the pre-flight and the checkout dereference one read, the trigger agrees with them that a wrong product is refused whatever the org declares and that a serial matches both columns, and the browser decides nothing — index §POS-25)
+      - name: Run the serial-sale lock (which unit a scanned IMEI names has ONE author, the pre-flight and the checkout dereference one read, the trigger agrees with them that a wrong product is refused whatever the org declares and that a serial matches both columns, and the browser decides nothing — index §POS-26)
         working-directory: backend
         run: python3 harness_pos_serial_sale.py | tail -50 | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Run the register X/Z and tender-basis lock (a store-day's tender split may name the till itself, the one resolver gains a leg rather than a second path, which gate a tender belongs to has one author, and a tender the house cannot place is reported rather than folded - index POS-27)

@@ -39,7 +39,7 @@ import {
   AUTOSAVE_MS, clearHeldSale, fetchHeldSale, heldSaleBanner, suspendSale,
 } from '@/lib/pos-held-sale'
 import type { HeldLine } from '@/lib/pos-held-sale'
-// §POS-25 — the browser home for "may this line be sold with this serial". The ANSWER is the
+// §POS-26 — the browser home for "may this line be sold with this serial". The ANSWER is the
 // server's (pos/serial_sale.py); this asks and reads it, so the pre-flight the rep sees and the
 // refusal checkout enforces render as one thing.
 import {
@@ -241,7 +241,7 @@ export default function PosSalesPage() {
   const [heldRestored, setHeldRestored] = useState(false)
   const [heldBanner, setHeldBanner] = useState('')
 
-  // §POS-25 — the standing refusal, if any. Held in state rather than alerted so the rep can read
+  // §POS-26 — the standing refusal, if any. Held in state rather than alerted so the rep can read
   // which item an IMEI really is, and act on it, instead of dismissing a box.
   const [serialBlock, setSerialBlock] = useState<SerialCheck | null>(null)
   const [scanBusy, setScanBusy] = useState(false)
@@ -825,7 +825,7 @@ export default function PosSalesPage() {
     setQuickScanInput('')
   }
 
-  // ONE scan box, THREE things a scan can be (§POS-25). The owner's ask — *"if the sales person
+  // ONE scan box, THREE things a scan can be (§POS-26). The owner's ask — *"if the sales person
   // just scans the imei or the sim number then the related item will be pulled"* — is the third
   // step here rather than a second box, because a cashier holding a phone cannot be asked to know
   // whether the barcode they are about to read is a UPC or an IMEI.
@@ -889,7 +889,7 @@ export default function PosSalesPage() {
     setCart(prev => prev.map((it, i) => i === idx ? { ...it, serial_number: serial } : it))
   }
 
-  /** §POS-25 — take the refusal's own offer: put the item the scanned IMEI REALLY is on the line
+  /** §POS-26 — take the refusal's own offer: put the item the scanned IMEI REALLY is on the line
    *  that named the wrong one. Owner: *"the sales rep told not to make that sale and offered the
    *  product which was related to that imei"*.
    *
@@ -1088,7 +1088,7 @@ export default function PosSalesPage() {
       setBlockIssues(blockers)
       return
     }
-    // §POS-25 — the serial PRE-FLIGHT. Asked here and not in `getCheckoutBlockers` because that
+    // §POS-26 — the serial PRE-FLIGHT. Asked here and not in `getCheckoutBlockers` because that
     // reader is pure and synchronous (it runs on every keystroke to grey the button) and this is a
     // round trip. It is a COURTESY: `POST /pos/sales/checkout` re-asks the same question through
     // the same function, so a pre-flight that cannot be reached costs a clear message, never a
@@ -1222,7 +1222,7 @@ export default function PosSalesPage() {
       sale = r.sale as Sale
       if (!sale?.id) throw new Error('unknown error')
     } catch (err: any) {
-      // §POS-25 — a serial refusal is not an "error": it is an answer with a remedy, so it renders
+      // §POS-26 — a serial refusal is not an "error": it is an answer with a remedy, so it renders
       // as the same banner the pre-flight renders, with the same offer to receive. Reached when the
       // pre-flight was skipped (nothing scanned, nothing tracked at the time), raced by another
       // till, or unreachable.
@@ -1601,7 +1601,7 @@ export default function PosSalesPage() {
                 <button className="btn btn-secondary" style={{ fontSize: 11, padding: '4px 10px', color: 'var(--red)' }} onClick={discardHeldSale}>Discard it</button>
               </div>
             )}
-            {/* §POS-25 — the serial refusal. A banner and not an alert box, because two of the four
+            {/* §POS-26 — the serial refusal. A banner and not an alert box, because two of the four
                 refusals have a REMEDY the rep can take from here, and an alert can only be
                 dismissed. The sentence is the server's own; nothing is reworded here. */}
             {serialBlock?.blocked && (

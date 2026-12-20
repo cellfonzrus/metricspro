@@ -37,7 +37,7 @@ export interface ProductFormValue {
   category_id: string
   system_category: string
   inventory_type: string
-  /** §POS-25 — this item is not unit-tracked even while the company is. The owner's own
+  /** §POS-26 — this item is not unit-tracked even while the company is. The owner's own
    *  exception: *"the admin should be able to make a specific item to not be tracked even if the
    *  company says serial tracking, this is to give a receipt to the customer"*. Means nothing on a
    *  standard item, which is never asked about anyway. */
@@ -210,7 +210,7 @@ export default function ProductFormFields({
             <option value="standard">Standard (qty-based)</option>
             <option value="serial">Serial Tracked (IMEI)</option>
           </select>
-          {/* §POS-25 — the admin's per-item opt-out, offered only where it can mean anything. A
+          {/* §POS-26 — the admin's per-item opt-out, offered only where it can mean anything. A
               standard item is never asked for a serial, so the box would be a switch with no wire.
               The sentence is the owner's own reason, kept where the person ticking it will read it. */}
           {value.inventory_type === 'serial' && (

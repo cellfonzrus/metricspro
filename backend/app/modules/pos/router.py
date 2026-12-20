@@ -71,7 +71,7 @@ PRODUCT_FIELDS = ("product_code", "upc", "short_name", "full_name", "department_
                   "category_id", "system_category", "inventory_type", "manufacturer", "cost",
                   "retail_price", "msrp", "is_taxable", "calculate_as_profit", "body_style",
                   "is_active", "end_of_life",
-                  # §POS-25 — the admin's per-item opt-out from unit tracking. Named here or every
+                  # §POS-26 — the admin's per-item opt-out from unit tracking. Named here or every
                   # create/edit path drops it in silence, exactly as `product_code` was dropped
                   # before §POS-22.
                   "serial_exempt")
@@ -2332,7 +2332,7 @@ def device_conditions(org_id: str = ORG_ID):
             "org_id": org_id}
 
 
-# ── WHICH UNIT IS THIS LINE SELLING (§POS-25, owner ask 2026-12-19) ────────────────────────────────
+# ── WHICH UNIT IS THIS LINE SELLING (§POS-26, owner ask 2026-12-19) ────────────────────────────────
 # Everything below dereferences `pos/serial_sale.py`, which is PURE and holds the whole rule. These
 # functions READ — the org's declaration, the units a scan names, the products a line and a unit name —
 # and hand what they read to the one home. The verdict is never decided here, and never twice: the
@@ -2345,7 +2345,7 @@ def _tracks_serials(client, org_id: str, store_code: str = "") -> bool:
     """Has this company asked for its units to be tracked?
 
     Read through the ONE config home (`pos_config_effective.effective`), whose declared default for
-    this key is FALSE, so a tenant that has declared nothing behaves exactly as it did before §POS-25.
+    this key is FALSE, so a tenant that has declared nothing behaves exactly as it did before §POS-26.
 
     ★ AN UNREADABLE DECLARATION FAILS OPEN HERE, DELIBERATELY, AND IT IS SAFE BECAUSE OF WHERE THE
     LAST LINE OF DEFENCE IS. ★ `_pos_settings_rows` already answers `[]` on a failed read (house
@@ -2429,7 +2429,7 @@ def _cart_serial_verdicts(client, org_id: str, store_code: str, items) -> list:
 @router.get("/inventory/by-serial")
 def inventory_by_serial(serial: str, store_code: str = "", authorization: str = Header(default=""),
                         org_id: str = ORG_ID):
-    """SCAN TO PULL (§POS-25): which item is this IMEI, and is that unit sellable here?
+    """SCAN TO PULL (§POS-26): which item is this IMEI, and is that unit sellable here?
 
     Owner: *"if the inventory is already received then while making a sale if the sales person just
     scans the imei or the sim number then the related item will be pulled and updated in the
@@ -2512,7 +2512,7 @@ def checkout(body: dict, authorization: str = Header(default=""), org_id: str = 
     # The ROSTER'S spelling, not the terminal's. Store codes are compared without case folding
     # across this platform, and a lower-cased code once became a phantom store holding a day's money.
     sale["store_code"] = _wstore.resolve(_span, sale.get("store_code"))["store_code"]
-    # ── WHICH UNIT IS EACH LINE SELLING (§POS-25), asked before a single row is written ──
+    # ── WHICH UNIT IS EACH LINE SELLING (§POS-26), asked before a single row is written ──
     # Owner 2026-12-19. `pos.checkout` stores what it is handed and mig 725's trigger moved a unit on
     # its SERIAL ALONE, so a line naming product B could flip product A's unit to sold, and a serial
     # naming no unit sold in silence. Both measured live. Asked HERE, after the working-store gate
