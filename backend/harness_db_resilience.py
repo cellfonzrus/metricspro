@@ -2289,7 +2289,7 @@ _all_routes = _flatten_routes(real_app.routes)
 # function. VERIFIED the house way, by importing `app.main` through
 # `app/core/path_redact.route_templates` in a WORKTREE OF origin/main and in this tree and
 # differencing the two sets: ADDED exactly those two templates, REMOVED nothing — never from 1922 + 2.
-# 1927 on this tree: §POS-26 adds THREE routes — `GET /pos/register/x-report`,
+# 1927 on this tree: §POS-27 adds THREE routes — `GET /pos/register/x-report`,
 # `GET /pos/register/z-report` and `GET /pos/register/day-reports` (the report surface), owner ask
 # 2026-12-19. ALL THREE ARE READS: they write nothing, close no register and burn no transaction
 # number (the lock asserts the absence of insert/update/upsert/delete/rpc in each), every figure is

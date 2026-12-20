@@ -1,4 +1,4 @@
-"""THE STORE-DAY LEG: what this platform's own register took, per store, on one day (§POS-26).
+"""THE STORE-DAY LEG: what this platform's own register took, per store, on one day (§POS-27).
 
 The closing recons already have two legs — the imported X-report (`pos_tender_summary`) and the
 invoice export's tender columns (`raw_sales_invoice_tender`). Both are a FILE SOMEBODY UPLOADS. This

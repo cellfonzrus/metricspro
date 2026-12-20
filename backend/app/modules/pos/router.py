@@ -2931,7 +2931,7 @@ def _register_sales(client, org_id: str, session: dict) -> list:
     """THE sales this session rang — voided dropped, because a void took no money.
 
     One read, so "which sales belong to this drawer" has one answer: the payments the close sheet
-    expects (`_register_payments`) and the figures the X / Z reports print (§POS-26) are derived from
+    expects (`_register_payments`) and the figures the X / Z reports print (§POS-27) are derived from
     the SAME rows. Two reads of this question would be two days.
     """
     return (client.schema("pos").table("sales")
@@ -3014,7 +3014,7 @@ def register_close_sheet(session_id: str, authorization: str = Header(default=""
 
 @router.get("/register/x-report")
 def register_x_report(session_id: str, authorization: str = Header(default=""), org_id: str = ORG_ID):
-    """THE X REPORT (§POS-26): what this drawer should hold RIGHT NOW, read mid-shift.
+    """THE X REPORT (§POS-27): what this drawer should hold RIGHT NOW, read mid-shift.
 
     Owner 2026-12-19: *"a proper x report and a z report be generated with tender couns etc as a
     regular pos system does"*. It counts nothing, keeps nothing and closes nothing — a manager may
@@ -3035,7 +3035,7 @@ def register_x_report(session_id: str, authorization: str = Header(default=""), 
 
 @router.get("/register/z-report")
 def register_z_report(session_id: str, authorization: str = Header(default=""), org_id: str = ORG_ID):
-    """THE Z REPORT (§POS-26): the same sheet, counted, and final — the record of a close.
+    """THE Z REPORT (§POS-27): the same sheet, counted, and final — the record of a close.
 
     It is a READ. `POST /register/close` is what closes a register; this prints what that close said,
     so taking a Z twice cannot close a drawer twice. The counts come from the session's own
@@ -3064,7 +3064,7 @@ def register_z_report(session_id: str, authorization: str = Header(default=""), 
 @router.get("/register/day-reports")
 def register_day_reports(date_from: str = "", date_to: str = "", store_code: str = "",
                          authorization: str = Header(default=""), org_id: str = ORG_ID):
-    """THE REGISTER REPORT (§POS-26): one row per register session, with its Z figures.
+    """THE REGISTER REPORT (§POS-27): one row per register session, with its Z figures.
 
     This is the surface the house report rule asks for — the standard store / market / date filters
     and the Send bar ride the shared `<ReportShell>` over these rows. Each row is the SAME answer

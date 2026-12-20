@@ -1785,7 +1785,7 @@ def _closing_summary_for_date(client, org_id, date, market_set, store_set, rep_s
             }
             if not tenders_ok:
                 if (org_ctx.get("tender_basis") or {}).get("basis") == "pos":
-                    # §POS-26 — this company reads its OWN till, so there is no file to chase and the
+                    # §POS-27 — this company reads its OWN till, so there is no file to chase and the
                     # X-report sentences below would send a reader looking for a mailbox rule that has
                     # nothing to do with it. The honest answer is that the register rang nothing here.
                     money_recon["note"] = ("This company reconciles against its own register, and no sale "
@@ -10809,7 +10809,7 @@ def keyed_manually(raw: str) -> bool:
 #    the X-report when one exists for the store-day, else the invoice-derived totals. ONE resolver
 #    (_tender_split_by_store → _xreport_tenders_by_store keeps its name and shape for every consumer);
 #    the intake's tender step SETS it; every closing page SAYS which basis it read. POS / carrier neutral.
-# ★ §POS-26: THE FOURTH BASIS. The first three are every one of them A FILE SOMEBODY UPLOADS, and the
+# ★ §POS-27: THE FOURTH BASIS. The first three are every one of them A FILE SOMEBODY UPLOADS, and the
 #   house default is `x_report` — so a tenant running THIS platform as its primary till read an
 #   X-report nobody would ever upload and its closing answered `no_pos_data` for ever. `pos` names the
 #   register itself. Owner 2026-12-19: *"for any other tenant who is unning as the promary pos the
@@ -11474,7 +11474,7 @@ def _tender_split_by_store(client, org_id: str, date: str, basis: str = None) ->
     b = (basis or "").strip().lower() or tender_basis(client, org_id)["basis"]
     if b not in TENDER_BASES:
         b = TENDER_BASIS_DEFAULT
-    # §POS-26 — the `pos` basis reads the till and no file at all, so neither upload leg is fetched.
+    # §POS-27 — the `pos` basis reads the till and no file at all, so neither upload leg is fetched.
     if b == "pos":
         pos = _pos_register_tenders_by_store(client, org_id, date)
         return {"totals": pos, "basis": b, "basis_by_store": {c: "pos" for c in pos}}
@@ -11494,7 +11494,7 @@ def _tender_split_by_store(client, org_id: str, date: str, basis: str = None) ->
 
 
 def _pos_register_tenders_by_store(client, org_id: str, date: str) -> dict:
-    """THE REGISTER LEG (§POS-26): cash / card / other per store_code from THIS platform's own till —
+    """THE REGISTER LEG (§POS-27): cash / card / other per store_code from THIS platform's own till —
     `pos.sales` × `pos.sale_payments` for `date`, voided sales dropped.
 
     A DELEGATE of `pos/register_day.tenders_by_store`, not a second derivation: those are POS tables,

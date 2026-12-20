@@ -1,5 +1,5 @@
 -- ============================================================================================
--- 1176 — THE CLOSING MAY READ THIS PLATFORM'S OWN REGISTER (index §POS-26)
+-- 1176 — THE CLOSING MAY READ THIS PLATFORM'S OWN REGISTER (index §POS-27)
 -- ============================================================================================
 -- OWNER ASK 2026-12-19: *"for any other tenant who is unning as the promary pos the closing report
 -- should be reconsiled with the pos sales and a proper x report and a z report be generated with
@@ -54,7 +54,7 @@ alter table storeops.tenants
 
 comment on column storeops.tenants.closing_tender_basis is
   'Where this company''s closing reads a store-day''s tender split: x_report / invoice / '
-  'x_report_else_invoice (each an uploaded file) or pos (this platform''s own register, §POS-26). '
+  'x_report_else_invoice (each an uploaded file) or pos (this platform''s own register, §POS-27). '
   'NULL = the house default, x_report.';
 
 -- The backend reaches every relation through PostgREST; storeops.tenants is already granted, and no

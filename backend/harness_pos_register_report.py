@@ -1,4 +1,4 @@
-"""PROOF + LOCK — THE TENDER SPLIT HAD THREE SOURCES AND EVERY ONE WAS AN UPLOAD (index §POS-26).
+"""PROOF + LOCK — THE TENDER SPLIT HAD THREE SOURCES AND EVERY ONE WAS AN UPLOAD (index §POS-27).
 
 OWNER ASK 2026-12-19, verbatim: *"the end of the day closing at this time is not important for boost or
 ttoal as this is the secondary system but for any other tenant who is unning as the promary pos the

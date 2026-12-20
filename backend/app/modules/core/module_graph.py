@@ -3152,11 +3152,11 @@ FACTS: dict[str, dict] = {
         # import graph.
         "callers": {
             'app/modules/pos/router.py': ('_rcount',),
-            # §POS-26's X and Z reports ARE this count, dereferenced and laid out as a document.
+            # §POS-27's X and Z reports ARE this count, dereferenced and laid out as a document.
             'app/modules/pos/register_report.py': ('_rc',),
         },
     },
-    # ── §POS-26 (owner ask 2026-12-19) — the X and the Z report of a till that IS the POS ────────
+    # ── §POS-27 (owner ask 2026-12-19) — the X and the Z report of a till that IS the POS ────────
     'pos_register_x_and_z': {
         "question": 'WHERE DOES A STORE-DAY\'S TENDER SPLIT COME FROM, AND WHAT DOES THE TILL ITSELF '
                     'SAY IT TOOK? "Which source answers the closing\'s tender split" had THREE '
@@ -3178,7 +3178,7 @@ FACTS: dict[str, dict] = {
                     'deliberately NO closing comparison here: the store-day recon already exists '
                     'and a second one would drift from it.',
         "homes": ('app/modules/pos/register_report.py', 'app/modules/pos/register_day.py'),
-        "index": ('POS-26',),
+        "index": ('POS-27',),
         "locks": ('harness_pos_register_report.py',),
         # SNAPSHOT — written BY HAND, never blessed (§50). The lock verifies it against the real
         # import graph.

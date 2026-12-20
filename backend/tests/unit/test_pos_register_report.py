@@ -1,4 +1,4 @@
-"""§POS-26 — the X report, the Z report, and the closing reconciled with the till's own sales.
+"""§POS-27 — the X report, the Z report, and the closing reconciled with the till's own sales.
 
 Written failing first. Every assertion is about the PURE module: it is handed the org's offered
 tenders, the day's payments and the day's sales, and it never asks a database or an org anything.

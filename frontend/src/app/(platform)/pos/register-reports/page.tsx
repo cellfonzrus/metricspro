@@ -1,5 +1,5 @@
 'use client'
-// REGISTER X & Z REPORTS (index §POS-26).
+// REGISTER X & Z REPORTS (index §POS-27).
 //
 // Owner 2026-12-19: *"a proper x report and a z report be generated with tender couns etc as a
 // regular pos system does"*.
@@ -176,7 +176,7 @@ export default function RegisterReportsPage() {
           { header: 'Card', field: 'card', type: 'money', money: true, get: (r: Row) => r.card },
           { header: 'Other', field: 'other', type: 'money', money: true, get: (r: Row) => r.other },
           // An unplaced tender is its own column, never added into Other — the house tender ladder
-          // has no class for it and this report does not get to decide one (§POS-26).
+          // has no class for it and this report does not get to decide one (§POS-27).
           { header: 'Not classed', field: 'unclassed', type: 'money', money: true,
             get: (r: Row) => r.unclassed || null },
           { header: 'Drawer expected', field: 'drawer_expected', type: 'money', money: true,
