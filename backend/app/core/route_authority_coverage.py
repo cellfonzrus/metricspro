@@ -239,8 +239,19 @@ BOOTSTRAP: dict[str, dict] = {
         # and `authorization` occurred in none of its 16 files. §CORE-80's sweep could not have
         # reached it: that change REPLACED `require_org`, and there was none here to replace. Look
         # for the ABSENCE of a gate, not only for the weak version of one.
+        #
+        # 14 -> 15 on 2026-12-19 (§PAYABLES-04): ONE new READ route, `GET /projected-receipts`. It is
+        # on the same `APIRouter` and therefore behind the same finance dependency as every route
+        # above it — which is precisely the gate this sweep cannot see, for the reason spelled out
+        # four paragraphs up. The number moves because the sweep's own measurement moved; the posture
+        # did not. The property that makes it true is asserted where it CAN be:
+        # `test_payables_reads_need_a_finance_grant.py` derives its route list FROM the router, so
+        # this route was covered by that test the moment it existed, and it was run green before this
+        # pin was touched. Raising a pin is otherwise the wrong move and this is the one shape in
+        # which it is honest: say which mechanism measured what, and never raise it to quiet a check
+        # that measured a real gap.
         "writes_cannot_ask": 7,
-        "reads_cannot_ask": 14,
+        "reads_cannot_ask": 15,
         "why": "vendor-payables and expected-receipt money, GATED since 2026-12-15 by the same "
                "finance permission as the books, declared on the APIRouter so reads, writes and any "
                "route added later all inherit it (index §CORE-89, owner decision that day). The "

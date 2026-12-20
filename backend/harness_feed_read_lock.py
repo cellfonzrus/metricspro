@@ -313,7 +313,9 @@ def unordered_range_sites(tree):
 # THE PIN. Measured 2026-10-14 over `backend/app`, the one home excluded. It may only go DOWN, and
 # the equality is deliberate: converting a loop to the one home means lowering this number in the
 # same commit, so the count on screen is always the real one.
-PINNED_UNORDERED = 95   # 98 -> 95 on 2026-10-27: payables/engine.py no longer cuts its own pages —
+PINNED_UNORDERED = 94   # 95 -> 94 on 2026-12-19: payables/owed_read.vendor_rows no longer cuts its
+                        # own pages — the processor-fed owed read goes through the one home
+                        # (index §PAYABLES-04.5). 98 -> 95 on 2026-10-27: payables/engine.py no longer cuts its own pages —
                         # the build source read and the two store-resolution reads now go through
                         # `core/feed_read.read_all` (index §PAYABLES-01.6). 99 -> 98 on 2026-10-14:
                         # router._ad_sales no longer pages raw_sales itself (index §19.55)
@@ -340,6 +342,101 @@ check(f"C1 every unordered paged read in backend/app is counted — the pin is {
       f"found {total} in {len(sites)} files"
       + ("" if total == PINNED_UNORDERED else
          " — if you FIXED one, lower PINNED_UNORDERED; if you ADDED one, it reads the feed wrong"))
+# ── C5 THE SAME DEFECT WEARING AN ORDER (added 2026-12-19, index §PAYABLES-04.5) ─────────────────
+# C1 counts a paged read with NO order. It does not count one ordered on a column that can have
+# TIES, and that is just as wrong: `.order("payment_date").range(...)` pages an order that is only
+# partial, so the rows sharing a date have no position of their own and the backend is free to put
+# them in a different place on every request. MEASURED LIVE 2026-12-19 on the house org's December
+# cash calendar, against a table nothing was writing to: three successive reads of the same window
+# returned $291,655.15, $312,712.39 and $341,146.07. The read was drawing a different sample each
+# time — serving some rows twice and never serving others — and the lock that exists to catch
+# exactly this said nothing, because the chain HAD an `.order()`. A guard that counts one shape of a
+# defect and not another is a guard that reports a clean build over a wrong figure (§CORE-10).
+#
+# `ORDER_KEY` is the only column this platform knows to be unique (see the one home's own note), so
+# it is the only order that makes a paged read total. Everything else is pinned and may only shrink.
+_UNIQUE_ORDERS = (FR.ORDER_KEY,)
+
+
+def order_columns(call):
+    """Every literal column named by an `.order(...)` on this `.range(...)` call's receiver chain."""
+    cols, cur = [], call.func.value if isinstance(call.func, ast.Attribute) else None
+    while cur is not None:
+        if isinstance(cur, ast.Call) and isinstance(cur.func, ast.Attribute):
+            if cur.func.attr == "order":
+                for a in cur.args:
+                    if isinstance(a, ast.Constant) and isinstance(a.value, str):
+                        cols.append(a.value)
+            cur = cur.func.value
+        elif isinstance(cur, ast.Attribute):
+            cur = cur.value
+        else:
+            break
+    return cols
+
+
+def tied_order_sites(tree):
+    """`.range(...)` calls ordered ONLY by columns that can have ties — the C1 defect with a
+    partial order in front of it. A chain naming the unique key anywhere is sound, whatever else it
+    orders by first, because the key breaks every remaining tie."""
+    out = []
+    for n in ast.walk(tree):
+        if not (isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+                and n.func.attr == "range"):
+            continue
+        cols = order_columns(n)
+        if cols and not any(c in _UNIQUE_ORDERS for c in cols):
+            out.append(n.lineno)
+    return out
+
+
+# THE SECOND PIN. Measured 2026-12-19 over `backend/app`, the one home excluded. DOWN ONLY.
+PINNED_TIED_ORDER = 8   # Measured 2026-12-19, and EXCUSED RATHER THAN FIXED — said plainly, with
+                        # what each one risks, because a silent excuse is how a count becomes
+                        # furniture:
+                        #   · asset/router.py x3 and asset/invoice_due.py — the ASSET module, which
+                        #     has its own owner. The two listing pages show a row twice across a
+                        #     page boundary rather than mis-totalling anything; invoice_due.py:198
+                        #     walks a whole feed ordered by `due_date` and IS the same money defect
+                        #     this change fixed in payables.
+                        #   · pos/commcalc_feed.py x2 — the POS module; the `sale_id`+`created_at`
+                        #     chain is still a partial order, because neither column is unique.
+                        #   · core/encryption_backfill.py and scripts/… — one-shot backfills over
+                        #     `created_at`, where a re-served row is re-encrypted idempotently and a
+                        #     missed one is caught by the next run.
+                        # None of them answers the question this PR's reads answer, so none is a
+                        # sibling to fix here; they are reported with the measurement and this pin
+                        # is what stops the class from growing while they wait. DOWN ONLY.
+
+tied = {}
+for dirpath, _dirs, files in os.walk(APP):
+    for fn in files:
+        if not fn.endswith(".py"):
+            continue
+        p = os.path.join(dirpath, fn)
+        if os.path.realpath(p) == os.path.realpath(ONE_HOME):
+            continue
+        try:
+            tree = ast.parse(open(p).read())
+        except SyntaxError:
+            continue
+        hits = tied_order_sites(tree)
+        if hits:
+            tied[os.path.relpath(p, HERE)] = hits
+
+tied_total = sum(len(v) for v in tied.values())
+check(f"C5 every paged read ordered ONLY on a column that can have ties is counted — the pin is "
+      f"{PINNED_TIED_ORDER}", tied_total == PINNED_TIED_ORDER,
+      f"found {tied_total} in {len(tied)} files: "
+      + "; ".join(f"{k}:{v}" for k, v in sorted(tied.items()))
+      + ("" if tied_total == PINNED_TIED_ORDER else
+         " — a partial order is not an order; page on the table's unique key"))
+check("C6 ARMED: the tie detector really tells a unique order from a partial one",
+      tied_order_sites(ast.parse('q.order("payment_date").range(0, 999)')) == [1]
+      and tied_order_sites(ast.parse('q.order("id").range(0, 999)')) == []
+      and tied_order_sites(ast.parse('q.order("tx_date").order("id").range(0, 999)')) == []
+      and tied_order_sites(ast.parse('q.range(0, 999)')) == [])
+
 check("C2 the one home itself is not on that list", not any(
     os.path.realpath(os.path.join(HERE, f)) == os.path.realpath(ONE_HOME) for f in sites))
 
