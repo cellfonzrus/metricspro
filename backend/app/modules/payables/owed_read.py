@@ -31,6 +31,7 @@ already has (§64) instead of gaining a copy here. No carrier, tenant or product
 """
 from app.modules.commcalc import data_lineage_registry as _lineage
 from app.modules.commcalc import date_window
+from app.modules.core import feed_read as _feed_read
 from app.modules.payables import ledger_status as _ls
 from app.modules.payables import vendor_invoice as _vi
 
@@ -104,43 +105,41 @@ def vendor_rows(client, org_id, win):
     reported as no source rather than as nothing owed.
     """
     by_date, entities = {}, set()
-    start_at, pages, truncated = 0, 0, False
+    truncated = False
     try:
-        while True:
+        def make_query():
             q = (client.schema("commcalc").table(VENDOR_FEED)
-                 .select("due_date,retail_cost,account_name")
+                 .select(_feed_read.with_key("due_date,retail_cost,account_name"))
                  .eq("org_id", org_id).not_.is_("due_date", "null"))
             # The SAME window home the ledger path reads — this fallback once carried its own
             # gte/lte pair, which is how one screen ends up with two meanings of "inclusive".
-            if win:
-                q = date_window.apply_window(q, "due_date", win)
-            chunk = q.range(start_at, start_at + PAGE - 1).execute().data or []
-            for r in chunk:
-                # THE DEBT TEST IS DEREFERENCED, NOT RESTATED. `vendor_invoice.is_debt_line`
-                # is its one home and its own docstring says a change to it must reach both grains
-                # — yet the read this module absorbed carried an inline `amt <= 0` copy of it, which
-                # is the divergence that comment was warning about. One test now, both grains.
-                if not _vi.is_debt_line(r):
-                    continue
-                amt = _num(r.get("retail_cost"))
-                if amt is None:
-                    continue
-                d = str(r.get("due_date") or "")[:10]
-                if not d:
-                    continue
-                e = by_date.setdefault(d, {"due_date": d, "count": 0, "owed": 0.0})
-                e["count"] += 1
-                e["owed"] += amt
-                nm = (r.get("account_name") or "").strip()
-                if nm:
-                    entities.add(nm)
-            if len(chunk) < PAGE:
-                break
-            start_at += PAGE
-            pages += 1
-            if pages >= MAX_PAGES:
-                truncated = True
-                break
+            return date_window.apply_window(q, "due_date", win) if win else q
+
+        # THE SIBLING OF THE SAME DEFECT, FIXED IN THE SAME CHANGE (owner directive 2026-09-20:
+        # find the siblings before you ship). This walk cut its pages with `.range()` and NO
+        # `.order()` at all — the §CORE-05 failure in its purest form, and the one that cost July
+        # $62,700. It also carried a 60-page ceiling that would have dropped everything past 60,000
+        # rows in silence while still ending on a short page, so the read would have reported
+        # success over an incomplete feed.
+        for r in _feed_read.read_all(make_query):
+            # THE DEBT TEST IS DEREFERENCED, NOT RESTATED. `vendor_invoice.is_debt_line` is its one
+            # home and its own docstring says a change to it must reach both grains — yet the read
+            # this module absorbed carried an inline `amt <= 0` copy of it, which is the divergence
+            # that comment was warning about. One test now, both grains.
+            if not _vi.is_debt_line(r):
+                continue
+            amt = _num(r.get("retail_cost"))
+            if amt is None:
+                continue
+            d = str(r.get("due_date") or "")[:10]
+            if not d:
+                continue
+            e = by_date.setdefault(d, {"due_date": d, "count": 0, "owed": 0.0})
+            e["count"] += 1
+            e["owed"] += amt
+            nm = (r.get("account_name") or "").strip()
+            if nm:
+                entities.add(nm)
     except Exception as e:
         print(f"WARN payables owed_read vendor feed unavailable: {e}")
         return [], {}

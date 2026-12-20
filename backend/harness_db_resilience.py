@@ -2281,7 +2281,16 @@ _all_routes = _flatten_routes(real_app.routes)
 # importing `app.main` through `app/core/path_redact.route_templates` in a WORKTREE OF origin/main and
 # in this tree and differencing the two sets: ADDED exactly `/api/v1/pos/register/close-sheet`,
 # REMOVED nothing — never from 1921 + 1.
-_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1922"))
+# 1923 on this tree: §PAYABLES-04 adds ONE route, `GET /payables/projected-receipts` — the expected
+# commission dated from the activation date, every rung priced from the tenant's own declared ladder
+# in `commcalc.carrier_expected_comp` (owner ask 2026-12-19). It is a READ: it writes nothing, it
+# moves no money, and with nothing declared it returns a sentence and a null total rather than a zero.
+# It sits behind the SAME router-level `require_finance_dependency()` as every other `/payables/*`
+# read (§CORE-89), and is org-scoped on the caller's own record. VERIFIED the house way, by importing
+# `app.main` through `app/core/path_redact.route_templates` in a WORKTREE OF origin/main and in this
+# tree and differencing the two sets: ADDED exactly `/api/v1/payables/projected-receipts`, REMOVED
+# nothing — never from 1922 + 1.
+_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1923"))
 print(f"   (app.main leaf route count = {len(_all_routes)}, top-level entries = "
       f"{len(real_app.routes)}, expecting {_expect_routes})")
 check(f"I0. app.main imports and exposes {_expect_routes} routes — this package adds none",

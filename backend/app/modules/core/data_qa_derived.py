@@ -404,7 +404,7 @@ DERIVED = [
         'answers_override': None,
         'module': 'assets',
         'skip': None,
-        'params': {'start': 'date', 'end': 'date', 'store': 'store_code'},
+        'params': {'start': 'date', 'end': 'date', 'store': 'store_code', 'as_of': 'date'},
         'path_params': [],
         'bound': {},
         'also': ['/api/v1/payables/receipt-sources'],
