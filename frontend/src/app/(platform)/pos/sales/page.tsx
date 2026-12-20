@@ -47,6 +47,10 @@ import {
   serialCheckFromError,
 } from '@/lib/pos-serial'
 import type { SerialCheck } from '@/lib/pos-serial'
+// WHAT THIS REGISTER WANTS THE REP TO DO NEXT (lib/pos-next-step, §POS-28). Owner 2026-12-20:
+// "as soon as you search for a product it shoudl promt for the next step". The till branches on no
+// step name of its own and composes no sentence — it renders the one home's answer.
+import { landsOnTheCart, needsCustomer, nextStep } from '@/lib/pos-next-step'
 // THE edit of a sale already rung (lib/pos-sale-amend, §POS-12) — same transaction number, every
 // superseded version kept. Owner 2026-10-29: "add more tiems to teh same rec3ipt".
 import { fetchAmendPlan, previewAmendedSale, saveAmendedSale } from '@/lib/pos-sale-amend'
@@ -823,6 +827,13 @@ export default function PosSalesPage() {
     })
     setShowProductPicker(false)
     setQuickScanInput('')
+    // ★ §POS-28 — THE ONE PLACE A LINE JOINS THE CART, so all four callers answer the same way: the
+    //   Quick Sale scan box, the 🔍 picker, the IMEI/serial scan and the create-this-product form.
+    //   Three of those are reached from `home`, where the cart is not on the screen, so without this
+    //   the item landed somewhere the rep was not looking and nothing visibly happened. Asked of the
+    //   one home rather than spelled here, and it answers NO when the rep is already at the cart —
+    //   re-asserting the view mid-sale would move the screen under a cashier's hands.
+    if (landsOnTheCart(activeView)) setActiveView('sale')
   }
 
   // ONE scan box, THREE things a scan can be (§POS-26). The owner's ask — *"if the sales person
@@ -1054,7 +1065,9 @@ export default function PosSalesPage() {
       issues.push('Your login is not linked to an employee record. Ask an admin to link your login to an employee record in the Employees module.')
     }
     // POS Configuration rules
-    if (cfg.require_customer && !selectedCustomer) {
+    // §POS-28 — the same read the next-step prompt makes, so the guidance a rep is given and the
+    // refusal they then hit can never disagree about this store's own rule.
+    if (needsCustomer({ hasCustomer: !!selectedCustomer, customerRequired: !!cfg.require_customer })) {
       issues.push('This store requires a customer on every sale — attach a customer before checkout.')
     }
     if (cfg.referral_required && (!selectedCustomer || !selectedCustomer.referral_source)) {
@@ -1492,6 +1505,43 @@ export default function PosSalesPage() {
               )}
               <button className="btn btn-secondary" style={{ fontSize: 11, padding: '5px 10px', marginLeft: 'auto' }} onClick={() => setActiveView('home')}>← Back</button>
             </div>
+
+            {/* §POS-28 — WHAT TO DO NEXT. Every word and the required/optional distinction come from
+                `lib/pos-next-step`; this block names no step and composes no sentence. It is shown
+                while the sale is being built and goes away at the payment screen, where the Order
+                Summary already says what is left to do. */}
+            {!showPayment && (() => {
+              const step = nextStep({
+                cartCount: cart.length,
+                hasCustomer: !!selectedCustomer,
+                // The org's own declaration, never a house guess (owner directive 2026-10-30).
+                customerRequired: !!cfg.require_customer,
+              })
+              return (
+                <div style={{ background: 'var(--surface2)', borderBottom: '1px solid var(--border)',
+                  padding: '9px 16px', display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text2)',
+                    textTransform: 'uppercase', letterSpacing: '0.06em' }}>Next</span>
+                  <span style={{ fontSize: 13, fontWeight: 600, flex: 1, minWidth: 200 }}>
+                    {step.headline}
+                    <span style={{ display: 'block', fontSize: 11, fontWeight: 400,
+                      color: step.required ? 'var(--amber)' : 'var(--text2)', marginTop: 2 }}>
+                      {step.hint}
+                    </span>
+                  </span>
+                  {step.key === 'scan' && (
+                    <button className="btn btn-primary" style={{ fontSize: 12, padding: '5px 12px' }}
+                      onClick={() => setShowProductPicker(true)}>{step.actionLabel}</button>
+                  )}
+                  {step.key === 'customer' && (
+                    <button className="btn btn-primary" style={{ fontSize: 12, padding: '5px 12px' }}
+                      onClick={() => setShowCustomerPicker(true)}>{step.actionLabel}</button>
+                  )}
+                  {/* The payment step is NOT a button here: Complete Sale is the Order Summary's own
+                      control, and a second one would be a second answer to "how is a sale finished". */}
+                </div>
+              )
+            })()}
 
             {/* §POS-16 — THE WHOLESALE W-9 PANEL. Shown only for a wholesale customer. Every word
                 of its verdict comes from the server's one home; this block decides nothing. */}

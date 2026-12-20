@@ -101,6 +101,7 @@ Primary code homes:
 | POS-24 | **The register is the POS front door, and the modules sit across the top** | "the pos tile on the employee dashboard should show the options of using the register right away and all the other modules should be shown on top spread from left t right so the employees dont have to go out of the reqguter to use the customer screen or product scrteen" (owner, 2026-12-19). Every POS page is `tileOnly`, so none of them is in the sidebar and the only route between two POS screens was out to the group's hub dashboard and back in — and the tile itself opened that dashboard, so reaching the till took two presses and a read. Which page is a NAV group's front door, who decides what goes in a working page's module bar, and why is the answer never a list written in the component? |
 | POS-26 | **A serial is a fact about WHICH UNIT, and nobody asked it** | "when an item is set up with the option of a serial , then it should give the option of scanning the imei number while making a sale , during the set up the compnay will be asked if the imei numbers are tracked or not … everytime a sale is made and the item is not in the inventory then the sales rep willhave to first receive then sell … the admin should be able to make a specific item to not be tracked even if the company says serial tracking … in case the sales rep just makes that receipt where the imei is in the system but the code of that item is used it should be flagged the sales rep told not to make that sale an offered the product which was related to that imei" (owner, 2026-12-19). `pos.apply_sale_item_inventory` marked sold ANY unit answering to a line's serial without asking whether the line named that serial's product, and read a serial it could not find as proof the unit was untracked. Which unit does a scan name, who declares that units are tracked at all, and how do three askers of that question come to have one author? |
 | POS-27 | **The tender split had three sources and every one was an upload** | "the end of the day closing at this time is not important for boost or ttoal as this is the secondary system but for any other tenant who is unning as the promary pos the closing report should be reconsiled with the pos sales and a proper x report and a z report be generated with tender couns etc as a regular pos system does" (owner, 2026-12-19). `closing_tender_basis` declared three values — the X-report, the invoice tenders, or one else the other — and every one of them is a file somebody uploads, with `x_report` as the house default. So a tenant running this platform as its primary till had nothing to declare and its closing answered `no_pos_data` for ever. Where does a store-day's tender split come from, what does an X report and a Z report say, and which gate does a tender nobody classed belong to? |
+| POS-28 | **The register added the item and said nothing** | "for the pos , as soon as you search for a product it shoudl promt for the next step which is shwoing the cart with the item and option to choose a customer , right now it silently adds to the cart and the user does not know what to do" (owner, 2026-12-20). `addToCart` closed the product picker and did nothing else, in every one of its four callers; the cart renders under `activeView === 'sale'` and three of those four doors are pressed from `home`, so the item landed in a cart the rep was not looking at and the screen did not change. Where does a line that just joined the cart put the rep, and what is this sale waiting for? |
 | 33 | **POS product filters** | "On the register's product picker and the product catalog, how do I narrow the products by department, category, system category, manufacturer, serial / standard and what is in stock here — and does it reach past the 500-row list?" |
 | 34 | **Vendor product pricing (UPS Store tenant, phase 1 kit)** | "Which of our supply vendors is cheaper for this item, is it in stock, and what would one order cost at each? How do the vendor logins, the catalog read and the cross-vendor match work, and where will it live in the app?" |
 | 35 | **Tenant vertical (business type) + the Store Operations dashboard** | "What kind of business is this tenant, where is that declared, and why does a franchise store not see commission, activations or distributor pages? Where is the Store Operations dashboard and what does each tile read?" |
@@ -28475,6 +28476,7 @@ status word rather than a blank that reads as nil.
 | POS-24 | pos |
 | POS-26 | pos |
 | POS-27 | pos |
+| POS-28 | pos |
 | PAYABLES-01 | payables |
 | CORE-25 | core |
 | CORE-26 | core |
@@ -37911,6 +37913,80 @@ Duplicate check: `register_count.sheet` REUSED (no second tender row), `_tender_
 `money_recon` REUSED (no second recon), `tender_vocabulary.offered` and `TENDER_RECON_CLASS`
 DEREFERENCED (no second vocabulary), `<ReportShell>` REUSED (no second export or Send bar),
 `_register_sales` factored so the close sheet and the reports read one day.
+
+## §POS-28. THE REGISTER ADDED THE ITEM AND SAID NOTHING (owner ask 2026-12-20)
+
+**Owner:** *"for the pos , as soon as you search for a product it shoudl promt for the next step which
+is shwoing the cart with the item and option to choose a customer , right now it silently adds to the
+cart and the user does not know what to do"*.
+
+### §POS-28.1 What was measured, before a line was written
+
+`frontend/src/app/(platform)/pos/sales/page.tsx` renders three views off one `activeView` state —
+`home`, `sale` and `salelog` — and **the cart exists only under `sale`**. `addToCart` ended with
+`setShowProductPicker(false)` and `setQuickScanInput('')` and nothing else. It has **four** callers:
+
+1. the Quick Sale scan box on the **home** view (`handleQuickScan`, UPC or name match),
+2. the 🔍 picker button on the **home** view,
+3. the §POS-26 IMEI / SIM scan, whose fall-through also opens the picker from **home**,
+4. the create-this-product form (*"this is why the cashier opened the form"*).
+
+Three of the four are pressed from `home`. The line really was added — the cart state changed, the
+held-cart autosave fired — but the rep stayed on a screen with no cart on it, so nothing appeared to
+happen and nothing named the next step.
+
+### §POS-28.2 THE CLASS, not the instance
+
+**"Where does a line that just joined the cart put the rep" was not a question anybody asked.** Fixing
+the scan box would have left the picker and the product form silent, which is the patchwork the house
+forbids. The answer belongs in the ONE place a line joins the cart. `addToCart` now asks
+`landsOnTheCart(activeView)` and moves the rep to the cart from anywhere else — and deliberately
+**not** when they are already there, because re-asserting the view mid-sale moves the screen under a
+cashier's hands. The lock holds that the landing is asked exactly once and that none of the four doors
+moves the view itself.
+
+### §POS-28.3 The second half: the customer step is the ORG's rule, read once
+
+The ask's *"option to choose a customer"* is an **option**, and whether it is more than that is already
+declared: `require_customer` has been a per-org POS setting since §POS-02. So `customerRequired` is a
+REQUIRED argument with no default on both entry points of the new home (owner directive 2026-10-30 —
+a tenant's own declaration is never a default), and omitting it raises as loudly as passing null.
+
+★ **ONE READ, SO GUIDANCE AND REFUSAL CANNOT DISAGREE.** The prompt that invites a rep to attach a
+customer and `getCheckoutBlockers`' refusal that stops them without one are the same question asked at
+two moments. Both now dereference `needsCustomer`. Two derivations of one store's rule would land as a
+till that invites a rep forward and then refuses them — each keeps its own WORDING (a gate explains, a
+prompt invites) over one shared FACT. ★
+
+### §POS-28.4 Shape
+
+**One home** `frontend/src/lib/pos-next-step.ts` — PURE, and it **imports nothing at all**:
+`needsCustomer`, `nextStep` (→ `scan` | `customer` | `pay`, each carrying `headline`, `hint`,
+`actionLabel`, `required` and `canSkip`) and `landsOnTheCart`. The till branches on no step name of
+its own, composes no sentence, and renders `step.headline` / `step.hint` / `step.actionLabel`
+verbatim. The prompt sits at the top of the cart pane and is hidden at the payment screen, where the
+Order Summary already says what is left. **The `pay` step is NOT a button here** — Complete Sale is
+the Order Summary's own control, and a second one would be a second answer to "how is a sale
+finished".
+
+★ **IT NEVER CONGRATULATES.** The prompt knows what the cart holds and does not know whether the rep
+is finished; a step reading "Done!" over an unsold cart is the confident-but-wrong claim this codebase
+refuses, the same rule `WorkflowNext` keeps (§23x). ★
+
+**No migration, no new route, no new table.** The whole change is the browser's.
+
+**Proof:** `backend/harness_pos_next_step.py` (**44 checks**) — §A the home is pure and the step set is
+DECLARED rather than counted; §B the org's declaration is required on both entry points; §C the till
+names no step and spells none of the wording; §D the landing is asked once, inside `addToCart`, and at
+none of the four doors; §E the checkout refusal dereferences the same `needsCustomer` and the folded-
+away spelling cannot return; §F nothing congratulates and `canSkip` is derived from `required`; §G
+registered and tested against the real module; §Z negative controls. Plus 15 unit tests in
+`frontend/src/lib/__tests__/pos-next-step.test.ts`, written RED first.
+
+★ **A SWEEP THAT READS A TYPESCRIPT FUNCTION MUST PAREN-MATCH THE PARAMETER LIST BEFORE IT LOOKS FOR
+THE BODY.** The harness's own `body_of` took the first `{` after the function name, which in
+`needsCustomer(input: { hasCustomer: boolean ... })` opens the parameter's object TYPE — so §B read a
+type literal and reported that a refusing function did not refuse. Locked as §Z7. ★
 
 ## §COMMCALC-20. A HANDSET THAT BOOKS A REBATE BOOKS A COST (owner report 2026-10-19)
 
