@@ -340,9 +340,22 @@ def parse_picks(resolve, raw, index=None, codes=None) -> dict:
     on commas yields three fragments, none of which is a store. A report that answered anything at
     all for such a pick answered by accident, on whichever fragment happened to resolve.
 
-    THE RULE: a pick is the WHOLE VALUE when the whole value names a store this org has declared;
-    otherwise the value is a LIST. Deterministic, and it cannot widen a selection — the list reading
-    is only reached when the whole value binds nothing.
+    THE RULE: BOTH readings are taken and the one that identifies MORE of this org's OWN stores
+    wins; the whole value wins a tie. Deterministic, and it cannot widen a selection — neither
+    reading can yield anything but stores this org has declared, so the winner is only ever the
+    reading that names more of them.
+
+    WHY "whichever binds the most" AND NOT "the whole value first" (measured 2026-12-20, found by
+    the carrier-vs-pay endpoint test, §COMMCALC-138b). The first rule here was *whole value first,
+    list only when the whole value binds nothing*, on the reasoning that the list reading can never
+    then WIDEN a selection. True — and it can NARROW one. A resolver places a string by its leading
+    street number among other things, so the two-store pick "1 S 60th street,103 Fulton Ave" bound
+    as ONE store (the 60th St row, on the leading "1") and the second store was dropped in silence,
+    on every caller of this home: a reader who ticked two stores was shown one store's money under
+    both their names. The list reading identifies two stores there and therefore wins, while the
+    single comma-ful address — whose fragments "Philadelphia" and "PA 19139" are no store at all —
+    still binds whole. Narrowing a pick is the same class of wrong as widening it; both are now
+    impossible, because the losing reading cannot bind more.
 
     Returns `{'keys', 'bound', 'unbound', 'basis'}`, where `basis` says which reading was used, so a
     surface can show it rather than leaving a reader to guess why a pick matched nothing."""
@@ -350,12 +363,17 @@ def parse_picks(resolve, raw, index=None, codes=None) -> dict:
     if not text:
         return {"keys": [], "bound": [], "unbound": [], "basis": "no_pick"}
     whole = picks_bound(resolve, [text], index=index, codes=codes)
-    if whole["bound"]:
-        return {**whole, "basis": "whole_value"}
     parts = [p.strip() for p in text.split(",") if p.strip()]
     if len(parts) <= 1:
         return {**whole, "basis": "whole_value"}
-    return {**picks_bound(resolve, parts, index=index, codes=codes), "basis": "comma_separated"}
+    listed = picks_bound(resolve, parts, index=index, codes=codes)
+    if len(listed["bound"]) > len(whole["bound"]):
+        return {**listed, "basis": "comma_separated"}
+    if whole["bound"]:
+        return {**whole, "basis": "whole_value"}
+    # Neither reading bound a thing. The LIST's evidence is the more useful report of what was
+    # unbound (one fragment per line beats one unplaceable blob), and it selects exactly as little.
+    return {**listed, "basis": "comma_separated"}
 
 
 def store_identity_index(mapping_rows, resolve=None, include_inactive=True) -> dict:

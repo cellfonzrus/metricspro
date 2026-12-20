@@ -141,7 +141,20 @@ def read_commission(client, org_id, variants, period_key, components, index=None
 
     Returns `(rows, ready, note)`. `ready` False means the money could not be given a store grain at
     all, and `note` says why in words the page can print — the caller EXCLUDES it and SAYS SO rather
-    than quietly attributing it or quietly dropping it."""
+    than quietly attributing it or quietly dropping it.
+
+    WHY THIS READ HAS NO 1177 OF ITS OWN, stated rather than left to be re-asked. `read_tx` gained a
+    per-account roll-up in Postgres (migration 1177) because its feed is six figures of rows a month
+    and the figures it sums are FIXED. This read is a different shape on both counts:
+      • `components` is the ORG's own `commission_catalog` amount-field list — which columns of the
+        statement count as dealer earnings is config, per tenant, and has changed. A STABLE SQL
+        function cannot sum a caller-chosen column set without dynamic SQL, and dynamic SQL here
+        would move that rule out of config and into the database, which RULE TWO forbids.
+      • the volume does not ask for it: measured live 2026-12-20 over the same 12-month window and
+        the same tenant, this feed is 5,951 rows and pages in 0.96 s, against the daily-tx feed's
+        118,580 rows and 20.3 s. The grain is 1.2% of the cost on 5% of the rows.
+    If the row count ever grows into the same class, the honest move is a roll-up whose columns are
+    FIXED by a declared contract, not a function that interpolates a column name."""
     col = account_column(_lineage.MA_COMMISSION)
     if not col:
         return [], False, "this feed records no processor account, so its money cannot be placed on a store"
@@ -159,20 +172,72 @@ def read_commission(client, org_id, variants, period_key, components, index=None
     return rows, bool(raw), None
 
 
+#: Migration 1177 — the per-(period, account) roll-up of this feed. Named once, here, because the
+#: fallback below has to be able to say which migration would remove its cost.
+TX_ACCOUNT_ROLLUP_RPC = "commission_received_tx_account_rollup"
+
+
+def group_tx_rollup(rows, period_key, store_of, sign=1.0):
+    """PURE: migration 1177's per-(period, account) rows -> the SAME per-(period, store) shape
+    `group_tx` returns, with the org's configured sign applied in Python exactly as the paged path
+    applies it (the function returns RAW sums, as 278 and mig 274 do).
+
+    The RPC has already done the fold the raw path does row by row, so all that is left is the
+    account -> store answer and the sign: two stores can share one period cell, so the accounts are
+    SUMMED into it rather than overwriting each other."""
+    grp = {}
+    for r in rows or []:
+        lab = (period_key or {}).get(str(r.get("period") or "").strip())
+        if not lab:
+            continue
+        g = grp.setdefault((lab, store_of(r.get("account"))),
+                           {"airtime_all": 0.0, "airtime_residual_orders": 0.0,
+                            "residual_orders": 0.0, "n": 0, "n_residual": 0})
+        g["airtime_all"] += _sf(r.get("airtime_all"))
+        g["airtime_residual_orders"] += _sf(r.get("airtime_residual_orders"))
+        g["residual_orders"] += _sf(r.get("residual_orders"))
+        g["n"] += int(_sf(r.get("n")))
+        g["n_residual"] += int(_sf(r.get("n_residual")))
+    return [{"period": lab, "store": st,
+             "airtime_all": g["airtime_all"],
+             "airtime_residual_orders": g["airtime_residual_orders"],
+             "residual_orders": g["residual_orders"] * float(sign or 1.0),
+             "n": g["n"], "n_residual": g["n_residual"]}
+            for (lab, st), g in grp.items()]
+
+
 def read_tx(client, org_id, variants, period_key, residual_pattern, sign=1.0, index=None):
     """`raw_ma_daily_tx` for the window, grouped per (period, store). Never raises. Same contract as
     `read_commission`.
 
-    COST, STATED: this is the only feed here with no account-grained aggregate in the database —
-    migration 278's roll-up groups by period alone — so a store grain means paging the rows (measured
-    2026-12-20: 98,434 rows / 15s for a six-month window on the largest tenant). The caller therefore
-    asks for it only when a store axis or a store/market filter actually needs it."""
+    THE COST THIS USED TO PAY, AND THE MIGRATION THAT REMOVES IT. This is the only feed here with no
+    account-grained aggregate in the database — migration 278's roll-up groups by PERIOD alone — so a
+    store grain meant paging every row into Python: measured live 2026-12-20, 118,580 rows and
+    19.45 s for a 12-month window on the largest tenant (and the figure §COMMCALC-138 published,
+    2.3 s -> 23.7 s, is the same cost seen from the endpoint). Migration **1177** adds that grain in
+    Postgres and this function asks for it FIRST, exactly as `router._breakout_tx_rows` asks 278's.
+
+    DEGRADES, NEVER GUESSES. An un-applied 1177 (or a feed column the function can no longer see)
+    raises inside PostgREST, and the paged read below answers instead — the same figures, slowly. The
+    fallback is not a leftover: it is the only path on any project where 1177 has not been run, so it
+    stays tested (`tests/unit/test_the_account_rollup_degrades_to_the_paged_read.py`)."""
     col = account_column(_lineage.MA_DAILY_TX)
     if not col:
         return [], False, "this feed records no processor account, so its money cannot be placed on a store"
     idx = load_store_index(client, org_id) if index is None else index
     if idx is None:
         return [], False, "the processor account -> store index could not be read for this company"
+    store_of = store_of_index(idx)
+    try:
+        agg = (client.schema("commcalc").rpc(
+            TX_ACCOUNT_ROLLUP_RPC,
+            {"p_org_id": org_id, "p_periods": list(variants),
+             "p_residual_pattern": residual_pattern}).execute().data)
+        if agg is not None:
+            return group_tx_rollup(agg, period_key, store_of, sign), bool(agg), None
+    except Exception as e:
+        print(f"WARN {TX_ACCOUNT_ROLLUP_RPC} RPC unavailable ({e}) — paging the rows "
+              f"(run migration 1177 to remove the cost)")
     try:
         raw = _feed_read.read_all(lambda: client.schema("commcalc").table(_lineage.MA_DAILY_TX)
                                   .select(f"period,{col},order_type,merchant_discount,retail_cost")
@@ -180,5 +245,5 @@ def read_tx(client, org_id, variants, period_key, residual_pattern, sign=1.0, in
     except Exception as e:
         print(f"WARN ma_store_money daily-tx read failed: {e}")
         return [], False, "the master-agent daily-transaction rows could not be read for this window"
-    rows = group_tx(raw, period_key, col, store_of_index(idx), residual_pattern, sign)
+    rows = group_tx(raw, period_key, col, store_of, residual_pattern, sign)
     return rows, bool(raw), None

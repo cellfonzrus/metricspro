@@ -41,6 +41,17 @@ WHAT THIS PROGRAM PROVES (A–H) AND LOCKS (L):
   G. The declared-category ruling is the one home's: a tenant whose own declaration names commission
      money in its own words is not read as $0.00 by a literal compare.
   H. RULE TWO — no carrier, tenant or product name in a branch in the new module.
+  M. THE SIBLING, measured and fixed on 2026-12-20 (§COMMCALC-138b): /commcalc/carrier-vs-pay kept
+     a private letter-for-letter store fold over its own `.split(',')` — the identical defect, named
+     by §COMMCALC-138 and deliberately left for its own measurement. Taken live, November 2026: of
+     the 25 stores the house org's rows name a picker option reached THREE; on the other tenant 4 of
+     17. It now dereferences the same parse, the same resolution and the same predicate.
+  N. AND A PICK IS NEVER NARROWED EITHER — found by M's endpoint test. "Whole value first, list only
+     when the whole value binds nothing" cannot widen a selection and CAN narrow one: a resolver
+     places a string by its leading street number too, so "1 S 60th street,103 Fulton Ave" bound ONE
+     store and the second was dropped in silence, on every caller of the one home. Measured on the
+     live breakout: $1,661.30 shown for a pick worth $3,366.20. The rule is now "whichever reading
+     identifies more of this org's own stores wins, the whole value winning a tie".
   L. THE LOCK, with a negative control for every check: the build FAILS if `_leg_passes` goes back to
      comparing a raw pick, if a call site stops passing the resolved keys, if a SECOND copy of the
      master-agent per-store read appears, if either endpoint stops dereferencing the one home, or if
@@ -338,7 +349,10 @@ check("L4 the parse and the resolution each have ONE home, dereferenced",
       ROUTER.count("_store_identity.parse_picks") == 1
       and all(f"def {f}" in _SI_SRC for f in ("pick_keys", "picks_bound", "parse_picks")),
       "every endpoint reaches the pick through `_leg_store_picks`, which is the only caller")
-check("L4b no endpoint splits a store pick itself any more",
+# The two hits this budget allows are the leg pair's PRESENCE flags (`filtered = bool(...)`), which
+# decide whether a filter was supplied at all and never select a row. What must not come back is a
+# split that is then COMPARED — §M10 locks that, over the whole module, in any quoting.
+check("L4b no endpoint splits a store pick itself in order to select with it",
       len(re.findall(r"\(store or ''\)\.split\(','\)", ROUTER)) <= 2,
       "a postal address contains commas; the parse rule is one home's, not each caller's")
 
@@ -360,6 +374,7 @@ for root, _dirs, files in os.walk(os.path.join(HERE, "app")):
                 r"store_account_column\(\s*['\"]?(raw_ma_commission|raw_ma_daily_tx|MA_COMMISSION|MA_DAILY_TX)",
                 src):
             _fold.append(os.path.relpath(path, HERE))
+
 eq("L5 the per-(period, store) fold for these feeds is written in exactly one module", _fold, [])
 check("L6 BOTH endpoints dereference the one home",
       ROUTER.count("_ma_store_money.read_commission") == 2
@@ -399,6 +414,106 @@ check("L14 THE OTHER HALF OF THE DEFECT — the RAW pick, which the endpoint use
       "selects nothing",
       not leg_passes(IDX[CANON], set(), {ROSTER}),
       "if an unresolved pick selects, this whole proof is vacuous")
+
+# ── M. THE SIBLING THIS CHANGE PICKED UP: /commcalc/carrier-vs-pay/{period} ──────────────────────
+# §COMMCALC-138 NAMED this endpoint and deliberately did not touch it: it kept a private
+# letter-for-letter store fold over its own `.split(',')`. Measured live 2026-12-20 (November 2026):
+# of the 25 stores the house org's rows name, a picker option reached THREE; on the other tenant,
+# 4 of 17. The fold is gone and the pick comes from the same one home.
+print("\nM. the sibling: the carrier-vs-pay store filter, in the rows' own key space")
+_cvp = re.search(r"\ndef carrier_vs_pay_report\(.*?\n(?=\n\n@router)", ROUTER, re.S)
+check("M1 the endpoint's body was found", _cvp is not None)
+CVP = _cvp.group(0) if _cvp else ""
+_OLD_FOLD = r"""\(r\.get\(['"]store['"]\) or ['"]['"]\)\.lower\(\) in stores"""
+check("M2 the private letter-for-letter store fold is GONE",
+      not re.search(_OLD_FOLD, CVP),
+      "the picker offers the roster spelling and these rows carry the feed's — that compare "
+      "answered for 3 of 25 stores, silently")
+check("M3 ... and so is its own comma split of the pick",
+      not re.search(r"""stores = \{s\.strip\(\)\.lower\(\)""", CVP),
+      "a postal address contains commas; the parse rule has one home")
+check("M4 the pick is resolved by the one home",
+      "_leg_store_picks(_cvp_resolve, store, _cvp_idx)" in CVP,
+      "`parse_picks` -> `pick_keys` -> `picks_bound`, dereferenced, never re-folded")
+check("M5 ... and the filter test is the SHARED predicate, not a new one",
+      "_leg_passes(_cvp_ent(r), markets, store_keys)" in CVP,
+      "one surface must not keep two filter rules")
+check("M6 a pick that binds nothing is NAMED on the payload",
+      '"store_picks"' in CVP and 'store_pick_evidence["unbound"]' in CVP,
+      "a store filter that silently selects no rows reads as a store that earned nothing")
+check("M7 the identity index is read only when a filter is active",
+      re.search(r'if markets or str\(store or ""\)\.strip\(\):\n\s+_cvp_idx', CVP) is not None,
+      "an unfiltered call must pay nothing for the filter's machinery")
+check("M8 NEGATIVE CONTROL — M2's detector fires on the fold it deleted",
+      re.search(_OLD_FOLD,
+                'kept = [r for r in rows if (r.get("store") or "").lower() in stores]')
+      is not None)
+check("M9 NEGATIVE CONTROL — M5's detector fires when the predicate becomes a local test",
+      "_leg_passes(_cvp_ent(r), markets, store_keys)"
+      not in "kept = [r for r in rows if _cvp_ent(r) in store_keys]")
+#: Every endpoint that narrows commission money by a store pick reaches ONE predicate. A third
+#: private fold appearing anywhere in this module fails the build here.
+#: Comment lines are stripped first: this file and the endpoint both RECORD the deleted fold in
+#: prose, and a lock that cannot tell a description from an instruction is a lock on documentation.
+_CODE = "\n".join(ln for ln in ROUTER.splitlines() if not ln.lstrip().startswith("#"))
+_private_folds = re.findall(
+    r"""\(r(?:ow)?(?:\.get\(['"]store['"]\)|\[['"]store['"]\]) or ['"]['"]\)"""
+    r"""\.(?:lower|upper)\(\) in \w+""", _CODE)
+eq("M10 no endpoint in this module compares a store pick letter-for-letter", _private_folds, [])
+
+# ── N. A PICK IS NEVER NARROWED EITHER (§COMMCALC-138b, found by M's endpoint test) ──────────────
+print("\nN. the parse rule names every store that was ticked, not just the first")
+_N_MAP = {ROSTER: CANON, CANON: CANON, CODE: CANON, "103 Fulton Ave": "103 Fulton Ave"}
+
+
+def _lead_resolve(v):
+    """A resolver that places a string by its LEADING STREET NUMBER as well as by its spelling —
+    which is what `build_store_resolver` really does, and what an exact-match double hides."""
+    t = str(v).strip()
+    if t in _N_MAP:
+        return _N_MAP[t]
+    for spelling, key in _N_MAP.items():
+        if spelling.split(" ")[0] == t.split(" ")[0]:
+            return key
+    return t
+
+
+_N_IDX = {CANON: {"store": CANON, "store_code": CODE, "market": "PA"},
+          "103 Fulton Ave": {"store": "103 Fulton Ave", "store_code": "B-103", "market": "LI"}}
+_N_CODES = [e["store_code"] for e in _N_IDX.values()]
+_two = SI.parse_picks(_lead_resolve, CANON + ",103 Fulton Ave", index=_N_IDX, codes=_N_CODES)
+eq("N1 two stores ticked at once are TWO stores", sorted(_two["bound"]),
+   sorted([CANON, "103 Fulton Ave"]))
+_one = SI.parse_picks(_lead_resolve, ROSTER, index=_N_IDX, codes=_N_CODES)
+eq("N2 ... and one comma-ful address is still ONE store", _one["bound"], [CANON])
+eq("N3 ... whose fragments are not claimed as stores", _one["basis"], "whole_value")
+check("N4 the rule is 'whichever reading names more of this org's stores', stated once",
+      "identifies MORE of this org's OWN stores" in _SI_SRC,
+      "it was re-derived as 'whole value first' once already, and that NARROWED every two-store "
+      "pick to its first store — measured live on the breakout: $1,661.30 shown for a pick worth "
+      "$3,366.20")
+check("N5 NEGATIVE CONTROL — the defect really was a narrowing, not a widening",
+      _lead_resolve(CANON + ",103 Fulton Ave") == CANON,
+      "if the whole value had bound nothing there would have been nothing to narrow")
+
+# THE SECOND COPY. "Group the master-agent feeds per (period, store)" must be written ONCE. Other
+# modules legitimately READ the account -> store index for their own questions (the GP report files
+# income onto a store, the MA Overview NAMES an account) — those are callers of the one home, not
+# copies of this grouping, which is the distinction a useful lock has to make.
+_fold = []
+for root, _dirs, files in os.walk(os.path.join(HERE, "app")):
+    for fn in sorted(files):
+        if not fn.endswith(".py"):
+            continue
+        path = os.path.join(root, fn)
+        src = open(path).read()
+        if re.search(r"def group_(commission|tx)\(", src) and fn != "ma_store_money.py":
+            _fold.append(os.path.relpath(path, HERE))
+        # the inline shape this change deleted: a per-(period, account) fold beside the raw read
+        if fn != "ma_store_money.py" and re.search(
+                r"store_account_column\(\s*['\"]?(raw_ma_commission|raw_ma_daily_tx|MA_COMMISSION|MA_DAILY_TX)",
+                src):
+            _fold.append(os.path.relpath(path, HERE))
 
 print()
 if FAILS:
