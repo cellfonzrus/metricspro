@@ -28,7 +28,7 @@ export default function Pos() {
       <OfflineBanner />
       <View style={styles.searchWrap}>
         <Input
-          placeholder="Search products, UPC…"
+          placeholder="Search by number, name or UPC…"
           value={search}
           onChangeText={setSearch}
           autoCapitalize="none"
@@ -77,7 +77,11 @@ function ProductRow({ product, onAdd }: { product: Product; onAdd: () => void })
           {product.short_name}
         </Text>
         <Body dim>
-          {[product.category_name, product.upc].filter(Boolean).join(' · ') || product.system_category || '—'}
+          {/* The catalog NUMBER first: it is what a cashier is told to ring up, and until §POS-25
+              it appeared on no till screen at all, so there was no way to tell which row carried
+              the number that was typed. */}
+          {[product.product_code ? `#${product.product_code}` : null, product.category_name,
+            product.upc].filter(Boolean).join(' · ') || product.system_category || '—'}
         </Body>
       </View>
       <View style={styles.priceCol}>

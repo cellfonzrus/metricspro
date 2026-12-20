@@ -1462,6 +1462,33 @@ FACTS: dict[str, dict] = {
             'app/modules/pos/router.py': ('_pcode',),
         },
     },
+    # ── §POS-25 (reported from a live register 2026-12-19) ─ does this product match what was typed ─
+    'pos_product_search': {
+        "question": 'DOES THIS PRODUCT MATCH WHAT THE CASHIER TYPED? The search read `short_name`, '
+                    '`full_name` and `upc` and never `product_code`, so the number the catalog '
+                    'prints on every product was the one thing no till could search by. It read as '
+                    'a ranking quirk and was an absence: SIM cards carry their ICCID inside their '
+                    'name, so the digits of a catalog number hit 62 SIMs in the house catalog and '
+                    'never the product bearing the number. A TYPED NUMBER IS A CODE — exactly, or '
+                    'as the start of one, so a cashier halfway through typing narrows towards it '
+                    'rather than reading SIM names; past 9 digits it is a barcode and stays a text '
+                    'search. Ranking is part of the answer, not decoration: the list is ordered '
+                    '`product_code desc`, which buries a low-numbered exact match under every '
+                    'high-numbered name match, so `rank` lifts the exact code to the top and the '
+                    'capped page is rescued when it cannot reach it at all — IF A PRODUCT WITH THAT '
+                    'CODE EXISTS IN THIS COMPANY, A SEARCH FOR THAT NUMBER RETURNS IT. The browser '
+                    'held two private copies of a narrower rule (the picker fallback filter and the '
+                    'quick-scan handler), neither of which knew a product has a code; both now '
+                    'dereference `frontend/src/lib/product-match.ts`.',
+        "homes": ('app/modules/pos/product_filters.py',),
+        "index": ('POS-25',),
+        "locks": ('harness_pos_product_search_code.py',),
+        # SNAPSHOT — written BY HAND, never blessed (§50). The guard verifies it against the real
+        # import graph.
+        "callers": {
+            'app/modules/pos/router.py': ('_pf',),
+        },
+    },
     'accessory_order_catalog': {
         "question": 'WHAT KINDS OF ACCESSORY CAN BE BOUGHT, and how is each one chosen? The '
                     'load-bearing distinction is SPLIT against ASSIGNED against STANDALONE: a case '
