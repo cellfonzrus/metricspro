@@ -198,11 +198,16 @@ export default function RegisterReportsPage() {
       />
 
       {doc && (
-        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)', display: 'flex',
-          alignItems: 'center', justifyContent: 'center', zIndex: 60, padding: 16 }}
-          onClick={() => setDoc(null)}>
-          <div className="card" style={{ maxWidth: 520, width: '100%', maxHeight: '86vh',
-            overflowY: 'auto', padding: 18 }} onClick={e => e.stopPropagation()}>
+        <>
+        {/* The backdrop is the dialog's SIBLING, not its parent, because the thing that caps its own
+            height has to BE the dialog. A page may not answer "how tall may a box holding a table
+            be" — TableScrollGuard measures that at runtime for every table on the screen — but a
+            dialog's own height is its own business, and this element is the dialog. */}
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)', zIndex: 60 }}
+          onClick={() => setDoc(null)} />
+        <div className="card" style={{ position: 'fixed', zIndex: 61, top: '7vh', left: '50%',
+          transform: 'translateX(-50%)', width: 'min(520px, calc(100% - 32px))', maxHeight: '86vh',
+          overflowY: 'auto', padding: 18 }} onClick={e => e.stopPropagation()}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
               <h2 style={{ fontSize: 17, fontWeight: 800 }}>
                 {doc.kind} report — {doc.session?.store_code || '—'} register {doc.session?.register_number ?? '—'}
@@ -286,8 +291,8 @@ export default function RegisterReportsPage() {
             <button className="btn btn-primary" style={{ marginTop: 12 }} onClick={() => window.print()}>
               Print
             </button>
-          </div>
         </div>
+        </>
       )}
     </div>
   )
