@@ -27,6 +27,7 @@ Proves:
 import asyncio
 import os
 import sys
+import uuid
 from datetime import datetime, timezone, timedelta
 from types import SimpleNamespace
 
@@ -48,8 +49,14 @@ _ID = {"n": 0}
 
 
 def nid(pfx="id"):
+    """A minted row id. ★ A UUID, because the columns are uuids (§CORE-71.5b / §CORE-105). ★
+
+    Every by-id handler asks the SHAPE before the store now, through the one home
+    `stored_id.refuse_if_unstorable`, so a readable-but-unstorable key is an id production can
+    never hold. Deterministic, so a failing check still names the same row twice.
+    """
     _ID["n"] += 1
-    return f"{pfx}-{_ID['n']}"
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, f"{pfx}-{_ID['n']}"))
 
 
 # ── stateful fake supabase client (mirrors harness_tech_support.py's Q/FakeClient, + count="exact") ──
@@ -615,13 +622,16 @@ class _FakeSupabaseWithStorage:
 
 
 st = fresh_store(); as_company_wide(st)
+# §CORE-71.5b: store_visits.id is a uuid column, and F6 turns on the SAME id existing in two
+# orgs — one constant, so the two rows cannot drift apart.
+VISIT_1 = "17511111-0000-4000-8000-000000000001"
 st["store_visits"] = [
-    {"id": "visit-1", "org_id": HOUSE, "clean_store_photo_path": None},
-    {"id": "visit-1", "org_id": TENANT_B, "clean_store_photo_path": None},
+    {"id": VISIT_1, "org_id": HOUSE, "clean_store_photo_path": None},
+    {"id": VISIT_1, "org_id": TENANT_B, "clean_store_photo_path": None},
 ]
 fake = wire(st)
 sv.get_supabase = lambda: _FakeSupabaseWithStorage(fake, _FakeStorage())
-asyncio.run(sv.upload_photo("visit-1", kind="clean_store",
+asyncio.run(sv.upload_photo(VISIT_1, kind="clean_store",
                             file=_FakeUploadFile("a.jpg", b"binary-jpeg-bytes"), org_id=HOUSE))
 house_row = next(r for r in st["store_visits"] if r["org_id"] == HOUSE)
 b_row = next(r for r in st["store_visits"] if r["org_id"] == TENANT_B)
