@@ -144,8 +144,13 @@ check("C8 the switch is keyed on the HOUSE group name, never the tenant's nickna
       "keying on labelOf(...) would forget the choice when an admin renames the group")
 check("C9 the derivation drops the duplicated report categories — one card per module",
       calls(mods, "isReportCategoryGroup"))
+# §POS-24 moved this one home. `landing-tiles` used to ask `groupHubItem` directly, because the hub
+# WAS the answer to "which page does a module's tile open" everywhere; the front-door declaration
+# made `groupFrontDoorHref` the one home and left `groupHubItem` as the fallback INSIDE it. So the
+# clause now names the current home — a lock that still names the old one goes red on the design fix
+# it is meant to protect, which is what happened on main on 2026-12-19.
 check("C10 the derivation reads the module's door through tile-hubs' one home",
-      calls(mods, "moduleDoor") and calls(tiles, "groupHubItem"))
+      calls(mods, "moduleDoor") and calls(tiles, "groupFrontDoorHref"))
 check("C11 a tile href is checked for SHAPE as well as permission (§CORE-33.2)",
       "export function isAddress" in tiles and calls(tiles, "isAddress"))
 
