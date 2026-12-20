@@ -1643,6 +1643,9 @@ FACTS: dict[str, dict] = {
             'app/modules/commcalc/kpi_assessment.py': ('_pi',),
             'app/modules/commcalc/management_incentive.py': ('_person_identity',),
             'app/modules/commcalc/payout_audience.py': ('_pi',),
+            # §COMMCALC-137 — a rep PICK names one person, however the till spells them. The
+            # grouping is delegated WHOLE to `people`: this module folds no name of its own.
+            'app/modules/commcalc/rep_name_universe.py': ('_pi',),
             'app/modules/commcalc/router.py': ('_person_identity', '_pi_identity'),
             'app/modules/commcalc/targets_engine.py': ('_person_identity',),
             'app/modules/storeops/payroll_approval.py': ('_pkey',),
@@ -2198,6 +2201,9 @@ FACTS: dict[str, dict] = {
             'app/modules/commcalc/carrier_owed_drilldown.py': ('_lineage',),
             'app/modules/commcalc/carrier_pay_drilldown.py': ('_lineage',),
             # §COMMCALC-131: which table is this org's live residual / commission feed.
+            # §COMMCALC-137 — which stored vocabularies NAME A REP; the tables come from the
+            # registry so there is no second answer to 'which table is the live sales feed'.
+            'app/modules/commcalc/rep_name_universe.py': ('_dlr',),
             'app/modules/commcalc/watchdog_router.py': ('_lineage',),
             'app/modules/commcalc/derived_builds.py': ('_lineage',),
             'app/modules/commcalc/device_financing_drilldown.py': ('_lineage',),
