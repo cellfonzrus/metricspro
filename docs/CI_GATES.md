@@ -35,7 +35,7 @@ neither and which holds 49 jobs. Workflow filenames are not a map. This is. (§C
 | `vision-health-guard.yml` | 1 | `pull_request`, `push`, `workflow_dispatch` |
 | `watchdog-guard.yml` | 1 | `pull_request`, `push`, `workflow_dispatch` |
 
-## Gated — 775 gates
+## Gated — 776 gates
 
 A gate whose workflow does not run on `pull_request` is **not** gating your PR, and
 the Runs on column is how you can tell.
@@ -580,6 +580,7 @@ the Runs on column is how you can tell.
 | `harness_pos_receipt_render.py` | `carrier-vocab-guard.yml` | POS receipts — one renderer, one declared format (DB-free, the real router) (`pos-receipt-render-proof`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_pos_receivable.py` | `carrier-vocab-guard.yml` | Closing filter contract (imports the closing router) (`closing-filter-contract-proof`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_pos_register_count.py` | `carrier-vocab-guard.yml` | POS receipts — one renderer, one declared format (DB-free, the real router) (`pos-receipt-render-proof`) | `pull_request`, `push`, `workflow_dispatch` |
+| `harness_pos_register_report.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_pos_report_feed.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_pos_sale_amendment.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_pos_sale_settlement.py` | `carrier-vocab-guard.yml` | Closing filter contract (imports the closing router) (`closing-filter-contract-proof`) | `pull_request`, `push`, `workflow_dispatch` |

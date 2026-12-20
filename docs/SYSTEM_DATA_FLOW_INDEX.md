@@ -100,6 +100,7 @@ Primary code homes:
 | POS-23 | **The register opens on a declared float and closes on a counted tender sheet** | "Open the POs for all sales rep in Cellfonz r us boost and create a cash register open and close process for all stores with tender count at the end of the day and cash declare at the beginning of the day" (owner, 2026-12-19). The opening declaration has existed since mig 725; the CLOSE took one number and compared it against the cash drawer alone, so the card batch, the checks and the external terminal were closed with nothing counted. And a confined sales rep — the person who actually rings the sale — could not open the till at all, on a tenant whose Roles screen already said they could. Which tenders does a close count, who may stand at the register, and what does an uncounted leg mean? |
 | POS-24 | **The register is the POS front door, and the modules sit across the top** | "the pos tile on the employee dashboard should show the options of using the register right away and all the other modules should be shown on top spread from left t right so the employees dont have to go out of the reqguter to use the customer screen or product scrteen" (owner, 2026-12-19). Every POS page is `tileOnly`, so none of them is in the sidebar and the only route between two POS screens was out to the group's hub dashboard and back in — and the tile itself opened that dashboard, so reaching the till took two presses and a read. Which page is a NAV group's front door, who decides what goes in a working page's module bar, and why is the answer never a list written in the component? |
 | POS-25 | **A serial is a fact about WHICH UNIT, and nobody asked it** | "when an item is set up with the option of a serial , then it should give the option of scanning the imei number while making a sale , during the set up the compnay will be asked if the imei numbers are tracked or not … everytime a sale is made and the item is not in the inventory then the sales rep willhave to first receive then sell … the admin should be able to make a specific item to not be tracked even if the company says serial tracking … in case the sales rep just makes that receipt where the imei is in the system but the code of that item is used it should be flagged the sales rep told not to make that sale an offered the product which was related to that imei" (owner, 2026-12-19). `pos.apply_sale_item_inventory` marked sold ANY unit answering to a line's serial without asking whether the line named that serial's product, and read a serial it could not find as proof the unit was untracked. Which unit does a scan name, who declares that units are tracked at all, and how do three askers of that question come to have one author? |
+| POS-26 | **The tender split had three sources and every one was an upload** | "the end of the day closing at this time is not important for boost or ttoal as this is the secondary system but for any other tenant who is unning as the promary pos the closing report should be reconsiled with the pos sales and a proper x report and a z report be generated with tender couns etc as a regular pos system does" (owner, 2026-12-19). `closing_tender_basis` declared three values — the X-report, the invoice tenders, or one else the other — and every one of them is a file somebody uploads, with `x_report` as the house default. So a tenant running this platform as its primary till had nothing to declare and its closing answered `no_pos_data` for ever. Where does a store-day's tender split come from, what does an X report and a Z report say, and which gate does a tender nobody classed belong to? |
 | 33 | **POS product filters** | "On the register's product picker and the product catalog, how do I narrow the products by department, category, system category, manufacturer, serial / standard and what is in stock here — and does it reach past the 500-row list?" |
 | 34 | **Vendor product pricing (UPS Store tenant, phase 1 kit)** | "Which of our supply vendors is cheaper for this item, is it in stock, and what would one order cost at each? How do the vendor logins, the catalog read and the cross-vendor match work, and where will it live in the app?" |
 | 35 | **Tenant vertical (business type) + the Store Operations dashboard** | "What kind of business is this tenant, where is that declared, and why does a franchise store not see commission, activations or distributor pages? Where is the Store Operations dashboard and what does each tile read?" |
@@ -28473,6 +28474,7 @@ status word rather than a blank that reads as nil.
 | POS-23 | pos |
 | POS-24 | pos |
 | POS-25 | pos |
+| POS-26 | pos |
 | PAYABLES-01 | payables |
 | CORE-25 | core |
 | CORE-26 | core |
@@ -37781,6 +37783,134 @@ Duplicate check: `pos.inventory_serial`, its duplicate-IMEI landing guard, the m
 the adjust paths (§11b) are REUSED, not re-derived — this section adds no second record of a unit.
 The suspended cart (§POS-01.3) is REUSED. The register's existing quick-scan box is EXTENDED rather
 than joined by a second box. `pos_config_effective` is the one config home and is dereferenced.
+
+## §POS-26. THE TENDER SPLIT HAD THREE SOURCES AND EVERY ONE WAS AN UPLOAD (owner ask 2026-12-19)
+
+Owner, verbatim: *"the end of the day closing at this time is not important for boost or ttoal as
+this is the secondary system but for any other tenant who is unning as the promary pos the closing
+report should be reconsiled with the pos sales and a proper x report and a z report be generated
+with tender couns etc as a regular pos system does"*.
+
+### §POS-26.1 The class
+
+`storeops.tenants.closing_tender_basis` (§30.13) is THE declaration of where a store-day's tender
+split comes from, and `closing.router.TENDER_BASES` listed three values:
+
+| basis | what it reads |
+| --- | --- |
+| `x_report` | `commcalc.pos_tender_summary` — an X-report **imported from another POS** |
+| `invoice` | `commcalc.raw_sales_invoice_tender` — the tender columns of an **uploaded** export |
+| `x_report_else_invoice` | the first where it exists, else the second |
+
+**Every one of them is a file somebody uploads**, and `TENDER_BASIS_DEFAULT` is `x_report`. So a
+tenant running THIS platform as its primary till had no value to declare: its closing reconciled
+against an X-report that would never arrive, and `money_recon` answered `no_pos_data` for ever.
+
+The fix is a FOURTH BASIS, not a second report. Every closing recon — Cash Collected, the money
+recon, the deposit recon, the pickups — already reads through ONE resolver, `_tender_split_by_store`,
+so naming the register as a source reconciles the closing against POS sales with **no new comparison
+anywhere**. That is the whole reason it is a basis.
+
+### §POS-26.2 Measured before building, and reported rather than assumed
+
+Live, 2026-12-19:
+
+- **No tenant runs this as its primary POS today.** Vzone's 4,942 `pos.sales` are
+  `source = 'receipt_import'` — receipts scanned out of another POS — and only **4** sales in the
+  whole platform were ever rung on this register (2 house, 2 Vzone).
+- **One tenant declares a basis at all**: Vzone (`f4f1c16e-…`) = `invoice`. The other three are NULL
+  and read the house default.
+- `commcalc.pos_tender_summary` holds **14,849** X-report rows for the house org and **13,572** for
+  LuxeLink, and **none** for Vzone or NY Logistics.
+- `commcalc.daily_closing`: house 3,651 rows, LuxeLink 2,148, NY Logistics 36, **Vzone 0**.
+
+So this section is for the tenant that will declare it, and its proof is each tenant's declarations
+and the tests — never a production day.
+
+### §POS-26.3 ★ A second measured defect: the register offers a tender the house cannot place ★
+
+`closing.router.tender_class("Check")` returns **None**. The canonical ladder has ten classes —
+cash, credit, ext_cc, gift, store_acct, zelle, acima, debit, coupon, vendor_rebate — and `check` is
+not one, while the register has offered a **Check** button since §POS-15 (and a check has been taken:
+one of the four real sales paid by one).
+
+`TENDER_RECON_CLASS.get(cls) or "other"` would have booked a customer's check into `other` on the
+authority of nobody. `register_legs` therefore reports such money as **`unclassed`, with its key**,
+and the report surface gives it a column of its own rather than adding it to a gate. Which gate a
+check belongs to is the owner's ruling to make — it cannot be made here, because putting `check` on
+the closing axis adds a tender row to the closing sheet of every tenant that has not declared its own
+list. **Put to the owner on a decision card 2026-12-19; the figure stays visible until it is
+answered**, which is the honest behaviour either way.
+
+### §POS-26.4 The X report and the Z report
+
+`pos/register_report.py` — PURE, DB-free, HTTP-free. It is handed the org's offered tenders, the
+day's payments, the day's sales and (for a Z) the counts.
+
+| | |
+| --- | --- |
+| **X** | what the drawer should hold RIGHT NOW. Counts nothing, keeps nothing, closes nothing — a manager may take one at any hour. |
+| **Z** | the same sheet, counted, and final. A READ: `POST /register/close` is still the only thing that closes a register, so taking a Z twice cannot close a drawer twice. |
+
+The tender rows are **not re-derived**: `register_count.sheet` (§POS-23) already answers "what must
+this till count, and what should each leg be" off the org's own `tender_vocabulary.offered`, and this
+module dereferences it, tolerance included. `offered` is positional with no default on both entry
+points, so a caller that has not asked the org cannot call them.
+
+★ **NOT COUNTED IS NOT ZERO**, three times over: a Z on a close from before migration 1172 fills only
+the drawer leg the old close really counted and leaves the rest `None`; the report surface carries
+`variance_total: null` for a session nothing was counted on; and the screen renders a dash, with the
+export column returning null so nobody can total it.
+
+### §POS-26.5 Where the trigger of this section is — one fold, three readers
+
+`register_legs` is the only place that folds a register tender to the cash / card / other gate, and
+it DEREFERENCES this platform's `TENDER_RECON_CLASS`. `pos/register_day.tenders_by_store` calls it;
+`closing.router._pos_register_tenders_by_store` is a DELEGATE of that (the shape §POS-21 used when
+`_span_filter` became a delegate of `pos/store_bound`), because these are `pos` tables read through
+the POS config home while `closing.router` owns the `commcalc` ones and `pos.tender_vocabulary`
+already reaches BACK into it for the house ladder.
+
+★ **THIS GRAIN IS NOT §POS-23'S.** The close sheet answers a DRAWER / SHIFT; `tenders_by_store`
+answers a STORE-DAY, which is what a closing declaration is measured against — the same distinction
+§29.15 records, now with the register as a source rather than a form. Both fold through the same
+function, so they cannot disagree about which gate a tender belongs to.
+
+### §POS-26.6 What was NOT built
+
+The first draft of `register_report` carried a `closing_recon(declared, register)`. **The duplicate
+check killed it**: `_closing_summary_for_date` already compares a store-day's declared cash and
+credit against whatever the resolver returns (`money_recon`, with its own tolerance, shortage /
+overage flags and honest-pending shape), and every closing page reads it. A second leg-by-leg
+comparison would have drifted the first time the tolerance moved. A unit test asserts its ABSENCE.
+
+### §POS-26.7 ★ NO LOCKOUT ★
+
+The `pos` basis has **no upload kind** — there is no file to send, which is the point — so every
+reader of `TENDER_BASIS_UPLOAD_KIND` uses `.get()`. A register leg that cannot be read answers `{}`,
+the same honest gap the X-report leg gives when no file has been imported, and the closing then shows
+pending rather than claiming the till rang nothing. A `pos`-basis store-day with no sale gets its own
+sentence, so a reader is not sent hunting for a mailbox rule that has nothing to do with them. **The
+house default does not move**: a tenant that has declared nothing reads exactly what it read
+yesterday.
+
+### §POS-26.8 Registered
+
+| What | Where |
+| --- | --- |
+| The one shape | `backend/app/modules/pos/register_report.py` — `x_report`, `z_report`, `sales_summary`, `register_legs`; pure, DB-free |
+| The store-day leg | `backend/app/modules/pos/register_day.py` — `day_rows`, `tenders_by_store` (`offered_for` REQUIRED) |
+| The fourth basis | `closing.router.TENDER_BASES` += `pos`; `_tender_split_by_store`'s `pos` branch; `_pos_register_tenders_by_store` (a delegate) |
+| Migration | **1176** `closing_tender_basis_pos.sql` — widens the column's CHECK by one value (**surfaced for owner approval, NOT applied**). No column, table, index or row |
+| Endpoints | `GET /api/v1/pos/register/x-report` · `GET /api/v1/pos/register/z-report` · `GET /api/v1/pos/register/day-reports` (the report surface) — all three READS |
+| Report | **Register X & Z Reports** — `frontend/src/app/(platform)/pos/register-reports/page.tsx`, through the shared `<ReportShell>` (standard store / market / date filters, Send bar, Excel / PDF / print). NAV row `/pos/register-reports`, `tileOnly` |
+| Lock | `backend/harness_pos_register_report.py` — **53 checks** (§A the fourth basis incl. an EXACT SET of declared bases, never a count; §B one resolver; §C one author for the fold; §D §POS-23's sheet dereferenced; §E a read is a read; §F not counted is not zero; §G reported not decided; §H 7 negative controls), proven red on three planted defects |
+| Tests | `backend/tests/unit/test_pos_register_report.py` — 14 · `backend/tests/integration/test_pos_x_and_z_report_endpoint.py` — 48, over three tenants with different declarations |
+
+Duplicate check: `register_count.sheet` REUSED (no second tender row), `_tender_split_by_store` and
+`money_recon` REUSED (no second recon), `tender_vocabulary.offered` and `TENDER_RECON_CLASS`
+DEREFERENCED (no second vocabulary), `<ReportShell>` REUSED (no second export or Send bar),
+`_register_sales` factored so the close sheet and the reports read one day.
 
 ## §COMMCALC-20. A HANDSET THAT BOOKS A REBATE BOOKS A COST (owner report 2026-10-19)
 

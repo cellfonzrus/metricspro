@@ -2927,14 +2927,25 @@ def _register_session_row(client, org_id: str, session_id: str, authorization: s
     return rows[0]
 
 
+def _register_sales(client, org_id: str, session: dict) -> list:
+    """THE sales this session rang — voided dropped, because a void took no money.
+
+    One read, so "which sales belong to this drawer" has one answer: the payments the close sheet
+    expects (`_register_payments`) and the figures the X / Z reports print (§POS-26) are derived from
+    the SAME rows. Two reads of this question would be two days.
+    """
+    return (client.schema("pos").table("sales")
+            .select("id,status,receipt_type,subtotal,discount_total,tax_total,total")
+            .eq("org_id", org_id).eq("store_code", session["store_code"])
+            .gte("created_at", session["opened_at"]).neq("status", "voided")
+            .limit(2000).execute().data) or []
+
+
 def _register_payments(client, org_id: str, session: dict) -> list:
     """Every payment rung at this session's store since it opened, voided sales dropped — the rows
     `register_count` turns into expected figures. ONE home for the read, so the drawer check and the
     close sheet cannot drift apart (they were two derivations of the same question before §POS-23)."""
-    sales = (client.schema("pos").table("sales").select("id,status")
-             .eq("org_id", org_id).eq("store_code", session["store_code"])
-             .gte("created_at", session["opened_at"]).neq("status", "voided")
-             .limit(2000).execute().data) or []
+    sales = _register_sales(client, org_id, session)
     ids = [x["id"] for x in sales]
     if not ids:
         return []
@@ -2999,6 +3010,120 @@ def register_close_sheet(session_id: str, authorization: str = Header(default=""
                           _register_payments(client, org_id, s))
     return {"session": s, "drawer_keys": _rcount.drawer_keys(offered),
             "tender_count_ready": "closing_tenders" in s, **sheet}
+
+
+@router.get("/register/x-report")
+def register_x_report(session_id: str, authorization: str = Header(default=""), org_id: str = ORG_ID):
+    """THE X REPORT (§POS-26): what this drawer should hold RIGHT NOW, read mid-shift.
+
+    Owner 2026-12-19: *"a proper x report and a z report be generated with tender couns etc as a
+    regular pos system does"*. It counts nothing, keeps nothing and closes nothing — a manager may
+    take one at any hour and the day is untouched. Every expected figure is computed here; the
+    browser asserts none of them.
+
+    The store BOUND is asked of the session's own record (§POS-21), as every register read is.
+    """
+    client = sb()
+    s = _register_session_row(client, org_id, session_id, authorization)
+    offered = _register_offered(client, org_id, s.get("store_code") or "")
+    return {"session": s,
+            **_rreport.x_report(offered,
+                                opening_float=s.get("opening_float") or 0,
+                                payments=_register_payments(client, org_id, s),
+                                sales=_register_sales(client, org_id, s))}
+
+
+@router.get("/register/z-report")
+def register_z_report(session_id: str, authorization: str = Header(default=""), org_id: str = ORG_ID):
+    """THE Z REPORT (§POS-26): the same sheet, counted, and final — the record of a close.
+
+    It is a READ. `POST /register/close` is what closes a register; this prints what that close said,
+    so taking a Z twice cannot close a drawer twice. The counts come from the session's own
+    `closing_tenders` where migration 1172 has been applied, and from the drawer figure the register
+    has always stored where it has not — so a Z on an older close shows the cash leg counted and the
+    rest honestly uncounted, never zero.
+    """
+    client = sb()
+    s = _register_session_row(client, org_id, session_id, authorization)
+    offered = _register_offered(client, org_id, s.get("store_code") or "")
+    counts = s.get("closing_tenders")
+    if not isinstance(counts, dict) or not counts:
+        # ★ NOT COUNTED IS NOT ZERO (§POS-23). Only the leg the old close really counted is filled.
+        drawer = _rcount.drawer_keys(offered)
+        counts = {drawer[0]: s.get("counted")} if drawer and s.get("counted") is not None else {}
+    z = _rreport.z_report(offered,
+                          opening_float=s.get("opening_float") or 0,
+                          payments=_register_payments(client, org_id, s),
+                          sales=_register_sales(client, org_id, s),
+                          counts=counts)
+    return {"session": s, "closed": bool(s.get("closed_at")),
+            "tenders_recorded": isinstance(s.get("closing_tenders"), dict) and bool(s.get("closing_tenders")),
+            **z}
+
+
+@router.get("/register/day-reports")
+def register_day_reports(date_from: str = "", date_to: str = "", store_code: str = "",
+                         authorization: str = Header(default=""), org_id: str = ORG_ID):
+    """THE REGISTER REPORT (§POS-26): one row per register session, with its Z figures.
+
+    This is the surface the house report rule asks for — the standard store / market / date filters
+    and the Send bar ride the shared `<ReportShell>` over these rows. Each row is the SAME answer
+    `GET /register/z-report` gives for that session, built from the same one homes, so a reader
+    cannot find one figure on the list and a different one on the document.
+
+    Bounded by the caller's own store span (§POS-21), filtered the way every other POS collection is.
+    Capped at 400 sessions: this is a day or a week at a chain, not an archive.
+    """
+    client = sb()
+    q = (client.schema("pos").table("register_sessions").select("*").eq("org_id", org_id)
+         .order("opened_at", desc=True))
+    if date_from:
+        q = q.gte("opened_at", _date_bound(date_from, end=False))
+    if date_to:
+        q = q.lte("opened_at", _date_bound(date_to, end=True))
+    if store_code:
+        q = q.eq("store_code", store_code)
+    try:
+        sessions = q.limit(400).execute().data or []
+    except Exception:
+        sessions = []
+    # The collection form of the same bound every register read asks (§POS-21). A session always
+    # names a store — `pos.open_register` requires one — so a store-less row has no business here and
+    # `allow_null` stays FALSE, as it does for the sales and activation lists.
+    sessions = _span_filter(sessions, _caller_store_keyset(authorization, org_id))
+    out = []
+    for sess in sessions:
+        offered = _register_offered(client, org_id, sess.get("store_code") or "")
+        counts = sess.get("closing_tenders")
+        if not isinstance(counts, dict) or not counts:
+            drawer = _rcount.drawer_keys(offered)
+            counts = ({drawer[0]: sess.get("counted")}
+                      if drawer and sess.get("counted") is not None else {})
+        z = _rreport.z_report(offered, opening_float=sess.get("opening_float") or 0,
+                              payments=_register_payments(client, org_id, sess),
+                              sales=_register_sales(client, org_id, sess),
+                              counts=counts)
+        out.append({
+            "session_id": sess.get("id"), "store_code": sess.get("store_code"),
+            "register_number": sess.get("register_number"),
+            "opened_at": sess.get("opened_at"), "closed_at": sess.get("closed_at"),
+            "status": sess.get("status"), "opened_by": sess.get("opened_by"),
+            "opening_float": z["opening_float"], "drawer_expected": z["drawer_expected"],
+            "expected_total": z["tenders"]["expected_total"],
+            "counted_total": z["tenders"]["counted_total"],
+            # ★ NOT COUNTED IS NOT ZERO: a session nothing was counted on carries None, so the report
+            #   shows a blank where a reader would otherwise total a zero.
+            "variance_total": z["variance_total"] if z["tenders"]["counted_total"] or counts else None,
+            "over_short": z["over_short"], "counted_all": z["tenders"]["counted_all"],
+            "tenders_recorded": isinstance(sess.get("closing_tenders"), dict)
+            and bool(sess.get("closing_tenders")),
+            "sales": z["sales"]["sales"], "gross": z["sales"]["gross"], "tax": z["sales"]["tax"],
+            "net": z["sales"]["net"], "discounts": z["sales"]["discounts"],
+            "cash": z["legs"]["cash"], "card": z["legs"]["card"], "other": z["legs"]["other"],
+            "unclassed": z["legs"]["unclassed"], "unclassed_keys": z["legs"]["unclassed_keys"],
+            "sentence": z["sentence"],
+        })
+    return {"sessions": out, "count": len(out)}
 
 
 @router.post("/register/close")
@@ -3358,7 +3483,8 @@ from app.modules.pos import sale_receipt as _sr
 from app.modules.pos import pos_config_effective as _poscfg
 from app.modules.pos import serial_sale as _ss
 from app.modules.pos import tender_vocabulary as _tender
-from app.modules.pos import register_count as _rcount   # THE day-end count, one row per tender the ORG offers (§POS-23)
+from app.modules.pos import register_count as _rcount
+from app.modules.pos import register_report as _rreport   # THE day-end count, one row per tender the ORG offers (§POS-23)
 from app.modules.pos import device_condition as _devcond        # 2026-10-31 — THE device condition vocabulary (§POS-20; pure)
 from app.modules.pos import inventory_integrity as _inv         # THE unit-status vocabulary, dereferenced not restated
 from app.modules.pos import wholesale_w9 as _w9

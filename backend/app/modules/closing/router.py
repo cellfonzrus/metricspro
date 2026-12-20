@@ -1784,7 +1784,15 @@ def _closing_summary_for_date(client, org_id, date, market_set, store_set, rep_s
                 "tender_source": tender_src, "tenders_available": tenders_ok, "dept_available": dept_ok,
             }
             if not tenders_ok:
-                if x_report_ever:
+                if (org_ctx.get("tender_basis") or {}).get("basis") == "pos":
+                    # §POS-26 — this company reads its OWN till, so there is no file to chase and the
+                    # X-report sentences below would send a reader looking for a mailbox rule that has
+                    # nothing to do with it. The honest answer is that the register rang nothing here.
+                    money_recon["note"] = ("This company reconciles against its own register, and no sale "
+                                           "was rung at this store on this day — so there is nothing to "
+                                           "compare the declared cash & credit against. Shown as pending, "
+                                           "not flagged.")
+                elif x_report_ever:
                     money_recon["note"] = ("No POS X-report tender data for THIS DAY (and the sales feed has "
                                            "no Tender Type), so cash & credit can't be reconciled yet — this "
                                            "tenant has had X-reports before, so check today's file specifically. "
@@ -10801,12 +10809,21 @@ def keyed_manually(raw: str) -> bool:
 #    the X-report when one exists for the store-day, else the invoice-derived totals. ONE resolver
 #    (_tender_split_by_store → _xreport_tenders_by_store keeps its name and shape for every consumer);
 #    the intake's tender step SETS it; every closing page SAYS which basis it read. POS / carrier neutral.
-TENDER_BASES = ("x_report", "invoice", "x_report_else_invoice")
+# ★ §POS-26: THE FOURTH BASIS. The first three are every one of them A FILE SOMEBODY UPLOADS, and the
+#   house default is `x_report` — so a tenant running THIS platform as its primary till read an
+#   X-report nobody would ever upload and its closing answered `no_pos_data` for ever. `pos` names the
+#   register itself. Owner 2026-12-19: *"for any other tenant who is unning as the promary pos the
+#   closing report should be reconsiled with the pos sales"*. The DEFAULT does not move: a tenant that
+#   has declared nothing reads exactly what it read yesterday.
+TENDER_BASES = ("x_report", "invoice", "x_report_else_invoice", "pos")
 TENDER_BASIS_DEFAULT = "x_report"
 TENDER_BASIS_LABEL = {"x_report": "the register's daily X-report",
                       "invoice": "the tender columns of the sales-by-invoice export",
-                      "x_report_else_invoice": "the X-report when one exists for the store-day, else the invoice tenders"}
+                      "x_report_else_invoice": "the X-report when one exists for the store-day, else the invoice tenders",
+                      "pos": "this platform's own register (no upload — the till is the source)"}
 # the report-kind registry key whose upload feeds each basis (ScreenLink → Onboarding — Commission Intake)
+# `pos` has NO upload kind by design: there is no file to send, which is the whole point of it. Readers
+# use `.get()` so an upload-less basis names no screen rather than inventing one.
 TENDER_BASIS_UPLOAD_KIND = {"x_report": "x_report", "invoice": "sales_by_invoice", "x_report_else_invoice": "x_report"}
 
 
@@ -10839,8 +10856,11 @@ def tender_basis_info(client, org_id, tb=None):
     """The line every closing page states: which basis it reads, in words, and where that upload lives.
     `tb` = an already-resolved {basis, source} (no second read)."""
     tb = tb or tender_basis(client, org_id)
-    return {**tb, "label": TENDER_BASIS_LABEL[tb["basis"]], "upload_kind": TENDER_BASIS_UPLOAD_KIND[tb["basis"]],
-            "screen": "onboarding_intake", "bases": [{"key": k, "label": TENDER_BASIS_LABEL[k]} for k in TENDER_BASES]}
+    kind = TENDER_BASIS_UPLOAD_KIND.get(tb["basis"])
+    return {**tb, "label": TENDER_BASIS_LABEL[tb["basis"]], "upload_kind": kind,
+            # A basis with no upload names no screen to send a file to — `pos` reads the till.
+            "screen": "onboarding_intake" if kind else "pos_register",
+            "bases": [{"key": k, "label": TENDER_BASIS_LABEL[k]} for k in TENDER_BASES]}
 
 
 def put_tender_basis(client, org_id, value):
@@ -10854,6 +10874,12 @@ def put_tender_basis(client, org_id, value):
         if not (res.data or []):
             return {"error": "this company's settings record is missing — the basis could not be saved (set the company up first)"}
     except Exception as e:
+        # 23514 on `pos` means mig 1176 has not been applied: the column's CHECK still lists only the
+        # three upload bases. Say that, rather than the generic sentence — the remedy is one migration
+        # and the caller cannot guess it from a constraint name.
+        if v == "pos" and "23514" in str(e):
+            return {"error": "this company cannot be set to read its own register yet — migration 1176 "
+                             "widens the allowed bases and has not been applied."}
         return {"error": f"the basis could not be saved (storeops.tenants.closing_tender_basis — mig 1012): {str(e)[:160]}"}
     back = tender_basis(client, org_id)
     if back["basis"] != v:
@@ -11448,6 +11474,10 @@ def _tender_split_by_store(client, org_id: str, date: str, basis: str = None) ->
     b = (basis or "").strip().lower() or tender_basis(client, org_id)["basis"]
     if b not in TENDER_BASES:
         b = TENDER_BASIS_DEFAULT
+    # §POS-26 — the `pos` basis reads the till and no file at all, so neither upload leg is fetched.
+    if b == "pos":
+        pos = _pos_register_tenders_by_store(client, org_id, date)
+        return {"totals": pos, "basis": b, "basis_by_store": {c: "pos" for c in pos}}
     xr = _xreport_rows_by_store(client, org_id, date) if b in ("x_report", "x_report_else_invoice") else {}
     inv = _invoice_tenders_by_store(client, org_id, date) if b in ("invoice", "x_report_else_invoice") else {}
     totals, by = {}, {}
@@ -11461,6 +11491,35 @@ def _tender_split_by_store(client, org_id: str, date: str, basis: str = None) ->
             if code not in totals:
                 totals[code], by[code] = agg, "invoice"
     return {"totals": totals, "basis": b, "basis_by_store": by}
+
+
+def _pos_register_tenders_by_store(client, org_id: str, date: str) -> dict:
+    """THE REGISTER LEG (§POS-26): cash / card / other per store_code from THIS platform's own till —
+    `pos.sales` × `pos.sale_payments` for `date`, voided sales dropped.
+
+    A DELEGATE of `pos/register_day.tenders_by_store`, not a second derivation: those are POS tables,
+    read through the POS config home and the POS tender vocabulary, and the fold to the cash / card /
+    other gate is `pos/register_report.register_legs`, which dereferences this module's own
+    `TENDER_RECON_CLASS`. So all three legs agree about which gate a tender belongs to by construction
+    rather than by review.
+
+    Returns {} when the till rang nothing that day — the same shape, and the same honest gap, the
+    X-report leg answers with when no file has been imported. The imports are function-scoped for the
+    reason `pos.tender_vocabulary._house_tender_class` already documents: this module is large, and
+    `pos` reaches BACK into it for the house tender ladder.
+    """
+    from app.modules.pos import register_day as _rday
+    from app.modules.pos.router import _register_offered
+
+    def offered_for(store_code):
+        # The org's OWN vocabulary, per store, asked once per store that rang something.
+        return _register_offered(client, org_id, store_code or "")
+
+    try:
+        return _rday.tenders_by_store(client, org_id, date, offered_for)
+    except Exception as exc:
+        print(f"WARN [closing] pos register tenders {date}: {exc}", flush=True)
+        return {}
 
 
 def _invoice_tenders_by_store(client, org_id: str, date: str) -> dict:

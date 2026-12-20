@@ -2289,7 +2289,16 @@ _all_routes = _flatten_routes(real_app.routes)
 # function. VERIFIED the house way, by importing `app.main` through
 # `app/core/path_redact.route_templates` in a WORKTREE OF origin/main and in this tree and
 # differencing the two sets: ADDED exactly those two templates, REMOVED nothing — never from 1922 + 2.
-_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1924"))
+# 1927 on this tree: §POS-26 adds THREE routes — `GET /pos/register/x-report`,
+# `GET /pos/register/z-report` and `GET /pos/register/day-reports` (the report surface), owner ask
+# 2026-12-19. ALL THREE ARE READS: they write nothing, close no register and burn no transaction
+# number (the lock asserts the absence of insert/update/upsert/delete/rpc in each), every figure is
+# computed server-side, and all three are org-scoped with the §POS-21 store bound asked of the
+# session's own record (the collection through `_span_filter`). VERIFIED the house way, by importing
+# `app.main` through `app/core/path_redact.route_templates` in a WORKTREE OF origin/main and in this
+# tree and differencing the two sets: ADDED exactly those three templates, REMOVED nothing — never
+# from 1924 + 3.
+_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1927"))
 print(f"   (app.main leaf route count = {len(_all_routes)}, top-level entries = "
       f"{len(real_app.routes)}, expecting {_expect_routes})")
 check(f"I0. app.main imports and exposes {_expect_routes} routes — this package adds none",

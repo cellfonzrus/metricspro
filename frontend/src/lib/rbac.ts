@@ -524,6 +524,7 @@ export const NAV: NavGroup[] = [
     { href: '/pos/vendors', label: 'Vendors', icon: '🏭', module: 'pos', scopes: ['all', 'market'], tileOnly: true },
     { href: '/pos/reports', label: 'POS Reports', icon: '📈', module: 'pos', scopes: ['all', 'market'], tileOnly: true },
     { href: '/pos/tender-mismatch', label: 'Cash / Credit Mismatch Log', icon: '💵', module: 'pos', scopes: ['all', 'market'], tileOnly: true },
+    { href: '/pos/register-reports', label: 'Register X & Z Reports', icon: '🧾', module: 'pos', scopes: ['all', 'market', 'store'], tileOnly: true },
     { href: '/pos/open-balances', label: 'Open Balances — Terms', icon: '⏳', module: 'pos', scopes: ['all', 'market', 'store'], tileOnly: true },
     { href: '/pos/w9-status', label: 'W-9 Status — Wholesale', icon: '📄', module: 'pos', scopes: ['all', 'market'], tileOnly: true },
     { href: '/pos/import', label: 'Import', icon: '📥', module: 'pos', scopes: ['all'], tileOnly: true },
