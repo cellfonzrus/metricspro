@@ -2247,6 +2247,11 @@ FACTS: dict[str, dict] = {
             'app/modules/commcalc/targets_drilldown.py': ('_lineage',),
             'app/modules/payables/expected_receipts.py': ('_lineage',),
             'app/modules/payables/owed_read.py': ('_lineage',),
+            # §PAYABLES-04: the projector asks the registry which column states a line's monthly
+            # price AND on what basis (`MRC_COLUMN_BY_TABLE`). It states neither itself — a rate
+            # declared against the list price and applied to a netted column is wrong by exactly the
+            # carrier's own cut, in silence. Hand-added, not blessed.
+            'app/modules/payables/projected_receipts.py': ('_lineage',),
             'app/modules/payables/router.py': ('_lineage',),
             'app/modules/pos/inventory_integrity_router.py': ('_dlr',),
             'app/modules/storeops/payroll_hours_drilldown.py': ('_lineage',),
@@ -2996,6 +3001,16 @@ FACTS: dict[str, dict] = {
             'app/modules/commcalc/router.py': ('_feed_read',),
             'app/modules/commcalc/trade_in_return_board.py': ('fr',),
             'app/modules/payables/engine.py': ('_feed_read',),
+            # §PAYABLES-04 (2026-12-19). These three joined together, and the reason is the finding:
+            # the inbound receipt read paged `.order(payment_date).range(...)`, and a payment date is
+            # NOT unique, so the house org's December total came back as $291,655.15, $312,712.39 and
+            # $341,146.07 on three successive reads of a table nothing was writing to. The owed
+            # fallback paged with no order at all. The activation read in the same change was then
+            # written by hand with the same bug inside an hour — which is the argument for this edge
+            # rather than for care. Hand-added, not blessed.
+            'app/modules/payables/expected_receipts.py': ('_feed_read',),
+            'app/modules/payables/owed_read.py': ('_feed_read',),
+            'app/modules/payables/router.py': ('_feed_read',),
             'app/modules/payables/unsold_inventory.py': ('_feed_read',),
             'app/modules/payables/vendor_invoice.py': ('_feed_read',),
             'app/modules/recovery/engine.py': ('_feed_read',),

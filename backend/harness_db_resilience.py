@@ -2289,6 +2289,21 @@ _all_routes = _flatten_routes(real_app.routes)
 # function. VERIFIED the house way, by importing `app.main` through
 # `app/core/path_redact.route_templates` in a WORKTREE OF origin/main and in this tree and
 # differencing the two sets: ADDED exactly those two templates, REMOVED nothing — never from 1922 + 2.
+# 1923 on this tree: §PAYABLES-04 adds ONE route, `GET /payables/projected-receipts` — the expected
+# commission dated from the activation date, every rung priced from the tenant's own declared ladder
+# in `commcalc.carrier_expected_comp` (owner ask 2026-12-19). It is a READ: it writes nothing, it
+# moves no money, and with nothing declared it returns a sentence and a null total rather than a zero.
+# It sits behind the SAME router-level `require_finance_dependency()` as every other `/payables/*`
+# read (§CORE-89), and is org-scoped on the caller's own record. VERIFIED the house way, by importing
+# `app.main` through `app/core/path_redact.route_templates` in a WORKTREE OF origin/main and in this
+# tree and differencing the two sets: ADDED exactly `/api/v1/payables/projected-receipts`, REMOVED
+# nothing — never from 1922 + 1.
+# 1925 on this tree: §POS-26's two reads AND §PAYABLES-04's one read are both in it, because this
+# branch merged the main that carried #982. VERIFIED BY HAND, not by adding the two notes above
+# together: `app.main` was imported in a WORKTREE OF origin/main and in this tree and the two LEAF
+# ROUTE SETS differenced (not their counts, which a +3/-1 would satisfy just as well as a +2/-0).
+# ADDED exactly `GET /pos/inventory/by-serial` and `POST /pos/sales/serial-check`; REMOVED NOTHING.
+# A naive walk of `app.routes` answers 5 — go through the flattener above or `path_redact`.
 # 1927 on this tree: §POS-27 adds THREE routes — `GET /pos/register/x-report`,
 # `GET /pos/register/z-report` and `GET /pos/register/day-reports` (the report surface), owner ask
 # 2026-12-19. ALL THREE ARE READS: they write nothing, close no register and burn no transaction
@@ -2298,7 +2313,15 @@ _all_routes = _flatten_routes(real_app.routes)
 # `app.main` through `app/core/path_redact.route_templates` in a WORKTREE OF origin/main and in this
 # tree and differencing the two sets: ADDED exactly those three templates, REMOVED nothing — never
 # from 1924 + 3.
-_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1927"))
+# 1928 on this tree: all three notes above are in it — §POS-26's two reads, §POS-27's three
+# report reads and §PAYABLES-04's one — because this branch merged the main that carried #982 and
+# the branch below it. VERIFIED BY HAND, never by adding the notes together: `app.main` was imported
+# in a WORKTREE OF origin/main and in this tree and the two LEAF ROUTE SETS differenced, not their
+# counts (a +6/-1 would satisfy a count check exactly as well as a +5/-0). ADDED exactly
+# `GET /pos/inventory/by-serial`, `POST /pos/sales/serial-check`, `GET /pos/register/x-report`,
+# `GET /pos/register/z-report` and `GET /pos/register/day-reports`; REMOVED NOTHING. A naive walk of
+# `app.routes` answers 5 — go through the flattener above or `path_redact.route_templates`.
+_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1928"))
 print(f"   (app.main leaf route count = {len(_all_routes)}, top-level entries = "
       f"{len(real_app.routes)}, expecting {_expect_routes})")
 check(f"I0. app.main imports and exposes {_expect_routes} routes — this package adds none",
