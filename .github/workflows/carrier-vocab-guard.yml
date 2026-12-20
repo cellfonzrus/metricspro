@@ -1198,6 +1198,8 @@ on:
       - "frontend/src/app/(platform)/pos/layout.tsx"
       - "backend/harness_pos_serial_sale.py"
       - "backend/harness_pos_register_report.py"
+      - "backend/harness_pos_next_step.py"
+      - "frontend/src/lib/pos-next-step.ts"
       - "backend/app/modules/pos/register_report.py"
       - "backend/app/modules/pos/register_day.py"
       - "backend/app/modules/pos/register_count.py"
@@ -2468,6 +2470,9 @@ jobs:
       - name: Run the register X/Z and tender-basis lock (a store-day's tender split may name the till itself, the one resolver gains a leg rather than a second path, which gate a tender belongs to has one author, and a tender the house cannot place is reported rather than folded - index POS-27)
         working-directory: backend
         run: python3 harness_pos_register_report.py | tail -60 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run the register next-step lock (a line that joins the cart brings the rep to the cart, decided once rather than at each of the four doors; whether a sale needs a customer is the org's own declaration and the prompt and the checkout refusal are ONE read of it - index POS-28)
+        working-directory: backend
+        run: python3 harness_pos_next_step.py | tail -50 | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Run the tenant-type surface lock (ONE answer to which modules and submodules a kind of tenant gets — the fold of the module grain and the page grain has one home, both super-admin surfaces and the tenant's setup step dereference it, a page tick writes an EXACT entry — index §CORE-65)
         working-directory: backend
         run: python3 harness_tenant_type_surface.py | tail -30 | tee -a "$GITHUB_STEP_SUMMARY"
