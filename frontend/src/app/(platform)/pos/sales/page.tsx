@@ -39,6 +39,14 @@ import {
   AUTOSAVE_MS, clearHeldSale, fetchHeldSale, heldSaleBanner, suspendSale,
 } from '@/lib/pos-held-sale'
 import type { HeldLine } from '@/lib/pos-held-sale'
+// §POS-26 — the browser home for "may this line be sold with this serial". The ANSWER is the
+// server's (pos/serial_sale.py); this asks and reads it, so the pre-flight the rep sees and the
+// refusal checkout enforces render as one thing.
+import {
+  NO_SERIAL_BLOCK, askSerialCheck, fetchBySerial, fetchSerialCheck, offeredProductId, receiveFirst,
+  serialCheckFromError,
+} from '@/lib/pos-serial'
+import type { SerialCheck } from '@/lib/pos-serial'
 // THE edit of a sale already rung (lib/pos-sale-amend, §POS-12) — same transaction number, every
 // superseded version kept. Owner 2026-10-29: "add more tiems to teh same rec3ipt".
 import { fetchAmendPlan, previewAmendedSale, saveAmendedSale } from '@/lib/pos-sale-amend'
@@ -236,6 +244,11 @@ export default function PosSalesPage() {
   // overwrite the cart the last session left with this session's empty one.
   const [heldRestored, setHeldRestored] = useState(false)
   const [heldBanner, setHeldBanner] = useState('')
+
+  // §POS-26 — the standing refusal, if any. Held in state rather than alerted so the rep can read
+  // which item an IMEI really is, and act on it, instead of dismissing a box.
+  const [serialBlock, setSerialBlock] = useState<SerialCheck | null>(null)
+  const [scanBusy, setScanBusy] = useState(false)
   // One transient line above the cart: what the last create / restore / discard actually did.
   const [registerNote, setRegisterNote] = useState('')
   const [showPayment, setShowPayment] = useState(false)
@@ -459,7 +472,7 @@ export default function PosSalesPage() {
   /** Empty the cart — and the suspended copy with it, or coming back would restore what the cashier
    *  just threw away. The selected customer stays, which is what Clear Cart has always done. */
   function clearCart() {
-    setCart([]); setHeldBanner(''); setRegisterNote('')
+    setCart([]); setHeldBanner(''); setRegisterNote(''); setSerialBlock(null)
     if (activeStore) clearHeldSale(activeStore, getRegisterNumber())
   }
 
@@ -816,13 +829,47 @@ export default function PosSalesPage() {
     setQuickScanInput('')
   }
 
-  function handleQuickScan(e: React.KeyboardEvent) {
+  // ONE scan box, THREE things a scan can be (§POS-26). The owner's ask — *"if the sales person
+  // just scans the imei or the sim number then the related item will be pulled"* — is the third
+  // step here rather than a second box, because a cashier holding a phone cannot be asked to know
+  // whether the barcode they are about to read is a UPC or an IMEI.
+  //
+  //   1. a product's own UPC or name, as it has always been  →  that product, no serial
+  //   2. an IMEI / SIM that `pos.inventory_serial` knows     →  the unit's product, serial filled
+  //   3. anything else                                       →  the picker, as it has always been
+  //
+  // The UPC is asked FIRST and unconditionally: it is a local read with no round trip, and a tenant
+  // that tracks nothing must see exactly the till it saw yesterday.
+  async function handleQuickScan(e: React.KeyboardEvent) {
     if (e.key !== 'Enter') return
     const q = quickScanInput.trim()
     if (!q) return
+    // Step 1 reads §POS-25's shared product-match helper rather than respelling a private
+    // short_name/upc rule here — `harness_pos_product_search_code` §G8/§G9 fail the build if one
+    // comes back on this page, and two answers to "does this scan name this product" would drift.
     const match = scanMatch(products, q)
-    if (match) addToCart(match)
-    else { setProductSearch(q); setShowProductPicker(true) }
+    if (match) { addToCart(match); return }
+    setScanBusy(true)
+    try {
+      const hit = await fetchBySerial(q, activeStore)
+      if (hit.found && hit.product?.id) {
+        // The unit's OWN product, never the one the rep was looking at — that substitution is the
+        // defect this feature exists to refuse, and making it here would be the same defect.
+        addToCart(hit.product as Product, hit.serial)
+        setQuickScanInput('')
+        // A unit that is not sellable (already sold, or sent back) still goes on the line: the gate
+        // refuses it by name at checkout, which tells the rep WHY. Dropping it here would not.
+        setSerialBlock(hit.sellable === false ? { ...NO_SERIAL_BLOCK, blocked: true,
+          message: hit.message, reasons: [] } : null)
+        return
+      }
+    } catch {
+      // A failed lookup is not an answer about the scan: fall through to the picker, exactly as a
+      // scan that matched nothing did before this feature existed. ★ NO LOCKOUT ★
+    } finally {
+      setScanBusy(false)
+    }
+    setProductSearch(q); setShowProductPicker(true)
   }
 
   function removeFromCart(idx: number) { setCart(prev => prev.filter((_, i) => i !== idx)) }
@@ -847,6 +894,47 @@ export default function PosSalesPage() {
 
   function updateSerial(idx: number, serial: string) {
     setCart(prev => prev.map((it, i) => i === idx ? { ...it, serial_number: serial } : it))
+  }
+
+  /** §POS-26 — take the refusal's own offer: put the item the scanned IMEI REALLY is on the line
+   *  that named the wrong one. Owner: *"the sales rep told not to make that sale and offered the
+   *  product which was related to that imei"*.
+   *
+   *  The offered product's row is read back through the SAME lookup the refusal was formed from,
+   *  keyed on the same serial — not assembled here from the refusal's wording, which carries a name
+   *  and no price. The line keeps its quantity and its serial; everything that describes the ITEM
+   *  is replaced, because it was the wrong item. */
+  async function useOfferedProduct() {
+    const wrong = (serialBlock?.reasons || []).find(r => r.offer_product_id)
+    if (!wrong) return
+    setScanBusy(true)
+    try {
+      const hit = await fetchBySerial(wrong.serial, activeStore)
+      const prod = hit.product as Product | null
+      if (!hit.found || !prod?.id) {
+        alert('That IMEI could not be read back — scan it again.')
+        return
+      }
+      setCart(prev => prev.map(it => (it.product_id === wrong.product_id
+        && (it.serial_number || '') === wrong.serial)
+        ? recalcItem({
+          ...it,
+          product_id: prod.id,
+          description: prod.short_name,
+          product_type: prod.system_category || 'Regular',
+          unit_price: prod.retail_price,
+          list_price: prod.retail_price,
+          cost: prod.cost,
+          tax_rate: prod.is_taxable ? effectiveTaxRate : 0,
+          is_taxable: prod.is_taxable,
+        })
+        : it))
+      setSerialBlock(null)
+    } catch (err: unknown) {
+      alert(`Could not swap the item: ${err instanceof Error ? err.message : 'unknown error'}`)
+    } finally {
+      setScanBusy(false)
+    }
   }
 
   // The line's DESCRIPTION — what prints on the receipt and lands in pos.sale_items.description
@@ -1007,6 +1095,21 @@ export default function PosSalesPage() {
       setBlockIssues(blockers)
       return
     }
+    // §POS-26 — the serial PRE-FLIGHT. Asked here and not in `getCheckoutBlockers` because that
+    // reader is pure and synchronous (it runs on every keystroke to grey the button) and this is a
+    // round trip. It is a COURTESY: `POST /pos/sales/checkout` re-asks the same question through
+    // the same function, so a pre-flight that cannot be reached costs a clear message, never a
+    // wrong sale. What it buys the counter is the refusal arriving BEFORE a transaction number is
+    // burned and rolled back.
+    if (askSerialCheck(cart, cfg.track_serial_numbers === true)) {
+      const check = await fetchSerialCheck(activeStore, cart)
+      if (check.blocked) {
+        setShowPayment(false)
+        setSerialBlock(check)
+        return
+      }
+      setSerialBlock(null)
+    }
     const saleTotal = parseFloat(total.toFixed(2))
 
     // Cash tender: a blank amount means exact payment; an amount below the total blocks the
@@ -1126,6 +1229,17 @@ export default function PosSalesPage() {
       sale = r.sale as Sale
       if (!sale?.id) throw new Error('unknown error')
     } catch (err: any) {
+      // §POS-26 — a serial refusal is not an "error": it is an answer with a remedy, so it renders
+      // as the same banner the pre-flight renders, with the same offer to receive. Reached when the
+      // pre-flight was skipped (nothing scanned, nothing tracked at the time), raced by another
+      // till, or unreachable.
+      const serial = serialCheckFromError(err)
+      if (serial) {
+        setShowPayment(false)
+        setSerialBlock(serial)
+        setSaving(false)
+        return
+      }
       alert(`Could not save sale: ${err?.message || 'unknown error'}`)
       setSaving(false)
       return
@@ -1492,6 +1606,40 @@ export default function PosSalesPage() {
                 <span style={{ fontSize: 12, color: 'var(--text)', flex: 1, minWidth: 220 }}>⏸ {heldBanner}</span>
                 <button className="btn btn-secondary" style={{ fontSize: 11, padding: '4px 10px' }} onClick={() => setHeldBanner('')}>Keep it</button>
                 <button className="btn btn-secondary" style={{ fontSize: 11, padding: '4px 10px', color: 'var(--red)' }} onClick={discardHeldSale}>Discard it</button>
+              </div>
+            )}
+            {/* §POS-26 — the serial refusal. A banner and not an alert box, because two of the four
+                refusals have a REMEDY the rep can take from here, and an alert can only be
+                dismissed. The sentence is the server's own; nothing is reworded here. */}
+            {serialBlock?.blocked && (
+              <div style={{ background: 'rgba(220,38,38,0.08)', borderBottom: '1px solid var(--red, var(--c-bg-dc2626))', padding: '10px 16px', display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                <span style={{ fontSize: 12, color: 'var(--text)', flex: 1, minWidth: 240, fontWeight: 600 }}>
+                  ⛔ {serialBlock.message || 'This cart cannot be sold as it stands.'}
+                </span>
+                {offeredProductId(serialBlock) && (
+                  <button className="btn btn-primary" style={{ fontSize: 11, padding: '4px 10px' }}
+                    disabled={scanBusy} onClick={useOfferedProduct}>
+                    Sell the item this IMEI is
+                  </button>
+                )}
+                {receiveFirst(serialBlock) && (
+                  <a className="btn btn-primary" style={{ fontSize: 11, padding: '4px 10px' }}
+                    href={`/pos/inventory?receive=${encodeURIComponent(receiveFirst(serialBlock)!.serial_number)}`
+                      + `&product=${encodeURIComponent(receiveFirst(serialBlock)!.product_id)}`}>
+                    Receive it first
+                  </a>
+                )}
+                <button className="btn btn-secondary" style={{ fontSize: 11, padding: '4px 10px' }}
+                  onClick={() => setSerialBlock(null)}>Dismiss</button>
+              </div>
+            )}
+            {/* The cart is ALREADY suspended — the autosave above holds it on every change, so a rep
+                who leaves to receive a unit comes back to the same cart. Said out loud because
+                "suspended" is the owner's own word for what happens next, and a rep who does not
+                believe the cart will survive will write the sale down on paper instead. */}
+            {serialBlock?.suspend && (
+              <div style={{ borderBottom: '1px solid var(--border)', padding: '6px 16px', fontSize: 11, color: 'var(--text2)' }}>
+                This sale is held on register {getRegisterNumber()} — receive the unit and come back to finish it.
               </div>
             )}
             {registerNote && (

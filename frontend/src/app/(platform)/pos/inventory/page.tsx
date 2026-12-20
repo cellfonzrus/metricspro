@@ -130,9 +130,31 @@ export default function PosInventoryPage() {
   const [statusFilter, setStatusFilter] = useState('')
   const [selected, setSelected] = useState<SerialUnit | null>(null)
 
-  const [showSerialForm, setShowSerialForm] = useState(false)
+  // ── THE RECEIVE HAND-OFF from the register (§POS-26) ──────────────────────────────────────────
+  // Owner 2026-12-19: *"everytime a sale is made and the item is not in the inventory then the sales
+  // rep will have to first receive then sell, the sale in the mean time will be suspended for the
+  // employee to come back and do it"*. The register sends the rep here with the scan already in
+  // hand (`?receive=<imei>&product=<id>`), so the trip costs one click and no retyping of a fifteen
+  // digit number — a retyped IMEI is the duplicate-unit defect §11b's landing guard exists to catch,
+  // arriving by a different door.
+  //
+  // Read in the INITIALISER, not in an effect. An effect that opens the form would re-open it over
+  // the rep's own typing, and setState in an effect body is what the house lint ratchet forbids.
+  // `window.location` and not `useSearchParams`, because this page prerenders and that hook would
+  // need a Suspense boundary to do the same job.
+  const arrival = useState(() => {
+    try {
+      const q = new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search)
+      const serial = (q.get('receive') || '').trim()
+      // BOTH columns, because the register cannot know which one the counter scanned and the gate
+      // matches either (`_units_by_serial`). The rep clears the one that does not apply.
+      return serial ? { product_id: (q.get('product') || '').trim(), serial_number: serial, imei: serial } : null
+    } catch { return null }
+  })[0]
+
+  const [showSerialForm, setShowSerialForm] = useState(arrival !== null)
   const [editMode, setEditMode] = useState(false)
-  const [serialForm, setSerialForm] = useState({ ...emptySerialForm })
+  const [serialForm, setSerialForm] = useState({ ...emptySerialForm, ...(arrival || {}) })
   const [saving, setSaving] = useState(false)
   // the duplicate-IMEI pop-up (a 409 from the landing guard) and the manual adjust in / out modal
   const [dup, setDup] = useState<{ detail: DuplicateDetail; payload: Record<string, unknown>; unitId: string | null } | null>(null)
@@ -247,8 +269,8 @@ export default function PosInventoryPage() {
     loadStandard({ store: code })
   }
 
-  function openNewSerial() {
-    setSerialForm({ ...emptySerialForm })
+  function openNewSerial(prefill: Partial<typeof emptySerialForm> = {}) {
+    setSerialForm({ ...emptySerialForm, ...prefill })
     setEditMode(false)
     setShowSerialForm(true)
   }
@@ -550,7 +572,7 @@ export default function PosInventoryPage() {
             <option value="">-- Select store --</option>
             {stores.map(s => <option key={s.store_code} value={s.store_code}>{s.address || s.store_code}</option>)}
           </select>
-          {tab === 'serial' && <button className="btn btn-primary" onClick={openNewSerial}>+ Add Serial Item</button>}
+          {tab === 'serial' && <button className="btn btn-primary" onClick={() => openNewSerial()}>+ Add Serial Item</button>}
           {tab === 'serial' && selected && <button className="btn btn-secondary" onClick={openEditSerial}>View/Edit</button>}
           {tab === 'serial' && selected && <button className="btn btn-secondary" onClick={() => setShowAdjust(true)}>Adjust in / out</button>}
           {tab === 'transfers' && <button className="btn btn-primary" onClick={openTransferForm}>+ New Transfer</button>}

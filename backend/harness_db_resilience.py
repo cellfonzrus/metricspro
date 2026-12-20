@@ -2281,6 +2281,14 @@ _all_routes = _flatten_routes(real_app.routes)
 # importing `app.main` through `app/core/path_redact.route_templates` in a WORKTREE OF origin/main and
 # in this tree and differencing the two sets: ADDED exactly `/api/v1/pos/register/close-sheet`,
 # REMOVED nothing — never from 1921 + 1.
+# 1924 on this tree: §POS-26 adds TWO routes, `GET /pos/inventory/by-serial` (which item is this IMEI)
+# and `POST /pos/sales/serial-check` (what would stop this cart), owner ask 2026-12-19. BOTH are
+# READS: they write nothing, move no stock and burn no transaction number; both are org-scoped, the
+# first asks the caller's store bound of the unit's own record and the second of the typed store
+# (§POS-21), and the second is a COURTESY whose answer the money path re-asks through the same
+# function. VERIFIED the house way, by importing `app.main` through
+# `app/core/path_redact.route_templates` in a WORKTREE OF origin/main and in this tree and
+# differencing the two sets: ADDED exactly those two templates, REMOVED nothing — never from 1922 + 2.
 # 1923 on this tree: §PAYABLES-04 adds ONE route, `GET /payables/projected-receipts` — the expected
 # commission dated from the activation date, every rung priced from the tenant's own declared ladder
 # in `commcalc.carrier_expected_comp` (owner ask 2026-12-19). It is a READ: it writes nothing, it
@@ -2290,7 +2298,13 @@ _all_routes = _flatten_routes(real_app.routes)
 # `app.main` through `app/core/path_redact.route_templates` in a WORKTREE OF origin/main and in this
 # tree and differencing the two sets: ADDED exactly `/api/v1/payables/projected-receipts`, REMOVED
 # nothing — never from 1922 + 1.
-_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1923"))
+# 1925 on this tree: §POS-26's two reads AND §PAYABLES-04's one read are both in it, because this
+# branch merged the main that carried #982. VERIFIED BY HAND, not by adding the two notes above
+# together: `app.main` was imported in a WORKTREE OF origin/main and in this tree and the two LEAF
+# ROUTE SETS differenced (not their counts, which a +3/-1 would satisfy just as well as a +2/-0).
+# ADDED exactly `GET /pos/inventory/by-serial` and `POST /pos/sales/serial-check`; REMOVED NOTHING.
+# A naive walk of `app.routes` answers 5 — go through the flattener above or `path_redact`.
+_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1925"))
 print(f"   (app.main leaf route count = {len(_all_routes)}, top-level entries = "
       f"{len(real_app.routes)}, expecting {_expect_routes})")
 check(f"I0. app.main imports and exposes {_expect_routes} routes — this package adds none",

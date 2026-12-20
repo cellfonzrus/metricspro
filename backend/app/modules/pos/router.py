@@ -70,7 +70,11 @@ router = APIRouter(prefix="/pos", tags=["pos"],
 PRODUCT_FIELDS = ("product_code", "upc", "short_name", "full_name", "department_id",
                   "category_id", "system_category", "inventory_type", "manufacturer", "cost",
                   "retail_price", "msrp", "is_taxable", "calculate_as_profit", "body_style",
-                  "is_active", "end_of_life")
+                  "is_active", "end_of_life",
+                  # §POS-26 — the admin's per-item opt-out from unit tracking. Named here or every
+                  # create/edit path drops it in silence, exactly as `product_code` was dropped
+                  # before §POS-22.
+                  "serial_exempt")
 
 
 def sb():
@@ -2329,6 +2333,155 @@ def device_conditions(org_id: str = ORG_ID):
             "org_id": org_id}
 
 
+# ── WHICH UNIT IS THIS LINE SELLING (§POS-26, owner ask 2026-12-19) ────────────────────────────────
+# Everything below dereferences `pos/serial_sale.py`, which is PURE and holds the whole rule. These
+# functions READ — the org's declaration, the units a scan names, the products a line and a unit name —
+# and hand what they read to the one home. The verdict is never decided here, and never twice: the
+# register's pre-flight check and `POST /pos/sales/checkout` ask the SAME function with the SAME reads,
+# so the till and the gate cannot disagree about a sale.
+_TRACK_SETTING = "track_serial_numbers"
+
+
+def _tracks_serials(client, org_id: str, store_code: str = "") -> bool:
+    """Has this company asked for its units to be tracked?
+
+    Read through the ONE config home (`pos_config_effective.effective`), whose declared default for
+    this key is FALSE, so a tenant that has declared nothing behaves exactly as it did before §POS-26.
+
+    ★ AN UNREADABLE DECLARATION FAILS OPEN HERE, DELIBERATELY, AND IT IS SAFE BECAUSE OF WHERE THE
+    LAST LINE OF DEFENCE IS. ★ `_pos_settings_rows` already answers `[]` on a failed read (house
+    behaviour since §POS-02), which resolves to FALSE — so a config hiccup would stop this gate
+    refusing. That is the §22 trade made on purpose: mig 1175's checkout trigger reads the same
+    setting ITSELF, inside the sale's own transaction, and refuses there. An unreadable declaration
+    therefore costs the rep a clear message, never a wrong inventory movement.
+    """
+    rows = _pos_settings_rows(client, org_id, store_code)
+    return bool(_poscfg.effective(rows, _TRACK_SETTING, store_code))
+
+
+def _units_by_serial(client, org_id: str, serials) -> dict:
+    """The `pos.inventory_serial` row each scanned value names, in ANY status.
+
+    Any status on purpose: "sold already" and "never received" are different answers and only one of
+    them may be received. A serial is matched by its own column and by `imei`, because a scan at the
+    counter reads whichever of the two the box prints.
+    """
+    want = [x for x in {_ss.scanned(v) for v in (serials or [])} if x]
+    if not want:
+        return {}
+    out: dict = {}
+    for col in ("serial_number", "imei"):
+        try:
+            rows = (client.schema("pos").table("inventory_serial")
+                    .select("id,serial_number,imei,product_id,status,store_code")
+                    .eq("org_id", org_id).in_(col, want).limit(500).execute().data) or []
+        except Exception:
+            # §CORE-71: a value no column can hold names no unit — the same empty answer an unknown
+            # serial gets, never a masked 500 that tells a caller its input was special.
+            rows = []
+        for r in rows:
+            key = _ss.scanned(r.get(col))
+            # A live unit outranks a sold one when both answer to the scan: the sale is about the unit
+            # on the shelf, and the sold row is history.
+            if key and (key not in out or _ss.is_live(r.get("status"))):
+                out[key] = r
+    return out
+
+
+def _products_by_id(client, org_id: str, ids) -> dict:
+    """The product rows a cart's lines (and the units they scanned) name.
+
+    `serial_exempt` is selected by name: it is the admin's per-item opt-out and the gate cannot answer
+    without it. A product that cannot be read is ABSENT from this map, and the one home fails closed
+    on it while the org tracks — never silently cleared.
+
+    The PRICING columns ride along for one reason: scan-to-pull hands this row straight to the
+    register's cart line, and a second fetch for the price would be a second answer to "what is this
+    product" that could disagree with the one the gate judged.
+    """
+    want = [str(i) for i in {i for i in (ids or []) if i}]
+    if not want:
+        return {}
+    try:
+        rows = (client.schema("pos").table("products")
+                .select("id,product_code,short_name,upc,retail_price,cost,is_taxable,"
+                        "system_category,inventory_type,serial_exempt")
+                .eq("org_id", org_id).in_("id", want).limit(500).execute().data) or []
+    except Exception:
+        rows = []
+    return {str(r["id"]): r for r in rows if r.get("id")}
+
+
+def _cart_serial_verdicts(client, org_id: str, store_code: str, items) -> list:
+    """THE shared read behind both callers. One function, so the pre-flight answer the rep sees and
+    the answer the money path enforces are the same answer over the same rows."""
+    items = [i for i in (items or []) if isinstance(i, dict)]
+    units = _units_by_serial(client, org_id, [i.get("serial_number") for i in items])
+    # The products the LINES name, plus the products the scanned UNITS belong to — the second set only
+    # so a refusal can NAME the item an IMEI really is, which is the owner's own ask.
+    prods = _products_by_id(
+        client, org_id,
+        [i.get("product_id") for i in items] + [u.get("product_id") for u in units.values()])
+    return _ss.cart_verdicts(items, prods, units,
+                             tracks_serials=_tracks_serials(client, org_id, store_code),
+                             store_code=store_code, products_by_unit=prods)
+
+
+@router.get("/inventory/by-serial")
+def inventory_by_serial(serial: str, store_code: str = "", authorization: str = Header(default=""),
+                        org_id: str = ORG_ID):
+    """SCAN TO PULL (§POS-26): which item is this IMEI, and is that unit sellable here?
+
+    Owner: *"if the inventory is already received then while making a sale if the sales person just
+    scans the imei or the sim number then the related item will be pulled and updated in the
+    register"*. The register calls this when a scan does not match a product the rep has picked, so the
+    counter can scan the box and let the till find the item.
+
+    Reads only; no row is written. The caller's store BOUND is asked (§POS-21) because a unit row names
+    a store, and `null_store` is ALLOW because a unit received before stores were stamped names none
+    and refusing it would hide real stock.
+    """
+    # No gate call here: `_require_pos_access` is an APIRouter DEPENDENCY on this whole module, so it
+    # has already run. Calling it again per-endpoint is the convention that had been forgotten 34
+    # times before it was made router-level.
+    sn = _ss.scanned(serial)
+    if not sn:
+        raise HTTPException(400, "scan or type a serial / IMEI")
+    unit = _units_by_serial(sb(), org_id, [sn]).get(sn)
+    if not unit:
+        return {"serial": sn, "found": False, "unit": None, "product": None,
+                "message": f"{sn} is not in inventory."}
+    _require_record_store(authorization, org_id, unit, null_store=_sbound.NULL_ALLOW)
+    prod = _products_by_id(sb(), org_id, [unit.get("product_id")]).get(
+        str(unit.get("product_id") or ""))
+    return {"serial": sn, "found": True, "unit": unit, "product": prod,
+            "sellable": _ss.is_live(unit.get("status")),
+            "message": (f"{sn} is \u201c{(prod or {}).get('short_name') or 'an item'}\u201d, "
+                        f"{unit.get('status') or 'unknown'}"
+                        + (f" at {unit.get('store_code')}" if unit.get("store_code") else "") + ".")}
+
+
+@router.post("/sales/serial-check")
+def serial_check(body: dict, authorization: str = Header(default=""), org_id: str = ORG_ID):
+    """THE PRE-FLIGHT: what would stop this cart, asked before the money moves.
+
+    The register asks as the rep scans, so the refusal — and the offer to receive — arrives before a
+    sale is attempted rather than as a rolled-back transaction. It writes nothing and burns no
+    transaction number. The SAME verdict is re-asked inside `POST /pos/sales/checkout`: this endpoint
+    is a courtesy to the counter, never the control.
+    """
+    # Gated by the router-level `_require_pos_access` dependency, as every route here is.
+    body = body or {}
+    store = (body.get("store_code") or "").strip()
+    if store:
+        _require_record_store(authorization, org_id, {"store_code": store},
+                              null_store=_sbound.NULL_REFUSE)
+    rows = _cart_serial_verdicts(sb(), org_id, store, body.get("items") or [])
+    out = _ss.blockers(rows)
+    return {"lines": rows, **out, "message": _ss.sentence(rows),
+            "tracks_serials": _tracks_serials(sb(), org_id, store)}
+
+
 @router.post("/sales/checkout")
 def checkout(body: dict, authorization: str = Header(default=""), org_id: str = ORG_ID):
     """Atomic checkout via pos.checkout: sale + items + payments in ONE transaction (the
@@ -2360,6 +2513,21 @@ def checkout(body: dict, authorization: str = Header(default=""), org_id: str = 
     # The ROSTER'S spelling, not the terminal's. Store codes are compared without case folding
     # across this platform, and a lower-cased code once became a phantom store holding a day's money.
     sale["store_code"] = _wstore.resolve(_span, sale.get("store_code"))["store_code"]
+    # ── WHICH UNIT IS EACH LINE SELLING (§POS-26), asked before a single row is written ──
+    # Owner 2026-12-19. `pos.checkout` stores what it is handed and mig 725's trigger moved a unit on
+    # its SERIAL ALONE, so a line naming product B could flip product A's unit to sold, and a serial
+    # naming no unit sold in silence. Both measured live. Asked HERE, after the working-store gate
+    # resolved the roster's own spelling, because the declaration and the unit rows are read per store.
+    #
+    # THE SAME verdict the register's pre-flight shows the rep (`POST /pos/sales/serial-check`), over
+    # the same reads — a till that has been told why cannot be contradicted by the gate. The refusal is
+    # the one home's own sentence, never a second wording invented here, and it carries `serial_blocked`
+    # so the register can offer to receive and suspend the cart instead of simply failing.
+    _sv = _cart_serial_verdicts(sb(), org_id, sale.get("store_code") or "", items)
+    _sb_ = _ss.blockers(_sv)
+    if _sb_["blocked"]:
+        raise HTTPException(400, detail={"code": "serial_blocked", "message": _ss.sentence(_sv),
+                                         "suspend": _sb_["suspend"], "reasons": _sb_["reasons"]})
     # ── THE WHOLESALE GATE AND THE TAX (§POS-16), asked before a single row is written ──
     # Both gates below run AFTER the working-store gate above, and must: that gate resolves
     # `sale["store_code"]` to the roster's own spelling, and every per-store declaration read here
@@ -3189,6 +3357,7 @@ def update_receipt_template(template_id: str, body: dict,
 # tenant printing "in its POS's layout" prints the layout its own uploads are reprinted in.
 from app.modules.pos import sale_receipt as _sr
 from app.modules.pos import pos_config_effective as _poscfg
+from app.modules.pos import serial_sale as _ss
 from app.modules.pos import tender_vocabulary as _tender
 from app.modules.pos import register_count as _rcount   # THE day-end count, one row per tender the ORG offers (§POS-23)
 from app.modules.pos import device_condition as _devcond        # 2026-10-31 — THE device condition vocabulary (§POS-20; pure)

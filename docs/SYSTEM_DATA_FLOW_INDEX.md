@@ -100,6 +100,7 @@ Primary code homes:
 | POS-23 | **The register opens on a declared float and closes on a counted tender sheet** | "Open the POs for all sales rep in Cellfonz r us boost and create a cash register open and close process for all stores with tender count at the end of the day and cash declare at the beginning of the day" (owner, 2026-12-19). The opening declaration has existed since mig 725; the CLOSE took one number and compared it against the cash drawer alone, so the card batch, the checks and the external terminal were closed with nothing counted. And a confined sales rep — the person who actually rings the sale — could not open the till at all, on a tenant whose Roles screen already said they could. Which tenders does a close count, who may stand at the register, and what does an uncounted leg mean? |
 | POS-24 | **The register is the POS front door, and the modules sit across the top** | "the pos tile on the employee dashboard should show the options of using the register right away and all the other modules should be shown on top spread from left t right so the employees dont have to go out of the reqguter to use the customer screen or product scrteen" (owner, 2026-12-19). Every POS page is `tileOnly`, so none of them is in the sidebar and the only route between two POS screens was out to the group's hub dashboard and back in — and the tile itself opened that dashboard, so reaching the till took two presses and a read. Which page is a NAV group's front door, who decides what goes in a working page's module bar, and why is the answer never a list written in the component? |
 | POS-25 | **A typed number names the product it identifies** | "the search for 121 return a sim card instead of the activation bundle" (register report, 2026-12-19, hours after §POS-22 made item 1212 exist). The product search matched name, full name and UPC and never the product CODE, so the number the catalog prints on every product was the one thing no till could search by — and a SIM card carries its ICCID inside its own name, so the digits landed on 62 SIMs instead. Does this product match what the cashier typed, in what order does a till see the answers, and how many places answer that question? |
+| POS-26 | **A serial is a fact about WHICH UNIT, and nobody asked it** | "when an item is set up with the option of a serial , then it should give the option of scanning the imei number while making a sale , during the set up the compnay will be asked if the imei numbers are tracked or not … everytime a sale is made and the item is not in the inventory then the sales rep willhave to first receive then sell … the admin should be able to make a specific item to not be tracked even if the company says serial tracking … in case the sales rep just makes that receipt where the imei is in the system but the code of that item is used it should be flagged the sales rep told not to make that sale an offered the product which was related to that imei" (owner, 2026-12-19). `pos.apply_sale_item_inventory` marked sold ANY unit answering to a line's serial without asking whether the line named that serial's product, and read a serial it could not find as proof the unit was untracked. Which unit does a scan name, who declares that units are tracked at all, and how do three askers of that question come to have one author? |
 | 33 | **POS product filters** | "On the register's product picker and the product catalog, how do I narrow the products by department, category, system category, manufacturer, serial / standard and what is in stock here — and does it reach past the 500-row list?" |
 | 34 | **Vendor product pricing (UPS Store tenant, phase 1 kit)** | "Which of our supply vendors is cheaper for this item, is it in stock, and what would one order cost at each? How do the vendor logins, the catalog read and the cross-vendor match work, and where will it live in the app?" |
 | 35 | **Tenant vertical (business type) + the Store Operations dashboard** | "What kind of business is this tenant, where is that declared, and why does a franchise store not see commission, activations or distributor pages? Where is the Store Operations dashboard and what does each tile read?" |
@@ -28479,6 +28480,7 @@ status word rather than a blank that reads as nil.
 | POS-23 | pos |
 | POS-24 | pos |
 | POS-25 | pos |
+| POS-26 | pos |
 | PAYABLES-01 | payables |
 | CORE-25 | core |
 | CORE-26 | core |
@@ -37796,6 +37798,128 @@ and the phone's product row now lead with `#<code>`, and all three search boxes 
 
 Cross-references: §POS-22 (which number identifies a product — the other end of this fact), §33 (POS
 product filters — the module this extends), §POS-01.7 (the cart line's own wording and price).
+## §POS-26. A SERIAL IS A FACT ABOUT WHICH UNIT, AND NOBODY ASKED IT (owner ask 2026-12-19)
+
+Owner, verbatim: *"when an item is set up with the option of a serial , then it should give the
+option of scanning the imei number while making a sale , during the set up the compnay will be asked
+if the imei numbers are tracked or not , if they are tracked then a full inventory of those will be
+maintained, and everytime a sale is made and the item is not in the inventory then the sales rep
+willhave to first receive then sell, the sale in the mean time will be suspended fo the employee to
+come back and do it … the admin should be able to make a specific item to not be tracked even if the
+company says serial tracking, this is to give a receipt to the customer, in case the sales rep just
+makes that receipt where the imei is in the system but the code of that item is used it should be
+flagged the sales rep told not to make that sale an offered the product which was related to that
+imei"*.
+
+### §POS-26.1 The measured defect
+
+`pos.apply_sale_item_inventory` (migration 725) moved stock on a serial alone:
+
+```sql
+UPDATE pos.inventory_serial SET status = 'sold' … WHERE serial_number = NEW.serial_number
+```
+
+It never asked whether the LINE named that serial's product, so scanning unit A's IMEI onto a line
+naming product B flipped A to sold and left B's own stock untouched — two products' counts wrong
+from one scan. And when the serial named no unit at all, the trigger's own comment was the whole
+policy: *"not found ⇒ unit wasn't tracked; the sale proceeds (serials aren't validated at the
+register)"*.
+
+**Measured live 2026-12-19.** Serial-tracked products: house org **1,248**, Vzone **331**, LuxeLink
+**20**. Units on hand: LuxeLink **1,225**, Vzone **383**, house **0**. Sale lines that have EVER
+carried a serial: **2**, both at Vzone, and **both** were rung with that serial not in inventory.
+The two cases the owner describes are not hypothetical — they are the only two that have happened.
+
+**THE CLASS, not the instance:** a movement keyed on a serial alone is not a movement of the thing
+the line sold; it is a movement of whatever else answers to that number.
+
+### §POS-26.2 Three askers, one author
+
+The courtesy pre-flight, the checkout that takes the money, and the trigger inside the sale's own
+transaction all answer *"may this line be sold with this serial"*. Two of them agreeing is not
+enough: the way that fails is the till saying yes while the database says no, with a customer
+standing there. So:
+
+- the verdict has ONE author, `backend/app/modules/pos/serial_sale.py` — **pure**, and it imports
+  nothing at all, because it is HANDED every declaration it reads;
+- the API's two doors dereference ONE read, `_cart_serial_verdicts`, over the same rows;
+- the trigger's own copy is held by the lock to the same two facts the API decides (§POS-26.5).
+
+Seven verdicts, of which two allow: `not_tracked`, `ok` · `serial_required`, `wrong_product`,
+`receive_first`, `not_on_hand`, `duplicate_in_cart`, `unknown_product`.
+
+### §POS-26.3 What the company declares, and what the admin may except
+
+`track_serial_numbers` is a per-org / per-store POS setting, **default OFF**. That is a POLICY
+default, which is the one kind the house still allows — it is not a tenant's vocabulary standing in
+for another tenant's, and it is why Boost and Total ring exactly as they did before this section
+existed. The server declares it in `pos_config_effective.SERVER_DEFAULTS`; the setup screen offers it
+through `frontend/src/lib/pos-config.ts`, in the same `sales_rules` section.
+
+`tracks_serials` is a **required keyword argument with no default** on every entry point of the one
+home. A caller that has not asked the org cannot answer, and the explicit `None` raises *"whether
+this org tracks serial numbers is required — ask the org, never assume"*.
+
+`pos.products.serial_exempt` (migration 1175) is the owner's own exception: an admin marks one item
+as untracked even where the company tracks, *"to give a receipt to the customer"*. It is selected by
+name in the gate's product read and declared in the router's `PRODUCT_FIELDS` — §POS-22's lesson,
+where `product_code` was silently dropped by every create path because it was missing from that list.
+
+### §POS-26.4 At the counter
+
+| The rep does | What happens |
+| --- | --- |
+| scans a UPC or types a name | that product, as always — a local read, no round trip |
+| scans an IMEI or SIM that inventory knows | the UNIT's own product goes on the line, serial filled (`GET /pos/inventory/by-serial`) |
+| scans something nothing knows | the product picker opens, as it always did |
+| checks out with the wrong item for that IMEI | refused, and told which item the IMEI really is, with a button that puts it on the line |
+| checks out with an IMEI not in inventory | refused, the cart stays held on that register, and a button opens receiving with the scan already filled |
+
+The cart was ALREADY suspended before this section: the register's debounced autosave (§POS-01.3,
+migration 1088) holds it on every change, keyed on `(org, store, register)`. The owner's *"suspended
+for the employee to come back"* needed no new mechanism — only for the screen to say so, since a rep
+who does not believe the cart will survive writes the sale on paper instead.
+
+### §POS-26.5 Where the trigger and the API must agree
+
+Two facts are decided in both places, and the lock holds both:
+
+1. **The wrong-product refusal applies whatever the org declares.** It is raised before the setting
+   is ever read. Moving a unit the line does not name corrupts two products' counts at once, and no
+   setting makes that right.
+2. **A serial is matched on BOTH `serial_number` and `imei`.** A counter scans whichever the box
+   prints. One column in the trigger would answer *"not in inventory"* for a unit the pre-flight had
+   just called sellable — a refusal contradicting its own courtesy.
+
+The standard-inventory branch of the trigger is character-identical to migration 725's.
+
+### §POS-26.6 ★ NO LOCKOUT ★
+
+The pre-flight is a **courtesy**: `fetchSerialCheck` catches and answers "nothing stops it", and an
+unreadable config resolves to OFF, so neither can start refusing sales that worked a second ago. The
+control is the money path, which re-asks the same function, and the trigger, which asks a third time
+inside the transaction. A unit sitting at another store is ALLOWED with a note — a stock-location
+belief must never stop a cash sale. A product row that cannot be read fails CLOSED while the org
+tracks and OPEN where it does not.
+
+### §POS-26.7 Registered
+
+| What | Where |
+| --- | --- |
+| The one home | `backend/app/modules/pos/serial_sale.py` — `verdict`, `cart_verdicts`, `blockers`, `sentence`, `asks_for_a_serial`, `scanned`, `is_live`; pure, imports nothing |
+| The declaration | POS setting `track_serial_numbers` (default OFF) + `pos.products.serial_exempt` |
+| Migration | **1175** `pos_serial_sale_gate.sql` — the column, its partial index, and a new `pos.apply_sale_item_inventory` (**surfaced for owner approval, NOT applied**) |
+| Endpoints | `GET /api/v1/pos/inventory/by-serial` (scan to pull) · `POST /api/v1/pos/sales/serial-check` (pre-flight) · the gate inside `POST /api/v1/pos/sales/checkout` |
+| The shared read | `_cart_serial_verdicts` → `_units_by_serial` + `_products_by_id` + `_tracks_serials` |
+| Browser home | `frontend/src/lib/pos-serial.ts` — asks and reads; branches on no verdict name and composes no sentence |
+| Screens | the register's own scan box and refusal banner (`(platform)/pos/sales/page.tsx`); the per-item opt-out on the product form; the receive hand-off `(platform)/pos/inventory?receive=<imei>&product=<id>` |
+| Lock | `backend/harness_pos_serial_sale.py` — **47 checks** (§A the declaration both sides read; §B one author; §C both doors dereference one read; §D the trigger agrees on the two shared facts; §E the browser decides nothing; §F no lockout; §G 7 negative controls), proven red on three planted defects |
+| Tests | `backend/tests/unit/test_pos_serial_sale.py` — 28 · `backend/tests/integration/test_pos_serial_sale_endpoint.py` — 29, over three tenants (declares nothing / tracks / tracks-but-exempt) · `frontend/src/lib/__tests__/pos-serial.test.ts` — 14 |
+
+Duplicate check: `pos.inventory_serial`, its duplicate-IMEI landing guard, the movement ledger and
+the adjust paths (§11b) are REUSED, not re-derived — this section adds no second record of a unit.
+The suspended cart (§POS-01.3) is REUSED. The register's existing quick-scan box is EXTENDED rather
+than joined by a second box. `pos_config_effective` is the one config home and is dereferenced.
 
 ## §COMMCALC-20. A HANDSET THAT BOOKS A REBATE BOOKS A COST (owner report 2026-10-19)
 

@@ -53,6 +53,10 @@ BACKEND_PRODUCT_FIELDS = {
     "product_code", "upc", "short_name", "full_name", "department_id", "category_id",
     "system_category", "inventory_type", "manufacturer", "cost", "retail_price", "msrp",
     "is_taxable", "calculate_as_profit", "body_style", "is_active", "end_of_life",
+    # §POS-26 — the admin's per-item serial exception. It is NAMED here, not counted: a column that
+    # the form offers and the whitelist drops is saved as a 200 that changed nothing, which is
+    # exactly how `product_code` was lost for every create path until §POS-22 measured it.
+    "serial_exempt",
 }
 # The form offers all of those except `msrp`, which no POS screen has ever exposed.
 FORM_PRODUCT_FIELDS = BACKEND_PRODUCT_FIELDS - {"msrp"}
@@ -66,6 +70,19 @@ def check(name, cond, extra=""):
     else:
         _fail += 1
         print(f"  FAIL  {name} {extra}")
+
+
+def strip_comments(src):
+    """Line comments FIRST, then block comments — never the other way round (the 2026-11-29 lesson:
+    prose inside a `//` line can hold `/*`, and stripping blocks first swallows the code after it).
+
+    Added 2026-12-19 for §POS-26: `e7` is an ABSENCE check, and the register grew a COMMENT naming
+    `pos.inventory_serial` to explain what a scan can be. A comment is not a write, and an absence
+    check that reads prose answers a question nobody asked.
+    """
+    out = re.sub(r"(?m)^[ \t]*//.*$", "", src)
+    out = re.sub(r"(?<![:\w])//[^\n]*", "", out)
+    return re.sub(r"/\*.*?\*/", "", out, flags=re.S)
 
 
 def read(rel):
@@ -195,8 +212,16 @@ check("d1 the picker offers to create what was searched for",
       "openProductCreate(" in register and "is not in the catalog" in register)
 check("d2 it fires when the server search came back EMPTY",
       re.search(r"pickerResults\.length === 0[^\n]*\n(?:.*\n){0,24}?.*openProductCreate\(", register) is not None)
+# RE-AIMED 2026-12-19 (§POS-26), never relaxed. This asked for the picker within 420 characters of
+# `handleQuickScan`, which is a question about how long the function is. §POS-26 taught the scan a
+# third thing it can be (an IMEI the inventory knows), which pushed the fall-through past the window
+# while leaving the FACT this lock exists for exactly true. So it now reads the function's OWN body:
+# the picker must be reached from it, and nothing else may prompt.
+_qs = register.split("function handleQuickScan")[1].split("\n  function ")[0] \
+    if "function handleQuickScan" in register else ""
 check("d3 a quick scan that matches nothing lands in that SAME picker (one prompt, not two)",
-      re.search(r"function handleQuickScan[\s\S]{0,420}?setShowProductPicker\(true\)", register) is not None)
+      bool(_qs) and "setShowProductPicker(true)" in _qs
+      and not re.search(r"(?:window\.)?(?:confirm|prompt)\(", strip_comments(_qs)))
 check("d4 the register does not roll its own confirm()/prompt() for this",
       not re.search(r"(?:window\.)?(?:confirm|prompt)\([^\n]*product", register, re.I))
 
@@ -212,8 +237,10 @@ check("e5 it rings the new product up — which is why the cashier opened the fo
       "addToCart(created)" in save)
 check("e6 a FAILED landing still reports, and never reads as no stock silently",
       "did not land" in save)
+_register_code = strip_comments(register)
 check("e7 the register writes no inventory table of its own",
-      "inventory_standard" not in register and "inventory_serial" not in register)
+      "inventory_standard" not in _register_code and "inventory_serial" not in _register_code,
+      "a COMMENT naming the table is not a write — this reads the code, not the prose")
 
 print("\n(f)  one suspended-cart client")
 held = read(HELD_CLIENT)

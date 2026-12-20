@@ -37,6 +37,11 @@ export interface ProductFormValue {
   category_id: string
   system_category: string
   inventory_type: string
+  /** §POS-26 — this item is not unit-tracked even while the company is. The owner's own
+   *  exception: *"the admin should be able to make a specific item to not be tracked even if the
+   *  company says serial tracking, this is to give a receipt to the customer"*. Means nothing on a
+   *  standard item, which is never asked about anyway. */
+  serial_exempt: boolean
   manufacturer: string
   cost: number
   retail_price: number
@@ -49,7 +54,7 @@ export interface ProductFormValue {
 
 export const EMPTY_PRODUCT_FORM: ProductFormValue = {
   product_code: '', upc: '', short_name: '', full_name: '', department_id: '', category_id: '',
-  system_category: 'Accessory', inventory_type: 'standard', manufacturer: '',
+  system_category: 'Accessory', inventory_type: 'standard', serial_exempt: false, manufacturer: '',
   cost: 0, retail_price: 0, is_taxable: true, calculate_as_profit: true,
   body_style: 'Not Set', is_active: true, end_of_life: false,
 }
@@ -70,6 +75,7 @@ export function productFormFrom(p: ProductRowLike): ProductFormValue {
     category_id: String(p.category_id ?? ''),
     system_category: String(p.system_category ?? '') || EMPTY_PRODUCT_FORM.system_category,
     inventory_type: String(p.inventory_type ?? '') || 'standard',
+    serial_exempt: p.serial_exempt === true,
     manufacturer: String(p.manufacturer ?? ''),
     cost: Number(p.cost ?? 0) || 0,
     retail_price: Number(p.retail_price ?? 0) || 0,
@@ -204,6 +210,24 @@ export default function ProductFormFields({
             <option value="standard">Standard (qty-based)</option>
             <option value="serial">Serial Tracked (IMEI)</option>
           </select>
+          {/* §POS-26 — the admin's per-item opt-out, offered only where it can mean anything. A
+              standard item is never asked for a serial, so the box would be a switch with no wire.
+              The sentence is the owner's own reason, kept where the person ticking it will read it. */}
+          {value.inventory_type === 'serial' && (
+            <label style={{ display: 'flex', alignItems: 'flex-start', gap: 7, marginTop: 7,
+                            fontSize: 12.5, color: 'var(--text2)', cursor: 'pointer' }}>
+              <input type="checkbox" checked={value.serial_exempt}
+                     onChange={e => set({ serial_exempt: e.target.checked })}
+                     style={{ marginTop: 2 }} />
+              <span>
+                Do not require an IMEI for this item
+                <span style={{ display: 'block', color: 'var(--text3)' }}>
+                  Even when the company tracks every unit. Use this to hand a customer a receipt for
+                  an item whose unit is not in inventory.
+                </span>
+              </span>
+            </label>
+          )}
         </div>
         <div>
           <label style={label}>Body Style</label>
