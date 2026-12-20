@@ -2314,8 +2314,8 @@ _all_routes = _flatten_routes(real_app.routes)
 # tree and differencing the two sets: ADDED exactly those three templates, REMOVED nothing — never
 # from 1924 + 3.
 # 1928 on this tree: all three notes above are in it — §POS-26's two reads, §POS-27's three
-# report reads and §PAYABLES-04's one — because this branch merged the main that carried #982 and
-# the branch below it. VERIFIED BY HAND, never by adding the notes together: `app.main` was imported
+# report reads and §PAYABLES-04's one — because #984 and #982 are both
+# on main now and this branch carries its own three on top. VERIFIED BY HAND, never by adding the notes together: `app.main` was imported
 # in a WORKTREE OF origin/main and in this tree and the two LEAF ROUTE SETS differenced, not their
 # counts (a +6/-1 would satisfy a count check exactly as well as a +5/-0). ADDED exactly
 # `GET /pos/inventory/by-serial`, `POST /pos/sales/serial-check`, `GET /pos/register/x-report`,

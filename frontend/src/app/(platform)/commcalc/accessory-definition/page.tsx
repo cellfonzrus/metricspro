@@ -7,6 +7,7 @@ import type { ExportColumn } from '@/lib/export'
 import StandardFilterBar from '@/components/StandardFilterBar'
 import { emptyStandardFilter, type StandardFilterValue } from '@/lib/standard-filters'
 import { SetupNotice } from '@/lib/setupNotice'
+import { RepScopeNotice } from '@/components/RepScopeNotice'
 
 // WHAT COUNTS AS AN ACCESSORY — the per-tenant definition.
 //
@@ -339,6 +340,10 @@ export default function AccessoryDefinitionPage() {
 
       {tab === 'define' && (
         <>
+          {/* WHICH PERSON THE REP FILTER REACHED (§COMMCALC-137). The pick comes from the roster
+              and these rows carry the till's spelling, so a report that said nothing was the whole
+              defect the owner reported. The server resolves it and publishes `meta.scope`. */}
+          <RepScopeNotice scope={data?.meta?.scope} />
           {/* ── ⓪ DOES THIS DECIDE PAY? (mig 276) ────────────────────────────────────────── */}
           <div className="card" style={{ marginBottom: 14, borderLeft: '4px solid var(--amber)' }}>
             <div style={{ fontWeight: 700, marginBottom: 6 }}>💰 Does this mapping decide accessory pay?</div>
@@ -594,6 +599,7 @@ export default function AccessoryDefinitionPage() {
 
       {tab === 'compare' && (
         <>
+          <RepScopeNotice scope={agree?.meta?.scope} />
           {agree && (
             <div className="card" style={{ marginBottom: 14, borderLeft: '4px solid var(--blue)', fontSize: 12.5 }}>
               <div style={{ fontWeight: 700, marginBottom: 4 }}>How to read this</div>
