@@ -86,10 +86,60 @@ def test_a_comma_list_of_stores_is_still_a_list():
 
 
 def test_the_list_reading_cannot_widen_a_selection():
-    """It is only reached when the whole value binds nothing, so a pick that DID name a store is
-    never also read as its own fragments."""
+    """A reading only ever yields stores this org declared, so the loser of the two readings can
+    never have bound more — a pick that names ONE comma-ful store is never also read as its own
+    fragments, because those fragments are no store at all."""
     ev = SI.parse_picks(_resolve, ROSTER, index=INDEX, codes=CODES)
     assert "Philadelphia" not in ev["keys"]
+
+
+# ── §COMMCALC-138b: the whole-value reading could NARROW a pick, which is the same wrong ─────────
+#: A resolver that places a string by its LEADING STREET NUMBER as well as by its exact spelling —
+#: what `build_store_resolver` really does, and what the exact-match double above cannot show.
+def _lead_num_resolve(s):
+    t = str(s).strip()
+    if t in RESOLVE_MAP:
+        return RESOLVE_MAP[t]
+    lead = t.split(" ")[0].strip()
+    for spelling, key in RESOLVE_MAP.items():
+        if spelling.split(" ")[0].strip() == lead:
+            return key
+    return t
+
+
+RESOLVE_MAP = {ROSTER: CANON, CANON: CANON, CODE: CANON, OTHER: OTHER}
+
+
+def test_two_stores_ticked_at_once_are_two_stores_not_the_first_one():
+    """THE SECOND REGRESSION, found by the carrier-vs-pay endpoint test 2026-12-20. A real resolver
+    places a string by its leading street number too, so the WHOLE of "1 S 60th street,103 Fulton
+    Ave" bound the 60th St store on that leading "1" — and the second store was dropped in silence.
+    A reader who ticked two stores saw one store's money under both their names."""
+    ev = SI.parse_picks(_lead_num_resolve, f"{CANON},{OTHER}", index=INDEX, codes=CODES)
+    assert sorted(ev["bound"]) == sorted([CANON, OTHER])
+    assert ev["basis"] == "comma_separated"
+
+
+def test_a_single_comma_ful_address_still_binds_as_one_store():
+    """The rule that fixes the narrowing must not undo the one it replaced: this pick's fragments
+    are "Philadelphia" and "PA 19139", which are no stores, so the whole value still wins."""
+    ev = SI.parse_picks(_lead_num_resolve, ROSTER, index=INDEX, codes=CODES)
+    assert ev["bound"] == [CANON]
+    assert ev["basis"] == "whole_value"
+
+
+def test_the_reading_that_names_more_of_the_orgs_own_stores_wins():
+    """Stated as the rule itself, so it cannot be re-derived as "whole value first" again."""
+    both = f"{ROSTER},{OTHER}"
+    ev = SI.parse_picks(_lead_num_resolve, both, index=INDEX, codes=CODES)
+    assert sorted(ev["bound"]) == sorted([CANON, OTHER]), \
+        "a comma-ful address beside a second store must still name both stores"
+
+
+def test_neither_reading_binding_anything_reports_the_fragments_it_tried():
+    ev = SI.parse_picks(_lead_num_resolve, "9999 Nowhere,8888 Elsewhere", index=INDEX, codes=CODES)
+    assert ev["bound"] == []
+    assert sorted(ev["unbound"]) == ["8888 Elsewhere", "9999 Nowhere"]
 
 
 def test_an_empty_filter_is_not_a_filter():

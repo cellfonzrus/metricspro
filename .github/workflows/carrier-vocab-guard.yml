@@ -1142,6 +1142,8 @@ on:
       - "backend/app/modules/commcalc/gp_report.py"
       - "backend/harness_commission_leg_store_trend.py"
       - "backend/harness_commission_received_store_axis.py"
+      - "backend/harness_ma_tx_account_rollup.py"
+      - "database/migrations/1177_commission_received_tx_account_rollup.sql"
       - "backend/app/modules/commcalc/ma_store_money.py"
       - "backend/app/modules/commcalc/commission_received.py"
       - "backend/app/modules/account/store_identity.py"
@@ -2941,6 +2943,9 @@ jobs:
       - name: Run the Commission-Received store-axis lock (a store PICK names one store however this report's feed spells it — the pick is parsed and resolved in ONE home so a roster spelling selects rows keyed in feed words, and a postal address full of commas is one pick rather than three fragments; master-agent money is ATTRIBUTED per store through the single `ma_store_money` read both endpoints dereference instead of excluded on a claim retired in 2026-10, with no second copy of that fold anywhere; and the per-store grid is a PIVOT of this report's own money whose Sum(stores) ties to the group figure to the cent — owner report 2026-12-20, index §COMMCALC-138)
         working-directory: backend
         run: python3 harness_commission_received_store_axis.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run the master-agent daily-tx account roll-up proof + lock (migration 1177 returns the money the paged read returns, cell for cell — the aggregated fold and the row-by-row fold agree on every per-(month, store) cell including the account nobody declared, the tenant's sign and residual order type are applied identically on both paths and neither is spelled in the SQL, two accounts of one store land in ONE cell, and `read_tx` asks the RPC FIRST while keeping the paged read as a TESTED fallback so an un-applied 1177 breaks nothing; the migration is idempotent, grants what it needs, matches the period variants rather than `= period` and spells the account column the data-lineage registry names — owner directive 2026-12-20, index §COMMCALC-138c)
+        working-directory: backend
+        run: python3 harness_ma_tx_account_rollup.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Run the per-store month-of-life commission lock (the store axis is a SHAPE of the leg trend rather than a second derivation — Sum(per-store) equals the company figure to the cent on every month and every bucket; MA/VidaPay per-store equals MA per-period, which is why the store grain needed no change to `commission_leg_ma_rollup`; one accumulator reached by both grains, and the MA path opts out of the ladder so the margin block is never counted twice; an unfinished month is marked and excluded from every delta; money matching no store is its own named row; the rungs come from the DATA so an M13 is a column the day it arrives — owner ask 2026-10-15, index §COMMCALC-12)
         working-directory: backend
         run: python3 harness_commission_leg_store_trend.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"

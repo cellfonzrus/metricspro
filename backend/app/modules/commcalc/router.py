@@ -31369,6 +31369,11 @@ def carrier_vs_pay_report(period: str, org_id: str = ORG_ID, authorization: str 
         `ma_recon.load_gate_cfg`, the same knob the payout gate reads.
       • employee side — `commcalc.rep_commissions` as stored. Never recomputed, never written.
       • store→market — `_store_market_resolver`, the canonical union resolver (§13a).
+      • the READER's store pick — `account/store_identity.parse_picks` / `pick_keys` / `picks_bound`
+        via `_leg_store_picks`, and the filter test itself is `_leg_passes`, the predicate the leg
+        trend and the Commission Received breakout already share (§COMMCALC-138). This endpoint
+        folded its own picks letter-for-letter until 2026-12-20 and that is exactly why its store
+        filter answered for 3 of 25 stores; there is no fold of its own here now.
     `/commission-received-breakout` is the neighbouring report and does NOT answer this: it is
     company/store grain, has no rep dimension, and never reads rep_commissions.
 
@@ -31459,16 +31464,61 @@ def carrier_vs_pay_report(period: str, org_id: str = ORG_ID, authorization: str 
     out["drilldown"] = _cpdd.carrier_vs_pay_drilldowns(out)
 
     # RULE FIVE — the filters narrow the ROWS; the payload says what it dropped, never silently.
+    #
+    # A STORE PICK NAMES ONE STORE, HOWEVER THIS REPORT'S FEED SPELLS IT (§COMMCALC-138, measured on
+    # THIS endpoint 2026-12-20). This fold used to be `(r['store'] or '').lower() in picks` over a
+    # local `.split(',')` — the identical defect §COMMCALC-138 fixed on the Commission Received
+    # breakout, left here on purpose for its own measurement, which is now taken: `/core/filter-options`
+    # offers the ROSTER spelling and these rows carry the FEED's (`rep_commissions.store` /
+    # the recon row's store), so of the 25 stores the house org's rows name, a picker option reached
+    # exactly THREE; on the other tenant, 4 of 17. The other 22 and 13 — '1 S 60th street',
+    # '5135 BERGENLINE', '4712 White Plains Rd', '4640-A W Diversey Ave' and the rest — returned an
+    # empty table under the store's own name, which reads as "this store's reps earned nothing".
+    #
+    # ONE HOME, DEREFERENCED: `_leg_store_picks` (→ `store_identity.parse_picks`, whose whole-value-
+    # first rule is why a postal address survives a comma-separated wire format) resolves the pick,
+    # and `_leg_passes` — the SAME predicate the leg trend and the breakout use — decides. No fold
+    # of its own, no second parse, and a pick that binds nothing narrows to NOTHING and is NAMED
+    # (`store_picks.unbound`) rather than quietly emptying the report.
+    #
+    # THE MARKET HALF IS SOUND AND WAS MEASURED, not assumed: a row's market is already
+    # `_store_market_resolver`'s answer (the canonical union index, §13a) and both sides upper-case,
+    # so every market the picker offers selects rows — 4 of 4 and 2 of 2 live. It is routed through
+    # the same predicate anyway so one surface cannot keep two filter rules.
+    #
+    # The identity index is read ONLY when a filter is actually active: an unfiltered call pays
+    # nothing for this, which is the same posture `by_store=0` takes on the breakout.
     markets = {m.strip().upper() for m in (market or "").split(",") if m.strip()}
-    stores = {s.strip().lower() for s in (store or "").split(",") if s.strip()}
     rows = out["rows"]
-    if markets or stores:
-        kept = [r for r in rows
-                if (not markets or (r.get("market") or "").upper() in markets)
-                and (not stores or (r.get("store") or "").lower() in stores)]
-        out["meta"]["filtered"] = {"markets": sorted(markets), "stores": sorted(stores),
+    if markets or str(store or "").strip():
+        _cvp_idx, _cvp_sfid, _cvp_resolve = _leg_store_index(client, org_id)
+        store_keys, store_pick_evidence = _leg_store_picks(_cvp_resolve, store, _cvp_idx)
+    else:
+        _cvp_idx, _cvp_resolve = {}, None
+        store_keys, store_pick_evidence = set(), {"keys": [], "bound": [], "unbound": [],
+                                                  "basis": []}
+    out["store_picks"] = {**store_pick_evidence, "picked": store or ""}
+    if markets or store_pick_evidence["keys"]:
+        def _cvp_ent(r):
+            """The row's store as an identity `_leg_passes` can judge — canonical key first, and a
+            store the roster cannot place keeps its own key with the market the row already carries,
+            so unmapped money stays visible under no filter and is never claimed under one."""
+            key = _store_identity.store_key(_cvp_resolve, r.get("store"))
+            if not key:
+                return None
+            ent = _cvp_idx.get(key)
+            return ent or {"store": key, "store_code": "",
+                           "market": str(r.get("market") or "").strip()}
+        kept = [r for r in rows if _leg_passes(_cvp_ent(r), markets, store_keys)]
+        out["meta"]["filtered"] = {"markets": sorted(markets),
+                                   "stores": sorted(store_pick_evidence["keys"]),
+                                   "stores_unbound": store_pick_evidence["unbound"],
                                    "reps_shown": len(kept), "reps_total": len(rows)}
         out["rows"] = kept
+        if store_pick_evidence["unbound"] and not store_pick_evidence["bound"]:
+            out["meta"]["filter_note"] = (
+                f"The store filter ({store}) did not match a store this company has declared, so no "
+                f"rep is shown. Nothing was widened to the company figure.")
     out["period"] = period
     out["org_id"] = org_id
     out["meta"]["sold_summary"] = recon_summary
