@@ -2012,6 +2012,12 @@ on:
       - "backend/harness_offerable_options.py"
       - "backend/harness_offerable_options_pin.txt"
       - "backend/app/core/offerable_options.py"
+      # index §COMMCALC-137 — a rep pick names one PERSON, however the till spells them. The home,
+      # its lock and the lock's shrink-only register sit outside the app/** globs above (the
+      # register is a .txt), so a change to the very thing they guard would otherwise skip them.
+      - "backend/harness_rep_name_universe.py"
+      - "backend/rep_pick_resolution_pending.txt"
+      - "backend/app/modules/commcalc/rep_name_universe.py"
       # index §CORE-104 — a write may not name a store span the caller cannot see. The home and its
       # lock (whose ratchet pin lives inside the harness) sit outside the app/** globs above, so a
       # change to the very thing they guard would otherwise skip them (§13e).
@@ -3173,6 +3179,13 @@ jobs:
       - name: Run the offerable-options lock
         working-directory: backend
         run: python3 harness_offerable_options.py | tail -30 | tee -a "$GITHUB_STEP_SUMMARY"
+      # §COMMCALC-137 — a rep pick is resolved to a PERSON, and a pick nothing names is reported.
+      # Runs in this job rather than one of its own because it guards the same shared filter bar's
+      # rep control and shares the checkout. `tail -45` because the ratchet reports its debt when
+      # it goes red.
+      - name: Run the rep-name-universe lock
+        working-directory: backend
+        run: python3 harness_rep_name_universe.py | tail -45 | tee -a "$GITHUB_STEP_SUMMARY"
       # §CORE-104 — a WRITE may not name a store span the caller cannot see. Runs in this job
       # rather than one of its own because it guards the same store-span vocabulary and shares the
       # checkout. `tail -45` because the ratchet reports per-module debt when it goes red.
