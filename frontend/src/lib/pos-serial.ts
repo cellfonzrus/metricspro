@@ -1,4 +1,4 @@
-// THE browser home for "may this line be sold with this serial" (§POS-25, owner 2026-12-19:
+// THE browser home for "may this line be sold with this serial" (§POS-26, owner 2026-12-19:
 // *"everytime a sale is made and the item is not in the inventory then the sales rep will have to
 // first receive then sell … in case the sales rep just makes that receipt where the imei is in the
 // system but the code of that item is used it should be flagged"*).

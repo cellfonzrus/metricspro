@@ -1,4 +1,4 @@
-"""Integration: a serial is a fact about WHICH UNIT, and the checkout now asks it (index §POS-25).
+"""Integration: a serial is a fact about WHICH UNIT, and the checkout now asks it (index §POS-26).
 
 OWNER ASK 2026-12-19, verbatim: *"when an item is set up with the option of a serial , then it should
 give the option of scanning the imei number while making a sale … everytime a sale is made and the item

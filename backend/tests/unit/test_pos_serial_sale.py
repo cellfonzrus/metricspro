@@ -1,4 +1,4 @@
-"""MAY THIS LINE BE SOLD WITH THIS SERIAL? (index §POS-25, owner ask 2026-12-19)
+"""MAY THIS LINE BE SOLD WITH THIS SERIAL? (index §POS-26, owner ask 2026-12-19)
 
 Written FAILING first. Owner, verbatim: *"when an item is set up with the option of a serial, then it
 should give the option of scanning the imei number while making a sale … everytime a sale is made and

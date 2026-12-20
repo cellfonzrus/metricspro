@@ -1,5 +1,5 @@
 -- ════════════════════════════════════════════════════════════════════════════════════════════════
--- 1175 — A SERIAL IS A FACT ABOUT WHICH UNIT, AND THE CHECKOUT NEVER ASKED (index §POS-25)
+-- 1175 — A SERIAL IS A FACT ABOUT WHICH UNIT, AND THE CHECKOUT NEVER ASKED (index §POS-26)
 --
 -- OWNER ASK 2026-12-19: *"in case the sales rep just makes that receipt where the imei is in the
 -- system but the code of that item is used it should be flagged the sales rep told not to make that
@@ -49,7 +49,7 @@ ALTER TABLE pos.products
   ADD COLUMN IF NOT EXISTS serial_exempt BOOLEAN NOT NULL DEFAULT FALSE;
 
 COMMENT ON COLUMN pos.products.serial_exempt IS
-  'OWNER ASK 2026-12-19 (index §POS-25): this item is not unit-tracked even while the company is — '
+  'OWNER ASK 2026-12-19 (index §POS-26): this item is not unit-tracked even while the company is — '
   '"the admin should be able to make a specific item to not be tracked even if the company says '
   'serial tracking, this is to give a receipt to the customer". Read ONLY through '
   'pos/serial_sale.asks_for_a_serial and the trigger below; never a second rule.';

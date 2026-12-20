@@ -60,7 +60,7 @@ export const POS_SETTING_SECTIONS: PosSettingSection[] = [
         type: 'boolean', default: false,
       },
       {
-        // ── §POS-25, owner ask 2026-12-19 ──────────────────────────────────────────────────────
+        // ── §POS-26, owner ask 2026-12-19 ──────────────────────────────────────────────────────
         // *"during the set up the compnay will be asked if the imei numbers are tracked or not"*.
         // The DECLARATION. OFF by default, so Boost and Total — which run this POS as a secondary
         // system — ring sales exactly as they do today. The default is pinned against the server's

@@ -1,4 +1,4 @@
-// §POS-25 — the BROWSER side of "may this line be sold with this serial".
+// §POS-26 — the BROWSER side of "may this line be sold with this serial".
 //
 // These tests cover the PURE half of `lib/pos-serial`: which lines the pre-flight is asked about,
 // when it is worth asking at all, and how a refusal is read — whether it arrived from the courtesy
