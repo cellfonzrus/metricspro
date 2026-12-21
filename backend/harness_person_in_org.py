@@ -301,8 +301,20 @@ def _storeops_person_reads():
     return out
 
 
+#: THE DECLARED SET, not a lower bound (§CORE-82.5 — a bare `>=` on a set derived from the code goes
+#: blind the moment the sweep stops seeing something). Equality is also what makes a NEW person-keyed
+#: read red the build on the day it lands: it has to be added here AND either ask the one home or
+#: state its reason below.
+PERSON_KEYED_READS = frozenset({
+    "payroll_actual_hours_detail_route", "get_payroll_settings", "google_review_employee_detail",
+    "employee_setup_one", "clock_in_check", "get_time_off", "payroll_change_log", "timeclock_list",
+    "list_manual_hours", "get_salary_owed_route", "salary_advance_history",
+})
+
 reads = _storeops_person_reads()
-check("E0", len(reads) >= 8, "anti-vacuity: the route sweep found only %d reads" % len(reads))
+check("E0", {fn for _rel, fn in reads} == set(PERSON_KEYED_READS),
+      "the person-keyed read population moved: %r"
+      % (sorted({fn for _rel, fn in reads} ^ set(PERSON_KEYED_READS)),))
 
 unaccounted = []
 for rel, fn in reads:
