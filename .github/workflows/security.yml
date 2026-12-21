@@ -335,6 +335,24 @@ jobs:
       - name: harness_stored_id_shape
         run: python backend/harness_stored_id_shape.py
 
+  person-record-names-its-person:
+    # Enforcing (index §CORE-106). Measured on production by the access probe (run 356, 2026-12-21)
+    # as a tenant admin: `GET /storeops/payroll/actual-hours-detail?employee_id=<absent>` answered
+    # 200 with the TYPED ID printed back as the person's name and a row of zeros beside it, and
+    # `GET /storeops/payroll-settings/<absent>` invented a complete withholding record for somebody
+    # the organisation does not hold. This fails the build if a caller stops asking
+    # `core/person_in_org`, if a person's display name falls back to the typed employee id anywhere
+    # in the tree, or if a NEW person-keyed read neither asks nor states why it need not.
+    name: A person-keyed read names the person or says it cannot
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.11" }
+      - run: pip install -r backend/requirements.txt
+      - name: harness_person_in_org
+        run: python backend/harness_person_in_org.py
+
   platform-authority-rungs:
     # Enforcing (index §CORE-92). `_require_super_admin` carries a BOOTSTRAP rung — any admin of the
     # house org — justified as "so the very first operator is never locked out before the flag is

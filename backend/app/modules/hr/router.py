@@ -18,6 +18,7 @@ from typing import Any, Optional
 from fastapi import APIRouter, Header, HTTPException, UploadFile, File, Form, Response
 from fastapi.responses import StreamingResponse
 from app.core.database import get_supabase
+from app.core import person_in_org as _person   # §CORE-106 one home
 from app.core import stored_id
 from app.core import upload_format as _upload_format
 from app.core.schemas import LaxModel
@@ -3467,9 +3468,11 @@ async def onboarding_forward_accounting(employee_id: str, body: OnboardingForwar
     message?, actor?, force? (skip the completeness guard)."""
     from app.modules.notify.channels.email_resend import send_email, is_configured
     so = _so()
+    # §CORE-106: the fourth private spelling of "does this org hold that id", asked of the one home
+    # with THIS route's own wording and status.
+    _person.refuse_if_unidentified([_employee_row(org_id, employee_id) or {}], employee_id,
+                                   "employee not found")
     emp = _employee_row(org_id, employee_id)
-    if not emp:
-        raise HTTPException(404, "employee not found")
     if not is_configured():
         raise HTTPException(400, "Email sending isn't set up yet — can't forward. Contact support to switch it on.")
     s = _accounting_settings(org_id)
@@ -3481,7 +3484,9 @@ async def onboarding_forward_accounting(employee_id: str, body: OnboardingForwar
         if not _is_complete_row(st):
             raise HTTPException(400, "This hire's paperwork isn't complete yet — forward once everything is back (or pass force=true).")
     docs = _completed_docs_for(org_id, employee_id)
-    name = emp.get("name") or employee_id
+    # §CORE-106: an id is not a name. The accounting email must say SOMETHING, so an unnamed roster
+    # row is labelled as an id rather than dressed up as a person.
+    name = _person.identify([emp], employee_id)["name"] or ("Employee " + str(employee_id))
     subject = (body.subject or s.get("forward_subject") or "Completed onboarding paperwork — {name}").replace("{name}", name)
     intro = (body.message or s.get("forward_message")
              or "The onboarding paperwork below is complete and approved. Secure download links (valid 7 days) are included for the accounting file.")
