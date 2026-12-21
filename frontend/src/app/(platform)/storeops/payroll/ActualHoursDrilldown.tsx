@@ -48,7 +48,7 @@ export default function ActualHoursDrilldown({ employeeId, name, start, end, onC
             zeros read as a finding about somebody. */}
         {data && data.resolved === false && (data.limits || []).map((line: string, i: number) => (
           <div key={i} className="card" style={{ padding: 10, marginBottom: 10, fontSize: 13,
-               background: 'var(--c-bg-fef3c7)', color: 'var(--text1)' }}>
+               background: 'var(--c-bg-fef3c7)' }}>
             ⚠️ {line}
           </div>
         ))}
