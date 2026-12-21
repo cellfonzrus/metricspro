@@ -9,6 +9,7 @@ from fastapi import APIRouter, Body, HTTPException, Header, BackgroundTasks, Res
 from fastapi.concurrency import run_in_threadpool   # SEV-1 2026-07-30: slow sync work (the AI document reader) MUST hop off the event loop
 from app.core import acting_actor as _acting   # §CORE-79 one home
 from app.core import filing_span as _filing
+from app.core import person_in_org as _person   # §CORE-106 one home
 from app.core.database import get_supabase
 # The SHARED outbound-AI guard (migs 972/983): the ONE decision function + its ONE I/O seam.
 # Imported, never re-implemented — a private copy of "who may spend the key" is the defect
@@ -2301,6 +2302,14 @@ def get_payroll_by_store_route(month: str = None, start: str = None, end: str = 
 # ACTUAL-HOURS DRILL-DOWN (owner directive 2026-07-27, Deliverable 2): "need a drill down for the
 # payroll hours showing as actual" — clicking a rep's Actual Hrs on the report opens this.
 # ════════════════════════════════════════════════════════════════════════════════════════════════
+#: THIS ROUTE'S OWN wording for "the roster holds nobody of that id" (§CORE-106). It is not a house
+#: sentence and must not become one: `clock_in_check` says the same fact about a NAME match, and the
+#: settings read REFUSES rather than explaining, because each surface's honest answer differs.
+UNIDENTIFIED_PERSON = ("No employee record matched this id in this organisation, so these hours are "
+                       "only the rows carrying that exact id. Check the spelling before drawing any "
+                       "conclusion.")
+
+
 def payroll_actual_hours_detail(employee_id: str, start: str, end: str,
                                  authorization: str = Header(default=""), org_id: str = ORG_ID):
     """(HTTP route: `payroll_actual_hours_detail_route` below — mig-434 pay gate; this shared
@@ -2331,7 +2340,16 @@ def payroll_actual_hours_detail(employee_id: str, start: str, end: str,
     emp_rows = _employees_with_pay_fields(org_id, "employee_id,name,pay_rate,is_active",
                                            eq={"employee_id": employee_id})
     emp = emp_rows[0] if emp_rows else {}
-    name = emp.get("name") or variant_name or employee_id
+    # §CORE-106: WHO this drill-down is about is asked of the one home, never assumed from what the
+    # caller typed. The old `or employee_id` tail printed the typed id back as the person's NAME, so
+    # `?employee_id=NOPE-123` answered 200 with `"name":"NOPE-123"` and a row of zeros beside it —
+    # measured on production 2026-12-21 (access probe run 356). This panel keeps ANSWERING, because
+    # it exists to explain `GET /storeops/payroll`'s figure and a payroll row can be carried under a
+    # spelling the roster does not hold (★ NO LOCKOUT ★) — but it says `resolved: false` and states
+    # the limit instead of naming somebody.
+    _who = _person.identify(emp_rows, employee_id)
+    person_resolved = _who["resolved"]
+    name = _who["name"] or variant_name
     pay_rate = float(emp.get("pay_rate") or 0)
     is_inactive = emp.get("is_active") is False
 
@@ -2564,7 +2582,8 @@ def payroll_actual_hours_detail(employee_id: str, start: str, end: str,
 
     out = {"employee_id": employee_id, "name": name, "pay_rate": pay_rate, "start": start, "end": end,
            "days": out_days, "total_actual_hours": total_actual, "total_scheduled_hours": total_scheduled,
-           "total_manual_hours_not_in_payroll": round(total_manual_not_in_payroll, 2)}
+           "total_manual_hours_not_in_payroll": round(total_manual_not_in_payroll, 2),
+           "resolved": person_resolved, "limits": [] if person_resolved else [UNIDENTIFIED_PERSON]}
     if lunch_available:
         out["total_lunch_deduction_hours"] = total_lunch_deduction
     out.update(salary_meta)
@@ -8499,6 +8518,14 @@ def get_payroll_settings(employee_id: str, org_id: str = ORG_ID,
             .eq("employee_id", employee_id).limit(1).execute().data) or []
     if rows:
         return rows[0]
+    # §CORE-106 — THE DEFAULT IS FOR A PERSON, NOT FOR AN ID. A saved row is a fact and is returned
+    # above whatever the roster says; the blank below is an INVENTION, and it was handed out for any
+    # id at all (`/payroll-settings/NOPE-123` answered a complete withholding record on production,
+    # access probe run 356, 2026-12-21). Refused with THIS route's own wording — the same sentence
+    # `employee_setup_one` already gives an unknown id, so the two cannot be told apart.
+    _person.refuse_if_unidentified(
+        _employees_with_pay_fields(org_id, "employee_id,name", eq={"employee_id": employee_id}),
+        employee_id, "No employee with that ID in this organisation.")
     return {"employee_id": employee_id, "filing_status": "Single", "allowances": 0,
             "state": "NY", "extra_withholding": 0, "skipped": False}
 
@@ -11198,8 +11225,11 @@ def record_salary_advance(body: SalaryAdvanceIn, authorization: str = Header(def
     if not employee_id:
         raise HTTPException(400, "employee_id is required")
     emp_rows = _employees_with_pay_fields(org_id, "id,name,employee_id,home_store", eq={"employee_id": employee_id})
-    if not emp_rows:
-        raise HTTPException(400, "Unknown employee_id — pick an existing employee (no free-text ids).")
+    # §CORE-106: RULE THREE (pick-don't-type) asked of the one home. 400 and the wording are this
+    # route's own — a WRITE refuses differently from a read, and that stays its choice.
+    _person.refuse_if_unidentified(
+        emp_rows, employee_id,
+        "Unknown employee_id — pick an existing employee (no free-text ids).", status=400)
     try:
         amount = float(body.amount)
     except (TypeError, ValueError):
@@ -12016,8 +12046,9 @@ def google_review_employee_detail(employee_id: str, authorization: str = Header(
                     .eq("org_id", org_id).eq("employee_id", employee_id).limit(1).execute().data) or []
     except Exception:
         emp_rows = []
-    if not emp_rows:
-        raise HTTPException(404, "Unknown employee.")
+    # §CORE-106: the one home answers "does this organisation hold that id", with THIS route's own
+    # wording and status kept exactly as they were.
+    _person.refuse_if_unidentified(emp_rows, employee_id, "Unknown employee.")
     emp = emp_rows[0]
 
     cfg = _gr.get_config(client, org_id)

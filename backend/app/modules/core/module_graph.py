@@ -1435,6 +1435,34 @@ FACTS: dict[str, dict] = {
             'app/core/filing_span.py': ('REFUSAL', 'store_of'),
         },
     },
+    # ── §CORE-106 (access probe run 356, 2026-12-21) ─ does this org hold this person ─────
+    'person_in_org': {
+        "question": 'DOES THIS ORGANISATION HOLD THE PERSON THIS REQUEST NAMES, AND WHAT IS THEY '
+                    'CALLED? Measured on production as a tenant admin with an employee id the org '
+                    'does not hold: GET /storeops/payroll/actual-hours-detail answered 200 with '
+                    '"name" set to the TYPED ID and a row of zeros beside it, and '
+                    'GET /storeops/payroll-settings/<absent> invented a complete withholding record. '
+                    'The right posture already existed PRIVATELY in four spellings — clock-in-check '
+                    'states `resolved` plus a limit, employee-setup raises 404 "No employee with '
+                    'that ID in this organisation.", google-reviews raises 404 "Unknown employee.", '
+                    'and the salary-advance WRITE raises 400 under the house\'s own RULE THREE '
+                    '(pick-don\'t-type) — while the two payroll READS beside them asked nothing. '
+                    'The home never invents a name and takes NO fallback argument, because a '
+                    'fallback is exactly how the typed id became a name; `detail` and `status` stay '
+                    'the ROUTE\'s own, so a refusal cannot be told from the one it already gave. '
+                    'A read that merely FILTERS rows by a person is left alone and says why, per '
+                    'route, in the lock\'s inventory.',
+        "homes": ('app/core/person_in_org.py',),
+        "index": ('CORE-106',),
+        "locks": ('harness_person_in_org.py',),
+        # SNAPSHOT — written BY HAND, never blessed (§50). The guard verifies it against the real
+        # import graph.
+        "callers": {
+            'app/modules/storeops/router.py': ('_person',),
+            'app/modules/storeops/employee_setup_api.py': ('_person',),
+            'app/modules/hr/router.py': ('_person',),
+        },
+    },
     # ── §POS-22 (owner ask 2026-12-19) ─ which NUMBER identifies a product ────────────────
     'pos_product_code': {
         "question": 'WHICH NUMBER IDENTIFIES THIS PRODUCT IN THIS COMPANY\'S CATALOG, and who may '

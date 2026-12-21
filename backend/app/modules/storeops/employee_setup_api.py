@@ -31,6 +31,7 @@ could not look" and "there is nothing to set up" must never print the same (abse
 from fastapi import APIRouter, Header, HTTPException, Response
 
 from app.core.database import get_supabase
+from app.core import person_in_org as _person   # §CORE-106 one home
 from app.modules.core import guided_workflow as gw
 from app.modules.core import workflow_index as _wi
 from app.modules.core import roster_visibility as _rv
@@ -308,9 +309,11 @@ def employee_setup_one(employee_id: str, authorization: str = Header(default="")
     from app.modules.storeops.router import gate_person_rows
     key = _s(employee_id)
     declared, emps, logins, plans, onboarding, blockers = _assemble(org_id, employee_id=key)
+    # §CORE-106 — "does this organisation hold that id" is ASKED of the one home. This route's own
+    # 404 wording is kept verbatim: it is the sentence `get_payroll_settings` now gives too, so a
+    # caller cannot tell the two refusals apart and the message carries no existence oracle.
+    _person.refuse_if_unidentified(emps, key, "No employee with that ID in this organisation.")
     emps = [e for e in emps if _s(e.get("employee_id")) == key]
-    if not emps:
-        raise HTTPException(404, "No employee with that ID in this organisation.")
     if not gate_person_rows(emps, authorization, org_id, people_fields=("employee_id",),
                             store_fields=("home_store",)):
         raise HTTPException(403, "You cannot read this person.")
