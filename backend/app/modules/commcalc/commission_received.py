@@ -81,6 +81,26 @@ STREAMS = {
         "source": "commcalc.raw_ma_commission",
         "splits_on": "the column on the MA Commission Details export — 1st Month Spiff, 2nd Month Spiff, …",
     },
+    # ── THE TRAILING RUNGS THE CARRIER ACTUALLY PAYS (owner 2026-12-20, §COMMCALC-139) ───────────
+    # Owner, reading this very report: *"as per teh report are we saying that we are not receiving
+    # the m2-m6 for any of the stores and the rest of the commssioin we are receiving is for only
+    # m1"*. No — the master agent pays the trailing rungs as CASH ROWS on the daily-transaction
+    # feed, with the rung written into the product label, and this report read only the commission
+    # SHEET's `spiff_m1..m6` columns, which that carrier leaves blank. The P&L and the Gross Profit
+    # report have booked these rows since mig 1087; this report never asked.
+    #
+    # It is a SEPARATE STREAM and not folded into `comm_ma`, deliberately: "which feed stated this
+    # dollar" is a fact a reader of a money report is entitled to, and mig 1087 lets an org state
+    # some rungs on the sheet and the rest here. The two streams are both `in_total` in the SAME
+    # commission group, and exactly one of them carries any given rung — `sheet_states_rung`
+    # suppresses the sheet's column for a rung sourced here, so the group total cannot double-count.
+    "comm_ma_tx": {
+        "label": "Commission received (VidaPay / master agent — monthly spiff payments)",
+        "group": G_COMMISSION, "in_total": True,
+        "source": "commcalc.raw_ma_daily_tx (retail_cost, the order-type families this company declares as month spiffs)",
+        "splits_on": "the month-of-life written into the product name of the payment row — "
+                     "\"… MONTH 4 …\"; a row whose label names no month stays Unsplit and is counted there",
+    },
     "comp_comm": {
         "label": "Comprehensive Comp (commission part)", "group": G_COMP, "in_total": True,
         "source": "commcalc.raw_comp_report",
@@ -123,7 +143,7 @@ STREAMS = {
     },
 }
 
-STREAM_ORDER = ["comm_epay", "comm_ma", "comp_comm", "mi", "atu", "ma_airtime",
+STREAM_ORDER = ["comm_epay", "comm_ma", "comm_ma_tx", "comp_comm", "mi", "atu", "ma_airtime",
                 "ma_activation_margins", "ma_residual_orders"]
 
 
@@ -261,7 +281,60 @@ def _ma_commission_columns(components):
             [c for c in components if c not in yes])
 
 
-def add_ma_rows(accs, rows, periods, legcls, period_key, components, skip_periods=()):
+def add_ma_spiff_rows(accs, rows, periods, period_key):
+    """VidaPay/MA month-spiff CASH rows. Each row: {period, store, rung, amount, n} — the shape
+    `ma_store_money.read_spiffs` returns (§COMMCALC-139).
+
+    NOTHING IS CLASSIFIED HERE. The rung, the order-type vocabulary and the which-feed-states-this-
+    rung answer were all decided by `ma_store_pnl.ma_tx_bookings` — the classifier the P&L books
+    with — before these rows were handed over. This function only tallies them into the stream, so
+    the figure this report shows and the figure the books carry are the same dollar by construction
+    rather than by agreement between two parsers.
+
+    `rung=None` is a payment row whose product label names no month at all: it lands in Unsplit and
+    is NAMED there, never guessed into the first month."""
+    for r in rows or []:
+        lab = period_key.get(str((r or {}).get("period") or "").strip())
+        if not lab or lab not in periods:
+            continue
+        store = r.get("store")
+        store = None if store is None else str(store)
+        accs["comm_ma_tx"].add(lab, r.get("rung"), r.get("amount"), r.get("n"), store=store)
+
+
+def ma_sheet_components(components, legcls, sheet_states_rung=None):
+    """PURE: the caller's MA commission-sheet component columns MINUS every spiff column whose rung
+    this org states on the CASH feed instead (mig 1087, §COMMCALC-139).
+
+    WHY A SUBTRACTION AND NOT A SECOND SOURCE. The two feeds carry the same rung's money at a lag and
+    cannot be matched row to row, so a rung is reported out of ONE of them or it is reported twice
+    (§COMMCALC-17.5). `sheet_states_rung` is `ma_store_money.sheet_states_rung` — the org's own
+    per-rung answer, asked from the sheet's side; absent, every column is kept, which is exactly the
+    behaviour that shipped before this function existed.
+
+    A column that is not a month spiff at all (`ma_field_leg` gives it no rung) is NEVER dropped:
+    only a rung the cash feed is about to state is taken away.
+
+    The `commission_legs` import is LOCAL on purpose: this module is import-free at module level so
+    that it stays a pure leaf the GP engine can reach without closing an import cycle, and
+    `harness_commission_received_breakout.py` §I3 fails the build if that changes."""
+    from app.modules.commcalc import commission_legs as _legs   # PURE LEAF — see the note below
+    comps = list(components or [])
+    if sheet_states_rung is None:
+        return comps, []
+    cfg = getattr(legcls, "cfg", None)
+    kept, dropped = [], []
+    for c in comps:
+        _bucket, leg = _legs.ma_field_leg(c, cfg)
+        if leg is not None and not sheet_states_rung(leg):
+            dropped.append(c)
+        else:
+            kept.append(c)
+    return kept, dropped
+
+
+def add_ma_rows(accs, rows, periods, legcls, period_key, components, skip_periods=(),
+                sheet_states_rung=None):
     """VidaPay/MA commission. Each row: {period, <component columns>…}. The leg is the COLUMN NAME
     (`commission_legs.split_ma_components`), so the ladder is exact by construction and the three
     buckets re-sum to the roll-up's own `total_payable`.
@@ -284,6 +357,16 @@ def add_ma_rows(accs, rows, periods, legcls, period_key, components, skip_period
         # here: the same classification the P&L books with, so this surface and the books cannot
         # disagree about what the word means. The rest is shown on its own reference row.
         _comm_cols, _ref_cols = _ma_commission_columns(components)
+        # A RUNG IS REPORTED OUT OF ONE FEED (mig 1087). The sheet's column for a rung this org
+        # states on the cash feed is dropped here, because `comm_ma_tx` is about to report it —
+        # otherwise the group total carries the same rung twice, out of two feeds that hold the
+        # same money at a lag.
+        _comm_cols, _dropped = ma_sheet_components(_comm_cols, legcls, sheet_states_rung)
+        if _dropped:
+            accs["comm_ma"].meta.setdefault("rungs_stated_on_the_cash_feed", [])
+            for f in _dropped:
+                if f not in accs["comm_ma"].meta["rungs_stated_on_the_cash_feed"]:
+                    accs["comm_ma"].meta["rungs_stated_on_the_cash_feed"].append(f)
         res = legcls.ma(r, _comm_cols)
         for lk, lv in (res.get("leg_ladder") or {}).items():
             accs["comm_ma"].add(lab, lk, lv, store=store)
@@ -404,6 +487,7 @@ def _store_series(periods, accs, streams, m1):
 
 def build_breakout(periods, legcls, *, label_rows=(), ma_rows=(), mi_rows=(), tx_rows=(),
                    components=(), period_key=None, passes=None, passes_sfid=None,
+                   ma_spiff_rows=(), sheet_states_rung=None,
                    comp_is_commission=None, pay_is_commission=None, store_of_sfid=None,
                    by_store=False, skip_periods=(), notes=(), gaps=(), degraded=False):
     """The breakout payload. PURE — every argument is data the caller already fetched.
@@ -420,7 +504,9 @@ def build_breakout(periods, legcls, *, label_rows=(), ma_rows=(), mi_rows=(), tx
     accs = {k: _Acc(k, periods, by_store=bool(by_store)) for k in STREAM_ORDER}
     add_label_rows(accs, label_rows, periods, legcls, period_key, passes, comp_is_commission,
                    pay_is_commission=pay_is_commission)
-    add_ma_rows(accs, ma_rows, periods, legcls, period_key, components, skip_periods=skip_periods)
+    add_ma_rows(accs, ma_rows, periods, legcls, period_key, components, skip_periods=skip_periods,
+                sheet_states_rung=sheet_states_rung)
+    add_ma_spiff_rows(accs, ma_spiff_rows, periods, period_key)
     add_mi_rows(accs, mi_rows, periods, legcls, period_key, passes_sfid,
                 store_of_sfid=store_of_sfid)
     add_tx_rows(accs, tx_rows, periods, period_key)

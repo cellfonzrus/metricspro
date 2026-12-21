@@ -27376,6 +27376,15 @@ def _commission_leg_trend_compute(client, org_id, period="", months=12, market="
     # fact, fixed in one change. The processor account -> store answer is dereferenced from
     # `ma_store_pnl.canonical_store_index` (the ONE home, §314) and the account COLUMN from
     # `data_lineage_registry.store_account_column` — neither is spelled here.
+    # ── 2a. THE TRAILING RUNGS THE CARRIER ACTUALLY PAYS (owner 2026-12-20, §COMMCALC-139) ───────
+    # This trend's SIBLING — the Commission Received breakout — had the same gap and the same cause:
+    # the month-of-life came from the commission SHEET's `spiff_m1..m6` columns alone, and on an
+    # MA/VidaPay-fed tenant the carrier leaves those blank and pays the trailing rungs as cash rows
+    # on the daily-transaction feed. Measured live, the three months to November 2026: this trend
+    # reported $6,486.26 of M2-M12 against $263,331.61 the carrier paid. One home, both callers.
+    ma_spiff_rows, _sheet_states_rung = _ma_spiff_cash_rows(client, org_id, variants, pkey,
+                                                            legcls, notes)
+
     ma_rows, ma_store_rows, ma_store_ready = [], [], False
     if by_store or markets or store_keys:
         # THE ONE HOME for "which store did this master-agent dollar reach" (§COMMCALC-138). This
@@ -27433,7 +27442,12 @@ def _commission_leg_trend_compute(client, org_id, period="", months=12, market="
             st = str(st)
             if not _leg_passes(store_idx.get(st), markets, store_keys):
                 continue
-        res = legcls.ma(r, _MA_LEG_COMPONENTS)
+        # A RUNG IS REPORTED OUT OF ONE FEED (mig 1087, §COMMCALC-139). The sheet column for a rung
+        # this org states on the CASH feed is dropped, because the spiff-cash block below reports
+        # it — the same subtraction the Commission Received breakout makes, from the same home.
+        _sheet_cols, _ = _commission_received.ma_sheet_components(
+            _MA_LEG_COMPONENTS, legcls, _sheet_states_rung)
+        res = legcls.ma(r, _sheet_cols)
         for _bk, _amt in (('m1', res['buckets']['m1']), ('trailing', res['buckets']['trailing']),
                           ('unsplit', res['buckets']['unsplit'])):
             if _amt:
@@ -27454,6 +27468,35 @@ def _commission_leg_trend_compute(client, org_id, period="", months=12, market="
             _c = _leg_store_cell(out[lab], st)
             _c['sources']['VidaPay/MA'] = round(_c['sources'].get('VidaPay/MA', 0.0)
                                                 + res['total'], 2)
+
+    # ── 2b. the month-spiff CASH rows, tallied through the SAME accumulator (§COMMCALC-139) ──────
+    # The rung, the vocabulary and the feed choice were all decided by the one home before these
+    # rows arrived; nothing is classified here. A row whose product label names no month keeps the
+    # honest `unsplit` bucket and the `unknown` rung — never guessed into the first month.
+    for r in ma_spiff_rows or []:
+        lab = pkey.get(str(r.get('period') or '').strip())
+        if not lab:
+            continue
+        st = r.get('store')
+        if st is None:
+            if markets or store_keys:
+                continue
+            st = ''
+        else:
+            st = str(st)
+            if not _leg_passes(store_idx.get(st), markets, store_keys):
+                continue
+        _amt = safe_float(r.get('amount'))
+        if not _amt:
+            continue
+        _rung = r.get('rung')
+        _bk = _commission_legs.bucket_for_leg(_rung, legcls.cfg)
+        _k = _commission_legs.ladder_key(_rung)
+        for _tgt in ([out[lab]] + ([_leg_store_cell(out[lab], st)] if by_store else [])):
+            _leg_accumulate(_tgt, _bk, None, _amt, None, with_ladder=False)
+            _tgt['ladder'][_k] = round(_tgt['ladder'].get(_k, 0.0) + _amt, 2)
+            _tgt['sources'][_MA_SPIFF_SOURCE_NAME] = round(
+                _tgt['sources'].get(_MA_SPIFF_SOURCE_NAME, 0.0) + _amt, 2)
 
     # ── 3. DLAR 3MR overlay (optional) — the ONE retention KPI this codebase actually has ────────
     tmr3 = {}
@@ -27747,6 +27790,40 @@ def set_commission_leg_config(body: SetCommissionLegConfigIn, org_id: str = ORG_
 # decomposition lives in `commcalc/commission_received.py`; this endpoint only fetches and filters.
 
 
+#: How the month-spiff CASH feed is NAMED to a reader, spelled once so the trend, its per-store
+#: pivot and its export cannot name one feed three ways.
+_MA_SPIFF_SOURCE_NAME = 'VidaPay/MA monthly spiff'
+
+
+def _ma_spiff_cash_rows(client, org_id, variants, pkey, legcls, notes):
+    """THE TRAILING RUNGS THE CARRIER ACTUALLY PAYS, for whichever surface asks (§COMMCALC-139).
+
+    Returns `(rows, sheet_states_rung)` — the month-spiff CASH rows per (period, store, rung) from
+    `ma_store_money.read_spiffs`, and the predicate the SHEET side must use so one rung is never
+    reported out of both feeds. ONE resolver for both callers (the Commission Received breakout and
+    the commission leg trend), because two copies of "which feed states this org's rungs" is the
+    divergence that produced this defect in the first place.
+
+    Degrades, never guesses: a config it cannot read, or an org that has declared no month-spiff
+    vocabulary, yields no rows, the SHEET keeps every rung it had, and the reason is appended to
+    `notes` in the page's own words — a rung the carrier paid is never reported as $0.00 in silence.
+    """
+    try:
+        from app.modules.account import ma_store_pnl as _msp
+        from app.modules.account import residual_subs as _rs_cfg
+        cfg = _msp.load_config(client, org_id)
+        pnl_cfg = _rs_cfg.load_ma_pnl_config(client, org_id)
+    except Exception as e:
+        print(f'WARN month-spiff cash config unavailable ({e})')
+        return [], None
+    leg_cfg = getattr(legcls, 'cfg', None)
+    rows, _ready, note = _ma_store_money.read_spiffs(client, org_id, variants, pkey, pnl_cfg, cfg,
+                                                     leg_cfg=leg_cfg)
+    if note:
+        notes.append(note)
+    return rows, _ma_store_money.sheet_states_rung(cfg, leg_cfg)
+
+
 def _breakout_tx_rows(client, sc, org_id, variants, labels, pattern, sign, out_notes):
     """Per-period VidaPay daily-tx figures (airtime margin + postpaid residual orders). Migration 278
     RPC first; a BOUNDED per-period read of the most recent 3 months if it has not been run yet, so
@@ -28001,6 +28078,15 @@ def commission_received_breakout(period: str = "", months: int = 12, market: str
                      f'store for this window ({tx_store_note}), so they are EXCLUDED while a store '
                      'or market filter is active.')
 
+    # ── 4b. THE TRAILING RUNGS THE CARRIER ACTUALLY PAYS (owner 2026-12-20, §COMMCALC-139) ───────
+    # Read UNCONDITIONALLY, unlike the two grains above: this is not a finer cut of a figure the
+    # report already had — it IS the M2-M12 figure. Measured live before the fix, the three months
+    # to November 2026 on the MA-fed tenant: this report showed $6,486.26 of M2-M12 (the commission
+    # SHEET's spiff columns, which that carrier leaves blank) against $263,331.61 the carrier paid
+    # as cash rows and the P&L had already booked.
+    ma_spiff_rows, _sheet_states_rung = _ma_spiff_cash_rows(client, org_id, variants, pkey,
+                                                            legcls, notes)
+
     # EVERY master-agent row the per-store read produced goes through the SAME RULE-FIVE test as
     # every other row (one predicate, one key space) — the filter narrows this money now instead of
     # discarding it.
@@ -28009,6 +28095,10 @@ def commission_received_breakout(period: str = "", months: int = 12, market: str
                    and _leg_passes(store_idx.get(str(r.get('store'))), markets, store_keys_set)]
         tx_rows = [r for r in tx_rows if r.get('store') is not None
                    and _leg_passes(store_idx.get(str(r.get('store'))), markets, store_keys_set)]
+        ma_spiff_rows = [
+            r for r in ma_spiff_rows
+            if r.get('store') is not None
+            and _leg_passes(store_idx.get(str(r.get('store'))), markets, store_keys_set)]
 
     # ONE STORE IDENTITY, whichever path produced the rows (§64) — see the same normalization in
     # /commission-leg-trend. The mig-274 rollup's store column is whatever the DATABASE computed (a
@@ -28020,6 +28110,7 @@ def commission_received_breakout(period: str = "", months: int = 12, market: str
     out = _commission_received.build_breakout(
         labels, legcls,
         label_rows=label_rows, ma_rows=ma_rows, mi_rows=mi_rows, tx_rows=tx_rows,
+        ma_spiff_rows=ma_spiff_rows, sheet_states_rung=_sheet_states_rung,
         components=_MA_LEG_COMPONENTS, period_key=pkey,
         passes=lambda num: _leg_passes(store_idx.get(num), markets, store_keys_set),
         passes_sfid=lambda sf: _leg_passes(sfid_idx.get(sf), markets, store_keys_set),

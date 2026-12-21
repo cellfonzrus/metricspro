@@ -2180,8 +2180,15 @@ _VHOMES_OFF = dict(_homes_full, account_store_index=MSP.account_store_index,
                    leg_labels=dict(_CLED.LEG_LABELS),
                    leg_m1_month=_CLEGS.DEFAULT_CFG.get("m1_month"),
                    ladder_sort_key=_CLEGS.ladder_sort_key)
+# The cash-basis read-out needs the prospect's own month-spiff vocabulary, which since 2026-12-20
+# has no house default behind it (§COMMCALC-139, directive 2026-10-30): a fixture that declares none
+# identifies none, exactly as a tenant that declares none does.
+_V_SPIFF_FAMILIES = ["PostPaid Additional Spiff", "Retroactive Postpaid Spiff"]
+_VHOMES_OFF = dict(_VHOMES_OFF,
+                   ma_cfg=dict(_VHOMES_OFF["ma_cfg"], spiff_order_types=_V_SPIFF_FAMILIES))
 _VHOMES = dict(_VHOMES_OFF, split_leg_bookings=MSP.split_leg_bookings)
-_VTXCFG = dict(MSP.default_config(), month_spiff_source="daily_tx")
+_VTXCFG = dict(MSP.default_config(), month_spiff_source="daily_tx",
+               spiff_order_types=_V_SPIFF_FAMILIES)
 _TRAIL = MSP.CARRIER_COMM_TRAILING_LINE
 _SRCLINE = MSP.carrier_comm_source_line()
 

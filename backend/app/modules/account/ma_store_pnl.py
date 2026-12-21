@@ -37,9 +37,12 @@ CONFIG, NEVER CODE (RULE TWO — mig 314 columns on commcalc.commission_org_conf
                                      commission_ledger.month_leg_of resolver, and STOP booking
                                      the sheet's spiff columns so the same dollar can never book at
                                      both the activation month and the cash month).
-  pl_ma_spiff_order_types   jsonb  — which daily-tx order_type families are month spiffs
-                                     (default ['PostPaid Additional Spiff']); only read when
-                                     source='daily_tx'.
+  pl_ma_spiff_order_types   jsonb  — which daily-tx order_type families are month spiffs. THE ORG'S
+                                     OWN WORDS: there is no house default behind it in code
+                                     (directive 2026-10-30), so a caller that has not asked this
+                                     org identifies nothing and SAYS SO. Only read when some rung
+                                     is sourced from the cash feed. Mig 314 still writes the
+                                     column's DB default on a new row; the code adds nothing.
   pl_mdf_product_tokens     jsonb  — product_name tokens whose rows book to the `mdf_income` P&L
                                      line (default [] = line never materialises; luxelink seeds
                                      ['premium store spiff'] — the $1,000-per-store market spiff
@@ -126,8 +129,51 @@ def rebate_route(cfg):
 SPIFF_COMPONENTS = frozenset(c for c, (h, _s) in MA_COMMISSION_HEADS.items() if h == "carrier_comm")
 
 MDF_LINE = "mdf_income"
-_SPIFF_ORDER_TYPES_DEFAULT = ("PostPaid Additional Spiff",)
 _SPIFF_OTHER_DETAIL = "Spiff (other)"
+
+# ── WHICH ORDER-TYPE FAMILIES ARE MONTH SPIFFS — THE ORG'S OWN WORDS, NEVER THE HOUSE'S ──────────
+# OWNER DIRECTIVE 2026-10-30: *"all features should be for all tenanats"* — and the one place the
+# house-default pattern is BANNED is a vocabulary a tenant DECLARES. This constant used to read
+# `("PostPaid Additional Spiff",)`: one carrier's product wording, standing behind every caller that
+# had not asked the org, which is the per-tenant code RULE TWO forbids wearing a default's hat. A
+# POLICY (the sourcing switch, a rate, a window) still has a house default; a tenant's own words do
+# not. Nothing declared means nothing identified, and the surface SAYS SO (`spiff_vocabulary_note`)
+# rather than quietly reading another tenant's vocabulary and answering $0.00 with confidence.
+#
+# This is inert for the live estate and that is MEASURED, not assumed: every `commission_org_config`
+# row carries its own `pl_ma_spiff_order_types` (mig 314 writes the column on every row), so the
+# declaration is always read from the org. The empty tuple bites only where the row or the column
+# cannot be reached at all — exactly the case that must not answer.
+_SPIFF_ORDER_TYPES_DEFAULT = ()
+
+
+def declared_spiff_order_types(cfg=None):
+    """PURE — **THE ONE HOME**: the order-type families THIS ORG declares as month spiffs, lower-cased
+    and deduplicated, or `frozenset()` when it has declared none.
+
+    Every caller that needs to know whether a daily-transaction row is a month-spiff row asks HERE:
+    `ma_tx_bookings` (the P&L), `ma_tx_coverage` (the "everything has a reason" read-out) and
+    `commcalc/ma_store_money.group_spiffs` (the Commission Received breakout and the leg trend).
+    There is no second copy and no literal to drift from."""
+    return frozenset(str(t).strip().lower()
+                     for t in ((cfg or {}).get("spiff_order_types") or ())
+                     if str(t).strip())
+
+
+def spiff_vocabulary_note(cfg=None):
+    """PURE: the sentence a surface prints when this org states month-spiff money on the cash feed
+    and has declared no order-type family to recognise it by — `None` when there is nothing to say.
+
+    A feed read that identifies nothing looks exactly like a feed that sent nothing, which is how a
+    whole rung family hides (§COMMCALC-49.10). So the absence is NAMED."""
+    if BASIS_RECEIVED not in month_spiff_feeds_used(cfg):
+        return None
+    if declared_spiff_order_types(cfg):
+        return None
+    return ("This company states some month-of-life rungs on the daily-transaction feed but has "
+            "declared no order-type family that names a month spiff, so NOTHING on that feed is "
+            "identified as one. Declare the families in Settings -> P&L sources "
+            "(commission_org_config.pl_ma_spiff_order_types) — nothing is assumed on its behalf.")
 
 # ── WHICH FEED STATES WHICH RUNG — THE ONE HOME (owner decision 2026-10-16, mig 1087) ───────────
 # Owner, 2026-10-16: *"something is wrong on teh m1 commmission it cannot be that low, jsut a rule
@@ -850,8 +896,9 @@ def ma_tx_bookings(rows, pnl_cfg=None, cfg=None, legs=None, leg_cfg=None):
     mdf_tokens = [t.lower() for t in (cfg.get("mdf_product_tokens") or [])]
     # The mig-314 order-type families are read when ANY rung is sourced from the cash feed; WHICH
     # rungs actually book is then decided per row below, by the one home.
-    spiff_types = ({str(t).strip().lower() for t in (cfg.get("spiff_order_types") or [])}
-                   if BASIS_RECEIVED in month_spiff_feeds_used(cfg) else set())
+    # THE ORG'S OWN DECLARATION, dereferenced (directive 2026-10-30) — never a house literal.
+    spiff_types = (declared_spiff_order_types(cfg)
+                   if BASIS_RECEIVED in month_spiff_feeds_used(cfg) else frozenset())
     out = []
 
     def _tag(bucket, month):
@@ -945,8 +992,9 @@ def ma_tx_coverage(rows, pnl_cfg=None, cfg=None, reasons=None):
     reasons = {str(k).strip().lower(): str(v) for k, v in (reasons or {}).items()}
     match = _rs.ma_residual_row_matcher(pnl_cfg)
     mdf_tokens = [t.lower() for t in (cfg.get("mdf_product_tokens") or [])]
-    spiff_types = ({str(t).strip().lower() for t in (cfg.get("spiff_order_types") or [])}
-                   if BASIS_RECEIVED in month_spiff_feeds_used(cfg) else set())
+    # THE ORG'S OWN DECLARATION, dereferenced (directive 2026-10-30) — never a house literal.
+    spiff_types = (declared_spiff_order_types(cfg)
+                   if BASIS_RECEIVED in month_spiff_feeds_used(cfg) else frozenset())
     disc_line = (_rs._MA_PNL_DISCOUNT_LINE if pnl_cfg.get("merchant_discount_own_line", True)
                  else _rs._MA_PNL_LEGACY_DISCOUNT_LINE)
     booked, unbooked, elsewhere = {}, {}, {}
@@ -1612,12 +1660,17 @@ def ma_received_month_ladder(rows, pnl_cfg=None, cfg=None, store_index=None):
     idx = {str(k).strip(): v for k, v in (store_index or {}).items() if str(k).strip()}
     attribute = bool(cfg.get("store_attribution"))
     out = _empty_ladder(BASIS_RECEIVED)
-    for line, acct, amt, detail in ma_tx_bookings(rows, pnl_cfg, cfg):
+    # THE RUNG IS THE BOOKING'S OWN, handed out in lockstep — never sliced back out of the 'M<n>'
+    # DETAIL STRING. Parsing the label this module just wrote is a second derivation of the rung
+    # (§COMMCALC-15 forbids it by name), and it silently loses every rung whose detail is not that
+    # shape. `legs[i]` is `(bucket, month)` for `bookings[i]`, from the one `month_leg_of` call
+    # `ma_tx_bookings` already makes.
+    legs = []
+    for (line, acct, amt, _detail), (_bucket, month) in zip(
+            ma_tx_bookings(rows, pnl_cfg, cfg, legs=legs), legs):
         if line != "carrier_comm" or not amt:
             continue
         store = idx.get(str(acct or "").strip(), "") if attribute else ""
-        d = str(detail or "")
-        month = int(d[1:]) if (d[:1] == "M" and d[1:].isdigit()) else None
         _ladder_add(out, month, amt, store)
     return out
 
