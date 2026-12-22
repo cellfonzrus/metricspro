@@ -28583,6 +28583,15 @@ def get_carrier_expected_comp(as_of: str = "", authorization: str = Header(defau
             "rate_type": r["rate_type"],
             "value": None if r["value"] is None else float(r["value"]),
             "duration_months": r["duration_months"],
+            # THE RUNG AND THE PROMISE, read out of the one home and LABELLED there too
+            # (index §COMMCALC-141). The screen never spells "contractual" or "special incentive
+            # funding" for itself: an unstated kind must read as unstated on every surface alike,
+            # and a second copy of these words is the divergence the house rules forbid.
+            "rung": r["rung"],
+            "commission_kind": r["commission_kind"],
+            "commission_kind_label": cec.KIND_LABELS[r["commission_kind"] or cec.KIND_UNSTATED],
+            "spf_notice_days": r["spf_notice_days"],
+            "spf_ends_on": r["spf_ends_on"],
             "effective_date": r["effective_date"],
             "notes": r["notes"],
             "store": r["store"],
@@ -28610,6 +28619,14 @@ def get_carrier_expected_comp(as_of: str = "", authorization: str = Header(defau
         "products_by_carrier": per_carrier,
         "rows": out,
         "carriers_without_products": [c.get("name") for c in undeclared],
+        # THE KIND VOCABULARY IS SERVED, NOT TYPED INTO THE SCREEN. A promise the resolver can read
+        # and a promise a human can pick must be the same two words, so the picker is rendered from
+        # this list; a third spelling cannot be invented in the browser (index §COMMCALC-141).
+        "commission_kinds": [{"key": k, "label": cec.KIND_LABELS[k],
+                              "withdrawable": cec.kind_is_withdrawable(k)}
+                             for k in cec.COMMISSION_KINDS],
+        "commission_kind_unstated_label": cec.KIND_LABELS[cec.KIND_UNSTATED],
+        "commission_kind_unstated_note": cec.KIND_UNSTATED_NOTE,
         "notice": notice,
     }
 
@@ -28619,9 +28636,9 @@ def upsert_carrier_expected_comp(payload: dict, authorization: str = Header(defa
                                  org_id: str = ORG_ID):
     """Declare (or re-declare) what a carrier should pay for one product and component.
 
-    Send: carrier_id, product_key, component_key, plan_category, rate_type, value, duration_months,
-    effective_date, notes. `carrier_id` / `product_key` / `plan_category` may be null, which means
-    ANY — the same semantics the legacy card's null category already had.
+    Send the fields of `carrier_expected_comp.WRITABLE_FIELDS`. `carrier_id` / `product_key` /
+    `plan_category` / `rung` may be null, which means ANY — the same semantics the legacy card's null
+    category already had.
 
     A PRODUCT MUST BE ONE THE CARRIER IS DECLARED TO HAVE. A rate for a product nobody said this
     carrier sells is a rate that will never match anything, and storing it silently is how a tenant
@@ -28629,9 +28646,9 @@ def upsert_carrier_expected_comp(payload: dict, authorization: str = Header(defa
     """
     require_org(org_id)
     client = sb()
-    row = {k: payload.get(k) for k in
-           ("carrier_id", "product_key", "component_key", "plan_category", "rate_type",
-            "value", "duration_months", "effective_date", "notes")}
+    # The field list is the one home's, never typed here: a hand-written list is how a column that
+    # exists in the table, the row shape and the resolver gets dropped by the only writer (§19.18).
+    row = {k: payload.get(k) for k in cec.WRITABLE_FIELDS}
     if not row.get("component_key"):
         raise HTTPException(400, "component_key is required: a rate must say WHAT the carrier pays "
                                  "for, in the words its own statement uses")
@@ -28644,6 +28661,26 @@ def upsert_carrier_expected_comp(payload: dict, authorization: str = Header(defa
     if row.get("rate_type") and row["rate_type"] not in cec.RATE_TYPES:
         raise HTTPException(400, "rate_type must be one of %s" % (cec.RATE_TYPES,))
     row["rate_type"] = row.get("rate_type") or "flat"
+    # A RUNG IS COUNTED FROM 1, and the refusal is the one home's so no surface invents a second
+    # rule. Null stays null: "any rung in this row's window" is what every row stored before
+    # migration 1180 means.
+    if row.get("rung") is not None:
+        try:
+            row["rung"] = cec._as_rung(row["rung"])
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(400, str(exc))
+    # A KIND THE RESOLVER CANNOT READ MUST NOT BE STORABLE, and a kind the owner must be able to
+    # state must not be refused — the vocabulary is the module's and the CHECK in migration 1180 is
+    # the same list (§69.7: a vocabulary the owner cannot spell is a ruling they cannot make).
+    if row.get("commission_kind") and row["commission_kind"] not in cec.COMMISSION_KINDS:
+        raise HTTPException(400, "commission_kind must be one of %s — or left out, which means "
+                                 "nobody has said whether the carrier is obliged to pay it"
+                                 % (cec.COMMISSION_KINDS,))
+    if (row.get("spf_notice_days") is not None or row.get("spf_ends_on")) \
+            and row.get("commission_kind") != cec.KIND_SPF:
+        raise HTTPException(400, "a notice period or an end date describes incentive funding, so "
+                                 "the rate must be declared as '%s' to carry one"
+                                 % (cec.KIND_SPF,))
     if row.get("product_key") and row.get("carrier_id"):
         availability = (client.schema("commcalc").table("carrier_product_availability")
                         .select("*").eq("org_id", org_id).execute().data) or []
@@ -28657,9 +28694,19 @@ def upsert_carrier_expected_comp(payload: dict, authorization: str = Header(defa
     row["updated_by"] = _caller_uid(authorization)
     # The on-conflict target is DERIVED from the one home's own key tuple, never spelled here: a
     # column list written at a call site is a second statement of the table's key.
-    client.schema("commcalc").table("carrier_expected_comp").upsert(
-        row, on_conflict=cec.ON_CONFLICT
-    ).execute()
+    try:
+        client.schema("commcalc").table("carrier_expected_comp").upsert(
+            row, on_conflict=cec.ON_CONFLICT
+        ).execute()
+    except Exception as exc:                                   # noqa: BLE001 — re-raised below
+        # THE FEATURE DEGRADES, AND IT SAYS WHY (§POS-01). Migration 1180 may not be applied yet, and
+        # the columns it adds are in the KEY: quietly dropping `rung` would not save a flat rate, it
+        # would overwrite the rung beside it. So nothing is written and the caller is told which
+        # migration is missing, instead of being handed a store error nobody can act on
+        # (setup-notice-hides-db-errors).
+        if any(c in str(exc) for c in cec.RUNG_KIND_COLUMNS):
+            raise HTTPException(400, cec.SCHEMA_BEHIND_NOTE)
+        raise
     return {"status": "ok"}
 
 

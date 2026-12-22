@@ -66,6 +66,41 @@ from datetime import date
 #: caller's arithmetic changes in this change.
 RATE_TYPES = ("pct_mrc", "flat")
 
+# ── WHAT A RATE IS A PROMISE OF (§COMMCALC-141) ──────────────────────────────────────────────────
+#
+# A LADDER HAD ONE RATE AND ONE PROMISE FOR ALL OF ITS RUNGS, and both halves of that were wrong.
+#
+# The rate half is the `rung` dimension below. The promise half is here: nothing could say whether a
+# rung is money the carrier OWES under the contract or money it may stop paying at will. Measured on
+# the one tenant that has a trailing ladder, 51.9% of the money arrives as special incentive funding
+# — the carrier's own feed spells it, `… New Activation SPF` beside `… New Activation Commission` —
+# which its manual lets it withdraw on five days' written notice. A forecast that sums the two
+# reports withdrawable money as owed, which is a different and much stronger claim.
+#
+# THE ABSENT KIND IS A THIRD STATE, NOT A DEFAULT. A row that states no kind is UNSTATED: nobody has
+# said either way, and reading silence as "contractual" would manufacture the very promise this
+# fixes. Absence is never a declaration (§STOREOPS-22).
+KIND_CONTRACTUAL = "contractual"   # the agreement obliges the carrier to pay it
+KIND_SPF = "spf"                   # special incentive funding — withdrawable on notice
+COMMISSION_KINDS = (KIND_CONTRACTUAL, KIND_SPF)
+
+#: Not one of the kinds, deliberately: it is what a row that declared none resolves to.
+KIND_UNSTATED = "unstated"
+
+#: What a human is told each kind IS. One map, so no screen may describe a promise differently from
+#: the resolver that read it.
+KIND_LABELS = {
+    KIND_CONTRACTUAL: "Owed under the agreement",
+    KIND_SPF: "Incentive funding — the carrier may withdraw it on notice",
+    KIND_UNSTATED: "Nobody has said whether this is owed or withdrawable",
+}
+
+KIND_UNSTATED_NOTE = (
+    "This rate does not say whether the carrier is obliged to pay it or may stop paying it at will, "
+    "so it is reported apart from both. Silence is not a promise: a figure counted as owed on the "
+    "strength of an unstated rate overstates what the agreement entitles this company to. State the "
+    "kind on Carrier Expected Comp and it moves into the right column.")
+
 #: Which store answered. Two words, so no surface may coin a third.
 STORE_DECLARED = "declared"   # commcalc.carrier_expected_comp — the keyed home
 STORE_LEGACY = "legacy"       # commcalc.comp_rates — the unkeyed card this supersedes
@@ -83,17 +118,44 @@ STORE_LABELS = {
 #: key the router upserts on and the key the unique index enforces cannot drift apart — and no caller
 #: hand-writes a column list of this table. `harness_carrier_expected_comp.py` §D checks both the
 #: migration's index and the router against this tuple.
-KEY_FIELDS = ("org_id", "carrier_id", "product_key", "component_key", "plan_category",
+#:
+#: `rung` joins the key in §COMMCALC-141. Without it one component could carry exactly one rate, so
+#: the only ladder expressible was a FLAT one — and every real rate card steps (this manual pays 50%
+#: at rung 1, 75% at rungs 2 and 3, nothing after). A second row per rung would have COLLIDED on the
+#: old key and silently overwritten its sibling, which is why the dimension belongs in the key and
+#: not merely on the row.
+KEY_FIELDS = ("org_id", "carrier_id", "product_key", "component_key", "plan_category", "rung",
               "effective_date")
 ON_CONFLICT = ",".join(KEY_FIELDS)
+
+#: WHAT A CALLER MAY DECLARE, in one place. The editor's payload list is DERIVED from this rather
+#: than typed at the call site: a hand-written column list is what let `rung` and `commission_kind`
+#: be addable to the table, the row shape and the resolver while the one endpoint that writes them
+#: quietly dropped them — the shape of defect this repo has paid for three times (§19.18). Keys here
+#: are column names; `org_id` and `updated_by` are the server's and are deliberately absent.
+WRITABLE_FIELDS = ("carrier_id", "product_key", "component_key", "plan_category", "rung",
+                   "rate_type", "value", "duration_months", "commission_kind", "spf_notice_days",
+                   "spf_ends_on", "effective_date", "notes")
+
+#: The columns migration 1180 adds. Named so the editor can tell a caller WHICH migration is missing
+#: instead of relaying a store error nobody can act on, and so it cannot silently drop one of them:
+#: dropping `rung` would make two rungs collide on the key and overwrite each other.
+RUNG_KIND_COLUMNS = ("rung", "commission_kind", "spf_notice_days", "spf_ends_on")
+
+SCHEMA_BEHIND_NOTE = (
+    "This rate card can hold a rate per rung and say whether the carrier is obliged to pay it, but "
+    "the database has not been given those columns yet — migration 1180 is written and not applied. "
+    "Nothing was saved, because saving a rung the table cannot store would overwrite the rung "
+    "beside it instead of sitting next to it. Apply migration 1180 and this works.")
 
 #: The availability declaration's key, same rule.
 AVAILABILITY_KEY_FIELDS = ("org_id", "carrier_id", "product_key")
 AVAILABILITY_ON_CONFLICT = ",".join(AVAILABILITY_KEY_FIELDS)
 
 #: The canonical row shape. A caller builds rows with `normalize_row`; nothing reads raw dicts.
-ROW_FIELDS = ("id", "carrier_id", "product_key", "component_key", "plan_category",
-              "rate_type", "value", "duration_months", "effective_date", "notes", "store")
+ROW_FIELDS = ("id", "carrier_id", "product_key", "component_key", "plan_category", "rung",
+              "rate_type", "value", "duration_months", "commission_kind", "spf_notice_days",
+              "spf_ends_on", "effective_date", "notes", "store")
 
 #: Said, in words, when an org x carrier has declared no products. Nothing declared means nothing
 #: identified and the surface says SO, never a silent fall back to another tenant's products.
@@ -106,9 +168,10 @@ class Resolution:
     """The declared rate that applies, and the row that declared it."""
 
     __slots__ = ("value", "rate_type", "duration_months", "row_id", "carrier_id",
-                 "product_key", "component_key", "plan_category", "effective_date", "store")
+                 "product_key", "component_key", "plan_category", "effective_date", "store",
+                 "rung", "asked_rung", "commission_kind", "spf_notice_days", "spf_ends_on")
 
-    def __init__(self, row):
+    def __init__(self, row, asked_rung=None):
         self.value = float(row["value"])
         self.rate_type = row["rate_type"]
         self.duration_months = row["duration_months"]
@@ -119,6 +182,14 @@ class Resolution:
         self.plan_category = row["plan_category"]
         self.effective_date = row["effective_date"]
         self.store = row["store"]
+        #: The rung the ROW declares (None = any rung in its window) and the rung the CALLER asked
+        #: about. They are two facts: a window row answers rung 4 without being a rung-4 row, and a
+        #: reader that printed the row's own None as "rung 4" would be stating something nobody said.
+        self.rung = row.get("rung")
+        self.asked_rung = asked_rung
+        self.commission_kind = row.get("commission_kind") or KIND_UNSTATED
+        self.spf_notice_days = row.get("spf_notice_days")
+        self.spf_ends_on = row.get("spf_ends_on")
 
     def as_dict(self):
         return {k: getattr(self, k) for k in self.__slots__}
@@ -134,6 +205,61 @@ def _as_date(v):
     return date.fromisoformat(str(v)[:10])
 
 
+def _as_int_or_none(v):
+    """An int, or None. A value that is not a whole number is NOT silently truncated — a notice
+    period of 'five and a half days' is a typo somebody must fix, not a number to round."""
+    if v is None or v == "":
+        return None
+    return int(v)
+
+
+def _as_date_or_none(v):
+    if v is None or v == "":
+        return None
+    return _as_date(v)
+
+
+def _as_rung(v):
+    """A rung number, or None meaning ANY rung.
+
+    ONE home for reading a rung, so the stored side, the asked side and every surface agree on what a
+    rung is. Rungs are counted from 1 because rung 1 is the month of the activation itself; a rung
+    below 1 names no month and is refused rather than clamped, because clamping would answer a
+    question nobody asked with a figure that looks like an answer.
+    """
+    if v is None or v == "":
+        return None
+    n = int(v)
+    if n < 1:
+        raise ValueError("a rung is counted from 1 (rung 1 is the month of the activation); "
+                         "%r names no month" % (v,))
+    return n
+
+
+def kind_is_withdrawable(kind):
+    """True only for a kind the carrier may stop paying. ONE test, so the resolver, the projection
+    and any screen cannot each hold their own opinion of which money is safe. UNSTATED is False: it
+    is not a promise that the money is withdrawable either — it is the absence of any statement, and
+    it is reported on its own rather than folded into one side."""
+    return kind == KIND_SPF
+
+
+def spf_has_expired(resolved, *, as_of):
+    """True when this resolution's incentive funding has a stated end date that has passed.
+
+    `as_of` is REQUIRED and is a DATE: 'now' is not a date a report may assume (§COMMCALC-109), and a
+    forecast dated from the clock would answer differently depending on when it was run. A resolution
+    with no end date has not expired — the carrier may still withdraw it on notice, which is a
+    different fact and is carried by `spf_notice_days`.
+    """
+    if resolved is None:
+        return False
+    ends = getattr(resolved, "spf_ends_on", None)
+    if ends is None:
+        return False
+    return _as_date(ends) < _as_date(as_of)
+
+
 def normalize_row(row, store=STORE_DECLARED):
     """One stored row -> the canonical shape. Missing optional keys become None, never a sentinel."""
     return {
@@ -142,9 +268,16 @@ def normalize_row(row, store=STORE_DECLARED):
         "product_key": row.get("product_key"),
         "component_key": row.get("component_key"),
         "plan_category": row.get("plan_category"),
+        "rung": _as_rung(row.get("rung")),
         "rate_type": row.get("rate_type") or "flat",
         "value": row.get("value"),
         "duration_months": row.get("duration_months"),
+        # The promise, and what it would take to withdraw it. An absent kind stays absent here and
+        # becomes UNSTATED only on the resolution, so a stored row and a read of it cannot disagree
+        # about whether anybody ever said.
+        "commission_kind": row.get("commission_kind") or None,
+        "spf_notice_days": _as_int_or_none(row.get("spf_notice_days")),
+        "spf_ends_on": _as_date_or_none(row.get("spf_ends_on")),
         "effective_date": row.get("effective_date"),
         "notes": row.get("notes"),
         "store": row.get("store") or store,
@@ -183,19 +316,27 @@ def adapt_legacy_rows(comp_rates_rows):
     return out
 
 
-def candidates(rows, *, component, product=None, plan_category=None, as_of=None, carrier_id=None):
+def candidates(rows, *, component, product=None, plan_category=None, as_of=None, carrier_id=None,
+               rung=None):
     """Every declared row that COULD apply, in input order.
 
     THE RULE, in one place and nowhere else: a row applies when its component matches exactly and
-    each of carrier / product / plan_category either matches or is NULL ("any"), and its
+    each of carrier / product / plan_category / rung either matches or is NULL ("any"), and its
     effective_date is on or before the as-of date. This is byte-for-byte the rule the retired reader
-    applied to `comp_rates`, with two further optional filters that are vacuous for every legacy row
-    (which carry carrier NULL and product NULL) — which is why adopting this home moves no figure.
+    applied to `comp_rates`, with three further optional filters that are vacuous for every legacy row
+    (which carry carrier NULL, product NULL and rung NULL) — which is why adopting this home moves no
+    figure.
+
+    THE RUNG READS EXACTLY LIKE THE OTHER THREE: a row that names no rung answers every rung in its
+    window, which is what every row stored before §COMMCALC-141 does, so none of them move. A row
+    that names one answers only that rung; `resolve` then prefers it, because a rate card that
+    bothered to step at a rung means that step.
     """
     if as_of is None:
         raise ValueError("as_of is required: a rate is a dated declaration and 'now' is not a date "
                          "a report may assume (index §COMMCALC-109)")
     when = _as_date(as_of)
+    asked = _as_rung(rung)
     out = []
     for r in rows or []:
         if r.get("component_key") != component:
@@ -206,13 +347,28 @@ def candidates(rows, *, component, product=None, plan_category=None, as_of=None,
             continue
         if r.get("plan_category") is not None and r.get("plan_category") != plan_category:
             continue
+        if r.get("rung") is not None and r.get("rung") != asked:
+            continue
         if _as_date(r.get("effective_date")) > when:
             continue
         out.append(r)
     return out
 
 
-def resolve(rows, *, component, product=None, plan_category=None, as_of=None, carrier_id=None):
+def _precedence(row):
+    """The order rows are preferred in: latest effective_date first, and a row that NAMES this rung
+    ahead of one that merely covers it.
+
+    The date half is inherited from the retired reader and is what §B of
+    `harness_carrier_expected_comp.py` proves identical. The rung half only ever separates rows that
+    TIE on date, and every row stored before §COMMCALC-141 carries rung NULL — so for those the
+    second element is equal across the board and `max` keeps the first of equals exactly as it did.
+    """
+    return (_as_date(row["effective_date"]), 1 if row.get("rung") is not None else 0)
+
+
+def resolve(rows, *, component, product=None, plan_category=None, as_of=None, carrier_id=None,
+            rung=None):
     """The declared rate that applies, as a `Resolution`, or None when nothing is declared.
 
     None is the honest answer and is never 0.00: a rate nobody declared cannot size a claim, and a
@@ -220,17 +376,18 @@ def resolve(rows, *, component, product=None, plan_category=None, as_of=None, ca
     §COMMCALC-22 already paid for on the gap column.
     """
     cands = candidates(rows, component=component, product=product,
-                       plan_category=plan_category, as_of=as_of, carrier_id=carrier_id)
+                       plan_category=plan_category, as_of=as_of, carrier_id=carrier_id, rung=rung)
     if not cands:
         return None
-    return Resolution(max(cands, key=lambda r: _as_date(r["effective_date"])))
+    return Resolution(max(cands, key=_precedence), asked_rung=_as_rung(rung))
 
 
-def rate_value(rows, *, component, product=None, plan_category=None, as_of=None, carrier_id=None):
+def rate_value(rows, *, component, product=None, plan_category=None, as_of=None, carrier_id=None,
+               rung=None):
     """The declared value as a float, or None. The shape the retired `_get_rate` returned, so a
     caller that only needs the number dereferences this home instead of keeping its own filter."""
     r = resolve(rows, component=component, product=product, plan_category=plan_category,
-                as_of=as_of, carrier_id=carrier_id)
+                as_of=as_of, carrier_id=carrier_id, rung=rung)
     return None if r is None else r.value
 
 
@@ -330,6 +487,12 @@ LADDER_FIELDS_SQL = ("component_key,product_key,plan_category,rate_type,value,fi
                      "duration_months,payout_day_convention,payout_fixed_day,mrc_gross_up,"
                      "first_rung_lag_days,later_rung_lag_days,effective_date,notes")
 
+#: The rung and the promise, asked for SEPARATELY so that a database without migration 1180 still
+#: answers the question it can answer. Selecting a column that does not exist fails the whole read,
+#: and a cohort report that goes blank teaches a reader less than one that reports every figure it
+#: has with the promise left unstated (§POS-01: the feature degrades, and it says why).
+LADDER_RUNG_FIELDS_SQL = ",".join(RUNG_KIND_COLUMNS)
+
 
 def fetch_ladder_rows(client, *, org_id, schema="commcalc"):
     """Every declared rate for this org that CAN drive a month-of-life figure, newest first.
@@ -337,13 +500,19 @@ def fetch_ladder_rows(client, *, org_id, schema="commcalc"):
     Degrades to nothing rather than raising: with migration 1174 unapplied the four day/lag columns
     do not exist, and a report that 500s teaches a reader less than one that says what is not
     declared yet. Returns (rows, error)."""
-    try:
-        rows = (client.schema(schema).table("carrier_expected_comp")
-                .select(LADDER_FIELDS_SQL).eq("org_id", org_id)
+    def _read(fields):
+        return (client.schema(schema).table("carrier_expected_comp")
+                .select(fields).eq("org_id", org_id)
                 .order("effective_date", desc=True).limit(500).execute().data) or []
-    except Exception as e:                        # noqa: BLE001 — a setup fault is reported, not raised
-        print(f"WARN carrier_expected_comp ladder read unavailable: {e}")
-        return [], str(e)
+    try:
+        rows = _read(LADDER_FIELDS_SQL + "," + LADDER_RUNG_FIELDS_SQL)
+    except Exception as e:                        # noqa: BLE001 — migration 1180 may not be applied
+        print(f"WARN carrier_expected_comp rung/kind columns unavailable, reading without them: {e}")
+        try:
+            rows = _read(LADDER_FIELDS_SQL)
+        except Exception as e2:                   # noqa: BLE001 — a setup fault is reported, not raised
+            print(f"WARN carrier_expected_comp ladder read unavailable: {e2}")
+            return [], str(e2)
     return rows, None
 
 
@@ -372,18 +541,83 @@ def ladders_from_rows(rows):
         out.append(dict(lad, component=r.get("component_key"), product=r.get("product_key"),
                         plan_category=r.get("plan_category"), notes=r.get("notes"),
                         effective_date=r.get("effective_date"),
-                        mrc_gross_up=r.get("mrc_gross_up")))
+                        mrc_gross_up=r.get("mrc_gross_up"),
+                        # THE PROMISE TRAVELS WITH THE RATE OR THE BACKWARD SURFACE CANNOT SEE IT.
+                        # `rung_rate` already reads it off the ladder; not putting it there was how
+                        # every cohort cell read as UNSTATED even where the row said otherwise
+                        # (§COMMCALC-141). The rung column is carried too, so `_covering_ladders`
+                        # can tell a rung declaration from the window around it.
+                        rung=r.get("rung"),
+                        commission_kind=r.get("commission_kind"),
+                        spf_notice_days=r.get("spf_notice_days"),
+                        spf_ends_on=r.get("spf_ends_on")))
     return out, incomplete
 
 
 def rung_expectation(ladders, rung, list_mrc, lines):
     """What the DECLARED contract entitles this company to for one rung of one cohort, or None with
-    the reason — the ONE place "which declared ladder prices rung n" is answered.
+    the reason. A two-value dereference of `rung_expectation_detail`, which is the one walk.
 
-    Every ladder whose own first..last rung covers `rung` contributes, exactly as the forward
-    projection sums its ladders, so a company declaring a first-month component and a trailing
-    component is answered by both and neither surface can disagree about which applied. A rung no
-    declared ladder covers returns None, which the caller reports in words — never 0.00, because
+    ★ ZERO IS AN ANSWER AND None IS NOT. A rung declared at 0% returns `(0.0, None)` — the contract
+    pays nothing there and that is a figure. A rung no ladder covers returns `(None, reason)`. A
+    caller that tests the total for truthiness collapses the two and reports a declared nothing as an
+    undeclared one; test `is None`.
+    """
+    d = rung_expectation_detail(ladders, rung, list_mrc, lines)
+    return d["total"], d["why"]
+
+
+def _covering_ladders(ladders, n):
+    """The ladders that price rung `n`, ONE PER DECLARED COMPONENT.
+
+    TWO COMPONENTS PAYING ONE RUNG ARE TWO PAYMENTS; TWO DECLARATIONS OF ONE COMPONENT ARE ONE. A
+    company paying a first-month component and a trailing component at the same rung is owed both,
+    which is why this sums across components. But a company that declares a rate for a whole window
+    and then declares a rate for one RUNG of that window has stated the same fact twice, and summing
+    those would DOUBLE its expected figure — measured: a window row at 75% beside a rung row at 75%
+    answers 150% of the recurring charge, on a report whose whole purpose is to compare what arrived
+    against what was owed.
+
+    So within one (component, product, plan category) the winner is chosen by the SAME precedence
+    `resolve` applies: the latest effective date, and on a tie the declaration that named this rung
+    rather than the window around it. One rule, two readers, no second opinion (§COMMCALC-141).
+
+    No live figure moves on any tenant today — only one company has declared a ladder at all, and it
+    has declared exactly one row — but the day a rung is declared beside it, this is the difference
+    between a doubled claim and a true one.
+    """
+    best = {}
+    for lad in ladders or []:
+        try:
+            first, last = int(lad["first_rung"]), int(lad["last_rung"])
+        except (TypeError, ValueError, KeyError):
+            continue
+        if not (first <= n <= last):
+            continue
+        group = (lad.get("component"), lad.get("product"), lad.get("plan_category"))
+        # A declaration that names this rung alone BEATS one that spans a window containing it.
+        names_this_rung = 1 if (lad.get("rung") is not None or first == last == n
+                                or lad.get("rungs")) else 0
+        key = (str(lad.get("effective_date") or ""), names_this_rung)
+        if group not in best or key > best[group][0]:
+            best[group] = (key, lad)
+    return [lad for _, lad in best.values()]
+
+
+def rung_expectation_detail(ladders, rung, list_mrc, lines):
+    """The full answer for one rung of one cohort: what is entitled, why not when there is no figure,
+    and WHICH PROMISES the figure rests on — the ONE place "which declared ladder prices rung n" is
+    answered.
+
+    The promise split is here and not in the caller because it must come from the same walk that
+    produced the total: a reader that re-walked the ladders to classify the money could disagree with
+    the figure it is classifying. `contractual` / `withdrawable` / `unstated` always sum to `total`.
+
+    Every declared COMPONENT whose ladder covers `rung` contributes, so a company declaring a
+    first-month component and a trailing component is answered by both. Two declarations of ONE
+    component are one payment, not two: `_covering_ladders` applies the precedence `resolve` applies
+    rather than summing a window rate and a rung rate into 150% of a plan. A rung no declared ladder
+    covers returns None, which the caller reports in words — never 0.00, because
     "nobody declared this" and "the carrier owes nothing" are different claims about money and only
     one of them is safe to act on.
 
@@ -394,32 +628,42 @@ def rung_expectation(ladders, rung, list_mrc, lines):
     # The REFUSAL VOCABULARY belongs to the report that prints it, so it is dereferenced rather than
     # spelled twice — two spellings of one absence is how a grid and its legend come to disagree.
     from app.modules.commcalc import commission_cohort as _why
+    blank = {"total": None, "why": None, "contractual": 0.0, "withdrawable": 0.0, "unstated": 0.0,
+             "kinds": ()}
     try:
         n = int(rung)
     except (TypeError, ValueError):
-        return None, _why.WHY_NO_MONTH
+        return dict(blank, why=_why.WHY_NO_MONTH)
     total, matched, unpriced = None, 0, 0
-    for lad in ladders or []:
-        try:
-            first, last = int(lad["first_rung"]), int(lad["last_rung"])
-        except (TypeError, ValueError, KeyError):
-            continue
-        if not (first <= n <= last):
+    parts = {KIND_CONTRACTUAL: 0.0, KIND_SPF: 0.0, KIND_UNSTATED: 0.0}
+    for lad in _covering_ladders(ladders, n):
+        # WHAT THIS RUNG IS WORTH ON THIS LADDER is the projection's one home for the question, so a
+        # ladder that steps is priced rung by rung and a flat one answers the same rate it always did
+        # (§COMMCALC-141). Reading `lad["value"]` here would have been a second opinion that could
+        # only ever express a flat ladder.
+        spec = _proj.rung_rate(lad, n)
+        if spec is None:
             continue
         matched += 1
-        amt = (_proj.rung_amount(list_mrc, rate_type=lad["rate_type"], value=lad["value"])
-               if lad["rate_type"] == _proj.RATE_PCT_MRC
-               else _proj.rung_amount(None, rate_type=lad["rate_type"], value=lad["value"]))
+        rate_type, value = spec.get("rate_type"), spec.get("value")
+        amt = (_proj.rung_amount(list_mrc, rate_type=rate_type, value=value)
+               if rate_type == _proj.RATE_PCT_MRC
+               else _proj.rung_amount(None, rate_type=rate_type, value=value))
         if amt is None:
             unpriced += 1
             continue
         # A FLAT rate is per LINE and a percentage is already over the cohort's summed list price:
         # the cohort's size multiplies the first and must not multiply the second.
-        if lad["rate_type"] == _proj.RATE_FLAT:
+        if rate_type == _proj.RATE_FLAT:
             amt = round(amt * int(lines or 0), 2)
+        kind = spec.get("commission_kind") or KIND_UNSTATED
+        parts[kind] = round(parts.get(kind, 0.0) + amt, 2)
         total = round((total or 0.0) + amt, 2)
     if not matched:
-        return None, _why.WHY_NO_SCHEDULE
+        return dict(blank, why=_why.WHY_NO_SCHEDULE)
     if total is None:
-        return None, _why.WHY_UNPRICED if unpriced else _why.WHY_NO_SCHEDULE
-    return total, None
+        return dict(blank, why=_why.WHY_UNPRICED if unpriced else _why.WHY_NO_SCHEDULE)
+    return {"total": total, "why": None,
+            "contractual": parts[KIND_CONTRACTUAL], "withdrawable": parts[KIND_SPF],
+            "unstated": parts[KIND_UNSTATED],
+            "kinds": tuple(k for k in (KIND_CONTRACTUAL, KIND_SPF, KIND_UNSTATED) if parts[k])}

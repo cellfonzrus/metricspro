@@ -34,6 +34,8 @@ type Row = {
   product_key: string | null; product: string
   component_key: string; plan_category: string | null
   rate_type: string; value: number | null; duration_months: number | null
+  rung: number | null; commission_kind: string | null; commission_kind_label: string
+  spf_notice_days: number | null; spf_ends_on: string | null
   effective_date: string; notes: string | null; store: string; store_label: string
 }
 type Carrier = { id: string; name: string; code: string | null }
@@ -45,11 +47,14 @@ type Payload = {
   availability: { carrier_id: string; product_key: string; is_available: boolean }[]
   products_by_carrier: Offer[]; rows: Row[]
   carriers_without_products: string[]; notice: string
+  commission_kinds: { key: string; label: string; withdrawable: boolean }[]
+  commission_kind_unstated_label: string; commission_kind_unstated_note: string
 }
 
 const EMPTY: Payload = {
   org_id: '', as_of: '', store: '', store_label: '', carriers: [], catalog: [],
   availability: [], products_by_carrier: [], rows: [], carriers_without_products: [], notice: '',
+  commission_kinds: [], commission_kind_unstated_label: '', commission_kind_unstated_note: '',
 }
 
 export default function CarrierExpectedCompPage() {
@@ -62,6 +67,7 @@ export default function CarrierExpectedCompPage() {
   const [draft, setDraft] = useState({
     product_key: '', component_key: '', plan_category: '', rate_type: 'flat',
     value: '', duration_months: '', effective_date: '', notes: '',
+    rung: '', commission_kind: '', spf_notice_days: '', spf_ends_on: '',
   })
 
   useEffect(() => {
@@ -110,11 +116,18 @@ export default function CarrierExpectedCompPage() {
           rate_type: draft.rate_type,
           value: draft.value === '' ? null : Number(draft.value),
           duration_months: draft.duration_months === '' ? null : Number(draft.duration_months),
+          // A RUNG AND A PROMISE ARE DECLARED, NEVER DERIVED. Blank stays null: "any rung in this
+          // row's window" and "nobody has said whether this is owed" are both real answers, and
+          // the server reads an absent value as exactly that (index §COMMCALC-141).
+          rung: draft.rung === '' ? null : Number(draft.rung),
+          commission_kind: draft.commission_kind || null,
+          spf_notice_days: draft.spf_notice_days === '' ? null : Number(draft.spf_notice_days),
+          spf_ends_on: draft.spf_ends_on || null,
           effective_date: draft.effective_date,
           notes: draft.notes || null,
         }),
       })
-      setDraft(d => ({ ...d, component_key: '', value: '', notes: '' }))
+      setDraft(d => ({ ...d, component_key: '', value: '', notes: '', rung: '' }))
       refresh()
     } catch (e: unknown) { setErr(e instanceof Error ? e.message : String(e)) } finally { setSaving(false) }
   }
@@ -201,6 +214,27 @@ export default function CarrierExpectedCompPage() {
                        onChange={e => setDraft(d => ({ ...d, value: e.target.value }))} />
                 <input aria-label="Months" placeholder="Months (optional)" value={draft.duration_months}
                        onChange={e => setDraft(d => ({ ...d, duration_months: e.target.value }))} />
+                <input aria-label="Rung" placeholder="Rung (blank = any)" type="number" min={1}
+                       value={draft.rung}
+                       onChange={e => setDraft(d => ({ ...d, rung: e.target.value }))} />
+                <select aria-label="Commission kind" value={draft.commission_kind}
+                        onChange={e => setDraft(d => ({ ...d, commission_kind: e.target.value }))}>
+                  <option value="">{data.commission_kind_unstated_label || 'Kind not stated'}</option>
+                  {data.commission_kinds.map(k =>
+                    <option key={k.key} value={k.key}>{k.label}</option>)}
+                </select>
+                {/* Only a kind the SERVER says is withdrawable may carry notice days or an end
+                    date, and the server refuses the pair on any other kind. The test is its answer,
+                    never this page's own idea of which word means withdrawable. */}
+                {data.commission_kinds.some(k => k.key === draft.commission_kind && k.withdrawable) && (
+                  <>
+                    <input aria-label="Withdrawal notice days" placeholder="Withdrawal notice (days)"
+                           type="number" min={0} value={draft.spf_notice_days}
+                           onChange={e => setDraft(d => ({ ...d, spf_notice_days: e.target.value }))} />
+                    <DateField aria-label="Incentive ends on" value={draft.spf_ends_on}
+                               onChange={e => setDraft(d => ({ ...d, spf_ends_on: e.target.value }))} />
+                  </>
+                )}
                 <DateField aria-label="Effective date" value={draft.effective_date}
                            onChange={e => setDraft(d => ({ ...d, effective_date: e.target.value }))} />
                 <button className="btn" disabled={saving || !draft.component_key || !draft.effective_date
@@ -210,8 +244,17 @@ export default function CarrierExpectedCompPage() {
               <div style={{ marginTop: 8, fontSize: 12, color: 'var(--text3)' }}>
                 A product is what was sold; a payment component is what the carrier pays for it, in the
                 words its own statement uses. Both are part of the key, and a rate with no effective
-                date cannot exist — a month nobody re-declared is not a month with no rates.
+                date cannot exist — a month nobody re-declared is not a month with no rates. A rung
+                is which monthly leg this rate prices, and a rate left blank on the rung prices every
+                leg in its window. The kind says whether the carrier owes the money or may withdraw
+                it; left unstated, every surface reports it as unstated rather than counting it as
+                owed.
               </div>
+              {rows.some(r => r.commission_kind === null) && data.commission_kind_unstated_note && (
+                <div style={{ marginTop: 8, fontSize: 12, color: 'var(--text3)' }}>
+                  {data.commission_kind_unstated_note}
+                </div>
+              )}
             </div>
           )}
 
@@ -251,6 +294,14 @@ export default function CarrierExpectedCompPage() {
               { header: 'Value', field: 'value', type: 'number', get: (r: Row) => r.value },
               { header: 'Months', field: 'duration_months', type: 'number',
                 get: (r: Row) => (r.duration_months === null ? '—' : r.duration_months) },
+              { header: 'Rung', field: 'rung', type: 'number',
+                get: (r: Row) => (r.rung === null ? 'Any' : r.rung) },
+              { header: 'Kind', field: 'commission_kind_label',
+                get: (r: Row) => r.commission_kind_label },
+              { header: 'Withdrawal notice (days)', field: 'spf_notice_days', type: 'number',
+                get: (r: Row) => (r.spf_notice_days === null ? '—' : r.spf_notice_days) },
+              { header: 'Incentive ends', field: 'spf_ends_on', role: 'date',
+                get: (r: Row) => r.spf_ends_on || '' },
               { header: 'Effective', field: 'effective_date', role: 'date', get: (r: Row) => r.effective_date },
               { header: 'Declared in', field: 'store_label', get: (r: Row) => r.store_label },
               { header: 'Notes', field: 'notes', get: (r: Row) => r.notes || '' },
