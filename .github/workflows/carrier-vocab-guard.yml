@@ -1151,6 +1151,9 @@ on:
       - "backend/harness_ma_tx_account_rollup.py"
       - "database/migrations/1177_commission_received_tx_account_rollup.sql"
       - "backend/harness_ma_trailing_rungs_from_tx.py"
+      - "backend/harness_ma_cohort_activation_month.py"
+      - "backend/app/modules/commcalc/commission_cohort.py"
+      - "backend/app/modules/commcalc/carrier_expected_comp.py"
       - "database/migrations/1178_commission_received_tx_spiff_rollup.sql"
       - "backend/app/modules/commcalc/ma_store_money.py"
       - "backend/app/modules/commcalc/commission_received.py"
@@ -2957,6 +2960,9 @@ jobs:
       - name: Run the trailing-rungs lock (the month-of-life rungs the carrier ACTUALLY pays reach the report — the master agent pays M2-M12 as cash rows whose product label names the rung while the commission sheet's spiff columns sit blank, so two reports showed $6,486.26 against $263,331.61 the P&L had already booked; the rung is `month_leg_of`'s answer and nothing re-derives it, a rung is reported out of EXACTLY ONE feed so the sheet's column is suppressed precisely where the cash feed states it, the order-type vocabulary is each ORG's own declaration with no house default behind it and nothing declared is SAID rather than read as zero, and both the breakout and the leg trend dereference one reader with no second fold anywhere — owner 2026-12-20, index §COMMCALC-139)
         working-directory: backend
         run: python3 harness_ma_trailing_rungs_from_tx.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run the cohort-activation-month lock (a trailing payment names the ACTIVATION MONTH that earned it — the M1-M6 columns are summed over the whole window, so a column read as one month's pay when it is as many cohorts' pay as the window is long and a shrinking COHORT looked identical to a short-paying CARRIER; the cohort view re-partitions the breakout's own per-store, per-rung cells so Sum(cohort cells) ties to the report's rung cells to the cent, the rung-to-activation-month convention has ONE home proved the exact inverse of `period_of_leg` with no caller re-deriving the offset, the EXPECTED figure rests entirely on the tenant's own `carrier_expected_comp` declaration so no rate, gross-up or month count is a literal and an undeclared rung reads UNKNOWN in words rather than $0.00, the activation read and the ladder read each have one home both callers dereference, and the retired second rate home stays unread — owner ask 2026-12-22, index §COMMCALC-140)
+        working-directory: backend
+        run: python3 harness_ma_cohort_activation_month.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Run the master-agent daily-tx account roll-up proof + lock (migration 1177 returns the money the paged read returns, cell for cell — the aggregated fold and the row-by-row fold agree on every per-(month, store) cell including the account nobody declared, the tenant's sign and residual order type are applied identically on both paths and neither is spelled in the SQL, two accounts of one store land in ONE cell, and `read_tx` asks the RPC FIRST while keeping the paged read as a TESTED fallback so an un-applied 1177 breaks nothing; the migration is idempotent, grants what it needs, matches the period variants rather than `= period` and spells the account column the data-lineage registry names — owner directive 2026-12-20, index §COMMCALC-138c)
         working-directory: backend
         run: python3 harness_ma_tx_account_rollup.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"

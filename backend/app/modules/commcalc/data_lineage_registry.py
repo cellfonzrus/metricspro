@@ -1227,6 +1227,22 @@ def mrc_column(source_table):
     return MRC_COLUMN_BY_TABLE[source_table]
 
 
+def pricing_feed():
+    """WHICH registered feed states what a line is billed each month — `(table, column, basis)`, or
+    None when no registered feed states one at all.
+
+    ASKED OF THE REGISTRY AND SPELLED IN NO REPORT. Two surfaces need this now — the forward
+    projection of what is still coming (§PAYABLES-04) and the backward cohort view of what a trailing
+    payment was earned by (§COMMCALC-140) — and a feed registered tomorrow must reach both with no
+    edit to either. A report that names its own feed is the §PAYABLES-03 defect.
+    """
+    for table in sorted(MRC_COLUMN_BY_TABLE):
+        got = MRC_COLUMN_BY_TABLE[table]
+        if got:
+            return (table, got[0], got[1])
+    return None
+
+
 def declares_mrc_column(source_table) -> bool:
     """Can a trailing rung be priced off this feed at all? A projector asks before offering to."""
     try:

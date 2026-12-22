@@ -313,3 +313,113 @@ def fetch_rows(client, *, org_id, schema="commcalc"):
     legacy = (client.schema(schema).table("comp_rates")
               .select("*").eq("org_id", org_id).execute().data) or []
     return adapt_legacy_rows(legacy), STORE_LEGACY
+
+
+# ── THE LADDERS A TENANT HAS DECLARED — one read, every caller ───────────────────────────────────
+# A "ladder" is a declared rate that also says WHERE it starts, HOW LONG it runs and WHICH DAY it
+# pays on: the four facts a month-of-life figure needs before it may be drawn at all (§PAYABLES-04.3).
+# Two surfaces ask for them now — the forward projection of money still coming and the backward
+# cohort view of what a trailing payment was earned by (§COMMCALC-140) — so the read and the shaping
+# live HERE, in the module that owns the declaration, and both dereference them.
+#
+# WHICH COMPONENT IS A LADDER IS NOT A WORD THIS PLATFORM MAY CHOOSE. `component_key` is the TENANT'S
+# OWN statement vocabulary, so a ladder is recognised by its SHAPE and never by its name: a company
+# spelling its component "residual", "trailing spiff" or "TBV month" all get the same answer, and a
+# company spelling it a fourth way needs no edit here.
+LADDER_FIELDS_SQL = ("component_key,product_key,plan_category,rate_type,value,first_month,"
+                     "duration_months,payout_day_convention,payout_fixed_day,mrc_gross_up,"
+                     "first_rung_lag_days,later_rung_lag_days,effective_date,notes")
+
+
+def fetch_ladder_rows(client, *, org_id, schema="commcalc"):
+    """Every declared rate for this org that CAN drive a month-of-life figure, newest first.
+
+    Degrades to nothing rather than raising: with migration 1174 unapplied the four day/lag columns
+    do not exist, and a report that 500s teaches a reader less than one that says what is not
+    declared yet. Returns (rows, error)."""
+    try:
+        rows = (client.schema(schema).table("carrier_expected_comp")
+                .select(LADDER_FIELDS_SQL).eq("org_id", org_id)
+                .order("effective_date", desc=True).limit(500).execute().data) or []
+    except Exception as e:                        # noqa: BLE001 — a setup fault is reported, not raised
+        print(f"WARN carrier_expected_comp ladder read unavailable: {e}")
+        return [], str(e)
+    return rows, None
+
+
+def ladders_from_rows(rows):
+    """PURE: (ladders, incomplete) — each ladder in `payables.projected_receipts`' own shape, plus the
+    words the tenant used, so a surface can name whose declaration produced a figure.
+
+    A row that declares too little is left OUT and COUNTED, never completed with an assumption:
+    absence is not a declaration (§STOREOPS-22), and a half-declared ladder is no ladder.
+    """
+    from app.modules.payables import projected_receipts as _proj   # the ladder vocabulary's home
+    out, incomplete = [], 0
+    for r in rows or []:
+        lad = {"first_rung": r.get("first_month"), "last_rung": r.get("duration_months"),
+               "rate_type": r.get("rate_type"), "value": r.get("value"),
+               "day_convention": r.get("payout_day_convention"),
+               "fixed_day": r.get("payout_fixed_day"),
+               # OWNER RULING 2026-12-19: the carrier pays a fixed number of days after an event, not
+               # on a day of the month. Read as declared and handed on — which of the two applies to a
+               # given rung is `projected_receipts.lag_for_rung`'s to answer, never this read's.
+               _proj.FIRST_RUNG_LAG: r.get("first_rung_lag_days"),
+               _proj.LATER_RUNG_LAG: r.get("later_rung_lag_days")}
+        if not _proj.ladder_is_declared(lad):
+            incomplete += 1
+            continue
+        out.append(dict(lad, component=r.get("component_key"), product=r.get("product_key"),
+                        plan_category=r.get("plan_category"), notes=r.get("notes"),
+                        effective_date=r.get("effective_date"),
+                        mrc_gross_up=r.get("mrc_gross_up")))
+    return out, incomplete
+
+
+def rung_expectation(ladders, rung, list_mrc, lines):
+    """What the DECLARED contract entitles this company to for one rung of one cohort, or None with
+    the reason — the ONE place "which declared ladder prices rung n" is answered.
+
+    Every ladder whose own first..last rung covers `rung` contributes, exactly as the forward
+    projection sums its ladders, so a company declaring a first-month component and a trailing
+    component is answered by both and neither surface can disagree about which applied. A rung no
+    declared ladder covers returns None, which the caller reports in words — never 0.00, because
+    "nobody declared this" and "the carrier owes nothing" are different claims about money and only
+    one of them is safe to act on.
+
+    PURE. The arithmetic is `projected_receipts.rung_amount`'s, including its refusal to price a
+    percentage over a line whose plan price is unknown.
+    """
+    from app.modules.payables import projected_receipts as _proj
+    # The REFUSAL VOCABULARY belongs to the report that prints it, so it is dereferenced rather than
+    # spelled twice — two spellings of one absence is how a grid and its legend come to disagree.
+    from app.modules.commcalc import commission_cohort as _why
+    try:
+        n = int(rung)
+    except (TypeError, ValueError):
+        return None, _why.WHY_NO_MONTH
+    total, matched, unpriced = None, 0, 0
+    for lad in ladders or []:
+        try:
+            first, last = int(lad["first_rung"]), int(lad["last_rung"])
+        except (TypeError, ValueError, KeyError):
+            continue
+        if not (first <= n <= last):
+            continue
+        matched += 1
+        amt = (_proj.rung_amount(list_mrc, rate_type=lad["rate_type"], value=lad["value"])
+               if lad["rate_type"] == _proj.RATE_PCT_MRC
+               else _proj.rung_amount(None, rate_type=lad["rate_type"], value=lad["value"]))
+        if amt is None:
+            unpriced += 1
+            continue
+        # A FLAT rate is per LINE and a percentage is already over the cohort's summed list price:
+        # the cohort's size multiplies the first and must not multiply the second.
+        if lad["rate_type"] == _proj.RATE_FLAT:
+            amt = round(amt * int(lines or 0), 2)
+        total = round((total or 0.0) + amt, 2)
+    if not matched:
+        return None, _why.WHY_NO_SCHEDULE
+    if total is None:
+        return None, _why.WHY_UNPRICED if unpriced else _why.WHY_NO_SCHEDULE
+    return total, None
