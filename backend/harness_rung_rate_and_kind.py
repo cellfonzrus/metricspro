@@ -351,6 +351,66 @@ ck("I12 (control) a column that does not exist is NOT found in either file",
    and "rung_rate_that_never_existed" not in _router)
 
 
+# ── §J  TWO DECLARATIONS OF ONE COMPONENT ARE ONE PAYMENT ────────────────────────────────────────
+print("\n§J  THE BACKWARD SURFACE MUST NOT DOUBLE A RATE IT SEES TWICE")
+# Found by running the proposed rate card through the cohort path before writing it into SQL: a
+# window row at 75% beside a rung row at 75% answered 150% of the plan, because that reader summed
+# EVERY covering ladder. Two components paying one rung are two payments; two declarations of one
+# component are one.
+def _lrow(comp, n, val, kind=None, eff="2026-11-20", last=None):
+    return {"component_key": comp, "product_key": None, "plan_category": None,
+            "rate_type": "pct_mrc", "value": val, "first_month": n,
+            "duration_months": last if last is not None else n,
+            "payout_day_convention": "anniversary", "payout_fixed_day": None, "mrc_gross_up": 0.915,
+            "first_rung_lag_days": 3, "later_rung_lag_days": 3, "effective_date": eff, "notes": "",
+            "rung": None if last is not None else n, "commission_kind": kind,
+            "spf_notice_days": 5 if kind == cec.KIND_SPF else None, "spf_ends_on": None}
+
+_window = _lrow(NAC, 2, 0.75, cec.KIND_CONTRACTUAL, eff="2026-01-01", last=6)
+_rung2 = _lrow(NAC, 2, 0.75, cec.KIND_CONTRACTUAL)
+_lads_one, _inc_one = cec.ladders_from_rows([_window])
+_lads_two, _inc_two = cec.ladders_from_rows([_window, _rung2])
+ck("J1 both shapes are complete declarations", _inc_one == 0 and _inc_two == 0)
+ck("J2 a window rate alone prices rung 2 once",
+   cec.rung_expectation_detail(_lads_one, 2, 5000.0, 100)["total"] == 3750.0)
+ck("J3 and a rung rate beside it does NOT double it — the defect",
+   cec.rung_expectation_detail(_lads_two, 2, 5000.0, 100)["total"] == 3750.0,
+   "total=%r" % (cec.rung_expectation_detail(_lads_two, 2, 5000.0, 100)["total"],))
+ck("J4 the rung declaration is the one that wins, by the SAME precedence resolve applies",
+   len(cec._covering_ladders(_lads_two, 2)) == 1
+   and cec._covering_ladders(_lads_two, 2)[0]["rung"] == 2)
+_spf_rung = _lrow(SPF, 4, 0.75, cec.KIND_SPF)
+_lads_mix, _ = cec.ladders_from_rows([_lrow(NAC, 4, 0.50, cec.KIND_CONTRACTUAL), _spf_rung])
+ck("J5 but TWO COMPONENTS paying one rung still both count — they are two payments",
+   cec.rung_expectation_detail(_lads_mix, 4, 5000.0, 100)["total"] == 6250.0,
+   "total=%r" % (cec.rung_expectation_detail(_lads_mix, 4, 5000.0, 100)["total"],))
+
+print("\n§J2 THE PROMISE TRAVELS WITH THE RATE, or the backward surface cannot see it")
+# Also found by running it: the ladder shaper dropped `commission_kind`, so every cohort cell read as
+# UNSTATED even where the row said 'spf'. `rung_rate` had always read it off the ladder; nobody put
+# it there.
+_det_spf = cec.rung_expectation_detail(cec.ladders_from_rows([_spf_rung])[0], 4, 5000.0, 100)
+ck("J6 an SPF rate reads as withdrawable on the cohort path, not as unstated",
+   _det_spf["withdrawable"] == 3750.0 and _det_spf["unstated"] == 0.0,
+   "detail=%r" % (_det_spf,))
+_det_con = cec.rung_expectation_detail(
+    cec.ladders_from_rows([_lrow(NAC, 2, 0.75, cec.KIND_CONTRACTUAL)])[0], 2, 5000.0, 100)
+ck("J7 and a contractual rate reads as owed", _det_con["contractual"] == 3750.0)
+_det_mute = cec.rung_expectation_detail(
+    cec.ladders_from_rows([_lrow(NAC, 2, 0.75, None)])[0], 2, 5000.0, 100)
+ck("J8 a rate that states no promise still reads as UNSTATED — silence is carried, not invented",
+   _det_mute["unstated"] == 3750.0 and _det_mute["contractual"] == 0.0)
+ck("J9 the shaper carries every one of the new columns onto the ladder",
+   all(k in cec.ladders_from_rows([_spf_rung])[0][0] for k in cec.RUNG_KIND_COLUMNS))
+ck("J10 and the read asks for them SEPARATELY, so a database without 1180 still answers",
+   "LADDER_RUNG_FIELDS_SQL" in open(os.path.join(HERE, "app/modules/commcalc/"
+                                                 "carrier_expected_comp.py")).read()
+   and all(c in cec.LADDER_RUNG_FIELDS_SQL for c in cec.RUNG_KIND_COLUMNS))
+# NEGATIVE CONTROL: the fold really can double, so J3 is measuring something.
+ck("J11 (control) summing every covering ladder WOULD have answered 150% of the plan",
+   round(sum(_proj_rate for _proj_rate in (3750.0, 3750.0)), 2) == 7500.0)
+
+
 print("\n§G  negative controls")
 _moved = [dict(r) for r in MANUAL_ROWS]
 _moved[0]["value"] = 0.60

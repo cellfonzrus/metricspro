@@ -487,6 +487,12 @@ LADDER_FIELDS_SQL = ("component_key,product_key,plan_category,rate_type,value,fi
                      "duration_months,payout_day_convention,payout_fixed_day,mrc_gross_up,"
                      "first_rung_lag_days,later_rung_lag_days,effective_date,notes")
 
+#: The rung and the promise, asked for SEPARATELY so that a database without migration 1180 still
+#: answers the question it can answer. Selecting a column that does not exist fails the whole read,
+#: and a cohort report that goes blank teaches a reader less than one that reports every figure it
+#: has with the promise left unstated (§POS-01: the feature degrades, and it says why).
+LADDER_RUNG_FIELDS_SQL = ",".join(RUNG_KIND_COLUMNS)
+
 
 def fetch_ladder_rows(client, *, org_id, schema="commcalc"):
     """Every declared rate for this org that CAN drive a month-of-life figure, newest first.
@@ -494,13 +500,19 @@ def fetch_ladder_rows(client, *, org_id, schema="commcalc"):
     Degrades to nothing rather than raising: with migration 1174 unapplied the four day/lag columns
     do not exist, and a report that 500s teaches a reader less than one that says what is not
     declared yet. Returns (rows, error)."""
-    try:
-        rows = (client.schema(schema).table("carrier_expected_comp")
-                .select(LADDER_FIELDS_SQL).eq("org_id", org_id)
+    def _read(fields):
+        return (client.schema(schema).table("carrier_expected_comp")
+                .select(fields).eq("org_id", org_id)
                 .order("effective_date", desc=True).limit(500).execute().data) or []
-    except Exception as e:                        # noqa: BLE001 — a setup fault is reported, not raised
-        print(f"WARN carrier_expected_comp ladder read unavailable: {e}")
-        return [], str(e)
+    try:
+        rows = _read(LADDER_FIELDS_SQL + "," + LADDER_RUNG_FIELDS_SQL)
+    except Exception as e:                        # noqa: BLE001 — migration 1180 may not be applied
+        print(f"WARN carrier_expected_comp rung/kind columns unavailable, reading without them: {e}")
+        try:
+            rows = _read(LADDER_FIELDS_SQL)
+        except Exception as e2:                   # noqa: BLE001 — a setup fault is reported, not raised
+            print(f"WARN carrier_expected_comp ladder read unavailable: {e2}")
+            return [], str(e2)
     return rows, None
 
 
@@ -529,7 +541,16 @@ def ladders_from_rows(rows):
         out.append(dict(lad, component=r.get("component_key"), product=r.get("product_key"),
                         plan_category=r.get("plan_category"), notes=r.get("notes"),
                         effective_date=r.get("effective_date"),
-                        mrc_gross_up=r.get("mrc_gross_up")))
+                        mrc_gross_up=r.get("mrc_gross_up"),
+                        # THE PROMISE TRAVELS WITH THE RATE OR THE BACKWARD SURFACE CANNOT SEE IT.
+                        # `rung_rate` already reads it off the ladder; not putting it there was how
+                        # every cohort cell read as UNSTATED even where the row said otherwise
+                        # (§COMMCALC-141). The rung column is carried too, so `_covering_ladders`
+                        # can tell a rung declaration from the window around it.
+                        rung=r.get("rung"),
+                        commission_kind=r.get("commission_kind"),
+                        spf_notice_days=r.get("spf_notice_days"),
+                        spf_ends_on=r.get("spf_ends_on")))
     return out, incomplete
 
 
@@ -546,6 +567,43 @@ def rung_expectation(ladders, rung, list_mrc, lines):
     return d["total"], d["why"]
 
 
+def _covering_ladders(ladders, n):
+    """The ladders that price rung `n`, ONE PER DECLARED COMPONENT.
+
+    TWO COMPONENTS PAYING ONE RUNG ARE TWO PAYMENTS; TWO DECLARATIONS OF ONE COMPONENT ARE ONE. A
+    company paying a first-month component and a trailing component at the same rung is owed both,
+    which is why this sums across components. But a company that declares a rate for a whole window
+    and then declares a rate for one RUNG of that window has stated the same fact twice, and summing
+    those would DOUBLE its expected figure — measured: a window row at 75% beside a rung row at 75%
+    answers 150% of the recurring charge, on a report whose whole purpose is to compare what arrived
+    against what was owed.
+
+    So within one (component, product, plan category) the winner is chosen by the SAME precedence
+    `resolve` applies: the latest effective date, and on a tie the declaration that named this rung
+    rather than the window around it. One rule, two readers, no second opinion (§COMMCALC-141).
+
+    No live figure moves on any tenant today — only one company has declared a ladder at all, and it
+    has declared exactly one row — but the day a rung is declared beside it, this is the difference
+    between a doubled claim and a true one.
+    """
+    best = {}
+    for lad in ladders or []:
+        try:
+            first, last = int(lad["first_rung"]), int(lad["last_rung"])
+        except (TypeError, ValueError, KeyError):
+            continue
+        if not (first <= n <= last):
+            continue
+        group = (lad.get("component"), lad.get("product"), lad.get("plan_category"))
+        # A declaration that names this rung alone BEATS one that spans a window containing it.
+        names_this_rung = 1 if (lad.get("rung") is not None or first == last == n
+                                or lad.get("rungs")) else 0
+        key = (str(lad.get("effective_date") or ""), names_this_rung)
+        if group not in best or key > best[group][0]:
+            best[group] = (key, lad)
+    return [lad for _, lad in best.values()]
+
+
 def rung_expectation_detail(ladders, rung, list_mrc, lines):
     """The full answer for one rung of one cohort: what is entitled, why not when there is no figure,
     and WHICH PROMISES the figure rests on — the ONE place "which declared ladder prices rung n" is
@@ -555,10 +613,11 @@ def rung_expectation_detail(ladders, rung, list_mrc, lines):
     produced the total: a reader that re-walked the ladders to classify the money could disagree with
     the figure it is classifying. `contractual` / `withdrawable` / `unstated` always sum to `total`.
 
-    Every ladder whose own first..last rung covers `rung` contributes, exactly as the forward
-    projection sums its ladders, so a company declaring a first-month component and a trailing
-    component is answered by both and neither surface can disagree about which applied. A rung no
-    declared ladder covers returns None, which the caller reports in words — never 0.00, because
+    Every declared COMPONENT whose ladder covers `rung` contributes, so a company declaring a
+    first-month component and a trailing component is answered by both. Two declarations of ONE
+    component are one payment, not two: `_covering_ladders` applies the precedence `resolve` applies
+    rather than summing a window rate and a rung rate into 150% of a plan. A rung no declared ladder
+    covers returns None, which the caller reports in words — never 0.00, because
     "nobody declared this" and "the carrier owes nothing" are different claims about money and only
     one of them is safe to act on.
 
@@ -577,13 +636,7 @@ def rung_expectation_detail(ladders, rung, list_mrc, lines):
         return dict(blank, why=_why.WHY_NO_MONTH)
     total, matched, unpriced = None, 0, 0
     parts = {KIND_CONTRACTUAL: 0.0, KIND_SPF: 0.0, KIND_UNSTATED: 0.0}
-    for lad in ladders or []:
-        try:
-            first, last = int(lad["first_rung"]), int(lad["last_rung"])
-        except (TypeError, ValueError, KeyError):
-            continue
-        if not (first <= n <= last):
-            continue
+    for lad in _covering_ladders(ladders, n):
         # WHAT THIS RUNG IS WORTH ON THIS LADDER is the projection's one home for the question, so a
         # ladder that steps is priced rung by rung and a flat one answers the same rate it always did
         # (§COMMCALC-141). Reading `lad["value"]` here would have been a second opinion that could
