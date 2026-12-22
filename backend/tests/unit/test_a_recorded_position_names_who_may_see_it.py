@@ -144,7 +144,8 @@ def test_a_manager_shaped_identity_row_is_not_refused(monkeypatch):
     manager when the role is not self-scoped."""
     from app.modules.storeops import router as sr
     monkeypatch.setattr(sr, "_caller_app_user",
-                        lambda *a, **k: {"role": "admin", "employee_id": "E233", "market": "NYC",
+                        lambda *a, **k: {"org_id": "00000000-0000-0000-0000-000000000001",
+                                         "role": "admin", "employee_id": "E233", "market": "NYC",
                                          "store_code": "B-103", "store_codes": None},
                         raising=True)
     monkeypatch.setattr(sr, "role_is_self_scoped", lambda *a, **k: False, raising=True)
@@ -153,6 +154,41 @@ def test_a_manager_shaped_identity_row_is_not_refused(monkeypatch):
 
 def test_a_self_scoped_role_is_still_not_a_manager(monkeypatch):
     from app.modules.storeops import router as sr
-    monkeypatch.setattr(sr, "_caller_app_user", lambda *a, **k: {"role": "sales_rep"}, raising=True)
+    monkeypatch.setattr(sr, "_caller_app_user",
+                        lambda *a, **k: {"org_id": "00000000-0000-0000-0000-000000000001",
+                                         "role": "sales_rep"}, raising=True)
     monkeypatch.setattr(sr, "role_is_self_scoped", lambda *a, **k: True, raising=True)
     assert ld.caller_may_see_fixes("Bearer t", "00000000-0000-0000-0000-000000000001") is False
+
+
+def test_a_manager_of_another_org_is_refused_this_orgs_coordinates(monkeypatch):
+    """§CORE-72 — identity comes from the TOKEN, never from the request. The production read is
+    org-bound, so this shape cannot arise there; a hand-built row (a double, or a future caller that
+    shapes its own) must still be refused, which is why the key is SELECTED rather than dropped."""
+    from app.modules.storeops import router as sr
+    monkeypatch.setattr(sr, "_caller_app_user",
+                        lambda *a, **k: {"org_id": "ba084e25-0000-0000-0000-000000000000",
+                                         "role": "district_manager", "employee_id": "L900"},
+                        raising=True)
+    monkeypatch.setattr(sr, "role_is_self_scoped", lambda *a, **k: False, raising=True)
+    assert ld.caller_may_see_fixes("Bearer t", "00000000-0000-0000-0000-000000000001") is False
+
+
+def test_the_identity_query_selects_the_org_it_is_filtered_on():
+    """The cure for the lockout was to make the row carry the org, not to stop asking for it."""
+    import ast
+    import inspect
+
+    from app.modules.storeops import router as sr
+    tree = ast.parse(inspect.getsource(sr._caller_app_user))
+    selected, filtered = set(), set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+            if node.func.attr == "select":
+                for arg in node.args:
+                    if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+                        selected |= {c.strip() for c in arg.value.split(",") if c.strip()}
+            if node.func.attr == "eq" and node.args and isinstance(node.args[0], ast.Constant):
+                filtered.add(node.args[0].value)
+    assert "org_id" in filtered, "the identity read is no longer org-bound"
+    assert "org_id" in selected, "the identity read filters on an org it does not select"
