@@ -833,9 +833,9 @@ export default function CommissionLegsPage() {
               )}
 
               <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 14 }}>
-                {[['Received (all cells)', co.totals?.received, '#065f46'],
-                  ['Received where a rate is declared', co.totals?.received_compared, '#1d4ed8'],
-                  ['Expected on those cells', co.totals?.expected, '#6d28d9']].map(([l, v, c]) => (
+                {[['Received (all cells)', co.totals?.received, 'var(--c-fg-065f46)'],
+                  ['Received where a rate is declared', co.totals?.received_compared, 'var(--c-fg-1d4ed8)'],
+                  ['Expected on those cells', co.totals?.expected, 'var(--c-fg-6d28d9)']].map(([l, v, c]) => (
                   <div key={String(l)} style={{ border: '1px solid var(--border)', borderRadius: 10, padding: '10px 14px', minWidth: 210 }}>
                     <div style={{ fontSize: 11, color: 'var(--text3)', textTransform: 'uppercase' }}>{String(l)}</div>
                     <div style={{ fontSize: 21, fontWeight: 700, color: String(c) }}>
@@ -845,7 +845,7 @@ export default function CommissionLegsPage() {
                 ))}
                 <div style={{ border: '1px solid var(--border)', borderRadius: 10, padding: '10px 14px', minWidth: 210 }}>
                   <div style={{ fontSize: 11, color: 'var(--text3)', textTransform: 'uppercase' }}>Realisation</div>
-                  <div style={{ fontSize: 21, fontWeight: 700, color: '#9a3412' }}>
+                  <div style={{ fontSize: 21, fontWeight: 700, color: 'var(--c-fg-9a3412)' }}>
                     {co.totals?.realisation === null || co.totals?.realisation === undefined
                       ? '—' : `${co.totals.realisation}%`}
                   </div>
@@ -855,7 +855,7 @@ export default function CommissionLegsPage() {
                 </div>
               </div>
 
-              <div style={{ overflowX: 'auto', border: '1px solid var(--border)', borderRadius: 10, marginBottom: 12 }}>
+              <div className="table-wrapper" style={{ border: '1px solid var(--border)', borderRadius: 10, marginBottom: 12 }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 900 }}>
                   <thead>
                     <tr style={{ borderBottom: '1px solid var(--border)' }}>
@@ -888,7 +888,7 @@ export default function CommissionLegsPage() {
                               </div>
                               {c.realisation !== null && c.realisation !== undefined && (
                                 <div style={{ fontSize: 10.5, fontWeight: 600,
-                                              color: c.realisation < 80 ? '#9a3412' : '#065f46' }}>
+                                              color: c.realisation < 80 ? 'var(--c-fg-9a3412)' : 'var(--c-fg-065f46)' }}>
                                   {c.realisation}%
                                 </div>
                               )}
