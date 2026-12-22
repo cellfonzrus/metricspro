@@ -37,7 +37,6 @@ from app.core.database import get_supabase
 from app.core.schemas import LaxModel
 from app.modules.asset.router import _norm_imei, _vip_invoice_map, _epay_payments_map
 from app.modules.commcalc import date_window
-from app.modules.core import feed_read as _feed_read
 from app.modules.commcalc import demand_projection
 from app.modules.commcalc import device_vocabulary as _devvocab
 from app.modules.account import report_gates
@@ -45,6 +44,8 @@ from app.modules.payables import engine
 from app.modules.payables import ledger_status as _ls
 from app.modules.commcalc import commission_ledger as _ledger
 from app.modules.commcalc import data_lineage_registry as _lineage
+from app.modules.commcalc import ma_store_money as _ma_store_money
+from app.modules.commcalc import carrier_expected_comp as _cec
 from app.modules.payables import billing_period as _bp
 from app.modules.payables import cash_calendar as _cal
 from app.modules.payables import cash_calendar_drilldown as _caldrill
@@ -1121,9 +1122,12 @@ def _account_store_resolver(client, org_id):
 #: that declares where it starts, how long it lasts and which day it pays on is a ladder, whatever
 #: the company calls it. A tenant spelling its component "residual", "trailing spiff" or
 #: "TBV month" all get the same answer, and a tenant spelling it a fourth way needs no edit here.
-LADDER_FIELDS_SQL = ("component_key,product_key,plan_category,rate_type,value,first_month,"
-                     "duration_months,payout_day_convention,payout_fixed_day,mrc_gross_up,"
-                     "first_rung_lag_days,later_rung_lag_days,effective_date,notes")
+#: WHICH FIELDS a ladder is read out of, and HOW a declared row becomes one — both live in the module
+#: that owns the declaration (`commcalc/carrier_expected_comp`) since 2026-12-22, because the cohort
+#: view on the Commission Received report reads the same ladders (§COMMCALC-140). Dereferenced here,
+#: never a second copy: a ladder recognised by one surface and not by its sibling is the drift the
+#: house rules forbid.
+LADDER_FIELDS_SQL = _cec.LADDER_FIELDS_SQL
 
 NO_ACTIVATION_FEED_NOTE = (
     "No feed registered for this company states what a line is billed each month, so a trailing "
@@ -1132,119 +1136,42 @@ NO_ACTIVATION_FEED_NOTE = (
 
 
 def _ladder_rows(client, org_id):
-    """Every declared rate for this org that CAN drive a projection, newest effective date first.
-
-    Degrades to nothing rather than raising: with migration 1174 unapplied the four columns do not
-    exist, and a report that 500s teaches a reader less than one that says what is not declared yet.
-    """
-    try:
-        rows = (client.schema("commcalc").table("carrier_expected_comp")
-                .select(LADDER_FIELDS_SQL).eq("org_id", org_id)
-                .order("effective_date", desc=True).limit(500).execute().data) or []
-    except Exception as e:                        # noqa: BLE001 — a setup fault is reported, not raised
-        print(f"WARN payables projected_receipts ladder unavailable: {e}")
-        return [], str(e)
-    return rows, None
+    """ONE DEREFERENCE of the declaration's own read (`carrier_expected_comp.fetch_ladder_rows`)."""
+    return _cec.fetch_ladder_rows(client, org_id=org_id)
 
 
 def _ladders(client, org_id):
-    """(ladders, error). Each entry is a `projected_receipts` ladder dict plus the words the tenant
-    used, so a surface can name whose declaration produced a figure. A row that declares too little
-    is left OUT and counted by the caller — never completed with an assumption."""
+    """(ladders, error, incomplete) — ONE DEREFERENCE of `carrier_expected_comp.ladders_from_rows`,
+    the pure shaping that both this projection and the cohort view read their ladders through."""
     rows, err = _ladder_rows(client, org_id)
-    out, incomplete = [], 0
-    for r in rows:
-        lad = {"first_rung": r.get("first_month"), "last_rung": r.get("duration_months"),
-               "rate_type": r.get("rate_type"), "value": r.get("value"),
-               "day_convention": r.get("payout_day_convention"),
-               "fixed_day": r.get("payout_fixed_day"),
-               # OWNER RULING 2026-12-19: the carrier pays a fixed number of days after an event, not
-               # on a day of the month. Read as declared and handed on — which of the two applies to
-               # a given rung is `projected_receipts.lag_for_rung`'s to answer, never this read's.
-               _proj.FIRST_RUNG_LAG: r.get("first_rung_lag_days"),
-               _proj.LATER_RUNG_LAG: r.get("later_rung_lag_days")}
-        if not _proj.ladder_is_declared(lad):
-            incomplete += 1
-            continue
-        out.append(dict(lad, component=r.get("component_key"), product=r.get("product_key"),
-                        plan_category=r.get("plan_category"), notes=r.get("notes"),
-                        effective_date=r.get("effective_date"),
-                        mrc_gross_up=r.get("mrc_gross_up")))
+    out, incomplete = _cec.ladders_from_rows(rows)
     return out, err, incomplete
 
 
 def _activation_feed():
-    """Which registered feed states a line's monthly price, dereferenced from the lineage registry.
-
-    Asked of the REGISTRY and not spelled here — spelling a feed in a report is the §PAYABLES-03
-    defect, and a statement feed registered tomorrow is picked up with no edit. Returns
-    (table, column, basis) or None when no registered feed states one at all.
-    """
-    for table in sorted(_lineage.MRC_COLUMN_BY_TABLE):
-        got = _lineage.MRC_COLUMN_BY_TABLE[table]
-        if got:
-            return (table, got[0], got[1])
-    return None
+    """Which registered feed states a line's monthly price — ONE DEREFERENCE of
+    `data_lineage_registry.pricing_feed`, which answers it for every caller (§COMMCALC-140 gave it a
+    second one). Spelling a feed in a report is the §PAYABLES-03 defect; asking the registry means a
+    statement feed registered tomorrow is picked up with no edit here."""
+    return _lineage.pricing_feed()
 
 
 def _activation_rows(client, org_id, feed, *, gross_up, want_store=None, want_markets=None,
                      market_of=None, store_of=None, since=None, until=None):
-    """Activations with a dated, priced line, from the feed that states both. Returns (rows, meta).
+    """Activations with a dated, priced line — ONE DEREFERENCE of the one home.
 
-    The DATE column, the STORE column and its KIND, and the MRC column and its BASIS all come from
-    the lineage registry — four facts, four one-homes, none of them written out here. An account-keyed
-    store reaches a store only through the injected `store_of`, exactly as the measured side does
-    (§PAYABLES-03); a filter that cannot be applied narrows NOTHING and says so, because dropping the
-    rows would read as "this store activated none".
+    The read itself lives in `commcalc/ma_store_money.read_activations` since 2026-12-22
+    (§COMMCALC-140): the cohort view on the Commission Received report needs the SAME activations
+    this projection does, off the same feed, and two reads answering one question is the drift the
+    house rules forbid. Nothing about the read changed when it moved — the date, store and MRC
+    columns are still the lineage registry's four facts and the net -> list conversion is still
+    `projected_receipts.list_mrc`'s. The account-keyed apology is passed IN because the words are
+    this module's, not the reader's.
     """
-    table, mrc_col, basis = feed
-    date_col = _lineage.data_date_column(table)
-    store_dec = _lineage.store_column(table)
-    store_col = store_dec[0] if store_dec else None
-    cols = ",".join(sorted({c for c in (date_col, mrc_col, store_col) if c}))
-    meta = {"table": table, "date_column": date_col, "mrc_column": mrc_col, "mrc_basis": basis,
-            "store_column": store_col, "unpriced_rows": 0, "undated_rows": 0,
-            "filter_note": None, "truncated": False, "error": None}
-    if basis == _lineage.MRC_BASIS_NET and _proj._f(gross_up) is None:
-        meta["basis_note"] = _lineage.MRC_NET_BASIS_NOTE
-
-    def make_query():
-        q = (client.schema("commcalc").table(table)
-             .select(_feed_read.with_key(cols)).eq("org_id", org_id))
-        if since:
-            q = q.gte(date_col, since)
-        if until:
-            q = q.lte(date_col, until)
-        return q
-
-    rows = []
-    try:
-        # PAGED THROUGH THE §CORE-05 ONE HOME FROM THE START. The first draft of this read cut its
-        # own pages with `.range()` and no order — the same defect this change fixes in two existing
-        # payables reads, written again by hand not an hour later. That is the argument for the one
-        # home rather than for care: the mistake is not hard to make, it is hard to NOT make.
-        for r in _feed_read.read_all(make_query):
-            st = (str(r.get(store_col) or "").strip() if store_col else "")
-            if store_dec and store_dec[1] == _lineage.STORE_KEY_ACCOUNT:
-                st = (store_of(st) or "") if store_of else ""
-                if not st and (want_store or want_markets):
-                    # The account could not be placed. Keeping the row is the conservative
-                    # answer: a projection short by the stores it failed to resolve would read
-                    # as a smaller business rather than as an unresolved account.
-                    meta["filter_note"] = _receipts.ACCOUNT_KEYED_NOTE
-            if st and want_store and not want_store(st):
-                continue
-            mkt = market_of(st) if (market_of and st) else None
-            if want_markets and st and str(mkt or "").lower() not in want_markets:
-                continue
-            listed = _proj.list_mrc(r.get(mrc_col), basis=basis, gross_up=gross_up)
-            rows.append({"date": r.get(date_col), "mrc": listed, "count": 1,
-                         "store": st or None, "market": mkt})
-    except Exception as e:                        # noqa: BLE001 — reported, never read as "no sales"
-        print(f"WARN payables projected_receipts activation read failed: {e}")
-        meta["error"] = str(e)
-        return [], meta
-    return rows, meta
+    return _ma_store_money.read_activations(
+        client, org_id, feed, gross_up=gross_up, want_store=want_store,
+        want_markets=want_markets, market_of=market_of, store_of=store_of,
+        since=since, until=until, account_keyed_note=_receipts.ACCOUNT_KEYED_NOTE)
 
 
 @router.get("/projected-receipts")

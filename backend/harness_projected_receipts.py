@@ -86,6 +86,17 @@ ROUTER_CODE = code_only(src(os.path.join("app", "modules", "payables", "router.p
 CAL_CODE = code_only(src(os.path.join("app", "modules", "payables", "cash_calendar.py")))
 RECEIPTS_CODE = code_only(src(os.path.join("app", "modules", "payables", "expected_receipts.py")))
 OWED_CODE = code_only(src(os.path.join("app", "modules", "payables", "owed_read.py")))
+#: THE ACTIVATION READ MOVED on 2026-12-22 (§COMMCALC-140): the cohort view on the Commission
+#: Received report needs the same activations this projection does, so the read lives in the one home
+#: for master-agent store reads and the payables router DEREFERENCES it. This lock follows the read
+#: to where it is rather than asserting about the file it used to sit in — a check that silently stops
+#: covering the code it was written for is worse than no check.
+ACTIVATION_CODE = code_only(src(os.path.join("app", "modules", "commcalc", "ma_store_money.py")))
+#: AND THE LADDER READ MOVED with it, to the module that owns the declaration: the cohort view reads
+#: the same declared ladders this projection does (§COMMCALC-140), and the shaping of a stored row
+#: into a ladder is one fact with one home. Same reason as above — the lock follows the code.
+DECLARATION_CODE = code_only(src(os.path.join("app", "modules", "commcalc",
+                                              "carrier_expected_comp.py")))
 #: The migration is read as TEXT, not stripped as code: its constraints are the second place the same
 #: impossibility is refused, and a reader that could not see them could not prove that.
 MIG = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "database", "migrations",
@@ -151,7 +162,8 @@ check("B4 `ladder_is_declared` is the ONE test of 'declared enough' and every en
       "three opinions of that would be three different thresholds for printing money",
       callable(pr.ladder_is_declared)
       and PR_CODE.count("ladder_is_declared(") >= 2
-      and "ladder_is_declared" in ROUTER_CODE)
+      and "ladder_is_declared" in DECLARATION_CODE
+      and "def ladders_from_rows" not in ROUTER_CODE)
 
 _lad = {"first_rung": 2, "last_rung": 6, "rate_type": "pct_mrc", "value": 0.75,
         "day_convention": pr.DAY_ANNIVERSARY, "fixed_day": None}
@@ -363,8 +375,10 @@ check("I9 the migration refuses a negative lag too, so a stored impossibility ca
 
 check("I10 the reader asks the DECLARED columns by name, so a lag typed on the screen reaches the "
       "projection without a second edit",
-      "first_rung_lag_days" in ROUTER_CODE and "later_rung_lag_days" in ROUTER_CODE
-      and "_proj.FIRST_RUNG_LAG" in ROUTER_CODE and "_proj.LATER_RUNG_LAG" in ROUTER_CODE)
+      "first_rung_lag_days" in DECLARATION_CODE
+      and "later_rung_lag_days" in DECLARATION_CODE
+      and "_proj.FIRST_RUNG_LAG" in DECLARATION_CODE
+      and "_proj.LATER_RUNG_LAG" in DECLARATION_CODE)
 
 check("I11 the bill-payment mechanism travels ON the answer, declared or not — the reason a "
       "trailing total is a ceiling is that a rung waits on a stranger paying a bill",
@@ -391,7 +405,7 @@ print("-" * 98)
 #: not been wired to it; the third was written by hand an hour later with the same bug.
 check("H1 the inbound read, the processor-fed owed read and the activation read all page through "
       "`core/feed_read.read_all` — the mistake is not hard to make, it is hard to NOT make",
-      all("read_all(" in c for c in (RECEIPTS_CODE, OWED_CODE, ROUTER_CODE)))
+      all("read_all(" in c for c in (RECEIPTS_CODE, OWED_CODE, ACTIVATION_CODE)))
 
 check("H2 ...and none of them cuts its own pages any more: no `.range(` survives in the two reads "
       "this change repaired",
@@ -399,7 +413,12 @@ check("H2 ...and none of them cuts its own pages any more: no `.range(` survives
       and ".range(" not in OWED_CODE.split("def dated_owed")[0])
 
 check("H3 the key the pages are cut on is the one home's, asked rather than spelled",
-      "with_key(" in RECEIPTS_CODE and "with_key(" in OWED_CODE and "with_key(" in ROUTER_CODE)
+      "with_key(" in RECEIPTS_CODE and "with_key(" in OWED_CODE
+      and "with_key(" in ACTIVATION_CODE)
+
+check("H3b the payables router holds no activation read of its own any more — it dereferences the "
+      "one home, so there is no second read to drift",
+      "read_activations(" in ROUTER_CODE and "def read_activations" not in ROUTER_CODE)
 
 check("H4 ARMED: the scan really sees a hand-cut page loop",
       ".range(" in code_only("def f(q):\n    return q.order('d').range(0, 999)\n"))

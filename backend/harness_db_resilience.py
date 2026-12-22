@@ -2321,7 +2321,16 @@ _all_routes = _flatten_routes(real_app.routes)
 # `GET /pos/inventory/by-serial`, `POST /pos/sales/serial-check`, `GET /pos/register/x-report`,
 # `GET /pos/register/z-report` and `GET /pos/register/day-reports`; REMOVED NOTHING. A naive walk of
 # `app.routes` answers 5 — go through the flattener above or `path_redact.route_templates`.
-_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1928"))
+# 1929 on this tree: the 1928 above plus §COMMCALC-140's ONE read —
+# `GET /commcalc/commission-received-cohort`, owner ask 2026-12-22. It is a READ: it writes
+# nothing, moves no payout and re-partitions the money `/commission-received-breakout` already
+# returned, and it is org-scoped because its first statement calls that breakout, which calls
+# `require_org`. VERIFIED THE HOUSE WAY, never by adding the notes together: `app.main` was
+# imported through `app/core/path_redact.route_templates` in a WORKTREE OF origin/main (0c339a85)
+# and in this tree and the two LEAF ROUTE SETS differenced, not their counts (a +2/-1 would satisfy
+# a count check exactly as well as a +1/-0). ADDED exactly
+# `/api/v1/commcalc/commission-received-cohort`; REMOVED NOTHING.
+_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1929"))
 print(f"   (app.main leaf route count = {len(_all_routes)}, top-level entries = "
       f"{len(real_app.routes)}, expecting {_expect_routes})")
 check(f"I0. app.main imports and exposes {_expect_routes} routes — this package adds none",
