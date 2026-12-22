@@ -46,7 +46,14 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-HOME = os.path.join(HERE, "app", "modules", "core", "tenant_identity.py")
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+from app.modules.core.module_graph import home_under_app   # noqa: E402
+
+#: DECLARED, never a literal here — the graph owns "which file answers this question" (§19.18), so a
+#: home that moves cannot leave this lock reading a file that no longer holds the fact.
+HOME = os.path.join(HERE, "app", home_under_app("tenant_identity"))
 ROUTER = os.path.join(HERE, "app", "modules", "core", "router.py")
 AGENCY = os.path.join(HERE, "app", "modules", "commcalc", "agency.py")
 MIGRATION = os.path.join(ROOT, "database", "migrations", "1179_tenant_slug_is_unique.sql")
@@ -95,7 +102,6 @@ for name in ("slug_from_name", "slug_taken_by", "name_taken_by", "resolve_slug",
     check(f"L1 {name} is defined in the one home", f"def {name}(" in HOME_SRC)
 check("L1 the slug's length is known in one place", "SLUG_MAX_LEN" in HOME_SRC)
 
-sys.path.insert(0, HERE)
 try:
     from app.modules.core import tenant_identity as TI
 except Exception as exc:  # pragma: no cover - the lock's own import failure is a failure
