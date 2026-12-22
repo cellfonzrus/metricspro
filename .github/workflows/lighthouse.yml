@@ -43,7 +43,7 @@ jobs:
     env:
       LHCI_VERSION: "0.17.0"
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v5
         with: { node-version: "22" }
       - name: Every website page is on the list (a new page cannot go ungraded)
