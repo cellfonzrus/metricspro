@@ -445,3 +445,132 @@ def read_spiffs(client, org_id, variants, period_key, pnl_cfg, cfg, index=None, 
             return [], False, "the master-agent daily-transaction rows could not be read for this window"
     rows = group_spiffs(raw, period_key, store_of, pnl_cfg, cfg, leg_cfg)
     return rows, bool(raw), None
+
+
+# ═══ THE ACTIVATIONS A TRAILING PAYMENT WAS EARNED BY — one read, two callers ══════════════════════
+# OWNER ASK 2026-12-22 (§COMMCALC-140): *"i need to see in teh m2-m6 columns the amount of money paid
+# for the activations done in the previous months, for a given store"*. A cohort view needs the
+# ACTIVATION side of the same money this module already reads the payment side of.
+#
+# IT WAS ALREADY WRITTEN ONCE. `payables/router._activation_rows` (§PAYABLES-04) reads exactly this —
+# the activations that have a dated, priced line — to project what is still coming. Writing a second
+# read for the cohort view would be two paths answering one question off one feed, which the house
+# rules call a defect because they will drift. So the read moved HERE, beside the other master-agent
+# store reads, and BOTH callers dereference it: the forward projection and the backward cohort.
+#
+# NOTHING IS SPELLED IN IT. The DATE column, the STORE column and its KIND, and the MRC column and
+# its BASIS are four facts with four one-homes in `data_lineage_registry`; the net -> list conversion
+# is `payables.projected_receipts.list_mrc`'s, which refuses rather than guessing a gross-up nobody
+# declared. `account_keyed_note` is the CALLER'S words, injected, so this module does not reach into
+# a payables vocabulary to describe a payables condition.
+def read_activations(client, org_id, feed, *, gross_up, want_store=None, want_markets=None,
+                     market_of=None, store_of=None, since=None, until=None,
+                     account_keyed_note=None):
+    """Activations with a dated, priced line, from the feed that states both. Returns (rows, meta).
+
+    An account-keyed store reaches a store only through the injected `store_of`; a filter that cannot
+    be applied narrows NOTHING and says so, because dropping the rows would read as "this store
+    activated none". Never raises: a read it cannot make is REPORTED on `meta['error']` and never
+    returned as an empty month.
+    """
+    from app.modules.payables import projected_receipts as _proj
+    table, mrc_col, basis = feed
+    date_col = _lineage.data_date_column(table)
+    store_dec = _lineage.store_column(table)
+    store_col = store_dec[0] if store_dec else None
+    cols = ",".join(sorted({c for c in (date_col, mrc_col, store_col) if c}))
+    meta = {"table": table, "date_column": date_col, "mrc_column": mrc_col, "mrc_basis": basis,
+            "store_column": store_col, "unpriced_rows": 0, "undated_rows": 0,
+            "filter_note": None, "truncated": False, "error": None}
+    if basis == _lineage.MRC_BASIS_NET and _proj._f(gross_up) is None:
+        meta["basis_note"] = _lineage.MRC_NET_BASIS_NOTE
+
+    def make_query():
+        q = (client.schema("commcalc").table(table)
+             .select(_feed_read.with_key(cols)).eq("org_id", org_id))
+        if since:
+            q = q.gte(date_col, since)
+        if until:
+            q = q.lte(date_col, until)
+        return q
+
+    rows = []
+    try:
+        # PAGED THROUGH THE §CORE-05 ONE HOME.
+        for r in _feed_read.read_all(make_query):
+            st = (str(r.get(store_col) or "").strip() if store_col else "")
+            if store_dec and store_dec[1] == _lineage.STORE_KEY_ACCOUNT:
+                st = (store_of(st) or "") if store_of else ""
+                if not st and (want_store or want_markets):
+                    # The account could not be placed. Keeping the row is the conservative answer: a
+                    # figure short by the stores it failed to resolve would read as a smaller
+                    # business rather than as an unresolved account.
+                    meta["filter_note"] = account_keyed_note
+            if st and want_store and not want_store(st):
+                continue
+            mkt = market_of(st) if (market_of and st) else None
+            if want_markets and st and str(mkt or "").lower() not in want_markets:
+                continue
+            listed = _proj.list_mrc(r.get(mrc_col), basis=basis, gross_up=gross_up)
+            rows.append({"date": r.get(date_col), "mrc": listed, "count": 1,
+                         "store": st or None, "market": mkt})
+    except Exception as e:                        # noqa: BLE001 — reported, never read as "no sales"
+        print(f"WARN ma_store_money activation read failed: {e}")
+        meta["error"] = str(e)
+        return [], meta
+    return rows, meta
+
+
+def group_activations(rows, *, miss_key=MISS_KEY):
+    """PURE: activation rows -> {(store key, 'YYYY-MM'): {lines, list_mrc, priced_lines}}.
+
+    The cohort grain of the activation side, and the shape `commission_cohort.fold` takes as its
+    `cohorts`. A row with no usable date belongs to no month and is counted as such by the caller
+    rather than placed on one; a row whose plan price could not be converted to list still COUNTS as
+    an activation, because the cohort's size is a fact even when its price is not — and a cohort with
+    lines but no priced line is reported as unpriced rather than as unexpected zero.
+    """
+    from app.modules.commcalc import commission_cohort as _cohort
+    out = {}
+    for r in rows or []:
+        ym = _cohort.month_key(str((r or {}).get("date") or "")[:7])
+        if not ym:
+            continue
+        key = (str(r.get("store") or miss_key), ym)
+        g = out.setdefault(key, {"lines": 0, "list_mrc": 0.0, "priced_lines": 0})
+        n = int(_sf(r.get("count")) or 1)
+        g["lines"] += n
+        if r.get("mrc") is not None:
+            g["list_mrc"] = round(g["list_mrc"] + _sf(r.get("mrc")) * n, 2)
+            g["priced_lines"] += n
+    for g in out.values():
+        if not g["priced_lines"]:
+            g["list_mrc"] = None
+    return out
+
+
+def first_activation_month(client, org_id, feed):
+    """The EARLIEST month the activation statement carries for this org ('YYYY-MM'), or None.
+
+    WHY A REPORT NEEDS IT, and why it is read rather than assumed. A cohort view reaches back as far
+    as the PAYMENT feed goes, but its expected side can only reach as far back as the feed that
+    records activations — so a cohort older than this month has payments with no activation record to
+    sit against, and reading that as a shortfall would invent one. Measured live 2026-12-22 on the
+    MA-fed tenant: the statement's earliest month holds roughly a quarter of a normal month's rows,
+    which is why that month is FLAGGED and not merely bounded.
+
+    One row, ordered on the feed's own declared date column. Never raises."""
+    table, _mrc, _basis = feed
+    col = _lineage.data_date_column(table)
+    if not col:
+        return None
+    try:
+        rows = (client.schema("commcalc").table(table).select(col).eq("org_id", org_id)
+                .not_.is_(col, "null").order(col).limit(1).execute().data) or []
+    except Exception as e:                        # pragma: no cover - reported, not raised
+        print(f"WARN ma_store_money first activation month unavailable: {e}")
+        return None
+    if not rows:
+        return None
+    from app.modules.commcalc import commission_cohort as _cohort
+    return _cohort.month_key(str(rows[0].get(col) or "")[:7])

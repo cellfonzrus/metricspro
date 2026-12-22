@@ -315,6 +315,45 @@ def period_of_leg(activation_date, leg_month):
     return "%04d-%02d" % (total // 12, total % 12 + 1)
 
 
+def cohort_period_of(payment_period, leg_month):
+    """THE COHORT DIRECTION of the same convention: which ACTIVATION month earned rung `leg_month`
+    of money that arrived in `payment_period`. Returns 'YYYY-MM', or None when either side is
+    unusable. PURE.
+
+    OWNER ASK 2026-12-22, verbatim: *"i need to see in teh m2-m6 columns the amount of money paid for
+    the activations done in the previous months, for a given store, the actiuvaiton done in january
+    are m1 and the commisison recd for the same nunmber in feb is m2 and so forth"*.
+
+    WHY IT IS HERE AND NOT IN THE REPORT THAT WANTED IT. `leg_month_from_dates` (date + period ->
+    rung) and `period_of_leg` (date + rung -> period) are already two directions of ONE measured
+    convention, and the lock proves them mutual inverses. A cohort view needs the THIRD direction
+    — period + rung -> the activation MONTH — and deriving `payment month - (n-1)` inside that
+    report would be a third copy of the same arithmetic, free to disagree with these two the first
+    time any of them moved. It is the same single fact asked a third way, so it lives beside them.
+
+    The convention itself is MEASURED, not assumed: a cohort's rung-n money lands in activation month
+    + (n-1), so rung 1 is the activation month ITSELF and the offset is n-1, never n (index §4a.2,
+    §PAYABLES-04.2). `m1_month` is deliberately not consulted here, exactly as `period_of_leg` does
+    not consult it: rung numbering is the ladder's own and this function answers about rungs.
+
+    A month-period written EITHER way ('June 2026' / '2026-06') resolves to one month, through the
+    same `_period_ym` every other leg surface uses.
+    """
+    ym = _period_ym(payment_period)
+    if not ym:
+        return None
+    try:
+        n = int(leg_month)
+    except (TypeError, ValueError):
+        return None
+    if n < 1:
+        return None
+    total = (int(ym[0]) * 12 + (int(ym[1]) - 1)) - (n - 1)
+    if total < 0:
+        return None
+    return "%04d-%02d" % (total // 12, total % 12 + 1)
+
+
 def classify_activation(period, activation_date, cfg=None):
     """(bucket, leg_month, why) for residual-style money whose source carries an activation DATE. PURE."""
     cfg = cfg or DEFAULT_CFG

@@ -124,6 +124,8 @@ from app.modules.commcalc import commission_legs as _commission_legs
 from app.modules.commcalc import commission_leg_store_trend as _leg_store_pivot  # pure per-store pivot (§COMMCALC-12)
 from app.modules.commcalc import commission_received as _commission_received
 from app.modules.commcalc import ma_store_money as _ma_store_money  # THE one home for MA money per (period, store) (§COMMCALC-138)
+from app.modules.commcalc import commission_cohort as _legs_cohort  # THE one cohort fold (§COMMCALC-140)
+from app.modules.payables import projected_receipts as _proj_receipts  # rung pricing + its sentences
 from app.modules.commcalc import commission_engine
 from app.modules.commcalc import plan_options
 from app.modules.commcalc import sale_installment_engine
@@ -28195,6 +28197,158 @@ def commission_received_breakout(period: str = "", months: int = 12, market: str
     # query parameter), so a tile and its evidence cannot describe different populations.
     from app.modules.commcalc import carrier_pay_drilldown as _cpdd
     out['drilldown'] = _cpdd.breakout_drilldowns(out)
+    return out
+
+
+# ── §COMMCALC-140 · WHICH ACTIVATION MONTH EARNED THIS TRAILING PAYMENT ───────────────────────────
+def _cohort_expected_for(ladders):
+    """The `commission_cohort.fold` expectation callback, built from the TENANT'S declared ladders.
+
+    One line of indirection on purpose: every rate question is answered by
+    `carrier_expected_comp.rung_expectation` — which ladder covers a rung, what a percentage applies
+    to, and why there is no answer — so this endpoint holds no rate, no ladder length and no
+    gross-up. A company that has declared nothing gets `None` and a sentence, never a figure."""
+    if not ladders:
+        return None
+    return lambda rung, list_mrc, lines: cec.rung_expectation(ladders, rung, list_mrc, lines)
+
+
+@router.get("/commission-received-cohort")
+def commission_received_cohort(period: str = "", months: int = 12, market: str = "",
+                               store: str = "", store_keys: str = "", group: str = "",
+                               org_id: str = ORG_ID):
+    """PER STORE, EVERY TRAILING PAYMENT TIED BACK TO THE ACTIVATION MONTH THAT EARNED IT — with the
+    EXPECTED figure beside the RECEIVED one.
+
+    OWNER ASK 2026-12-22, verbatim: *"i need to see in teh m2-m6 columns the amount of money paid for
+    the activations done in the previous months, for a given store, the actiuvaiton done in january
+    are m1 and the commisison recd for the same nunmber in feb is m2 and so forth so if the foirst
+    month the mrc is 50 we got paid $25 and the second month we got paid $37.5, so if we did 100
+    activaiton in januray on $50 plans then comm for jan should be 2500 and feb should be 3750 now in
+    march the comm i sshoukd receive should be m1 for feb and m2 for feb and m3 for jan and so forth
+    for the following months"*.
+
+    WHAT WAS CONFUSING, AND IT WAS NOT A WRONG NUMBER. The per-store Commission Received report's
+    M1..M6 columns are summed over the WHOLE WINDOW, so a column reads as one month's pay when it is
+    as many cohorts' pay as the window is long. Every figure there was right; none of them said which
+    activation month it belonged to.
+
+    IT ADDS NO MONEY AND READS NO NEW PAYMENT FEED. The received side is THIS REPORT'S OWN money:
+    the endpoint calls `/commission-received-breakout` with its store axis on and re-partitions the
+    per-store, per-rung cells that pivot already produced — exactly as `/commission-leg-store-trend`
+    pivots the leg trend rather than re-reading it. Σ(cohort cells) == Σ(the rung cells they came
+    from), per store, to the cent.
+
+    THE EXPECTED SIDE RESTS ENTIRELY ON A DECLARATION. The rate, the first and last rung and the
+    share of list price the statement column holds are this company's own contract
+    (`commcalc.carrier_expected_comp`), priced by `payables.projected_receipts`; the activations
+    come from whichever registered feed states a line's monthly price
+    (`data_lineage_registry.pricing_feed`), read through the same one home the forward projection
+    reads. Nothing is assumed from another tenant's schedule: a rung no declared ladder covers is
+    reported as UNKNOWN in words and never as $0.00.
+
+    TWO LIMITS TRAVEL WITH THE ANSWER AND NAME THE CELLS THEY TOUCH: a cohort older than the
+    activation statement's first month cannot be completed, and a payment row cannot be matched to
+    the activation row that earned it (disjoint order-number spaces, measured — §4a.2). Both are on
+    `limits`, with the cell count and the dollars affected.
+
+    MONEY-SAFE: no write, no recompute, no migration. Nothing here can change a payout.
+    """
+    bo = commission_received_breakout(period=period, months=months, market=market, store=store,
+                                      store_keys=store_keys, by_store=1, org_id=org_id)
+    labels = list(bo.get('periods') or [])
+    grp = (group or '').strip() or _commission_received.G_COMMISSION
+    axis = (bo.get('stores') or {}).get(grp) or {}
+    store_rows = axis.get('rows') or []
+    notes = list(bo.get('notes') or [])
+
+    client = sb()
+    # THE DECLARED LADDERS — read through the module that owns the declaration, the same read the
+    # forward projection uses, so a ladder recognised there is recognised here.
+    ladder_rows, ladder_err = cec.fetch_ladder_rows(client, org_id=org_id)
+    ladders, ladders_incomplete = cec.ladders_from_rows(ladder_rows)
+    if ladder_err:
+        notes.append('The declared commission schedule could not be read for this company, so the '
+                     'EXPECTED column is blank. The received figures are unaffected.')
+
+    # THE ACTIVATION SIDE — the feed is the REGISTRY's answer, never spelled here.
+    feed = _lineage.pricing_feed()
+    cohorts, act_meta, first_month = {}, None, None
+    if feed is None:
+        notes.append('No feed registered for this company states what a line is billed each month, '
+                     'so what a cohort SHOULD have been paid cannot be computed. The received side '
+                     'is unaffected.')
+    else:
+        # The store/market filter is the SAME predicate every other figure on this report passes
+        # (§COMMCALC-138): resolved canonical keys, never the raw pick.
+        _sidx, _sfid, _resolve = _leg_store_index(client, org_id)
+        _store_keys_set, _evidence = _leg_store_picks(_resolve, [store, store_keys], _sidx)
+        _markets = {m.strip().upper() for m in (market or '').split(',') if m.strip()}
+        _passes = (lambda st: _leg_passes(_sidx.get(str(st)), _markets, _store_keys_set)) \
+            if (_markets or _store_keys_set) else None
+        _acct_of = _ma_store_money.store_of_index(
+            _ma_store_money.load_store_index(client, org_id) or {})
+        # HOW FAR BACK the activations must be read: the oldest cohort any rung in the window can
+        # belong to, which is the window's first month minus (longest declared rung - 1). A window
+        # chosen by the declaration and the data, never a number somebody picked.
+        _longest = max([int(l['last_rung']) for l in ladders] or [1])
+        # AND THE MONTH IT REACHES BACK TO IS THE CONVENTION'S OWN ANSWER, not arithmetic here: the
+        # oldest cohort the window can pay is the one whose LONGEST declared rung lands in the
+        # window's first month, which is exactly what `cohort_period_of` answers. Subtracting months
+        # by hand would be a second copy of the rung convention in the one place nobody would look.
+        _oldest = (_commission_legs.cohort_period_of(labels[0], _longest) if labels else None)
+        _since = ('%s-01' % _oldest) if _oldest else None
+        _gross = next((l.get('mrc_gross_up') for l in ladders
+                       if l.get('mrc_gross_up') is not None), None)
+        acts, act_meta = _ma_store_money.read_activations(
+            client, org_id, feed, gross_up=_gross, want_store=_passes,
+            store_of=_acct_of, since=_since,
+            account_keyed_note=('This statement names a processor account rather than a store; an '
+                                'account the company has not mapped keeps its activations on the '
+                                'unmatched row rather than being dropped.'))
+        cohorts = _ma_store_money.group_activations(acts)
+        first_month = _ma_store_money.first_activation_month(client, org_id, feed)
+        if act_meta.get('error'):
+            notes.append('The activation statement could not be read for this window, so the '
+                         'EXPECTED column is blank. The received figures are unaffected.')
+        if act_meta.get('basis_note'):
+            notes.append(act_meta['basis_note'])
+
+    out = _legs_cohort.fold(labels, store_rows, cohorts=cohorts,
+                            expected_for=_cohort_expected_for(ladders),
+                            first_activation_month=first_month,
+                            partials=bo.get('partial_months') or [])
+    # THE RE-PARTITION PROVES ITSELF. The cohort cells are this report's own rung cells seen from the
+    # other side, so their sum must equal the store axis's own total for the group — asserted into
+    # the payload rather than assumed, exactly as the store axis asserts `ties`.
+    _shown = round(sum(safe_float(c.get('received')) for c in out['cells']), 2)
+    _axis_total = round(sum(safe_float((m or {}).get('ladder', {}).get(k))
+                            for r in store_rows for m in (r.get('months') or {}).values()
+                            for k in (m or {}).get('ladder', {})), 2)
+    out['ties'] = {'shown': _shown, 'report': _axis_total,
+                   'ok': abs(round(_shown - _axis_total, 2)) < 0.01,
+                   'gap': round(_shown - _axis_total, 2)}
+    out['window'] = bo.get('window')
+    out['periods'] = labels
+    out['group'] = grp
+    out['group_label'] = _commission_received.GROUP_LABELS.get(grp, grp)
+    out['groups_available'] = sorted((bo.get('stores') or {}).keys())
+    out['filtered'] = bo.get('filtered')
+    out['store_picks'] = bo.get('store_picks')
+    out['partial_months'] = bo.get('partial_months')
+    out['unattributed_label'] = bo.get('unattributed_label')
+    out['carrier_mode'] = bo.get('carrier_mode')
+    out['declaration'] = {
+        'ladders': [{k: l.get(k) for k in ('component', 'product', 'plan_category', 'rate_type',
+                                           'value', 'first_rung', 'last_rung', 'mrc_gross_up',
+                                           'effective_date', 'notes')} for l in ladders],
+        'incomplete': ladders_incomplete,
+        'declared': bool(ladders),
+        'note': None if ladders else _proj_receipts.NOT_DECLARED_NOTE}
+    out['activation_feed'] = act_meta
+    out['first_activation_month'] = first_month
+    out['notes'] = notes
+    out['money'] = True
     return out
 
 

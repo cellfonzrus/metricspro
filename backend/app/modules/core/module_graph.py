@@ -3062,7 +3062,12 @@ FACTS: dict[str, dict] = {
             # rather than for care. Hand-added, not blessed.
             'app/modules/payables/expected_receipts.py': ('_feed_read',),
             'app/modules/payables/owed_read.py': ('_feed_read',),
-            'app/modules/payables/router.py': ('_feed_read',),
+            # The payables ROUTER dropped off this edge on 2026-12-22 (§COMMCALC-140) and that is
+            # the edge working, not weakening: its activation read MOVED to
+            # `commcalc/ma_store_money.read_activations`, which carries the paging — one read for the
+            # forward projection and the backward cohort view both. The router dereferences it and
+            # no longer pages anything itself, so an import of the home here would be the dead
+            # import this guard rightly calls a caller that went back to deriving the fact.
             'app/modules/payables/unsold_inventory.py': ('_feed_read',),
             'app/modules/payables/vendor_invoice.py': ('_feed_read',),
             'app/modules/recovery/engine.py': ('_feed_read',),

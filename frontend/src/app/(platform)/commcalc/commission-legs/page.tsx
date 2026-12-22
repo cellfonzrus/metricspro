@@ -85,6 +85,37 @@ type StoreAxisPayload = {
 }
 /** One exported per-store row — the grid's own cells, keyed by the column's `field`. */
 type StoreSheetRow = Record<string, string | number | null>
+// ── THE COHORT VIEW (owner ask 2026-12-22, §COMMCALC-140) — every trailing payment tied back to the
+// activation month that earned it, with the EXPECTED figure from this company's own declared
+// schedule beside it. `expected` and `realisation` are deliberately `number | null`: null is "nobody
+// declared a rate for this" and is a different answer from 0, which would read as "owed nothing".
+type CohortCell = {
+  received: number; expected: number | null; realisation: number | null; why: string | null
+  activation_month?: string | null; payment_period?: string | null
+  partial?: boolean; cohort_lines?: number | null
+}
+type CohortRow = {
+  store_key: string; store: string; store_code: string; market: string; unattributed: boolean
+  activation_month?: string | null; activation_month_label?: string
+  payment_period?: string | null
+  rungs: Record<string, CohortCell>
+  received: number; received_compared: number; expected: number | null; realisation: number | null
+}
+type CohortPayload = {
+  periods?: string[]; rungs?: string[]; rung_labels?: Record<string, string>
+  cohort_rows?: CohortRow[]; payment_rows?: CohortRow[]
+  totals?: { received: number; expected: number | null; received_compared: number
+             received_without_expected: number; cells: number; cells_compared: number
+             cells_without_expected: number; realisation: number | null }
+  limits?: { limit: string; note: string; cells: number; received: number; months: string[] }[]
+  ties?: { shown: number; report: number; ok: boolean; gap: number }
+  declaration?: { declared: boolean; incomplete: number; note: string | null
+                  ladders: { component: string | null; rate_type: string | null; value: number | null
+                             first_rung: number | null; last_rung: number | null }[] }
+  first_activation_month?: string | null
+  unattributed_label?: string; basis?: string; line_match_note?: string
+  why_text?: Record<string, string>; notes?: string[]
+}
 
 const LEG_LABEL: Record<string, string> = { m1: '1st Month', trailing: 'M2–M12', unsplit: 'Unsplit' }
 const LEG_TINT: Record<string, string> = { m1: '#065f46', trailing: '#1d4ed8', unsplit: '#9a3412' }
@@ -134,7 +165,7 @@ export default function CommissionLegsPage() {
   // Active-carrier lens: the "a VidaPay/Total tenant has none" empty-state caveat is a Total-side note,
   // so show it only under the Total lens for a dual-carrier tenant. Single-carrier tenants unchanged.
   const { activeCarrier } = useActiveCarrier()
-  const [tab, setTab] = useState<'made' | 'map'>('made')
+  const [tab, setTab] = useState<'made' | 'cohort' | 'map'>('made')
 
   // ── tab 1: the breakout ──────────────────────────────────────────────────────────────────────
   const [bo, setBo] = useState<any>(null)
@@ -149,6 +180,11 @@ export default function CommissionLegsPage() {
   const [sx, setSx] = useState<StoreAxisPayload | null>(null)
   const [sxLoading, setSxLoading] = useState(true)
   const [sxGroup, setSxGroup] = useState('commission')
+  // ── tab 3: the cohort view. Its own request, because it reads the activation statement BESIDE the
+  // payment feed and a reader of tab 1 should not pay for a question they did not ask.
+  const [co, setCo] = useState<CohortPayload | null>(null)
+  const [coLoading, setCoLoading] = useState(false)
+  const [cohortView, setCohortView] = useState<'payment' | 'cohort'>('payment')
 
   // ── tab 2: the label map (unchanged) ─────────────────────────────────────────────────────────
   const [rows, setRows] = useState<Row[]>([])
@@ -197,6 +233,14 @@ export default function CommissionLegsPage() {
     finally { setSxLoading(false) }
   }, [breakoutQuery])
 
+  const loadCohort = useCallback(async () => {
+    setCoLoading(true)
+    try {
+      setCo(await api(`/api/v1/commcalc/commission-received-cohort?${breakoutQuery(true)}`))
+    } catch (e: unknown) { setCo(null); setMsg(e instanceof Error ? e.message : 'Load failed') }
+    finally { setCoLoading(false) }
+  }, [breakoutQuery])
+
   const load = useCallback(async () => {
     setLoading(true)
     try {
@@ -209,7 +253,13 @@ export default function CommissionLegsPage() {
   }, [period, months])
 
   useEffect(() => { loadBreakout().then(loadStoreAxis) }, [loadBreakout, loadStoreAxis])
-  useEffect(() => { if (tab === 'map') load() }, [tab, load])
+  // ONE effect for both lazy tabs, deliberately: each is loaded only when its tab is opened (the
+  // cohort view reads the activation statement beside the payment feed and a reader of tab 1 should
+  // not pay for a question they did not ask).
+  useEffect(() => {
+    if (tab === 'map') load()
+    if (tab === 'cohort') loadCohort()
+  }, [tab, load, loadCohort])
   useEffect(() => { api(`/api/v1/commcalc/commission-leg-config?org_id=${ORG_ID}`).then(setCfg).catch(() => setCfg(null)) }, [])
 
   function flash(m: string) { setMsg(m); setTimeout(() => setMsg(''), 4000) }
@@ -284,6 +334,48 @@ export default function CommissionLegsPage() {
     total: s.total,
   }))
 
+  // ── THE COHORT VIEW — derivations (owner ask 2026-12-22) ─────────────────────────────────────
+  // Both row shapes come from the SERVER's one fold; the browser picks which one to show and never
+  // re-pivots the money (a second pivot here would be free to disagree with the first).
+  const cohortRows: CohortRow[] = useMemo(
+    () => (cohortView === 'payment' ? co?.payment_rows : co?.cohort_rows) || [],
+    [co, cohortView])
+  const cohortRungs: string[] = useMemo(() => co?.rungs || [], [co])
+  // RULE FOUR — what you see is what exports, including the rung columns the DATA produced and the
+  // activation month each one belongs to. The export carries BOTH sides of every cell, because the
+  // whole point of the view is the comparison.
+  const cohortSheetCols: ExportColumn[] = useMemo(() => [
+    { header: 'Store', field: 'store', get: (r: StoreSheetRow) => r.store },
+    { header: 'Market', field: 'market', get: (r: StoreSheetRow) => r.market },
+    { header: cohortView === 'payment' ? 'Money arrived' : 'Lines activated', field: 'major',
+      get: (r: StoreSheetRow) => r.major },
+    ...cohortRungs.flatMap(k => ([
+      { header: `${co?.rung_labels?.[k] || k} received`, field: `r_${k}`, money: true,
+        get: (r: StoreSheetRow) => r[`r_${k}`] },
+      { header: `${co?.rung_labels?.[k] || k} expected`, field: `e_${k}`, money: true,
+        get: (r: StoreSheetRow) => r[`e_${k}`] },
+      { header: `${co?.rung_labels?.[k] || k} ${cohortView === 'payment' ? 'cohort' : 'paid in'}`,
+        field: `o_${k}`, get: (r: StoreSheetRow) => r[`o_${k}`] },
+    ])),
+    { header: 'Received', field: 'received', money: true, get: (r: StoreSheetRow) => r.received },
+    { header: 'Expected', field: 'expected', money: true, get: (r: StoreSheetRow) => r.expected },
+    { header: 'Realisation %', field: 'realisation', get: (r: StoreSheetRow) => r.realisation },
+  ], [cohortRungs, cohortView, co])
+  const cohortSheetRows: StoreSheetRow[] = useMemo(() => cohortRows.map(r => ({
+    store: r.unattributed ? (co?.unattributed_label || r.store) : r.store,
+    market: r.market,
+    major: cohortView === 'payment' ? (r.payment_period || '')
+                                   : (r.activation_month_label || r.activation_month || ''),
+    ...Object.fromEntries(cohortRungs.flatMap(k => {
+      const c = r.rungs?.[k]
+      return [[`r_${k}`, c ? c.received : null],
+              [`e_${k}`, c ? c.expected : null],
+              [`o_${k}`, c ? ((cohortView === 'payment' ? c.activation_month : c.payment_period)
+                              || (c.why ? 'no month' : '')) : null]]
+    })),
+    received: r.received, expected: r.expected, realisation: r.realisation,
+  })), [cohortRows, cohortRungs, cohortView, co])
+
   // ── THE STORE AXIS — how much each store RECEIVED, by month and by rung ──────────────────────
   const storeAxes: Record<string, StoreAxis> = useMemo(() => sx?.stores || {}, [sx])
   const axisGroups = useMemo(() => Object.keys(storeAxes), [storeAxes])
@@ -337,7 +429,8 @@ export default function CommissionLegsPage() {
       </p>
 
       <div style={{ display: 'flex', gap: 8, marginBottom: 14 }}>
-        {([['made', '💰 What we made'], ['map', '🧩 Map a label’s leg']] as const).map(([k, l]) => (
+        {([['made', '💰 What we made'], ['cohort', '📆 Which cohort paid'],
+           ['map', '🧩 Map a label’s leg']] as const).map(([k, l]) => (
           <button key={k} className={tab === k ? 'btn' : 'btn btn-secondary'} style={{ fontSize: 13 }}
             onClick={() => setTab(k)}>{l}</button>
         ))}
@@ -668,6 +761,169 @@ export default function CommissionLegsPage() {
                 {' · '}<a href="/commcalc/gp" style={{ color: 'var(--accent,var(--c-fg-2563eb))' }}>Gross Profit</a>
                 {' · '}<a href="/commcalc/ma-overview-recon" style={{ color: 'var(--accent,var(--c-fg-2563eb))' }}>MA Overview cross-check</a>
                 {' · '}<a href="/commcalc/commission-ledger" style={{ color: 'var(--accent,var(--c-fg-2563eb))' }}>Commission Ledger</a>
+              </div>
+            </>
+          )}
+        </>
+      )}
+
+      {/* ═══════════════ TAB 3 — WHICH COHORT PAID (owner ask 2026-12-22, §COMMCALC-140) ═══════════
+          OWNER: "i need to see in teh m2-m6 columns the amount of money paid for the activations done
+          in the previous months, for a given store". The M1…M6 columns on the other tab are summed
+          over the WHOLE window, so one column reads as one month's pay when it is as many cohorts'
+          pay as the window is long. Here every cell names the activation month that earned it and
+          carries the EXPECTED figure from this company's own declared schedule beside the received
+          one. Nothing is re-derived: the received money is tab 1's own, folded by the server. */}
+      {tab === 'cohort' && (
+        <>
+          <StandardFilterBar
+            value={filt}
+            onChange={setFilt}
+            periodMode="none"
+            show={{ period: false, stores: true, markets: true, reps: false }}
+            optionsUrl={`/api/v1/core/filter-options?org_id=${ORG_ID}`}
+            right={
+              <>
+                <label style={{ fontSize: 12, color: 'var(--text2)' }}>Window</label>
+                <select style={inp} value={win} onChange={e => setWin(Number(e.target.value))}>
+                  {[3, 6, 12, 24].map(m => <option key={m} value={m}>last {m} months to {period}</option>)}
+                </select>
+                <select style={inp} value={cohortView}
+                        onChange={e => setCohortView(e.target.value as 'payment' | 'cohort')}>
+                  <option value="payment">Rows: month the money arrived</option>
+                  <option value="cohort">Rows: month the lines activated</option>
+                </select>
+                <button className="btn btn-secondary" style={{ fontSize: 12 }} onClick={loadCohort}>↻ Refresh</button>
+                <ReportExportBar
+                  title={`Commission received by activation cohort — ${(co?.periods || [])[0] || ''} to ${period}`}
+                  subtitle={co?.basis}
+                  filename={`commission_cohort_${(period || '').replace(/\W+/g, '_').toLowerCase()}`}
+                  columns={cohortSheetCols}
+                  rows={cohortSheetRows}
+                  filters={filt}
+                />
+              </>
+            }
+          />
+
+          {coLoading ? (
+            <div style={{ display: 'flex', justifyContent: 'center', padding: 40 }}><div className="spinner" /></div>
+          ) : !co ? (
+            <div style={{ border: '1px solid var(--border)', borderRadius: 10, padding: 16, fontSize: 13, color: 'var(--text2)' }}>
+              Nothing to show for this window yet.
+            </div>
+          ) : (
+            <>
+              <p className="pg-note" style={{ color: 'var(--text2)', fontSize: 13, margin: '0 0 12px', maxWidth: 1040, lineHeight: 1.6 }}>
+                {co.basis}
+              </p>
+              {co.ties && co.ties.ok === false && (
+                <div style={{ background: 'var(--c-bg-fef2f2)', border: '1px solid var(--c-bg-fca5a5)', color: 'var(--c-fg-991b1b)', borderRadius: 8, padding: '8px 12px', fontSize: 13, marginBottom: 12, fontWeight: 600 }}>
+                  ⚠ These cohort cells do not re-sum to the per-store figures they came from
+                  ({fmt(co.ties.gap)} out) — treat this view as unreliable and report it.
+                </div>
+              )}
+              {(co.notes || []).map((n: string) => (
+                <div key={n} style={{ background: 'var(--c-bg-fff7ed)', border: '1px solid var(--c-bg-fdba74)', color: 'var(--c-fg-9a3412)', borderRadius: 8, padding: '8px 12px', fontSize: 12.5, marginBottom: 10, lineHeight: 1.6 }}>⚠ {n}</div>
+              ))}
+              {co.declaration && !co.declaration.declared && (
+                <div style={{ background: 'var(--c-bg-fffbeb)', border: '1px solid var(--c-bg-fde047)', color: 'var(--c-fg-92400e)', borderRadius: 8, padding: '8px 12px', fontSize: 12.5, marginBottom: 10, lineHeight: 1.6 }}>
+                  <b>No schedule declared.</b> {co.declaration.note}
+                </div>
+              )}
+
+              <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 14 }}>
+                {[['Received (all cells)', co.totals?.received, '#065f46'],
+                  ['Received where a rate is declared', co.totals?.received_compared, '#1d4ed8'],
+                  ['Expected on those cells', co.totals?.expected, '#6d28d9']].map(([l, v, c]) => (
+                  <div key={String(l)} style={{ border: '1px solid var(--border)', borderRadius: 10, padding: '10px 14px', minWidth: 210 }}>
+                    <div style={{ fontSize: 11, color: 'var(--text3)', textTransform: 'uppercase' }}>{String(l)}</div>
+                    <div style={{ fontSize: 21, fontWeight: 700, color: String(c) }}>
+                      {v === null || v === undefined ? '—' : fmt(Number(v))}
+                    </div>
+                  </div>
+                ))}
+                <div style={{ border: '1px solid var(--border)', borderRadius: 10, padding: '10px 14px', minWidth: 210 }}>
+                  <div style={{ fontSize: 11, color: 'var(--text3)', textTransform: 'uppercase' }}>Realisation</div>
+                  <div style={{ fontSize: 21, fontWeight: 700, color: '#9a3412' }}>
+                    {co.totals?.realisation === null || co.totals?.realisation === undefined
+                      ? '—' : `${co.totals.realisation}%`}
+                  </div>
+                  <div style={{ fontSize: 11, color: 'var(--text3)' }}>
+                    {co.totals?.cells_compared ?? 0} of {co.totals?.cells ?? 0} cells comparable
+                  </div>
+                </div>
+              </div>
+
+              <div style={{ overflowX: 'auto', border: '1px solid var(--border)', borderRadius: 10, marginBottom: 12 }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 900 }}>
+                  <thead>
+                    <tr style={{ borderBottom: '1px solid var(--border)' }}>
+                      <th style={thL}>Store</th>
+                      <th style={thL}>{cohortView === 'payment' ? 'Money arrived' : 'Lines activated'}</th>
+                      {cohortRungs.map(k => <th key={k} style={th}>{co.rung_labels?.[k] || k}</th>)}
+                      <th style={th}>Received</th>
+                      <th style={th}>Expected</th>
+                      <th style={th}>Realisation</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {cohortRows.map((r, i) => (
+                      <tr key={`${r.store_key}-${i}`} style={{ borderBottom: '1px solid var(--border)' }}>
+                        <td style={tdL}>{r.unattributed ? (co.unattributed_label || r.store) : r.store}
+                          {r.market ? <span style={{ color: 'var(--text3)', fontSize: 11 }}> · {r.market}</span> : null}</td>
+                        <td style={tdL}>{cohortView === 'payment'
+                          ? shortP(String(r.payment_period || ''))
+                          : (r.activation_month_label || r.activation_month || '—')}</td>
+                        {cohortRungs.map(k => {
+                          const c = r.rungs?.[k]
+                          if (!c) return <td key={k} style={td}>—</td>
+                          const other = cohortView === 'payment' ? c.activation_month : c.payment_period
+                          return (
+                            <td key={k} style={td} title={c.why ? (co.why_text?.[c.why] || c.why) : ''}>
+                              <div>{fmt(c.received)}</div>
+                              <div style={{ fontSize: 10.5, color: 'var(--text3)' }}>
+                                {other || 'no month'}{c.expected !== null && c.expected !== undefined
+                                  ? ` · of ${fmt(c.expected)}` : ' · no rate'}
+                              </div>
+                              {c.realisation !== null && c.realisation !== undefined && (
+                                <div style={{ fontSize: 10.5, fontWeight: 600,
+                                              color: c.realisation < 80 ? '#9a3412' : '#065f46' }}>
+                                  {c.realisation}%
+                                </div>
+                              )}
+                            </td>
+                          )
+                        })}
+                        <td style={{ ...td, fontWeight: 600 }}>{fmt(r.received)}</td>
+                        <td style={td}>{r.expected === null || r.expected === undefined ? '—' : fmt(r.expected)}</td>
+                        <td style={td}>{r.realisation === null || r.realisation === undefined ? '—' : `${r.realisation}%`}</td>
+                      </tr>
+                    ))}
+                    {!cohortRows.length && (
+                      <tr><td style={tdL} colSpan={cohortRungs.length + 5}>
+                        No trailing payments in this window for the stores selected.
+                      </td></tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* THE LIMITS, NAMING THE CELLS THEY TOUCH — a limit in the abstract is decoration. */}
+              {(co.limits || []).map(l => (
+                <div key={l.limit} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '8px 12px', fontSize: 12.5, marginBottom: 8, lineHeight: 1.6 }}>
+                  <b>{l.cells} cell{l.cells === 1 ? '' : 's'} · {fmt(l.received)}</b> — {l.note}
+                  {l.months?.length ? <span style={{ color: 'var(--text3)' }}> Months: {l.months.join(', ')}.</span> : null}
+                </div>
+              ))}
+              <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '8px 12px', fontSize: 12.5, marginBottom: 8, lineHeight: 1.6 }}>
+                {co.line_match_note}
+              </div>
+              <div style={{ fontSize: 11, color: 'var(--text3)' }}>
+                {co.declaration?.declared
+                  ? `Schedule: ${(co.declaration.ladders || []).map(l => `${l.component || 'declared'} M${l.first_rung}–M${l.last_rung} @ ${l.value}${l.rate_type === 'pct_mrc' ? ' of list MRC' : ' flat'}`).join(' · ')}`
+                  : 'No schedule declared for this company.'}
+                {co.first_activation_month ? ` · activation statement starts ${co.first_activation_month}` : ''}
               </div>
             </>
           )}
