@@ -75361,7 +75361,34 @@ route's own gate already requires a manager.
 - **The marketing exposure is CODE-PROVED and was never demonstrated with a row.** That tenant holds
   one check-in and it carries no fix; an empty table turns a leak into a 404.
 
-Locked by `harness_location_disclosure_lock.py` (60 checks, disarm-verified four ways). Tests:
-`backend/tests/unit/test_a_recorded_position_names_who_may_see_it.py` (9) and
+Locked by `harness_location_disclosure_lock.py` (65 checks, disarm-verified five ways). Tests:
+`backend/tests/unit/test_a_recorded_position_names_who_may_see_it.py` (12) and
 `backend/tests/integration/test_a_recorded_position_is_shown_to_whom_it_may_be.py` (7), the two that
 reproduce the measured defect red before the code. No migration, no money moved, no permission row.
+
+### §CORE-108.6 ★ THE LOCKOUT THE FIX ITSELF CAUSED — a predicate may only read what its identity query selects ★
+
+**Measured against the deploy**, as the house rule requires, minutes after §CORE-108 went live:
+`GET /api/v1/storeops/timeclock/list` answered the **tenant admin** with all 291 punches and **every
+coordinate NULL** — the `maps.google.com` link per punch and the `GPS` export column taken from the
+people whose job it is. Not a retention purge (`fix_purge_at` stamps sit in mid-2027). ★ NO LOCKOUT ★
+(§22): a screen taken away is a defect of equal weight to the leak.
+
+**The cause.** `location_disclosure.caller_may_see_fixes` compared `au["org_id"]` against the
+request's org, while `storeops.router._caller_app_user` selects only
+`role,employee_id,market,store_code,store_codes`. The column is **never fetched**, so the comparison
+answered *"another tenant"* for every caller and nobody could be a manager. Inherited from
+`storevisit/_caller_is_manager_of`, where no production visit carries a fix — so an all-blank answer
+there was indistinguishable from no data, and the defect sat invisible until a relation that HOLDS
+coordinates was wired to the same predicate.
+
+**The class.** A predicate reading a key its own identity query does not select **cannot pass**, and
+a check that cannot pass is a lockout wearing a strict gate's clothes. The org binding belongs to the
+QUERY here — the identity read already does `.eq("org_id", org_id)` — so the comparison was redundant
+as well as impossible, and it is removed.
+
+**Locked** by `harness_location_disclosure_lock.py` **§C5**: it parses both trees, collects the
+columns `_caller_app_user`'s own `.select(...)` names — **from the AST, never from prose**, because a
+docstring cannot go red (§CORE-88) — and the keys `caller_may_see_fixes` reads off the identity row,
+and fails the build unless the second is a subset of the first. Disarm-verified: restoring the
+comparison reds C5e; anti-vacuity C5a-C5d prove the sweep can see both sides. PR #1001.
