@@ -1042,8 +1042,14 @@ def cash_calendar(start: str = "", end: str = "", store: str = "", market: str =
             got = projected_receipts(start=span.get("start") or "", end=span.get("end") or "",
                                      store=store, market=market, as_of=as_of,
                                      all_dates=all_dates, org_id=org_id)
+            # THE PROMISE TRAVELS AS FAR AS THE SCREEN, or the split is a figure nobody can see.
+            # A forward total that does not say how much of itself the carrier may withdraw reports
+            # discretionary money as owed — measured on the tenant with a stepped ladder, that is
+            # 60.9% of this window (index §COMMCALC-141).
             proj_meta = {k: got.get(k) for k in
-                         ("declared", "total", "note", "spread_note", "ceiling_note",
+                         ("declared", "total", "contractual_total", "withdrawable_total",
+                          "unstated_total", "withdrawable_note", "unstated_kind_note",
+                          "note", "spread_note", "ceiling_note",
                           "already_due_note", "ladders", "ladders_incomplete", "feed")}
             if got.get("declared"):
                 proj_days = {d["date"]: d for d in got.get("days") or []}
@@ -1227,6 +1233,11 @@ def projected_receipts(start: str = "", end: str = "", store: str = "", market: 
     since = _month_back(span.get("start"), longest) if span.get("start") else None
 
     legs, total, projected_rows = [], 0.0, []
+    # THE SPLIT IS FOLDED FROM THE SAME ROWS THE TOTAL IS, never re-derived: a reader that re-walked
+    # the ladders to classify the money could disagree with the figure it is classifying
+    # (index §COMMCALC-141). Each ladder's own `project` already answers it per ladder; this adds up
+    # the ladders exactly as `total` does.
+    kind_totals = {_cec.KIND_CONTRACTUAL: 0.0, _cec.KIND_SPF: 0.0, _cec.KIND_UNSTATED: 0.0}
     agg = {}
     for lad in ladders:
         acts, meta = _activation_rows(client, org_id, feed, gross_up=lad.get("mrc_gross_up"),
@@ -1241,6 +1252,10 @@ def projected_receipts(start: str = "", end: str = "", store: str = "", market: 
             e["count"] += cell["count"]
             e["rungs"].update(cell["rungs"])
         total = round(total + (got.get("total") or 0.0), 2)
+        for _k, _field in ((_cec.KIND_CONTRACTUAL, "contractual_total"),
+                           (_cec.KIND_SPF, "withdrawable_total"),
+                           (_cec.KIND_UNSTATED, "unstated_total")):
+            kind_totals[_k] = round(kind_totals[_k] + (got.get(_field) or 0.0), 2)
         projected_rows.extend(got.get("rows") or [])
         legs.append({"component": lad.get("component"), "product": lad.get("product"),
                      "plan_category": lad.get("plan_category"),
@@ -1264,6 +1279,17 @@ def projected_receipts(start: str = "", end: str = "", store: str = "", market: 
     days = [{"date": k, "projected_in": v["amount"], "count": v["count"],
              "rungs": sorted(v["rungs"])} for k, v in sorted(agg.items())]
     return {"declared": True, "days": days, "rows": projected_rows, "total": total,
+            # HOW MUCH OF THIS THE CARRIER IS OBLIGED TO PAY, AND HOW MUCH IT MAY WITHDRAW. Measured
+            # on the tenant that has a stepped ladder, 23 Dec - 31 Jan: 60.9% of the forecast is
+            # incentive funding the agreement does not oblige. A single total reports that as owed,
+            # which is a stronger claim than the contract supports (§COMMCALC-141).
+            "contractual_total": kind_totals[_cec.KIND_CONTRACTUAL],
+            "withdrawable_total": kind_totals[_cec.KIND_SPF],
+            "unstated_total": kind_totals[_cec.KIND_UNSTATED],
+            "withdrawable_note": (_proj.WITHDRAWABLE_NOTE
+                                  if kind_totals[_cec.KIND_SPF] else None),
+            "unstated_kind_note": (_proj.UNSTATED_KIND_NOTE
+                                   if kind_totals[_cec.KIND_UNSTATED] else None),
             "window": win, "as_of": as_of or None, "ladders": legs,
             "ladders_incomplete": incomplete,
             "feed": {"table": feed[0], "mrc_column": feed[1], "mrc_basis": feed[2]},

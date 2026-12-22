@@ -411,6 +411,37 @@ ck("J11 (control) summing every covering ladder WOULD have answered 150% of the 
    round(sum(_proj_rate for _proj_rate in (3750.0, 3750.0)), 2) == 7500.0)
 
 
+# ── §K  THE SPLIT REACHES THE SCREEN ─────────────────────────────────────────────────────────────
+print("\n§K  A FORECAST THAT CANNOT SAY WHAT IS WITHDRAWABLE REPORTS IT AS OWED")
+# `project` answered the split from the first commit and the ENDPOINT dropped it: the figure existed
+# and no human could see it, which is the un-wired-registry class again (§19.18). Measured live on
+# the tenant with a stepped ladder, 23 Dec - 31 Jan: 190,437.56 of which 115,896.47 (60.9%) is
+# incentive funding the agreement does not oblige.
+_pay_router = open(os.path.join(HERE, "app/modules/payables/router.py")).read()
+_cal_page = open(os.path.join(os.path.dirname(HERE), "frontend/src/app/(platform)/commcalc/"
+                                                    "cash-calendar/page.tsx")).read()
+_SPLIT = ("contractual_total", "withdrawable_total", "unstated_total")
+ck("K1 the forward endpoint returns every part of the split",
+   all(('"%s"' % f) in _pay_router for f in _SPLIT),
+   "missing=%r" % ([f for f in _SPLIT if ('"%s"' % f) not in _pay_router],))
+ck("K2 it folds them from the SAME per-ladder answers the total is folded from, not a second walk",
+   "kind_totals[_k] = round(kind_totals[_k]" in _pay_router
+   and "_cec.KIND_CONTRACTUAL" in _pay_router)
+ck("K3 and spells no kind of its own — the vocabulary is the declaration home's",
+   all(('"%s"' % k) not in _pay_router for k in cec.COMMISSION_KINDS))
+ck("K4 the calendar that embeds the forecast carries the split on to its reader",
+   all(f in _pay_router.split("proj_meta = {k: got.get(k) for k in")[1][:500] for f in _SPLIT))
+ck("K5 and the screen shows it beside the total rather than only the total",
+   all(("projected.%s" % f) in _cal_page or ("projected?.%s" % f) in _cal_page for f in _SPLIT),
+   "missing=%r" % ([f for f in _SPLIT
+                    if ("projected.%s" % f) not in _cal_page
+                    and ("projected?.%s" % f) not in _cal_page],))
+ck("K6 with the sentence that says what withdrawable means, dereferenced not retyped",
+   "withdrawable_note" in _cal_page and pr.WITHDRAWABLE_NOTE not in _cal_page)
+ck("K7 (control) a part that does not exist is NOT found in either file",
+   '"rescinded_total"' not in _pay_router and "projected.rescinded_total" not in _cal_page)
+
+
 print("\n§G  negative controls")
 _moved = [dict(r) for r in MANUAL_ROWS]
 _moved[0]["value"] = 0.60
