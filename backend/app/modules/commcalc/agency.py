@@ -28,6 +28,7 @@ from fastapi import HTTPException
 
 from app.core.database import get_supabase
 from app.core import upload_format as _upload_format
+from app.modules.core import tenant_identity as _tenant_identity
 from app.core.config import settings
 from app.modules.commcalc import agency_billing as AB
 
@@ -236,10 +237,15 @@ def lookup_sub_tenant(client, org_id, query):
         return {"ok": True, "tenant": None}
     tt = (client or get_supabase()).schema("storeops")
     match = None
-    # (1) exact slug
+    # (1) exact slug — THROUGH THE ONE HOME (§CORE-107). This was `next(active)`, the FIRST active
+    # row of a column with no unique index, so two companies answering to one slug resolved to
+    # whichever Postgres returned first — and this lookup is the door to a cross-org roster pull.
+    # `resolve_slug` refuses an ambiguous identity instead of choosing a company, and the refusal
+    # reads as the SAME uniform empty result a miss does, so it is not an oracle either.
     try:
         rows = (tt.table("tenants").select("org_id,name,slug,is_active").eq("slug", q).execute().data) or []
-        match = next((t for t in rows if t.get("is_active", True)), None)
+        org, _why = _tenant_identity.resolve_slug(rows, q)
+        match = next((t for t in rows if str(t.get("org_id")) == str(org)), None) if org else None
     except Exception:
         match = None
     # (2) exact org-admin email → that admin's org → its tenant

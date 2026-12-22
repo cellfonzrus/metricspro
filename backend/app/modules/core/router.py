@@ -1162,13 +1162,39 @@ def _set_tenant_vertical(client, org_id, value):
     return True, "saved"
 
 
+def _refuse_taken_identity(client, name=None, slug=None, org_id=None):
+    """Refuse a company whose NAME or SLUG another company already holds (§CORE-107, owner directive
+    2026-12-22). Shared by create and rename so the two cannot disagree about what is taken.
+
+    `org_id` is the row saving itself — a rename that keeps its own slug is not a collision. Both
+    questions are asked of the ONE home, which also decides what "already holds it" means: a slug is
+    held by a closed company too (it keys the agency lookup), a name is not (it only labels).
+
+    A read that fails answers "nothing is taken" rather than raising: the one home degrades to an
+    empty list, and a database that cannot be read must not be able to block a signup. The unique
+    index of migration 1179 is the half of this that cannot be degraded.
+    """
+    rows = _tenant_identity.identity_rows(client)
+    if slug and _tenant_identity.slug_taken_by(rows, slug, exclude_org=org_id):
+        raise HTTPException(409, f"another company already uses the address '{slug}' — choose a different one")
+    if name and _tenant_identity.name_taken_by(rows, name, exclude_org=org_id):
+        raise HTTPException(409, f"another company is already called '{name}' — choose a different name")
+
+
 def _provision_tenant(client, name, admin_email, admin_name=None, password=None, slug=None, must_reset=True,
                       package_key=None, vertical=None):
     """Create a tenant (org_id) + seed base roles + module entitlements + provision its first admin
     login. Shared by super-admin create-tenant AND self-serve signup. Returns the temp password only
     when one was auto-generated (super-admin flow), not when the caller chose it (signup)."""
     new_org = str(uuid.uuid4())
-    slug = (slug or re.sub(r"[^a-z0-9]+", "-", (name or "").lower()).strip("-"))[:60]
+    # A SLUG IS AN IDENTITY (§CORE-107). It is derived in the one home rather than here, and it is
+    # checked against every tenant that already exists — `commcalc/agency.lookup_sub_tenant`
+    # resolves a company BY this string, so two companies answering to one slug is a link pointed at
+    # whichever row came back first. The check refuses; it never silently uniquifies, because a
+    # company that asked for a slug and quietly got another one cannot be found by the slug it
+    # believes it has.
+    slug = _tenant_identity.slug_from_name(slug) or _tenant_identity.slug_from_name(name)
+    _refuse_taken_identity(client, name=name, slug=slug)
     tenant_row = {"org_id": new_org, "name": name, "slug": slug}
     # Free trial (mig 908): a BRAND-NEW company starts on the trial the operator configured (default
     # 30 days). Best-effort by design — start_trial_fields() returns {} when trials are switched off
@@ -1448,24 +1474,41 @@ def signup(body: SignupIn):
 
 class UpdateTenantIn(LaxModel):
     name: str = ""
+    slug: str = ""
     is_active: bool = True
 
 
 @router.patch("/tenants/{org_id}")
 def update_tenant(org_id: str, body: UpdateTenantIn, authorization: str = Header(default="")):
+    """Super-admin: rename a company, change the address it is found by, or close/reopen it.
+
+    RENAMING IS NOT RE-IDENTIFYING (§CORE-107, owner directive 2026-12-22, which renamed the house
+    tenant so a DIFFERENT company could later take its old name). The `name` is a label: §CORE-26
+    makes it what a human picks the company by, and nothing in the platform keys on it. The `slug`
+    is an identity — `commcalc/agency.lookup_sub_tenant` resolves a company by it — so it is left
+    exactly as it was unless the caller asks for it by name, and it is never re-derived from a new
+    name behind the caller's back. Either one, changed, is refused when another company holds it.
+    """
     _require_super_admin(authorization)
     upd = {}
     # model_fields_set preserves the original "was this key provided?" semantics (a PATCH updates only
     # the keys actually sent, not every model field).
     sent = body.model_fields_set
+    name = (body.name or "").strip() if "name" in sent else None
+    slug = _tenant_identity.slug_from_name(body.slug) if "slug" in sent else None
+    if "slug" in sent and not slug:
+        raise HTTPException(400, "an address cannot be blank — it is what this company is found by")
+    _refuse_taken_identity(sb(), name=name, slug=slug, org_id=org_id)
     if "name" in sent:
         upd["name"] = body.name
+    if slug:
+        upd["slug"] = slug
     if "is_active" in sent:
         upd["is_active"] = bool(body.is_active)
     if not upd:
         raise HTTPException(400, "nothing to update")
     sb().schema("storeops").table("tenants").update(upd).eq("org_id", org_id).execute()
-    return {"ok": True}
+    return {"ok": True, "slug": upd.get("slug")}
 
 
 # ── Per-tenant pay period / work-week (migration 085) ────────────────────────────────────────
