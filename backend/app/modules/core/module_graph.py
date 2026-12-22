@@ -250,6 +250,9 @@ FACTS: dict[str, dict] = {
             'app/modules/core/router.py': ('_geo_ret',),
             'app/modules/marketing/event_logic.py': ('_ret',),
             'app/modules/storeops/router.py': ('_ret',),
+            # §CORE-108's one home READS this registry rather than keeping a second list of which
+            # columns hold a position: the DISCLOSURE half of the same promise.
+            'app/core/location_disclosure.py': ('_gr',),
         },
     },
     # ── §CORE-17 (owner ask 2026-10-24) — a reported figure NAMES the rows behind it ────────────
@@ -1483,6 +1486,34 @@ FACTS: dict[str, dict] = {
             # home's store normalisation AND its refusal sentence, so a store code is spelled one
             # way whether it is being read or written, and a refused manager reads ONE sentence.
             'app/core/filing_span.py': ('REFUSAL', 'store_of'),
+        },
+    },
+    # ── §CORE-108 (access probe run 357, 2026-12-22) ─ who may see where a person was ─────
+    'location_disclosure': {
+        "question": 'MAY THIS CALLER SEE WHERE A PERSON PHYSICALLY WAS? Keeping a recorded position '
+                    'and DISCLOSING one are two halves of one promise, and only the first had a '
+                    'mechanism: geo_retention.LOCATION_RELATIONS is the registry of every relation '
+                    'that stores a fix, swept platform-wide and locked, while the redactor had ONE '
+                    'caller in storevisit whose docstring claimed the question was answered "once, '
+                    'for both reads". Measured on production as the tenant admin, over all 545 '
+                    'plain reads: GET /storeops/timeclock/list answered 384,430 bytes carrying '
+                    'non-null gps_lat / gps_lng / gps_accuracy_m and their clock-out twins, asking '
+                    'WHOSE punches (fail-open to unrestricted on an unreadable identity) and never '
+                    'whether this caller may see a position; GET /marketing/events/{event_id} '
+                    'published a check-in\'s three and took no authorization parameter at all. The '
+                    'columns are READ from the retention registry and the blanking is DELEGATED to '
+                    'strip_fix_columns, so a redacted row and a purged row are indistinguishable. '
+                    'Positive identification, never the absence of a refusal; no argument may '
+                    'default; a manager keeps every coordinate and a person always reads their own '
+                    'position back.',
+        "homes": ('app/core/location_disclosure.py',),
+        "index": ('CORE-108',),
+        "locks": ('harness_location_disclosure_lock.py',),
+        # SNAPSHOT — written BY HAND, never blessed (§50).
+        "callers": {
+            'app/modules/storeops/router.py': ('_ldisc',),
+            'app/modules/marketing/router.py': ('_ldisc',),
+            'app/modules/storevisit/router.py': ('_ldisc',),
         },
     },
     # ── §CORE-106 (access probe run 356, 2026-12-21) ─ does this org hold this person ─────

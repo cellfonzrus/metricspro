@@ -28,6 +28,8 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, Header, HTTPException
 
+from app.core import location_disclosure as _ldisc   # §CORE-108 one home
+
 from app.core.database import get_supabase
 from app.core.schemas import LaxModel
 from app.modules.core.entitlements import require_module
@@ -1079,7 +1081,8 @@ def event_doc_url(doc_id: str = "", org_id: str = ORG_ID, authorization: str = H
 # The event workspace + planned-vs-actual
 # ══════════════════════════════════════════════════════════════════════════════════════════════
 @router.get("/events/{event_id}")
-def get_event(event_id: str, org_id: str = ORG_ID):
+def get_event(event_id: str, org_id: str = ORG_ID, authorization: str = Header(default=""),
+              x_active_org: str = Header(default="")):
     """Everything one event screen needs, in one call: the event, its stores, every child
     collection, the resolved option lists, the staffing/backup/transport analysis, checklist
     readiness, giveaway reconciliation and the readiness issue list.
@@ -1105,6 +1108,15 @@ def get_event(event_id: str, org_id: str = ORG_ID):
                     .order("checked_in_at", desc=True).limit(500).execute().data) or []
     except Exception:
         checkins = []
+    # ★ A CHECK-IN'S COORDINATES ARE NOT PART OF THE EVENT SCREEN ★ (§CORE-108, measured on
+    # production 2026-12-22 by the access probe). This read published `check_in_lat` / `_lng` /
+    # `_accuracy` whole while the screen renders only the verdict, the distance and the retention
+    # date — to nobody's benefit — and the handler took no `authorization` at all, so it could not
+    # have asked. It asks now, through the one home, which keeps exactly what the retention sweep
+    # keeps (§CORE-31) and always shows a person their own reading back (§23.5).
+    checkins = _ldisc.visible_rows_for_caller("marketing_event_checkin", checkins,
+                                             authorization=authorization, org_id=org_id,
+                                             employee_field="employee_id")
 
     cfg = _config(org_id)
     staffing = L.resolve_staffing(staff, checkins)

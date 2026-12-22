@@ -7,6 +7,8 @@ only the storage PATH, served to the UI as a short-lived signed URL. Tables live
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, UploadFile, File, Form, Header, BackgroundTasks
+
+from app.core import location_disclosure as _ldisc   # §CORE-108 one home
 from app.core import acting_actor as _acting   # §CORE-79 one home
 from app.core import filing_span as _filing     # §CORE-104 one home
 from app.core import stored_id                 # §CORE-71 one home
@@ -295,29 +297,22 @@ def _location_visible(authorization, org_id, rows):
     identity is weakest — which is where this class of leak lives (§CORE-72: identity comes from the
     token, never from the request).
 
-    The columns come from `store_geofence.strip_fix_columns`, so a renamed column cannot leave a
-    redactor behind blanking nothing."""
-    if _caller_is_manager_of(authorization, org_id):
-        return list(rows or [])
-    return [_sgeo.strip_fix_columns(r) for r in (rows or [])]
+    ★ IT IS NO LONGER ANSWERED HERE ★ (§CORE-108, 2026-12-22). The sentence above claimed the
+    question was answered once for both reads, and it was answered once for THESE two reads only:
+    the access probe measured `GET /storeops/timeclock/list` publishing raw punch coordinates and
+    `GET /marketing/events/{event_id}` publishing a check-in's, neither of them asking. The one home
+    is `app/core/location_disclosure`, which reads the columns from the SAME retention registry that
+    purges them, so this module keeps its behaviour and stops keeping its own copy of the rule."""
+    return _ldisc.visible_rows_for_caller(
+        "store_visits", rows, authorization=authorization, org_id=org_id,
+        # A visit records the visiting manager by email and name, never by employee id, so no row
+        # here belongs to its own subject. Stated as absent rather than guessed at.
+        employee_field=None)
 
 
 def _caller_is_manager_of(authorization, org_id):
-    """Is this caller a manager of THIS org, positively identified? Fail-closed on every doubt."""
-    try:
-        from app.modules.storeops.router import _caller_app_user, role_is_self_scoped
-        au = _caller_app_user(auth_str(authorization), org_id) or {}
-        if not au:
-            return False
-        # The row must belong to the org being read — a token resolving to another tenant's
-        # membership is not a manager here, whatever `org_id` the request carried.
-        if str(au.get("org_id") or "") != str(org_id or ""):
-            return False
-        if au.get("super_admin"):
-            return True
-        return not role_is_self_scoped(org_id, (au.get("role") or "").strip())
-    except Exception:
-        return False
+    """Is this caller a manager of THIS org, positively identified? DELEGATES to the one home."""
+    return _ldisc.caller_may_see_fixes(authorization, org_id)
 
 
 # ── Checklist template (management-configurable) ─────────────────────────────────────────

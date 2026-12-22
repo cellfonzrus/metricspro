@@ -353,6 +353,26 @@ jobs:
       - name: harness_person_in_org
         run: python backend/harness_person_in_org.py
 
+  recorded-position-disclosure:
+    # Enforcing (index §CORE-108). Keeping a recorded position had a registry, a platform-wide sweep
+    # and a lock; SHOWING one had a redactor with a single caller, in storevisit, whose docstring
+    # claimed the question was answered "once, for both reads". Measured on production by the access
+    # probe (run 357, 2026-12-22): GET /storeops/timeclock/list answered 384,430 bytes of punch rows
+    # carrying non-null gps_lat / gps_lng / gps_accuracy_m and their clock-out twins, and
+    # GET /marketing/events/{event_id} publishes a check-in's three while taking no authorization
+    # parameter at all. This fails the build if a reader of a registered relation stops dereferencing
+    # the one home, if a second copy of a coordinate column name appears, or if a NEW read publishes
+    # a position without either asking or stating why it need not.
+    name: A recorded position names who may see it
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.11" }
+      - run: pip install -r backend/requirements.txt
+      - name: harness_location_disclosure_lock
+        run: python backend/harness_location_disclosure_lock.py
+
   platform-authority-rungs:
     # Enforcing (index §CORE-92). `_require_super_admin` carries a BOOTSTRAP rung — any admin of the
     # house org — justified as "so the very first operator is never locked out before the flag is

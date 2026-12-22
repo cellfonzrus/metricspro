@@ -9,6 +9,7 @@ from fastapi import APIRouter, Body, HTTPException, Header, BackgroundTasks, Res
 from fastapi.concurrency import run_in_threadpool   # SEV-1 2026-07-30: slow sync work (the AI document reader) MUST hop off the event loop
 from app.core import acting_actor as _acting   # §CORE-79 one home
 from app.core import filing_span as _filing
+from app.core import location_disclosure as _ldisc   # §CORE-108 one home
 from app.core import person_in_org as _person   # §CORE-106 one home
 from app.core.database import get_supabase
 # The SHARED outbound-AI guard (migs 972/983): the ONE decision function + its ONE I/O seam.
@@ -6375,7 +6376,14 @@ def timeclock_list(start: str = "", end: str = "", employee_id: str = "", author
                         e["lunch_deduction_hours"] = d["deduct_hours"]
         except Exception:
             pass   # never let the lunch-deduction overlay break the punches list itself
-    return rows
+    # ★ WHOSE PUNCHES is not WHO MAY SEE WHERE THEY WERE ★ (§CORE-108, measured on production
+    # 2026-12-22 by the access probe). The span above answers the first question and fails OPEN on
+    # an unreadable identity by §22's deliberate design; a coordinate is sensitive personal data
+    # (§23.5) and is disclosed only to a caller positively identified as a manager of this org —
+    # plus always back to the person it was recorded about. The columns and the redaction both come
+    # from the one home, which reads them from the SAME registry that purges them (§CORE-31).
+    return _ldisc.visible_rows_for_caller("timelog", rows, authorization=authorization,
+                                          org_id=org_id, employee_field="employee_id")
 
 
 # ════════════════════════════════════════════════════════════════════════════════════════════════
