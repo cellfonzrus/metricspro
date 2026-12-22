@@ -651,3 +651,67 @@ def test_a_tenant_with_no_declared_ladder_still_gets_no_lag_sentence_instead_of_
         assert out["declared"] is False
         assert out["total"] is None
         assert out["note"], "an undeclared tenant is told so in words"
+
+
+# ══════════════════════════════════════════════════════════════════════════════════════════════════
+# HOW MUCH OF THE FORECAST THE CARRIER IS OBLIGED TO PAY (index §COMMCALC-141)
+#
+# `projected_receipts.project` answered this from the day it shipped and the ENDPOINT dropped it, so
+# the figure existed and no human could see it — the un-wired-registry class (§19.18). Measured live
+# on the tenant with a stepped ladder, 23 Dec 2026 - 31 Jan 2027: $190,437.56, of which $115,896.47
+# (60.9%) is incentive funding the agreement does not oblige the carrier to pay.
+# ══════════════════════════════════════════════════════════════════════════════════════════════════
+SPLIT = ("contractual_total", "withdrawable_total", "unstated_total")
+
+
+def test_the_forecast_says_how_much_of_itself_the_carrier_may_withdraw(wired, api_client):
+    out = api_client.get(_pq(ORG_LUXE, "as_of=2026-12-19")).json()
+    assert all(f in out for f in SPLIT), [f for f in SPLIT if f not in out]
+    assert round(sum(out[f] or 0.0 for f in SPLIT), 2) == out["total"]
+
+
+def test_a_ladder_that_states_no_promise_is_reported_as_unstated_not_as_owed(wired, api_client):
+    """This tenant's seeded ladder says nothing about whether the money is owed. Silence must not be
+    read as a promise: it is reported on its own, and the sentence saying so travels with it."""
+    out = api_client.get(_pq(ORG_LUXE, "as_of=2026-12-19")).json()
+    assert out["unstated_total"] == out["total"]
+    assert out["contractual_total"] == 0.0 and out["withdrawable_total"] == 0.0
+    assert out["unstated_kind_note"]
+    assert out["withdrawable_note"] is None
+
+
+def test_a_withdrawable_rate_moves_the_money_into_the_withdrawable_column(wired, api_client):
+    """THE REGRESSION, from the other side: declare the promise and the split must move. Without it
+    every one of these dollars reads as owed under the agreement."""
+    before = api_client.get(_pq(ORG_LUXE, "as_of=2026-12-19")).json()
+    wired.seed("commcalc.carrier_expected_comp", [
+        {"id": "ec-1", "org_id": ORG_LUXE, "carrier_id": None, "product_key": None,
+         "component_key": "trailing residual", "plan_category": None, "rate_type": "pct_mrc",
+         "value": 0.75, "first_month": 2, "duration_months": 6,
+         "payout_day_convention": "anniversary", "payout_fixed_day": None, "mrc_gross_up": 0.915,
+         "first_rung_lag_days": 10, "later_rung_lag_days": 7, "rung": None,
+         "commission_kind": "spf", "spf_notice_days": 5, "spf_ends_on": None,
+         "effective_date": "2026-01-01", "notes": "OWNER DIRECTIVE 2026-12-09"},
+    ])
+    after = api_client.get(_pq(ORG_LUXE, "as_of=2026-12-19")).json()
+    assert after["total"] == before["total"], "declaring the PROMISE must not move the MONEY"
+    assert after["withdrawable_total"] == after["total"]
+    assert after["unstated_total"] == 0.0
+    assert after["withdrawable_note"]
+
+
+def test_the_calendar_carries_the_split_on_to_its_reader(wired, api_client):
+    """The cash calendar embeds the forecast. A total that arrives there without its split would
+    report discretionary money as owed on the screen the owner actually reads."""
+    out = api_client.get(_q(ORG_LUXE, "with_projection=1&as_of=2026-12-19")).json()
+    proj = out.get("projected") or {}
+    assert all(f in proj for f in SPLIT), [f for f in SPLIT if f not in proj]
+    assert round(sum(proj[f] or 0.0 for f in SPLIT), 2) == (proj["total"] or 0.0)
+
+
+def test_a_tenant_that_declared_no_ladder_gets_no_split_to_misread(wired, api_client):
+    for org in (ORG_HOUSE, ORG_VZONE, ORG_NYL):
+        out = api_client.get(_pq(org, "as_of=2026-12-19")).json()
+        assert out["declared"] is False
+        assert out.get("total") is None
+        assert all(out.get(f) is None for f in SPLIT)

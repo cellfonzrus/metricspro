@@ -103,6 +103,13 @@ type Report = {
   projected?: {
     declared?: boolean
     total?: number | null
+    // §COMMCALC-141. How much of the forecast the carrier is OBLIGED to pay, and how much it may
+    // withdraw on notice. A single total reports discretionary money as owed.
+    contractual_total?: number | null
+    withdrawable_total?: number | null
+    unstated_total?: number | null
+    withdrawable_note?: string | null
+    unstated_kind_note?: string | null
     note?: string | null
     spread_note?: string | null
     ceiling_note?: string | null
@@ -232,6 +239,8 @@ function CashCalendarPageBody() {
     // reason a projection is missing is the server's to state and a second wording would drift.
     if (report?.projected && report.projected.declared === false && report.projected.note) parts.push(report.projected.note)
     if (report?.projected?.declared && report.projected.ceiling_note) parts.push(report.projected.ceiling_note)
+    if (report?.projected?.declared && report.projected.withdrawable_note) parts.push(report.projected.withdrawable_note)
+    if (report?.projected?.declared && report.projected.unstated_kind_note) parts.push(report.projected.unstated_kind_note)
     if (report?.projected?.declared && report.projected.spread_note) parts.push(report.projected.spread_note)
     // WHY a trailing month arrives when it does, and whether the date can be trusted to the day.
     // Both sentences are the server's; neither is re-spelled here (§PAYABLES-03).
@@ -272,7 +281,7 @@ function CashCalendarPageBody() {
         title="Cash Calendar"
         subtitle={
           report
-            ? `${report.start || '—'} → ${report.end || '—'} · in ${money(report.total_in)} · owed ${money(report.total_out)} · net ${money(report.total_net)}${report.projected_total != null ? ` · projected in ${money(report.projected_total)} · net with projected ${money(report.total_net_with_projected)}` : ''} · closing ${money(report.closing_balance)}${basisLine ? ` · dated by ${basisLine}` : ''}`
+            ? `${report.start || '—'} → ${report.end || '—'} · in ${money(report.total_in)} · owed ${money(report.total_out)} · net ${money(report.total_net)}${report.projected_total != null ? ` · projected in ${money(report.projected_total)}${report.projected?.withdrawable_total ? ` (owed ${money(report.projected.contractual_total)} · withdrawable ${money(report.projected.withdrawable_total)}${report.projected?.unstated_total ? ` · promise unstated ${money(report.projected.unstated_total)}` : ''})` : ''} · net with projected ${money(report.total_net_with_projected)}` : ''} · closing ${money(report.closing_balance)}${basisLine ? ` · dated by ${basisLine}` : ''}`
             : (err ? '' : 'Loading…')
         }
         notice={err || notice}
