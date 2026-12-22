@@ -686,6 +686,12 @@ on:
       - "mobile/app/choose-company.tsx"
       - "mobile/app/(app)/(tabs)/settings.tsx"
       - "frontend/src/app/login/page.tsx"
+      # index §CORE-107 — a tenant's SLUG is an identity: derived once, kept unique, never guessed
+      # (OWNER DIRECTIVE 2026-12-22). Same one home as §CORE-26 above; the agency lookup is the
+      # caller that resolves a company BY it, so it is named here too.
+      - "backend/harness_tenant_slug_identity.py"
+      - "backend/app/modules/commcalc/agency.py"
+      - "database/migrations/1179_tenant_slug_is_unique.sql"
       # index §CORE-29 — the RUNNING-BUNDLE lock: the app can always say which code it is running,
       # and the over-the-air compatibility policy is pinned (measured 2026-10-31).
       - "backend/harness_running_bundle_lock.py"
@@ -2251,6 +2257,9 @@ jobs:
       - name: Run the company-picker label lock (one home for what a human calls a company; no `… || org_id`; both halves run and compared — index §CORE-26)
         working-directory: backend
         run: python3 harness_company_label_lock.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run the tenant-identity lock (a company's slug is derived once, kept unique and never guessed; the rename cannot re-point it — index §CORE-107)
+        working-directory: backend
+        run: python3 harness_tenant_slug_identity.py | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Run the running-bundle lock (the app can say which code it is running; the OTA compatibility policy is pinned — index §CORE-29)
         working-directory: backend
         run: python3 harness_running_bundle_lock.py | tee -a "$GITHUB_STEP_SUMMARY"

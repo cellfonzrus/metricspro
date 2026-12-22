@@ -43,6 +43,56 @@ from __future__ import annotations
 SCHEMA = 1
 
 FACTS: dict[str, dict] = {
+    # ── §CORE-107 (owner directive 2026-12-22) — WHAT A COMPANY IS CALLED, AND WHAT IT IS ─────────
+    'tenant_identity': {
+        "question": 'WHAT IS THIS COMPANY CALLED, WHAT DOES A HUMAN PICK IT BY, AND WHICH COMPANY '
+                    'DOES A TYPED ADDRESS NAME? Three readings of one fact, which is why they '
+                    'share a home. A receipt\'s From line may be BLANK rather than claim to be '
+                    'from a business that has not named itself (§POS-02); a picker\'s label may '
+                    'NOT be blank and may never be a UUID, because an unlabelled row is a button '
+                    'nobody can choose (§CORE-26); and the SLUG is neither of those — it is an '
+                    'IDENTITY. `commcalc/agency.lookup_sub_tenant` resolves a company by it, the '
+                    'lookup that links one company as another\'s sub-agency and so the door to a '
+                    'cross-org roster pull, and it took the FIRST active row from a column with no '
+                    'unique index, filled by a derivation that asked nobody whether the slug was '
+                    'already somebody\'s. The owner renaming the house tenant so that a NEW '
+                    'company could take its old name is what made that reachable. So the NAME and '
+                    'the SLUG answer opposite questions about a CLOSED company: it still HOLDS its '
+                    'slug (handing it on makes one company\'s links read as another\'s) and '
+                    'RELEASES its name (a label keys nothing, and the owner must be able to reuse '
+                    'the name of a company that is gone). An ambiguous slug names NO company — '
+                    'refused, never guessed, and the refusal reads exactly like a miss so it is '
+                    'not an enumeration oracle.',
+        "homes": [
+            "app/modules/core/tenant_identity.py"
+        ],
+        "index": [
+            "CORE-107"
+        ],
+        "locks": [
+            "harness_tenant_slug_identity.py"
+        ],
+        "callers": {
+            # The name readers (§POS-02) — a receipt's From line, a statement heading, a document
+            # title, the mail a tenant sends. Each dereferences rather than selecting the column.
+            'app/modules/commcalc/router.py': ('_tenant_identity', '_tid'),
+            'app/modules/core/data_qa_api.py': ('tenant_identity',),
+            'app/modules/core/operator_api.py': ('tenant_identity',),
+            'app/modules/crm/router.py': ('_ti',),
+            'app/modules/helpdesk/router.py': ('tenant_identity',),
+            'app/modules/notify/channels/email_resend.py': ('_ti',),
+            'app/modules/notify/digest_delivery.py': ('_ti',),
+            'app/modules/notify/router.py': ('_ti',),
+            'app/modules/pos/router.py': ('_tenant',),
+            'app/modules/storeops/payroll_approval.py': ('tenant_identity',),
+            'app/modules/storeops/router.py': ('tenant_identity',),
+            # The picker labels (§CORE-26): what a human chooses this company by, never a UUID.
+            'app/modules/core/router.py': ('_tenant_identity',),
+            # §CORE-107 (2026-12-22): the IDENTITY reading. This caller resolves a company BY its
+            # slug, which is why ambiguity is refused here rather than resolved to rows[0].
+            'app/modules/commcalc/agency.py': ('_tenant_identity',),
+        },
+    },
     # ── §CORE-79 (access probe run 347, 2026-12-12) — WHO DID THIS, on an audited row ────────────
     'audit_actor': {
         "question": 'WHO DID THIS, ON A ROW THAT RECORDS IT? Three answers lived in this codebase '

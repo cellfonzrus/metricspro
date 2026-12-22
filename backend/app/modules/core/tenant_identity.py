@@ -108,6 +108,9 @@ GENERIC_LABEL = "Company"
 #: The column the slug lives in, named once for the same reason `NAME_COLUMN` is.
 SLUG_COLUMN = "slug"
 
+#: What the slug column the app writes can hold. Known here, not re-remembered by each caller.
+SLUG_MAX_LEN = 60
+
 
 def looks_like_uuid(value) -> bool:
     """Is this text the shape of an org id? The one test for "this is an id, not a label"."""
@@ -159,6 +162,107 @@ class LabelMap(dict):
     def get(self, key, default=None):  # noqa: A003 - dict's own name
         got = super().get(key, None)
         return got if got else (default if default is not None else GENERIC_LABEL)
+
+
+def _fold(text) -> str:
+    """The comparison form of a typed identity: trimmed, case-folded, inner runs of space squashed.
+    One function so "is this the same slug" and "is this the same name" cannot drift apart on
+    whitespace or case — the two cheapest ways a collision hides.
+    """
+    return " ".join(str(text or "").split()).casefold()
+
+
+def slug_from_name(name) -> str:
+    """`Cellfonz R Us` → `cellfonz-r-us`. THE derivation, in one place.
+
+    It lived inline in `core/router._provision_tenant` and nowhere else, which was survivable only
+    while nothing else needed to ask. The moment a rename exists, two callers need the same answer:
+    the one creating a company and the one checking whether that company's slug is already taken.
+    """
+    text = _fold(name)
+    return _re.sub(r"[^a-z0-9]+", "-", text).strip("-")[:SLUG_MAX_LEN]
+
+
+def slug_taken_by(rows, slug, exclude_org=None) -> list:
+    """Which org ids already answer to this slug — `[]` when it is free.
+
+    **ACTIVE AND INACTIVE ALIKE.** A slug is an identity, not a label: `agency.lookup_sub_tenant`
+    resolves a tenant by it, so a closed company's slug handed to a live one makes the first
+    company's links read as the second's. Deactivating a company does not release its identity.
+
+    `exclude_org` is the row saving itself — a rename that keeps its own slug is not a collision.
+    """
+    want = _fold(slug)
+    if not want:
+        return []
+    out = []
+    for r in (rows or []):
+        org = str((r or {}).get("org_id") or "")
+        if not org or (exclude_org is not None and org == str(exclude_org)):
+            continue
+        if _fold((r or {}).get(SLUG_COLUMN)) == want:
+            out.append(org)
+    return out
+
+
+def name_taken_by(rows, name, exclude_org=None) -> list:
+    """Which ACTIVE org ids already carry this display name — `[]` when it is free.
+
+    A name is the opposite kind of fact from a slug. §CORE-26 makes it what a human PICKS a company
+    by, so two live companies sharing one is two identical buttons — but it keys nothing, so a
+    company that has closed releases its name and the owner may reuse it.
+    """
+    want = _fold(name)
+    if not want:
+        return []
+    out = []
+    for r in (rows or []):
+        org = str((r or {}).get("org_id") or "")
+        if not org or (exclude_org is not None and org == str(exclude_org)):
+            continue
+        if not (r or {}).get("is_active", True):
+            continue
+        if _fold(display_name_from(r)) == want:
+            out.append(org)
+    return out
+
+
+def resolve_slug(rows, slug):
+    """WHICH tenant a typed slug names: `(org_id, "match")`, `(None, "no_match")` or
+    `(None, "ambiguous")`. PURE.
+
+    This exists because the answer used to be `rows[0]`. `agency.lookup_sub_tenant` takes the first
+    ACTIVE row matching a slug on a column with no unique index, and that lookup is the door to a
+    cross-org roster pull. With two rows answering to one slug, the company somebody gets linked to
+    is whichever Postgres returned first. **The answer to an ambiguous identity is no company** —
+    refused, never guessed, and the caller is told which of the two it is so it can say so.
+    """
+    want = _fold(slug)
+    if not want:
+        return (None, "no_match")
+    hits = [r for r in (rows or [])
+            if _fold((r or {}).get(SLUG_COLUMN)) == want and (r or {}).get("is_active", True)
+            and (r or {}).get("org_id")]
+    if not hits:
+        return (None, "no_match")
+    if len({str(r["org_id"]) for r in hits}) > 1:
+        return (None, "ambiguous")
+    return (str(hits[0]["org_id"]), "match")
+
+
+def identity_rows(client):
+    """Every tenant's identity columns — the one read behind `slug_taken_by` / `name_taken_by` /
+    `resolve_slug`. Whole-table by necessity (the question IS "does anybody else hold this"), and
+    it returns identity columns only: no configuration, no policy, nothing a caller could filter a
+    tenant's data by. Any failure reads as an empty list, so a pre-055 database degrades to "no
+    collision known" rather than blocking a signup.
+    """
+    try:
+        return (_so(client).table("tenants")
+                .select(f"org_id,{NAME_COLUMN},{SLUG_COLUMN},is_active")
+                .order("org_id").execute().data) or []
+    except Exception:
+        return []
 
 
 def picker_labels(client, org_ids=None) -> "LabelMap":
