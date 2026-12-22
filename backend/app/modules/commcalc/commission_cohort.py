@@ -113,7 +113,36 @@ BASIS = (
     "after, and so on — so November's M4 is money for the lines that activated in August. RECEIVED "
     "is this report's own money, re-partitioned and not re-derived. EXPECTED is what this company's "
     "declared contract entitles it to for that cohort, and is blank — never 0.00 — wherever nothing "
-    "is declared or the cohort's activations are not in the data.")
+    "is declared or the cohort's activations are not in the data. Each expected figure also says how "
+    "much of itself the carrier is OBLIGED to pay and how much it may withdraw on notice, because "
+    "those are two different claims about money and only one of them is safe to count on.")
+
+# ── HOW MUCH OF AN EXPECTED FIGURE IS A PROMISE (§COMMCALC-141, read here per §COMMCALC-142) ──────
+#
+# WHAT WAS WRONG, AS A CLASS. This report showed ONE "expected" figure. About half of the trailing
+# ladder on the tenant that has one is special incentive funding the carrier may withdraw on five
+# days' written notice, not commission the agreement obliges it to pay — measured read-only
+# 1 Nov - 18 Dec 2026, $65,743.68 contractual against $70,955.74 withdrawable. A single figure
+# reports the discretionary half as owed, which is a stronger claim than the contract supports, and
+# a reader has no way to see which half is which.
+#
+# THE SPLIT IS NOT DERIVED HERE AND MUST NOT BE. It arrives from the SAME walk that produced the
+# total (`carrier_expected_comp.rung_expectation_detail`), because a surface that re-walked the
+# ladders to classify the money could disagree with the figure it is classifying. This module folds
+# what it is handed and words it; it classifies nothing.
+#
+#: The three parts of an expected figure, in the one vocabulary the forward projection already uses
+#: (`payables.projected_receipts` / `carrier_expected_comp`): owed under the agreement, withdrawable
+#: on notice, and — a THIRD state, never a default — nobody has said which (§STOREOPS-22).
+PART_CONTRACTUAL = "contractual"
+PART_WITHDRAWABLE = "withdrawable"
+PART_UNSTATED = "unstated"
+PARTS = (PART_CONTRACTUAL, PART_WITHDRAWABLE, PART_UNSTATED)
+
+#: What a window total of each part is called on the payload. The same words the Cash Calendar's
+#: forward split uses, so the forward and the backward surface cannot name one fact two ways.
+PART_TOTALS = {PART_CONTRACTUAL: "contractual_total", PART_WITHDRAWABLE: "withdrawable_total",
+               PART_UNSTATED: "unstated_total"}
 
 
 def _f(v):
@@ -181,12 +210,32 @@ def cells(labels, store_rows, *, partials=()):
                                  c["activation_month"] or "", _legs.ladder_sort_key(c["rung"])))
 
 
+def _expectation(answer):
+    """PURE: read ONE expectation answer into (total, why, parts) — never classifying anything.
+
+    The answer is `carrier_expected_comp.rung_expectation_detail`'s: the total AND how much of it is
+    owed under the agreement, withdrawable on notice, or of a promise nobody has stated — all from
+    the SAME walk that priced it. This module re-walks nothing, because a second walk can disagree
+    with the figure it is classifying.
+
+    A caller that answers only `(amount, why)` has stated NO promise, so its money is UNSTATED. It is
+    never quietly counted as owed: silence is not a declaration (§STOREOPS-22, directive 2026-10-30).
+    """
+    if isinstance(answer, dict):
+        return (answer.get("total"), answer.get("why"),
+                {p: round(_f(answer.get(p)), 2) for p in PARTS})
+    total, why = answer
+    return total, why, {PART_CONTRACTUAL: 0.0, PART_WITHDRAWABLE: 0.0,
+                        PART_UNSTATED: round(_f(total), 2)}
+
+
 def price(cell, cohort, *, expected_for=None, first_activation_month=None):
     """PURE: put the DECLARED expectation beside one cell, or say why there is none.
 
     `cohort` is {lines, list_mrc, priced_lines} for that store's activation month, or None when the
     statement carries no such month. `expected_for(rung, list_mrc, lines)` is the caller's injection
-    of the tenant's own declared ladder — this module never holds a rate.
+    of the tenant's own declared ladder — this module never holds a rate. Its answer carries the
+    PROMISE SPLIT as well as the total, and the three parts always sum to the total.
 
     The order of the refusals is the order a reader needs them in: a rung with no month belongs to no
     cohort at all; a cohort before the statement's first month has no activations to measure; a month
@@ -197,6 +246,12 @@ def price(cell, cohort, *, expected_for=None, first_activation_month=None):
     cell["expected"] = None
     cell["realisation"] = None
     cell["why"] = None
+    # NONE IS NOT ZERO ANYWHERE ON THIS REPORT. A cell with no expected figure has no owed part and
+    # no withdrawable part either — printing 0.00 against each would be a statement about a contract
+    # nobody has made.
+    for _p in PARTS:
+        cell[_p] = None
+    cell["kinds"] = []
     cell["cohort_lines"] = None if cohort is None else int(cohort.get("lines") or 0)
     cell["cohort_list_mrc"] = None if cohort is None else round(_f(cohort.get("list_mrc")), 2)
     am = cell.get("activation_month")
@@ -213,19 +268,60 @@ def price(cell, cohort, *, expected_for=None, first_activation_month=None):
         # matters: the statement itself is not there.
         cell["why"] = WHY_NO_COHORT if first_activation_month else WHY_NO_STATEMENT
         return cell
-    amount, why = (None, WHY_NO_SCHEDULE) if expected_for is None else expected_for(
-        cell["rung"], cohort.get("list_mrc"), cohort.get("lines"))
+    amount, why, parts = ((None, WHY_NO_SCHEDULE, None) if expected_for is None
+                          else _expectation(expected_for(cell["rung"], cohort.get("list_mrc"),
+                                                         cohort.get("lines"))))
     if amount is None:
         cell["why"] = why or WHY_NO_SCHEDULE
         return cell
     cell["expected"] = round(_f(amount), 2)
+    for p in PARTS:
+        cell[p] = parts[p]
+    # WHICH PROMISES THIS FIGURE RESTS ON, in the words a reader is shown rather than the carrier's.
+    # It is the parts that carry money, so a cell cannot claim a promise its own figures do not.
+    cell["kinds"] = [p for p in PARTS if parts[p]]
+    # THE ONE TRUTHINESS TEST IN THIS MODULE, and it guards the DIVISION alone. A rung declared at 0%
+    # answers 0.00 and stays comparable; `is None` is what tells a declared nothing from an
+    # undeclared one everywhere else (§COMMCALC-141).
     if cell["expected"]:
         cell["realisation"] = round(_f(cell["received"]) / cell["expected"] * 100, 1)
     return cell
 
 
+def withdrawable_note(notice_days=None):
+    """PURE: the sentence that travels with withdrawable money, with the notice period NAMED.
+
+    The words a reader is owed are plain ones — "can be withdrawn on 5 days' written notice", not the
+    carrier's three letters. The SENTENCE is the forward projection's own (one home for the house's
+    wording of this fact, `payables.projected_receipts.WITHDRAWABLE_NOTE`); the NUMBER OF DAYS is the
+    tenant's declaration and is never assumed here. When no notice period is declared, that is said
+    rather than guessed — a withdrawal with no stated warning is worse news, not better.
+    """
+    # The wording's home, imported where it is used exactly as `carrier_expected_comp` imports the
+    # projection: the two modules' import-time graphs must stay acyclic.
+    from app.modules.payables import projected_receipts as _proj
+    try:
+        days = int(notice_days)
+    except (TypeError, ValueError):
+        days = None
+    if days is None:
+        return (_proj.WITHDRAWABLE_NOTE + " How much notice the carrier must give is not declared "
+                "for this company, so this report cannot say how much warning to expect — declare "
+                "it with the rate on Carrier Expected Comp.")
+    return (_proj.WITHDRAWABLE_NOTE + " On this company's own declaration it can be withdrawn on "
+            "%d %s written notice." % (days, "day's" if days == 1 else "days'"))
+
+
+def unstated_promise_note():
+    """PURE: the sentence for money whose promise nobody has stated — the forward projection's own
+    wording, dereferenced rather than re-spelled, so the two surfaces cannot describe one silence
+    two ways."""
+    from app.modules.payables import projected_receipts as _proj
+    return _proj.UNSTATED_KIND_NOTE
+
+
 def fold(labels, store_rows, *, cohorts=None, expected_for=None, first_activation_month=None,
-         partials=()):
+         partials=(), withdrawable_notice_days=None):
     """PURE: the whole cohort view — the grain, and the two shapes a reader asks for, from ONE fold.
 
     Returns {cells, cohort_rows, payment_rows, rungs, activation_months, totals, limits}.
@@ -274,12 +370,28 @@ def fold(labels, store_rows, *, cohorts=None, expected_for=None, first_activatio
               "cells_without_expected": len(priced) - len(comparable)}
     totals["realisation"] = (round(totals["received_compared"] / totals["expected"] * 100, 1)
                              if totals["expected"] else None)
+    # HOW MUCH OF THE EXPECTED FIGURE IS OWED AND HOW MUCH MAY BE WITHDRAWN. Folded from the cells'
+    # own parts, which came from the walk that priced them — so the split and the total it splits
+    # cannot disagree. Blank, not zero, wherever the expected figure itself is blank.
+    for part, field in PART_TOTALS.items():
+        totals[field] = (round(sum(_f(c[part]) for c in comparable), 2) if comparable else None)
+    totals["withdrawable_share"] = (
+        round(_f(totals[PART_TOTALS[PART_WITHDRAWABLE]]) / totals["expected"] * 100, 1)
+        if totals["expected"] else None)
     return {"cells": priced, "cohort_rows": cohort_rows, "payment_rows": payment_rows,
             "rungs": rungs, "rung_labels": {k: _legs.ladder_label(k) for k in rungs},
             "activation_months": sorted({c["activation_month"] for c in priced
                                          if c["activation_month"]}),
             "totals": totals,
             "limits": limits(priced, first_activation_month=first_activation_month),
+            # THE SENTENCES ARE CLAIMED ONLY WHERE THERE IS MONEY TO EXPLAIN. A notice nobody needs
+            # trains a reader to ignore the ones that matter.
+            "withdrawable_note": (withdrawable_note(withdrawable_notice_days)
+                                  if _f(totals[PART_TOTALS[PART_WITHDRAWABLE]]) else None),
+            "withdrawable_notice_days": (int(withdrawable_notice_days)
+                                         if str(withdrawable_notice_days or "").isdigit() else None),
+            "unstated_kind_note": (unstated_promise_note()
+                                   if _f(totals[PART_TOTALS[PART_UNSTATED]]) else None),
             "basis": BASIS, "line_match_note": LINE_MATCH_NOTE, "why_text": WHY_TEXT}
 
 
@@ -296,12 +408,17 @@ def _rows(priced, major, other, rungs, labels):
                             "store_code": c["store_code"], "market": c["market"],
                             "unattributed": c["unattributed"],
                             major: c.get(major), "rungs": {},
-                            "received": 0.0, "received_compared": 0.0, "expected": None}
+                            "received": 0.0, "received_compared": 0.0, "expected": None,
+                            # THE PROMISE SPLIT TRAVELS ONTO THE ROW TOO, blank until a cell on it
+                            # carries an expected figure — a row cannot claim 0.00 owed either.
+                            **{p: None for p in PARTS}}
             if major == "activation_month":
                 g["activation_month_label"] = c.get("activation_month_label")
         cell = {"received": c["received"], "expected": c["expected"],
                 "realisation": c["realisation"], "why": c["why"], other: c.get(other),
-                "partial": c.get("partial"), "cohort_lines": c.get("cohort_lines")}
+                "partial": c.get("partial"), "cohort_lines": c.get("cohort_lines"),
+                "kinds": list(c.get("kinds") or []),
+                **{p: c.get(p) for p in PARTS}}
         prev = g["rungs"].get(c["rung"])
         if prev is None:
             g["rungs"][c["rung"]] = cell
@@ -309,12 +426,18 @@ def _rows(priced, major, other, rungs, labels):
             prev["received"] = round(prev["received"] + cell["received"], 2)
             if cell["expected"] is not None:
                 prev["expected"] = round(_f(prev["expected"]) + cell["expected"], 2)
+                for p in PARTS:
+                    prev[p] = round(_f(prev[p]) + _f(cell[p]), 2)
+                prev["kinds"] = sorted(set(prev["kinds"]) | set(cell["kinds"]),
+                                       key=PARTS.index)
             prev["realisation"] = (round(prev["received"] / prev["expected"] * 100, 1)
                                    if prev["expected"] else None)
         g["received"] = round(g["received"] + c["received"], 2)
         if c["expected"] is not None:
             g["expected"] = round(_f(g["expected"]) + c["expected"], 2)
             g["received_compared"] = round(g["received_compared"] + c["received"], 2)
+            for p in PARTS:
+                g[p] = round(_f(g[p]) + _f(c[p]), 2)
     rows = list(grp.values())
     for g in rows:
         # LIKE WITH LIKE on the row too — see the note in `fold`. A row mixing a priced rung with an

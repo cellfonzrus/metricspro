@@ -52,8 +52,16 @@ ACT_NET = 45.75                           # exactly 50.00 x 0.915
 ACT_LIST_SUM = 1000.00
 
 #: The two contracts. Nothing like each other, on purpose.
+#: CASH declares its window as money the agreement OWES (§COMMCALC-141's `commission_kind`), exactly
+#: as production's rungs 1-3 do.
 CASH_LADDER = {"first_month": 2, "duration_months": 6, "rate_type": "pct_mrc", "value": 0.75,
-               "payout_day_convention": "anniversary", "mrc_gross_up": 0.915}
+               "payout_day_convention": "anniversary", "mrc_gross_up": 0.915,
+               "commission_kind": "contractual"}
+#: ... and ONE rung of it as incentive funding it may WITHDRAW on five days' written notice — the
+#: shape the carrier's own manual declares and the thing this view must not report as owed.
+CASH_RUNG_3 = {"rung": 3, "first_month": 3, "duration_months": 3, "rate_type": "pct_mrc",
+               "value": 0.75, "payout_day_convention": "anniversary", "mrc_gross_up": 0.915,
+               "commission_kind": "spf", "spf_notice_days": 5}
 SHEET_LADDER = {"first_month": 1, "duration_months": 3, "rate_type": "pct_mrc", "value": 0.40,
                 "payout_day_convention": "month_end", "mrc_gross_up": 0.95}
 
@@ -107,8 +115,9 @@ def wired(monkeypatch, fake_supabase):
          "pl_ma_month_spiff_source": "daily_tx", "pl_ma_spiff_order_types": []},
     ]
     # ONLY two tenants have declared a contract, and the two contracts differ in every field.
-    for org, lad in ((CASH, CASH_LADDER), (SHEET, SHEET_LADDER)):
-        ladders.append({"org_id": org, "id": f"L{org[-3:]}", "carrier_id": None,
+    for i, (org, lad) in enumerate(((CASH, CASH_LADDER), (SHEET, SHEET_LADDER),
+                                    (CASH, CASH_RUNG_3))):
+        ladders.append({"org_id": org, "id": f"L{org[-3:]}-{i}", "carrier_id": None,
                         "component_key": "trailing", "product_key": None, "plan_category": None,
                         "effective_date": "2026-01-01", "notes": "", **lad})
 
@@ -295,3 +304,98 @@ def test_nothing_here_moves_the_report_it_reads(wired, api_client):
     after = _get(api_client, CASH, path=BREAKOUT, by_store=1)
     assert before["groups"] == after["groups"]
     assert before["stores"] == after["stores"]
+
+
+# ── HOW MUCH OF THE EXPECTED FIGURE THE CARRIER MAY SIMPLY STOP PAYING (§COMMCALC-141) ───────────
+def test_the_expected_figure_says_how_much_of_itself_is_owed(wired, api_client):
+    """THE DEFECT: one 'expected' figure mixed money the agreement obliges the carrier to pay with
+    money it may withdraw on notice. Measured live 1 Nov-18 Dec 2026 on the tenant with a trailing
+    ladder: $65,743.68 contractual against $70,955.74 of incentive funding."""
+    out = _get(api_client, CASH)
+    t = out["totals"]
+    assert t["contractual_total"] == 750.00          # M2, the September cohort — owed
+    assert t["withdrawable_total"] == 750.00         # M3, the August cohort — withdrawable
+    assert t["unstated_total"] == 0.0
+    assert t["expected"] == 1500.00
+    assert t["withdrawable_share"] == 50.0
+    assert round(t["contractual_total"] + t["withdrawable_total"]
+                 + t["unstated_total"], 2) == t["expected"]
+
+
+def test_each_cell_names_the_promise_its_figure_rests_on(wired, api_client):
+    out = _get(api_client, CASH)
+    owed, withdrawable = _cell(out, "2"), _cell(out, "3")
+    assert owed["contractual"] == 750.00 and owed["withdrawable"] == 0.0
+    assert owed["kinds"] == ["contractual"]
+    assert withdrawable["withdrawable"] == 750.00 and withdrawable["contractual"] == 0.0
+    assert withdrawable["kinds"] == ["withdrawable"]
+
+
+def test_the_notice_the_carrier_must_give_is_named_in_plain_words(wired, api_client):
+    """The owner reads this report, so it says what the money IS — withdrawable on five days'
+    written notice — and the five is the DECLARATION'S, not the code's."""
+    out = _get(api_client, CASH)
+    assert out["withdrawable_notice_days"] == 5
+    assert "5 days' written notice" in out["withdrawable_note"]
+    assert "spf" not in out["withdrawable_note"].lower()
+
+
+def test_a_rung_whose_promise_nobody_stated_is_counted_as_neither(wired, api_client):
+    """SHEET declares a rate and says nothing about whether it is owed — a THIRD state, never a
+    default (§STOREOPS-22). Its expectation is real and is reported apart from both sides."""
+    out = _get(api_client, SHEET)
+    t = out["totals"]
+    assert t["expected"] and t["unstated_total"] == t["expected"]
+    assert t["contractual_total"] == 0.0 and t["withdrawable_total"] == 0.0
+    assert out["unstated_kind_note"] and "nobody has stated" in out["unstated_kind_note"]
+    assert out["withdrawable_note"] is None
+    assert _cell(out, "1")["kinds"] == ["unstated"]
+
+
+def test_a_tenant_with_no_declaration_reads_not_declared_rather_than_zero(wired, api_client):
+    """WORDS has declared nothing, and the HOUSE org declares no such ladder either: a blank split,
+    never '$0.00 owed', which would be a statement about a contract nobody has made."""
+    out = _get(api_client, WORDS)
+    t = out["totals"]
+    assert t["contractual_total"] is None and t["withdrawable_total"] is None
+    assert t["unstated_total"] is None and t["withdrawable_share"] is None
+    assert out["withdrawable_note"] is None and out["unstated_kind_note"] is None
+    assert all(c["contractual"] is None and c["withdrawable"] is None for c in out["cells"])
+
+
+def test_the_mute_tenant_has_no_cohort_and_so_no_promise(wired, api_client):
+    out = _get(api_client, MUTE)
+    assert [c for c in out["cells"] if c["rung"].isdigit()] == []
+    assert out["totals"]["withdrawable_total"] is None
+
+
+def test_one_tenants_promise_never_reaches_another(wired, api_client):
+    """CASH's withdrawable rung and its five days must not colour SHEET's figures, and SHEET's
+    silence must not erase CASH's split."""
+    cash, sheet = _get(api_client, CASH), _get(api_client, SHEET)
+    assert cash["withdrawable_notice_days"] == 5
+    assert sheet["withdrawable_notice_days"] is None
+    assert sheet["totals"]["withdrawable_total"] == 0.0
+
+
+def test_the_declaration_block_carries_the_rung_and_the_promise(wired, api_client):
+    """The screen is told which rows declared what, with each kind's wording SERVED rather than
+    typed into the browser."""
+    lads = _get(api_client, CASH)["declaration"]["ladders"]
+    spf = next(l for l in lads if l["commission_kind"] == "spf")
+    assert spf["rung"] == 3 and spf["spf_notice_days"] == 5 and spf["withdrawable"] is True
+    owed = next(l for l in lads if l["commission_kind"] == "contractual")
+    assert owed["withdrawable"] is False and owed["commission_kind_label"]
+
+
+def test_the_split_travels_onto_both_row_shapes(wired, api_client):
+    out = _get(api_client, CASH)
+    for shape in ("cohort_rows", "payment_rows"):
+        assert round(sum(r["contractual"] or 0 for r in out[shape]), 2) == 750.00, shape
+        assert round(sum(r["withdrawable"] or 0 for r in out[shape]), 2) == 750.00, shape
+
+
+def test_the_received_side_is_untouched_by_the_split(wired, api_client):
+    """A promise is a statement about the EXPECTED side only; not one cent of received money moves."""
+    out = _get(api_client, CASH)
+    assert out["ties"]["ok"] is True, out["ties"]

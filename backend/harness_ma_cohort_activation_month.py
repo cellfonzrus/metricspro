@@ -337,8 +337,8 @@ for _needle, _why in (
         ("commission_received_breakout(", "the report whose money this re-partitions"),
         ("_leg_passes(", "the store/market predicate every figure on this report passes")):
     check(f"L7 the endpoint dereferences {_why}", _needle in _COHORT_HANDLER, _needle)
-check("L7 the expectation callback is `cec.rung_expectation` and the handler passes it to the fold",
-      "cec.rung_expectation(" in ROUTER_SRC
+check("L7 the expectation callback is the declaration's own detail, passed to the fold",
+      "cec.rung_expectation_detail(" in ROUTER_SRC
       and "expected_for=_cohort_expected_for(ladders)" in _COHORT_HANDLER)
 check("L7-neg the handler slice really is the handler (a missing needle would be visible)",
       "def commission_received_cohort(" not in _COHORT_HANDLER.split("\n", 1)[1]
@@ -418,6 +418,135 @@ check("L13 the carrier's words appear in no string VALUE of the fold", not _word
 check("L13-neg the sweep finds the needle in a value, not in prose",
       any(w.lower() in v.lower() for w in CARRIER_WORDS
           for v in _value_strings('x = "TBV MONTH 3 New Activation"\n')))
+
+print("\nF. an expected figure says how much of itself the carrier may withdraw (§COMMCALC-141)")
+print("-" * 98)
+
+# The declaration production holds since migration 1180: the first rungs are money the agreement
+# OWES, the trailing rungs are incentive funding the carrier may withdraw on five days' written
+# notice. Read through the one home, exactly as the endpoint reads it.
+SPLIT_LADDER = CEC.ladders_from_rows([
+    {"component_key": "owed", "rate_type": "pct_mrc", "value": "0.7500", "rung": 2,
+     "first_month": 2, "duration_months": 2, "payout_day_convention": "anniversary",
+     "mrc_gross_up": "0.915", "first_rung_lag_days": 3, "later_rung_lag_days": 3,
+     "commission_kind": CEC.KIND_CONTRACTUAL, "effective_date": "2026-11-20"},
+    {"component_key": "owed", "rate_type": "pct_mrc", "value": "0.7500", "rung": 3,
+     "first_month": 3, "duration_months": 3, "payout_day_convention": "anniversary",
+     "mrc_gross_up": "0.915", "first_rung_lag_days": 3, "later_rung_lag_days": 3,
+     "commission_kind": CEC.KIND_SPF, "spf_notice_days": 5, "effective_date": "2026-11-20"}])[0]
+_split_exp = lambda rung, mrc, lines: CEC.rung_expectation_detail(   # noqa: E731
+    SPLIT_LADDER, rung, mrc, lines)
+SPLIT = CO.fold([NOV], [_store("s1", "S", {NOV: {"2": 600.0, "3": 300.0}})],
+                cohorts=COHORTS, expected_for=_split_exp, first_activation_month="2026-01",
+                withdrawable_notice_days=5)
+_split_by = {c["rung"]: c for c in SPLIT["cells"]}
+
+check("F1 the owed rung and the withdrawable rung are two figures, not one",
+      _split_by["2"]["contractual"] == 750.0 and _split_by["2"]["withdrawable"] == 0.0
+      and _split_by["3"]["withdrawable"] == 750.0 and _split_by["3"]["contractual"] == 0.0)
+
+check("F2 the window total splits too, and says what share may be withdrawn",
+      SPLIT["totals"]["contractual_total"] == 750.0
+      and SPLIT["totals"]["withdrawable_total"] == 750.0
+      and SPLIT["totals"]["withdrawable_share"] == 50.0)
+
+#: THE INVARIANT, on EVERY priced cell of every grid this harness folds: the parts are a partition of
+#: the figure, never a second opinion about it. A split that does not add up is worse than no split,
+#: because each half then looks like a measurement.
+def _partition_holds(grid):
+    for c in grid["cells"]:
+        if c["expected"] is None:
+            if (c["contractual"], c["withdrawable"], c["unstated"], c["kinds"]) \
+                    != (None, None, None, []):
+                return False
+        elif round(c["contractual"] + c["withdrawable"] + c["unstated"], 2) != c["expected"]:
+            return False
+    return True
+
+
+check("F3 contractual + withdrawable + unstated == total on every priced cell",
+      all(_partition_holds(g) for g in (SPLIT, PRICED, EDGE)))
+
+_unpriced_cell = next(c for c in PRICED["cells"] if c["expected"] is None)
+check("F3b and a cell with NO expected figure has no parts either — never '$0.00 owed'",
+      _unpriced_cell["contractual"] is None and _unpriced_cell["withdrawable"] is None
+      and _unpriced_cell["unstated"] is None and _unpriced_cell["kinds"] == []
+      and PRICED["totals"]["unstated_total"] is not None)
+
+check("F4 an unstated promise is counted as NEITHER owed nor withdrawable",
+      CEC.rung_expectation_detail(LADDER, "2", 1000.0, 20)["unstated"] == 750.0
+      and CEC.rung_expectation_detail(LADDER, "2", 1000.0, 20)["contractual"] == 0.0,
+      "the live row declared before migration 1180 states no kind — silence is not a promise")
+
+check("F4b and the report says so in words rather than folding it into the owed side",
+      CO.fold([NOV], [_store("s1", "S", {NOV: {"2": 100.0}})], cohorts=COHORTS,
+              expected_for=_exp, first_activation_month="2026-01")["unstated_kind_note"]
+      is not None)
+
+check("F5 the notice the carrier must give is NAMED, in the words a reader is owed",
+      "5 days' written notice" in SPLIT["withdrawable_note"]
+      and SPLIT["withdrawable_notice_days"] == 5
+      and "spf" not in SPLIT["withdrawable_note"].lower())
+
+check("F5b an undeclared notice period is said, never invented",
+      "not declared" in CO.withdrawable_note(None)
+      and CO.withdrawable_note(1).count("1 day's") == 1)
+
+check("F6 no promise sentence is claimed where no cell carries that promise",
+      CO.fold([NOV], [_store("s1", "S", {NOV: {"2": 100.0}})], cohorts=COHORTS,
+              expected_for=lambda *_a: CEC.rung_expectation_detail(SPLIT_LADDER, "2", 1000.0, 20),
+              first_activation_month="2026-01")["withdrawable_note"] is None)
+
+check("F7 the split is the DECLARATION'S: a tenant declaring nothing has no split at all",
+      CO.fold([NOV], [_store("s1", "S", {NOV: {"2": 100.0}})], cohorts=COHORTS,
+              first_activation_month="2026-01")["totals"]["withdrawable_total"] is None)
+
+check("F8 a callback that states no promise states no promise — its money is UNSTATED, not owed",
+      CO.fold([NOV], [_store("s1", "S", {NOV: {"2": 100.0}})], cohorts=COHORTS,
+              expected_for=lambda *_a: (375.0, None),
+              first_activation_month="2026-01")["totals"]["contractual_total"] == 0.0)
+
+# ── L14 · THE SPLIT IS READ FROM THE WALK THAT PRICED IT, NEVER RE-DERIVED ────────────────────────
+check("L14 the endpoint reads the DETAIL and classifies nothing itself",
+      "cec.rung_expectation_detail(" in ROUTER_SRC
+      and "cec.rung_expectation(" not in code_only(ROUTER_SRC))
+check("L14-neg the sweep can tell the two-value dereference from the detail",
+      "cec.rung_expectation(" in "x = cec.rung_expectation(l, r, m, n)")
+
+_classifiers = [f for f, code in (("commission_cohort.py", code_only(COHORT_SRC)),)
+                if "commission_kind" in code or "'spf'" in code or '"spf"' in code]
+check("L15 the fold holds no opinion about which money is safe — it folds what it is handed",
+      not _classifiers, repr(_classifiers))
+check("L15-neg the sweep would see a classifier in the fold",
+      "commission_kind" in "kind = lad.get('commission_kind')")
+
+check("L15b and the ONE test of which kinds are withdrawable is the declaration's home",
+      len([m for m in MODULES if "def kind_is_withdrawable" in open(m).read()]) == 1
+      and "cec.kind_is_withdrawable(" in ROUTER_SRC)
+
+# ── L16 · A TRUTHINESS TEST MAY NOT CREEP BACK ONTO AN EXPECTED FIGURE ──────────────────────────
+#: 0.0 IS A DECLARED NOTHING AND None IS AN UNDECLARED ONE (§COMMCALC-141). `if cell["expected"]:`
+#: collapses the two, so exactly one kind of truthiness test on an expected figure is allowed: the
+#: one guarding the realisation DIVISION, where a zero denominator is the only question being asked.
+def _expected_truthiness(code):
+    tree = ast.parse(code)
+    found = []
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.If, ast.IfExp)):
+            t = node.test
+            if isinstance(t, ast.Subscript) and isinstance(t.slice, ast.Constant) \
+                    and t.slice.value == "expected":
+                seg = ast.get_source_segment(code, node) or ""
+                found.append((node.lineno, "realisation" in seg or "* 100" in seg))
+    return found
+
+
+_truthy = _expected_truthiness(COHORT_SRC)
+check("L16 every truthiness test on an expected figure guards the realisation division alone",
+      _truthy and all(ok for _ln, ok in _truthy),
+      repr([ln for ln, ok in _truthy if not ok]))
+check("L16-neg the sweep catches a planted truthiness test that decides something else",
+      _expected_truthiness('if cell["expected"]:\n    cell["why"] = "none"\n') == [(1, False)])
 
 print("\n" + "=" * 98)
 if FAILS:
