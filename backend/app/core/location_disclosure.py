@@ -118,6 +118,17 @@ def caller_may_see_fixes(authorization, org_id):
     The two facts are dereferenced, never re-spelled: `_caller_app_user` for *who is calling* and
     `role_is_self_scoped` for *who is an individual contributor* (§6j). Moved here from
     `storevisit/router._caller_is_manager_of`, which is now its delegate.
+
+    ★ THE ORG BINDING IS THE QUERY'S, NOT A COLUMN'S ★ (measured against the deploy, 2026-12-22).
+    The predicate this was lifted from compared `au["org_id"]` — and `_caller_app_user` selects
+    `role,employee_id,market,store_code,store_codes` and NOTHING ELSE, so that comparison answered
+    "another tenant's membership" for EVERY caller and the redaction refused everyone. It was
+    invisible in storevisit because no visit in production carries a fix yet; wired to the punch
+    list, which does, it blanked a manager's own map link — ★ A LOCKOUT ★, a defect of equal weight.
+    `_caller_app_user` is called WITH the org and filters on it (`.eq("org_id", org_id)`), so a row
+    coming back IS this org's membership by construction; `super_admin` is not selected either,
+    which is why that rung never fired. A predicate may only read what its identity read actually
+    asks for, and §C5 of the lock proves that from both their trees.
     """
     try:
         from app.modules.core.auth_header import auth_str
@@ -125,12 +136,6 @@ def caller_may_see_fixes(authorization, org_id):
         au = _caller_app_user(auth_str(authorization), org_id) or {}
         if not au:
             return False
-        # The row must belong to the org being read — a token resolving to another tenant's
-        # membership is not a manager here, whatever `org_id` the request carried.
-        if str(au.get("org_id") or "") != str(org_id or ""):
-            return False
-        if au.get("super_admin"):
-            return True
         return not role_is_self_scoped(org_id, (au.get("role") or "").strip())
     except Exception:
         return False

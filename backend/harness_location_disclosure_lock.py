@@ -276,6 +276,48 @@ ok(own["gps_lat"] == 1.0, "C2 a person reads their own position back")
 ok(ld.caller_may_see_fixes("", "") is False, "C3 an unidentifiable caller is not a manager")
 ok(ld.caller_own_employee_ids("", "") == frozenset(), "C4 and owns no row")
 
+# ── §C5 ─ A PREDICATE MAY ONLY READ WHAT ITS IDENTITY READ ASKS FOR ───────────────────────────────
+# MEASURED AGAINST THE DEPLOY, 2026-12-22, and it was ★ A LOCKOUT ★: the manager test inherited from
+# `storevisit` compared `au["org_id"]`, and `_caller_app_user` selects
+# `role,employee_id,market,store_code,store_codes` and nothing else — so the comparison answered
+# "another tenant's membership" for EVERY caller and the Time Clock list blanked a manager's own map
+# link. Invisible in storevisit, where no visit carries a fix. A key read off a row the query never
+# fetched is not a strict check; it is a check that cannot pass, and no test with a hand-built double
+# can see it, because the double carries whatever keys the test typed. Asked of BOTH TREES.
+_identity_src = _function_source("storeops", "_caller_app_user")
+ok(_identity_src is not None, "C5a the identity read was found")
+_selected = set()
+if _identity_src:
+    # Only the arguments of a `.select(...)` call — a docstring listing the columns in prose is NOT
+    # the query, and reading one would let the prose satisfy the check (§CORE-32).
+    for _n in ast.walk(ast.parse(_identity_src)):
+        if (isinstance(_n, ast.Call) and isinstance(_n.func, ast.Attribute)
+                and _n.func.attr == "select"):
+            for _a in _n.args:
+                if isinstance(_a, ast.Constant) and isinstance(_a.value, str):
+                    _selected |= {c.strip() for c in _a.value.split(",") if c.strip()}
+ok(_selected, "C5b the identity read's selected columns were read from its tree")
+_pred_src = None
+_ld_tree = ast.parse(open(os.path.join(HERE, "app", "core", "location_disclosure.py"),
+                          encoding="utf8").read())
+for _n in ast.walk(_ld_tree):
+    if isinstance(_n, ast.FunctionDef) and _n.name == "caller_may_see_fixes":
+        _pred_src = _n
+ok(_pred_src is not None, "C5c the predicate was found")
+_read_keys = set()
+if _pred_src is not None:
+    for _n in ast.walk(_pred_src):
+        if (isinstance(_n, ast.Call) and isinstance(_n.func, ast.Attribute)
+                and _n.func.attr == "get" and isinstance(_n.func.value, ast.Name)
+                and _n.func.value.id == "au" and _n.args
+                and isinstance(_n.args[0], ast.Constant)):
+            _read_keys.add(_n.args[0].value)
+ok(_read_keys, "C5d the predicate reads at least one column off the identity row (anti-vacuity)")
+ok(_read_keys <= _selected,
+   "C5e the predicate reads %s, which the identity read does not select (it selects %s) — a check "
+   "that cannot pass is a LOCKOUT, not a strict gate"
+   % (sorted(_read_keys - _selected), sorted(_selected)))
+
 print("§D  no default may decide who sees a position")
 import inspect  # noqa: E402
 _sig = inspect.signature(ld.visible_rows)
