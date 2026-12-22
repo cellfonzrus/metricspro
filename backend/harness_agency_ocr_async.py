@@ -593,10 +593,18 @@ imported = _imports(TREE)
 # and required: §K of harness_pos_wholesale_w9.py fails the build if this module stops dereferencing
 # it, or keeps a media type guessed from a filename. It is pure (stdlib only, no IO, no app
 # imports), so it cannot reintroduce blocking work on the event loop — the concern section H owns.
+# `app.modules.core.tenant_identity` is THE one home for "what is this company called, what does a
+# human pick it by, and WHICH company does a typed address name" (index §CORE-107, 2026-12-22) --
+# ALLOWED here as an import, and required: `lookup_sub_tenant` resolves a company by its SLUG, and
+# §CORE-107's `harness_tenant_slug_identity.py` §L4 fails the build if this module stops asking
+# `resolve_slug` and goes back to taking the first matching row. The functions it calls are PURE
+# (`resolve_slug` takes rows and returns a verdict; no IO, no client, no await), so they cannot
+# reintroduce blocking work on the event loop -- the concern section H owns.
 want = (_imports(BASE_TREE) - {"anthropic.Anthropic"}
         | {"anthropic.AsyncAnthropic", "os", "asyncio", "concurrent.futures"}
         | {"app.modules.billing", "app.modules.billing.ai_meter"}
         | {"app.core", "app.core.upload_format"}
+        | {"app.modules.core", "app.modules.core.tenant_identity"}
         | {"app.modules.commcalc.router", "app.modules.commcalc.router._xlsx_read"})
 tbls = {getattr(c.args[0], "value", "") for c in ast.walk(TREE)
         if isinstance(c, ast.Call) and getattr(c.func, "attr", "") == "table" and c.args}
