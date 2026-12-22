@@ -1146,6 +1146,9 @@ on:
       - "database/migrations/1177_commission_received_tx_account_rollup.sql"
       - "backend/harness_ma_trailing_rungs_from_tx.py"
       - "backend/harness_ma_cohort_activation_month.py"
+      - "backend/harness_rung_rate_and_kind.py"
+      - "backend/app/modules/payables/projected_receipts.py"
+      - "database/migrations/1180_rung_rate_and_commission_kind.sql"
       - "backend/app/modules/commcalc/commission_cohort.py"
       - "backend/app/modules/commcalc/carrier_expected_comp.py"
       - "database/migrations/1178_commission_received_tx_spiff_rollup.sql"
@@ -2954,6 +2957,9 @@ jobs:
       - name: Run the cohort-activation-month lock (a trailing payment names the ACTIVATION MONTH that earned it — the M1-M6 columns are summed over the whole window, so a column read as one month's pay when it is as many cohorts' pay as the window is long and a shrinking COHORT looked identical to a short-paying CARRIER; the cohort view re-partitions the breakout's own per-store, per-rung cells so Sum(cohort cells) ties to the report's rung cells to the cent, the rung-to-activation-month convention has ONE home proved the exact inverse of `period_of_leg` with no caller re-deriving the offset, the EXPECTED figure rests entirely on the tenant's own `carrier_expected_comp` declaration so no rate, gross-up or month count is a literal and an undeclared rung reads UNKNOWN in words rather than $0.00, the activation read and the ladder read each have one home both callers dereference, and the retired second rate home stays unread — owner ask 2026-12-22, index §COMMCALC-140)
         working-directory: backend
         run: python3 harness_ma_cohort_activation_month.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run the rung-rate-and-promise lock (a ladder had ONE rate and ONE promise for all of its rungs and both halves were wrong — the carrier's own card pays 50% at month 1, 75% at months 2-3 and NOTHING at months 4-6, which the key could not express, so one declared rate priced three rungs the agreement does not pay for; the rung now joins the key with NULL still meaning "any rung in this window" and a rung-specific row beating a window row through ONE precedence function; each rate carries whether the money is OWED or is special incentive funding the carrier may withdraw on the stated notice, with an absent kind resolving to UNSTATED rather than to a promise nobody made (51.9% of one tenant's arriving ladder money was withdrawable and every forecast counted it as owed); a rung declared at 0% answers a FIGURE while a rung nothing covers answers None with a reason, so the two cannot be told apart by truthiness; the projection prices rung by rung and folds its own rows into owed / withdrawable / unstated; and the editor posts and renders every new column from the shared field list with the kind vocabulary SERVED rather than typed into the browser — owner ask 2026-12-22, index §COMMCALC-141)
+        working-directory: backend
+        run: python3 harness_rung_rate_and_kind.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Run the master-agent daily-tx account roll-up proof + lock (migration 1177 returns the money the paged read returns, cell for cell — the aggregated fold and the row-by-row fold agree on every per-(month, store) cell including the account nobody declared, the tenant's sign and residual order type are applied identically on both paths and neither is spelled in the SQL, two accounts of one store land in ONE cell, and `read_tx` asks the RPC FIRST while keeping the paged read as a TESTED fallback so an un-applied 1177 breaks nothing; the migration is idempotent, grants what it needs, matches the period variants rather than `= period` and spells the account column the data-lineage registry names — owner directive 2026-12-20, index §COMMCALC-138c)
         working-directory: backend
         run: python3 harness_ma_tx_account_rollup.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"

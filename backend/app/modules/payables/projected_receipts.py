@@ -71,8 +71,16 @@ no carrier, tenant or product name (RULE TWO).
 import calendar
 import datetime
 
+from app.modules.commcalc import carrier_expected_comp as cec
 from app.modules.commcalc import commission_legs as _legs
 from app.modules.commcalc import data_lineage_registry as _lineage
+
+#: THE PROMISE VOCABULARY IS NOT SPELLED HERE. Which money the carrier owes and which it may withdraw
+#: is a property of the DECLARATION, so these are dereferenced from its one home rather than copied —
+#: a second spelling here is exactly the future divergence the index rules forbid.
+KIND_CONTRACTUAL = cec.KIND_CONTRACTUAL
+KIND_SPF = cec.KIND_SPF
+KIND_UNSTATED = cec.KIND_UNSTATED
 
 #: HOW THE DAY-OF-MONTH IS CHOSEN. One home for the three placements; a caller never spells one.
 DAY_ANNIVERSARY = "anniversary"   # the activation's own day-of-month, clamped to the month's length
@@ -109,6 +117,26 @@ RATE_TYPES = (RATE_PCT_MRC, RATE_FLAT)
 #: The fields a ladder MUST carry. Absence is never a declaration (§STOREOPS-22): a ladder missing
 #: any one of these is not a partial ladder to be filled in with assumptions, it is no ladder.
 LADDER_FIELDS = ("first_rung", "last_rung", "rate_type", "value", "day_convention")
+
+#: The fields a ladder must carry when it STEPS — one rate per rung instead of one rate (§COMMCALC-141).
+#: `rungs` is {rung number: {value, rate_type, commission_kind, …}}, read from the declaration home
+#: and never built here. A stepped ladder needs no top-level rate at all, which is the point: there
+#: is no single rate to put there, and inventing one is how 0% rungs came to read as 75% ones.
+STEPPED_LADDER_FIELDS = ("first_rung", "last_rung", "rungs", "day_convention")
+
+#: Every rung of a stepped ladder must price itself.
+RUNG_FIELDS = ("value", "rate_type")
+
+WITHDRAWABLE_NOTE = (
+    "Part of this forecast is INCENTIVE FUNDING, not commission the agreement obliges the carrier to "
+    "pay. The carrier may withdraw it on the notice its manual states, so it is shown apart from the "
+    "money that is owed. Read the owed figure as the floor and the total as the ceiling.")
+
+UNSTATED_KIND_NOTE = (
+    "Part of this forecast rests on rates that do not say whether the carrier is obliged to pay them "
+    "or may stop paying them at will. Those amounts are shown apart from both, because counting them "
+    "as owed would claim something nobody has stated. State each rate's kind on Carrier Expected "
+    "Comp and they move into the right column.")
 
 NOT_DECLARED_NOTE = (
     "No trailing-commission schedule is declared for this company, so no future commission can be "
@@ -286,14 +314,64 @@ def rung_amount(mrc, *, rate_type, value):
     return None
 
 
+def ladder_steps(ladder):
+    """True when this ladder declares a rate PER RUNG. One test, so the pricing loop, the totals and
+    any screen cannot each decide for themselves whether a ladder steps."""
+    return bool(isinstance(ladder, dict) and ladder.get("rungs"))
+
+
+def rung_rate(ladder, n):
+    """The {value, rate_type, commission_kind, …} that prices rung `n`, or None.
+
+    ONE home for "what is this rung worth", because a stepped ladder and a flat one answer it
+    differently and a caller that chose for itself would be the second opinion. A flat ladder answers
+    the same rate for every rung — which is what every ladder did before §COMMCALC-141, so nothing
+    that reads a flat ladder moves.
+    """
+    if not isinstance(ladder, dict):
+        return None
+    if ladder_steps(ladder):
+        return (ladder.get("rungs") or {}).get(n)
+    if ladder.get("value") is None or ladder.get("rate_type") is None:
+        return None
+    return {"value": ladder.get("value"), "rate_type": ladder.get("rate_type"),
+            "commission_kind": ladder.get("commission_kind") or KIND_UNSTATED}
+
+
+def _rung_is_declared(spec):
+    if not isinstance(spec, dict):
+        return False
+    if any(spec.get(f) is None for f in RUNG_FIELDS):
+        return False
+    return spec.get("rate_type") in RATE_TYPES
+
+
 def ladder_is_declared(ladder):
     """True only when every field a projection needs is present. One test, so the endpoint, the
-    report and the lock cannot each hold their own opinion of 'declared enough'."""
+    report and the lock cannot each hold their own opinion of 'declared enough'.
+
+    A STEPPED ladder is judged on its rungs instead of on a single rate: it carries no one rate, and
+    requiring one would force a caller to pick a rung's rate to stand for the whole ladder — the
+    flattening this section exists to stop.
+    """
     if not isinstance(ladder, dict):
         return False
-    for f in LADDER_FIELDS:
+    fields = STEPPED_LADDER_FIELDS if ladder_steps(ladder) else LADDER_FIELDS
+    for f in fields:
         if ladder.get(f) is None:
             return False
+    if ladder_steps(ladder):
+        rungs = ladder["rungs"]
+        if not isinstance(rungs, dict) or not all(
+                _rung_is_declared(v) for v in rungs.values()):
+            return False
+        if ladder.get("day_convention") not in DAY_CONVENTIONS:
+            return False
+        try:
+            first, last = int(ladder["first_rung"]), int(ladder["last_rung"])
+        except (TypeError, ValueError):
+            return False
+        return 1 <= first <= last
     if ladder.get("day_convention") not in DAY_CONVENTIONS:
         return False
     if ladder.get("rate_type") not in RATE_TYPES:
@@ -303,6 +381,44 @@ def ladder_is_declared(ladder):
     except (TypeError, ValueError):
         return False
     return 1 <= first <= last
+
+
+def ladder_from_rungs(rows, *, carrier_id, components, first_rung, last_rung, as_of,
+                      day_convention, fixed_day=None, product=None, plan_category=None,
+                      first_rung_lag_days=None, later_rung_lag_days=None):
+    """A STEPPED ladder, resolved rung by rung out of the declaration home, or None when no rung of it
+    is declared.
+
+    `components` is ORDERED and is the caller's, because one rate card spells a ladder across several
+    of the carrier's own component words — this manual's months 2 and 3 arrive as a New Activation
+    Commission and months 4 to 6 as a New Activation SPF, and only the tenant's own statement says
+    which words those are. The first component that can price a rung answers it; a rung no component
+    prices is simply absent from the ladder, never a zero, because "the contract pays nothing here"
+    and "nobody declared it" are different facts and only the first is a figure.
+
+    NOTHING IS DERIVED HERE. Every value, rate type and promise is read from
+    `commcalc.carrier_expected_comp` through its own resolver; this function chooses no rate and
+    invents no kind.
+    """
+    rungs = {}
+    for n in range(int(first_rung), int(last_rung) + 1):
+        for comp in components or ():
+            res = cec.resolve(rows, component=comp, product=product, plan_category=plan_category,
+                              as_of=as_of, carrier_id=carrier_id, rung=n)
+            if res is None:
+                continue
+            rungs[n] = {"value": _f(res.value), "rate_type": res.rate_type,
+                        "commission_kind": res.commission_kind,
+                        "spf_notice_days": res.spf_notice_days,
+                        "spf_ends_on": res.spf_ends_on,
+                        "component_key": res.component_key}
+            break
+    if not rungs:
+        return None
+    lad = {"first_rung": min(rungs), "last_rung": max(rungs), "rungs": rungs,
+           "day_convention": day_convention, "fixed_day": fixed_day,
+           FIRST_RUNG_LAG: _f(first_rung_lag_days), LATER_RUNG_LAG: _f(later_rung_lag_days)}
+    return lad if ladder_is_declared(lad) else None
 
 
 def ladder_from_declaration(resolved, *, first_rung, day_convention, fixed_day=None,
@@ -348,14 +464,15 @@ def project(activations, *, ladder, start, end, as_of=None):
             "undated_rows": 0, "unpriced_rows": 0,
             "first_rung": None, "last_rung": None,
             "first_rung_lag_days": None, "later_rung_lag_days": None,
+            "contractual_total": None, "withdrawable_total": None, "unstated_total": None,
             "note": NOT_DECLARED_NOTE, "spread_note": SPREAD_NOTE,
-            "bill_paid_note": BILL_PAID_NOTE, "lag_note": None}
+            "bill_paid_note": BILL_PAID_NOTE, "lag_note": None,
+            "withdrawable_note": None, "unstated_kind_note": None}
     if not ladder_is_declared(ladder):
         return base
 
     first, last = int(ladder["first_rung"]), int(ladder["last_rung"])
     convention, fixed_day = ladder["day_convention"], ladder.get("fixed_day")
-    rate_type, value = ladder["rate_type"], ladder["value"]
     s, e, cut = _date(start), _date(end), _date(as_of)
 
     rows = []
@@ -371,12 +488,27 @@ def project(activations, *, ladder, start, end, as_of=None):
         if _date(act) is None:
             undated_n += count
             continue
-        per_rung = rung_amount(a.get("mrc"), rate_type=rate_type, value=value)
-        if per_rung is None:
+        # EVERY RUNG IS PRICED BY ITS OWN DECLARED RATE. On a flat ladder `rung_rate` answers the same
+        # rate for each one, so this loop reproduces the previous arithmetic exactly; on a stepped one
+        # it is the whole point. A ladder none of whose rungs can be priced is the SAME unpriced
+        # activation it was before — the figure is still refused rather than guessed at zero.
+        priced = {}
+        for n in range(first, last + 1):
+            spec = rung_rate(ladder, n)
+            if spec is None:
+                continue
+            amt = rung_amount(a.get("mrc"), rate_type=spec.get("rate_type"),
+                              value=spec.get("value"))
+            if amt is not None:
+                priced[n] = (round(amt * count, 2),
+                             spec.get("commission_kind") or KIND_UNSTATED)
+        if not priced:
             unpriced_n += count
             continue
-        amount = round(per_rung * count, 2)
         for n in range(first, last + 1):
+            if n not in priced:
+                continue
+            amount, kind = priced[n]
             iso = rung_date(act, n, convention=convention, fixed_day=fixed_day,
                             lag_days=lag_for_rung(ladder, n))
             if iso is None:
@@ -392,11 +524,24 @@ def project(activations, *, ladder, start, end, as_of=None):
                 outside_amt += amount
                 continue
             rows.append({"date": iso, "rung": n, "amount": amount,
+                         "commission_kind": kind,
                          "activation_date": _legs._parse_loose_date(act), "count": count})
 
     rows.sort(key=lambda r: (r["date"], r["rung"]))
+    # THE SPLIT IS A FOLD OF THE ROWS, never a second pass over the activations (§CORE-17.3h): the
+    # three parts are taken from the same rows the reader can see, so they cannot disagree with the
+    # total they add up to.
+    _by_kind = {KIND_CONTRACTUAL: 0.0, KIND_SPF: 0.0, KIND_UNSTATED: 0.0}
+    for _r in rows:
+        _by_kind[_r.get("commission_kind") or KIND_UNSTATED] = round(
+            _by_kind.get(_r.get("commission_kind") or KIND_UNSTATED, 0.0) + _r["amount"], 2)
     return {"declared": True, "rows": rows,
             "total": round(sum(r["amount"] for r in rows), 2),
+            "contractual_total": _by_kind[KIND_CONTRACTUAL],
+            "withdrawable_total": _by_kind[KIND_SPF],
+            "unstated_total": _by_kind[KIND_UNSTATED],
+            "withdrawable_note": WITHDRAWABLE_NOTE if _by_kind[KIND_SPF] else None,
+            "unstated_kind_note": UNSTATED_KIND_NOTE if _by_kind[KIND_UNSTATED] else None,
             "already_due_rows": already_n, "already_due_amount": round(already_amt, 2),
             "out_of_span_rows": outside_n, "out_of_span_amount": round(outside_amt, 2),
             "undated_rows": undated_n, "unpriced_rows": unpriced_n,

@@ -252,12 +252,29 @@ ck("D7 the upserts derive their on-conflict target from the one home's key tuple
    and "on_conflict=cec.AVAILABILITY_ON_CONFLICT" in _router)
 ck("D8 and no caller spells this table's column list",
    cec.ON_CONFLICT not in _router and cec.AVAILABILITY_ON_CONFLICT not in _router)
-_mig_src = open(os.path.join(os.path.dirname(HERE), "database", "migrations",
-                             "1165_carrier_expected_comp.sql")).read()
-_idx = re.search(r"carrier_expected_comp_key[\s\S]*?\(([^)]*)\)", _mig_src)
-_idx_cols = tuple(c.strip() for c in (_idx.group(1) if _idx else "").replace("\n", " ").split(","))
+# THE ENFORCED KEY IS THE ONE THE LAST MIGRATION LEAVES BEHIND, not the one that happened to create
+# it first: a key that grows a dimension is re-created by a later file (§COMMCALC-141 added `rung` in
+# migration 1180), and a guard pinned to the earliest file would read a key the database no longer
+# has — it would go red while the schema and the home actually agree. So every migration that creates
+# this index is scanned and the HIGHEST-numbered one answers.
+_MIG_DIR = os.path.join(os.path.dirname(HERE), "database", "migrations")
+_key_migs = sorted(
+    (f for f in os.listdir(_MIG_DIR)
+     if f.endswith(".sql") and "carrier_expected_comp_key" in open(
+         os.path.join(_MIG_DIR, f), encoding="utf-8").read()),
+    key=lambda f: int(f.split("_", 1)[0]))
+ck("D9a some migration creates this table's unique index at all", bool(_key_migs),
+   "files=%r" % (_key_migs,))
+_mig_src = open(os.path.join(_MIG_DIR, _key_migs[-1]), encoding="utf-8").read()
+# The LAST `create ... index ... carrier_expected_comp_key` in that file, because a file that replaces
+# the key drops and re-creates it and the REVERT note quotes the old column list above both.
+_creates = re.findall(r"create unique index[\s\S]*?carrier_expected_comp_key[\s\S]*?\(([^)]*)\)",
+                      _mig_src)
+_idx_cols = tuple(c.strip() for c in (_creates[-1] if _creates else "").replace("\n", " ")
+                  .split(","))
 ck("D9 the migration's unique index enforces exactly that key, in that order",
-   _idx_cols == cec.KEY_FIELDS, "index=%r home=%r" % (_idx_cols, cec.KEY_FIELDS))
+   _idx_cols == cec.KEY_FIELDS,
+   "file=%s index=%r home=%r" % (_key_migs[-1], _idx_cols, cec.KEY_FIELDS))
 
 
 # ── §E  the product vocabulary is reused, not re-spelled ────────────────────────────────────────
