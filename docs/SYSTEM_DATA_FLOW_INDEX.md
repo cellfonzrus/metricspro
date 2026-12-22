@@ -75383,12 +75383,24 @@ there was indistinguishable from no data, and the defect sat invisible until a r
 coordinates was wired to the same predicate.
 
 **The class.** A predicate reading a key its own identity query does not select **cannot pass**, and
-a check that cannot pass is a lockout wearing a strict gate's clothes. The org binding belongs to the
-QUERY here — the identity read already does `.eq("org_id", org_id)` — so the comparison was redundant
-as well as impossible, and it is removed.
+a check that cannot pass is a lockout wearing a strict gate's clothes.
+
+**THE FIRST CURE WAS WRONG AND CI SAID SO.** Dropping the comparison (the read is org-bound anyway,
+`.eq("org_id", org_id)`) reddened `test_visit_location_both_ends::test_C5`, a control standing since
+the storevisit work: a manager whose own org is SOLO, asking for HOUSE's `org_id`, must get the
+verdict and never HOUSE's coordinates (§CORE-72 — identity comes from the TOKEN, never from the
+request). ★ A REDUNDANT CHECK AND AN IMPOSSIBLE ONE ARE NOT THE SAME THING ★: the production read
+makes the comparison always true, but a hand-built row — a double, or a future caller that shapes its
+own identity row — is exactly what it is there to refuse. **So `_caller_app_user` now SELECTS
+`org_id` as well as filtering on it**: the row CARRIES the org it was read for, the predicate reads a
+column that is really there, the lockout is gone and §CORE-72's property is kept rather than traded
+away.
 
 **Locked** by `harness_location_disclosure_lock.py` **§C5**: it parses both trees, collects the
 columns `_caller_app_user`'s own `.select(...)` names — **from the AST, never from prose**, because a
 docstring cannot go red (§CORE-88) — and the keys `caller_may_see_fixes` reads off the identity row,
-and fails the build unless the second is a subset of the first. Disarm-verified: restoring the
-comparison reds C5e; anti-vacuity C5a-C5d prove the sweep can see both sides. PR #1001.
+and fails the build unless the second is a subset of the first. Disarm-verified: taking `org_id`
+back out of the select reds C5e with the exact message; anti-vacuity C5a-C5d prove the sweep can see
+both sides. Tests: 14 unit (one asks the two trees directly — a hand-built double carries whatever
+keys the test typed, so it cannot see this class) and 42 green across both location integration
+suites, `test_C5` included. PR #1001.
