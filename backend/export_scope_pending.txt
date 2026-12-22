@@ -18,7 +18,7 @@
 # the build when a listed surface has been wired without leaving the list, and when the COUNT below
 # disagrees with the number of lines. Adding a line is therefore a reviewed act, never a side effect.
 #
-# COUNT: 110
+# COUNT: 109
 app/(platform)/accounts/_components/PLPerStorePrint.tsx
 app/(platform)/accounts/_components/PLRangeExport.tsx
 app/(platform)/accounts/balance-sheet/page.tsx
@@ -58,7 +58,6 @@ app/(platform)/commcalc/cash-calendar/page.tsx
 app/(platform)/commcalc/coaching/page.tsx
 app/(platform)/commcalc/commission-explain/page.tsx
 app/(platform)/commcalc/commission-ledger/page.tsx
-app/(platform)/commcalc/commission-legs/page.tsx
 app/(platform)/commcalc/custom-report/page.tsx
 app/(platform)/commcalc/daily-commission/page.tsx
 app/(platform)/commcalc/device-cost-recon/page.tsx

@@ -464,6 +464,7 @@ export default function CommissionLegsPage() {
                 <ReportExportBar
                   title={`Commission received by leg — ${periods[0] || ''} to ${periods[periods.length - 1] || period}`}
                   subtitle={bo?.basis}
+                  filters={filt}
                   filename={`commission_received_legs_${(period || '').replace(/\W+/g, '_').toLowerCase()}`}
                   sheets={[
                     { name: 'By month of life', columns: legSheetCols, rows: legSheetRows },
