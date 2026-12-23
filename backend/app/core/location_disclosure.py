@@ -118,6 +118,18 @@ def caller_may_see_fixes(authorization, org_id):
     The two facts are dereferenced, never re-spelled: `_caller_app_user` for *who is calling* and
     `role_is_self_scoped` for *who is an individual contributor* (§6j). Moved here from
     `storevisit/router._caller_is_manager_of`, which is now its delegate.
+
+    ★ A PREDICATE MAY ONLY READ WHAT ITS IDENTITY QUERY SELECTS ★ (OWNER DIRECTIVE 2026-12-22,
+    measured against the deploy). The predicate this was lifted from compared `au["org_id"]`, and
+    `_caller_app_user` selected `role,employee_id,market,store_code,store_codes` and NOTHING ELSE —
+    so the comparison answered "another tenant's membership" for EVERY caller and the redaction
+    refused everyone. Invisible in storevisit, where no production visit carries a fix; wired to the
+    punch list, which does, it blanked a manager's own map link — ★ A LOCKOUT ★ (§22), a defect of
+    equal weight to the leak. The cure was to make the row CARRY the org it was read for rather than
+    to stop asking: `_caller_app_user` now selects `org_id`, so the comparison below reads a column
+    that is really there, and §CORE-72's property (a manager of another org asking for this org's
+    id gets the verdict, never the coordinates) is kept, not traded away. §C5 of the lock proves the
+    subset relation from both their trees, so the key can never go unselected again.
     """
     try:
         from app.modules.core.auth_header import auth_str
@@ -125,12 +137,12 @@ def caller_may_see_fixes(authorization, org_id):
         au = _caller_app_user(auth_str(authorization), org_id) or {}
         if not au:
             return False
-        # The row must belong to the org being read — a token resolving to another tenant's
-        # membership is not a manager here, whatever `org_id` the request carried.
+        # §CORE-72 — identity comes from the TOKEN, never from the request. The read above is
+        # already org-bound (`.eq("org_id", org_id)`), and since §CORE-108.6 it SELECTS the column
+        # too, so this comparison reads a key that is really on the row. A hand-built row naming
+        # another org (a double, or a future caller that shapes its own) is refused here.
         if str(au.get("org_id") or "") != str(org_id or ""):
             return False
-        if au.get("super_admin"):
-            return True
         return not role_is_self_scoped(org_id, (au.get("role") or "").strip())
     except Exception:
         return False

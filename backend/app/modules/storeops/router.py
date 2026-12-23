@@ -8801,12 +8801,20 @@ def _login_extra_codes(au: dict, org_id: str) -> set:
 
 
 def _caller_app_user(authorization: str, org_id: str = ORG_ID) -> dict:
-    """The signed-in caller's app_user row (role/employee_id/market/store_code/store_codes), or {}."""
+    """The signed-in caller's app_user row, or {}.
+
+    ★ THE ROW CARRIES THE ORG IT WAS READ FOR (OWNER DIRECTIVE 2026-12-22, §CORE-108.6) ★
+    `org_id` is SELECTED, not only filtered on. A caller that must answer "is this person a manager
+    OF THIS ORG" then compares a column that is really there; before this, `location_disclosure`
+    compared `au["org_id"]` against an unselected key, so the comparison refused EVERY caller and
+    blanked a manager's own Time Clock map links. A predicate may only read what this query selects
+    — locked by `harness_location_disclosure_lock.py` §C5.
+    """
     from app.modules.core.router import _uid_from_token
     uid = _uid_from_token(authorization)
     if not uid:
         return {}
-    rows = (sb().table("app_users").select("role,employee_id,market,store_code,store_codes")
+    rows = (sb().table("app_users").select("org_id,role,employee_id,market,store_code,store_codes")
             .eq("org_id", org_id).eq("auth_id", uid).limit(1).execute().data) or []
     return rows[0] if rows else {}
 
