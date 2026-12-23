@@ -28205,12 +28205,17 @@ def _cohort_expected_for(ladders):
     """The `commission_cohort.fold` expectation callback, built from the TENANT'S declared ladders.
 
     One line of indirection on purpose: every rate question is answered by
-    `carrier_expected_comp.rung_expectation` — which ladder covers a rung, what a percentage applies
-    to, and why there is no answer — so this endpoint holds no rate, no ladder length and no
-    gross-up. A company that has declared nothing gets `None` and a sentence, never a figure."""
+    `carrier_expected_comp.rung_expectation_detail` — which ladder covers a rung, what a percentage
+    applies to, HOW MUCH OF THE ANSWER THE CARRIER IS OBLIGED TO PAY, and why there is no answer at
+    all — so this endpoint holds no rate, no ladder length, no gross-up and no opinion about which
+    money is safe. A company that has declared nothing gets `None` and a sentence, never a figure.
+
+    THE SPLIT IS READ, NEVER RE-DERIVED (§COMMCALC-141). The detail classifies the money in the SAME
+    walk that priced it; a second walk here could disagree with the figure it is classifying, and the
+    two would then be two answers to one question — the duplicate the house rules forbid."""
     if not ladders:
         return None
-    return lambda rung, list_mrc, lines: cec.rung_expectation(ladders, rung, list_mrc, lines)
+    return lambda rung, list_mrc, lines: cec.rung_expectation_detail(ladders, rung, list_mrc, lines)
 
 
 @router.get("/commission-received-cohort")
@@ -28314,10 +28319,20 @@ def commission_received_cohort(period: str = "", months: int = 12, market: str =
         if act_meta.get('basis_note'):
             notes.append(act_meta['basis_note'])
 
+    # HOW MUCH NOTICE THE CARRIER MUST GIVE before it stops paying the withdrawable rungs is the
+    # DECLARATION'S own figure, read off the rows that declared the withdrawable kind — the SHORTEST
+    # of them, because a reader planning around this money needs the least warning any of it carries.
+    # Which kinds are withdrawable at all is `cec.kind_is_withdrawable`, the one test of that, and a
+    # withdrawable rate that declares no notice period leaves this None so the report can say so
+    # rather than imply a warning nobody promised (§COMMCALC-141).
+    _notice = sorted({int(l['spf_notice_days']) for l in ladders
+                      if cec.kind_is_withdrawable(l.get('commission_kind'))
+                      and str(l.get('spf_notice_days') or '').isdigit()})
     out = _legs_cohort.fold(labels, store_rows, cohorts=cohorts,
                             expected_for=_cohort_expected_for(ladders),
                             first_activation_month=first_month,
-                            partials=bo.get('partial_months') or [])
+                            partials=bo.get('partial_months') or [],
+                            withdrawable_notice_days=(_notice[0] if _notice else None))
     # THE RE-PARTITION PROVES ITSELF. The cohort cells are this report's own rung cells seen from the
     # other side, so their sum must equal the store axis's own total for the group — asserted into
     # the payload rather than assumed, exactly as the store axis asserts `ties`.
@@ -28339,9 +28354,19 @@ def commission_received_cohort(period: str = "", months: int = 12, market: str =
     out['unattributed_label'] = bo.get('unattributed_label')
     out['carrier_mode'] = bo.get('carrier_mode')
     out['declaration'] = {
-        'ladders': [{k: l.get(k) for k in ('component', 'product', 'plan_category', 'rate_type',
-                                           'value', 'first_rung', 'last_rung', 'mrc_gross_up',
-                                           'effective_date', 'notes')} for l in ladders],
+        # WHAT WAS DECLARED, INCLUDING THE PROMISE. The rung a row prices and whether the carrier
+        # owes it travel with the rate here exactly as they do on the rate card, and the human
+        # wording of each kind is SERVED from `cec.KIND_LABELS` so the browser cannot coin a second
+        # spelling of a promise (§COMMCALC-141).
+        'ladders': [dict({k: l.get(k) for k in ('component', 'product', 'plan_category', 'rate_type',
+                                                'value', 'first_rung', 'last_rung', 'mrc_gross_up',
+                                                'effective_date', 'notes', 'rung',
+                                                'commission_kind', 'spf_notice_days',
+                                                'spf_ends_on')},
+                         commission_kind_label=cec.KIND_LABELS.get(
+                             l.get('commission_kind') or cec.KIND_UNSTATED),
+                         withdrawable=cec.kind_is_withdrawable(l.get('commission_kind')))
+                    for l in ladders],
         'incomplete': ladders_incomplete,
         'declared': bool(ladders),
         'note': None if ladders else _proj_receipts.NOT_DECLARED_NOTE}

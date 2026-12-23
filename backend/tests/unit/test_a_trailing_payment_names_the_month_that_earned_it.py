@@ -313,3 +313,164 @@ def test_a_company_with_no_statement_is_told_once_not_a_thousand_times():
     lims = {l["limit"] for l in got["limits"]}
     assert lims == {CO.WHY_NO_STATEMENT}
     assert "no activation statement loaded at all" in CO.WHY_TEXT[CO.WHY_NO_STATEMENT]
+
+
+# ── 9. OWED MONEY AND WITHDRAWABLE MONEY ARE TWO ANSWERS, NOT ONE (§COMMCALC-141 → §COMMCALC-142) ─
+#: One detail in the shape `carrier_expected_comp.rung_expectation_detail` answers in, so the fold is
+#: proved against the callback's real contract and not against a convenience of the test.
+def _detail(total, *, contractual=0.0, withdrawable=0.0, unstated=0.0, why=None):
+    kinds = tuple(k for k, v in (("contractual", contractual), ("spf", withdrawable),
+                                 ("unstated", unstated)) if v)
+    return {"total": total, "why": why, "contractual": contractual, "withdrawable": withdrawable,
+            "unstated": unstated, "kinds": kinds}
+
+
+def test_an_expected_figure_says_how_much_of_itself_is_owed():
+    """THE DEFECT THIS SECTION REPRODUCES: the owner saw ONE 'expected' figure that silently mixed
+    money the carrier owes under the agreement with money it may withdraw on notice. Measured live
+    1 Nov–18 Dec 2026, $65,743.68 contractual against $70,955.74 of incentive funding."""
+    rows = [_store("s1", "Store One", {NOV: {"2": 900.0, "5": 400.0}})]
+    got = CO.fold([NOV], rows,
+                  cohorts={("s1", "2026-10"): {"lines": 20, "list_mrc": 1000.0},
+                           ("s1", "2026-07"): {"lines": 20, "list_mrc": 1000.0}},
+                  expected_for=lambda rung, mrc, lines: (
+                      _detail(750.0, contractual=750.0) if rung == "2"
+                      else _detail(750.0, withdrawable=750.0)),
+                  first_activation_month="2026-01")
+    by = {c["rung"]: c for c in got["cells"]}
+    assert by["2"]["expected"] == 750.0
+    assert by["2"]["contractual"] == 750.0 and by["2"]["withdrawable"] == 0.0
+    assert by["5"]["expected"] == 750.0
+    assert by["5"]["contractual"] == 0.0 and by["5"]["withdrawable"] == 750.0
+    t = got["totals"]
+    assert t["expected"] == 1500.0
+    assert t["contractual_total"] == 750.0 and t["withdrawable_total"] == 750.0
+    assert t["withdrawable_share"] == 50.0
+
+
+def test_the_parts_always_sum_to_the_expected_figure():
+    rows = [_store("s1", "Store One", {NOV: {"2": 100.0}})]
+    got = CO.fold([NOV], rows, cohorts={("s1", "2026-10"): {"lines": 10, "list_mrc": 500.0}},
+                  expected_for=lambda *_a: _detail(600.0, contractual=200.0, withdrawable=250.0,
+                                                   unstated=150.0),
+                  first_activation_month="2026-01")
+    c = got["cells"][0]
+    assert round(c["contractual"] + c["withdrawable"] + c["unstated"], 2) == c["expected"]
+    t = got["totals"]
+    assert round(t["contractual_total"] + t["withdrawable_total"]
+                 + t["unstated_total"], 2) == t["expected"]
+
+
+def test_an_unstated_promise_is_never_counted_as_owed():
+    """DIRECTIVE 2026-10-30 / §STOREOPS-22: silence is not a declaration. A rung whose kind nobody
+    stated is its own figure and is folded into neither the owed side nor the withdrawable one."""
+    rows = [_store("s1", "Store One", {NOV: {"2": 100.0}})]
+    got = CO.fold([NOV], rows, cohorts={("s1", "2026-10"): {"lines": 10, "list_mrc": 500.0}},
+                  expected_for=lambda *_a: _detail(375.0, unstated=375.0),
+                  first_activation_month="2026-01")
+    t = got["totals"]
+    assert t["unstated_total"] == 375.0
+    assert t["contractual_total"] == 0.0 and t["withdrawable_total"] == 0.0
+    assert got["cells"][0]["kinds"] == ["unstated"]
+    assert got["unstated_kind_note"] and "nobody has stated" in got["unstated_kind_note"].lower()
+
+
+def test_a_callback_that_states_no_promise_states_no_promise():
+    """A two-value callback carries no kinds at all, so its money is UNSTATED — not quietly owed.
+    The §COMMCALC-140 callers that answer `(amount, why)` keep working and keep their meaning."""
+    rows = [_store("s1", "Store One", {NOV: {"2": 100.0}})]
+    got = CO.fold([NOV], rows, cohorts={("s1", "2026-10"): {"lines": 10, "list_mrc": 500.0}},
+                  expected_for=lambda *_a: (375.0, None), first_activation_month="2026-01")
+    c = got["cells"][0]
+    assert c["expected"] == 375.0
+    assert c["unstated"] == 375.0 and c["contractual"] == 0.0 and c["withdrawable"] == 0.0
+
+
+def test_a_cell_with_no_expected_figure_has_no_parts_either():
+    """`None` is not zero anywhere on this report: a cell nobody declared a rate for must not read as
+    '$0.00 owed, $0.00 withdrawable', which is a statement about a contract."""
+    rows = [_store("s1", "Store One", {NOV: {"2": 100.0}})]
+    got = CO.fold([NOV], rows, cohorts={("s1", "2026-10"): {"lines": 10, "list_mrc": 500.0}},
+                  expected_for=lambda *_a: _detail(None, why=CO.WHY_NO_SCHEDULE),
+                  first_activation_month="2026-01")
+    c = got["cells"][0]
+    assert c["expected"] is None and c["why"] == CO.WHY_NO_SCHEDULE
+    assert c["contractual"] is None and c["withdrawable"] is None and c["unstated"] is None
+    assert c["kinds"] == []
+    assert got["totals"]["contractual_total"] is None
+    assert got["totals"]["withdrawable_total"] is None
+
+
+def test_zero_is_still_an_answer_with_the_parts_beside_it():
+    """A rung DECLARED at 0% answers 0.00 and stays comparable — the one truthiness test in this
+    module guards the realisation division alone (§COMMCALC-141)."""
+    rows = [_store("s1", "Store One", {NOV: {"2": 100.0}})]
+    got = CO.fold([NOV], rows, cohorts={("s1", "2026-10"): {"lines": 10, "list_mrc": 500.0}},
+                  expected_for=lambda *_a: _detail(0.0, contractual=0.0),
+                  first_activation_month="2026-01")
+    c = got["cells"][0]
+    assert c["expected"] == 0.0 and c["why"] is None
+    assert c["contractual"] == 0.0 and c["realisation"] is None
+    assert got["totals"]["cells_compared"] == 1
+    assert got["totals"]["withdrawable_share"] is None
+
+
+def test_the_notice_the_carrier_must_give_is_named_in_words():
+    """The owner reads this report, so the figure says what it MEANS: money that can be withdrawn on
+    five days' written notice. The number of days is the declaration's, never this module's."""
+    rows = [_store("s1", "Store One", {NOV: {"5": 400.0}})]
+    got = CO.fold([NOV], rows, cohorts={("s1", "2026-07"): {"lines": 20, "list_mrc": 1000.0}},
+                  expected_for=lambda *_a: _detail(750.0, withdrawable=750.0),
+                  first_activation_month="2026-01", withdrawable_notice_days=5)
+    note = got["withdrawable_note"]
+    assert note and "5 days" in note and "notice" in note.lower()
+    assert got["withdrawable_notice_days"] == 5
+
+
+def test_an_undeclared_notice_period_is_said_rather_than_invented():
+    rows = [_store("s1", "Store One", {NOV: {"5": 400.0}})]
+    got = CO.fold([NOV], rows, cohorts={("s1", "2026-07"): {"lines": 20, "list_mrc": 1000.0}},
+                  expected_for=lambda *_a: _detail(750.0, withdrawable=750.0),
+                  first_activation_month="2026-01")
+    assert got["withdrawable_notice_days"] is None
+    assert "how much notice" in got["withdrawable_note"].lower()
+
+
+def test_no_promise_note_is_claimed_when_no_cell_carries_one():
+    rows = [_store("s1", "Store One", {NOV: {"2": 100.0}})]
+    got = CO.fold([NOV], rows, cohorts={("s1", "2026-10"): {"lines": 10, "list_mrc": 500.0}},
+                  expected_for=lambda *_a: _detail(375.0, contractual=375.0),
+                  first_activation_month="2026-01")
+    assert got["withdrawable_note"] is None and got["unstated_kind_note"] is None
+
+
+def test_the_rows_carry_the_split_on_both_shapes():
+    rows = [_store("s1", "Store One", {NOV: {"2": 900.0, "5": 400.0}})]
+    got = CO.fold([NOV], rows,
+                  cohorts={("s1", "2026-10"): {"lines": 20, "list_mrc": 1000.0},
+                           ("s1", "2026-07"): {"lines": 20, "list_mrc": 1000.0}},
+                  expected_for=lambda rung, mrc, lines: (
+                      _detail(750.0, contractual=750.0) if rung == "2"
+                      else _detail(750.0, withdrawable=750.0)),
+                  first_activation_month="2026-01")
+    for shape in ("cohort_rows", "payment_rows"):
+        assert round(sum(r["contractual"] or 0 for r in got[shape]), 2) == 750.0, shape
+        assert round(sum(r["withdrawable"] or 0 for r in got[shape]), 2) == 750.0, shape
+    pay = got["payment_rows"][0]
+    assert pay["rungs"]["2"]["contractual"] == 750.0
+    assert pay["rungs"]["5"]["withdrawable"] == 750.0
+
+
+def test_two_cohorts_of_one_rung_sum_their_parts_rather_than_overwrite():
+    """The payment shape folds several payment months into one rung column; the split must add up
+    exactly as `received` and `expected` do."""
+    rows = [_store("s1", "Store One", {OCT: {"2": 100.0}, NOV: {"2": 100.0}})]
+    got = CO.fold([OCT, NOV], rows,
+                  cohorts={("s1", "2026-09"): {"lines": 20, "list_mrc": 1000.0},
+                           ("s1", "2026-10"): {"lines": 20, "list_mrc": 1000.0}},
+                  expected_for=lambda *_a: _detail(750.0, contractual=500.0, withdrawable=250.0),
+                  first_activation_month="2026-01")
+    cell = got["cohort_rows"][0]["rungs"]["2"] if len(got["cohort_rows"]) == 1 else None
+    assert got["totals"]["contractual_total"] == 1000.0
+    assert got["totals"]["withdrawable_total"] == 500.0
+    assert cell is None or cell["contractual"] == 500.0

@@ -33,6 +33,16 @@ def show(name, out, t):
     print("  %-22s received %12s  expected %12s  realisation %6s  cells %4d (no expected %4d)"
           % (name, t_["received"], t_["expected"], t_["realisation"], t_["cells"],
              t_["cells_without_expected"]))
+    # HOW MUCH OF THE EXPECTED FIGURE THE CARRIER MAY WITHDRAW (§COMMCALC-141). A single "expected"
+    # figure reports discretionary incentive funding as owed; this prints the two apart.
+    print("     of that: owed %12s  withdrawable %12s  unstated %12s  withdrawable share %s%%"
+          % (t_["contractual_total"], t_["withdrawable_total"], t_["unstated_total"],
+             t_["withdrawable_share"]))
+    if out["withdrawable_note"]:
+        print("     NOTICE  %s days · %s" % (out["withdrawable_notice_days"],
+                                             out["withdrawable_note"][:110]))
+    if out["unstated_kind_note"]:
+        print("     UNSTATED PROMISE: %s" % out["unstated_kind_note"][:110])
     print("     rungs %s · activation months %s · ties %s · %.1fs"
           % (out["rungs"], out["activation_months"], out["ties"], t))
     for lim in out["limits"]:
@@ -52,9 +62,9 @@ def main():
         print("     %d cohort rows · %d payment rows · first activation month %s"
               % (len(rows), len(out["payment_rows"]), out["first_activation_month"]))
         for r in sorted(rows, key=lambda r: -abs(r["received"]))[:3]:
-            print("       %-34s %-12s received %10s expected %10s  %s%%"
+            print("       %-34s %-12s received %10s expected %10s  %s%%  owed %10s withdrawable %10s"
                   % (r["store"][:34], r.get("activation_month"), r["received"], r["expected"],
-                     r["realisation"]))
+                     r["realisation"], r["contractual"], r["withdrawable"]))
 
 
 if __name__ == "__main__":

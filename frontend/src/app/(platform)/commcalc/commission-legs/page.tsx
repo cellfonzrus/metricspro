@@ -93,6 +93,11 @@ type CohortCell = {
   received: number; expected: number | null; realisation: number | null; why: string | null
   activation_month?: string | null; payment_period?: string | null
   partial?: boolean; cohort_lines?: number | null
+  // §COMMCALC-141 — how much of `expected` the carrier is OBLIGED to pay, how much it may withdraw
+  // on notice, and how much rests on a rate that says neither. `null` wherever `expected` is null:
+  // "$0.00 owed" would be a statement about a contract nobody has made.
+  contractual?: number | null; withdrawable?: number | null; unstated?: number | null
+  kinds?: string[]
 }
 type CohortRow = {
   store_key: string; store: string; store_code: string; market: string; unattributed: boolean
@@ -100,18 +105,26 @@ type CohortRow = {
   payment_period?: string | null
   rungs: Record<string, CohortCell>
   received: number; received_compared: number; expected: number | null; realisation: number | null
+  contractual?: number | null; withdrawable?: number | null; unstated?: number | null
 }
 type CohortPayload = {
   periods?: string[]; rungs?: string[]; rung_labels?: Record<string, string>
   cohort_rows?: CohortRow[]; payment_rows?: CohortRow[]
   totals?: { received: number; expected: number | null; received_compared: number
              received_without_expected: number; cells: number; cells_compared: number
-             cells_without_expected: number; realisation: number | null }
+             cells_without_expected: number; realisation: number | null
+             contractual_total: number | null; withdrawable_total: number | null
+             unstated_total: number | null; withdrawable_share: number | null }
+  withdrawable_note?: string | null; withdrawable_notice_days?: number | null
+  unstated_kind_note?: string | null
   limits?: { limit: string; note: string; cells: number; received: number; months: string[] }[]
   ties?: { shown: number; report: number; ok: boolean; gap: number }
   declaration?: { declared: boolean; incomplete: number; note: string | null
                   ladders: { component: string | null; rate_type: string | null; value: number | null
-                             first_rung: number | null; last_rung: number | null }[] }
+                             first_rung: number | null; last_rung: number | null
+                             rung?: number | null; commission_kind?: string | null
+                             commission_kind_label?: string | null; withdrawable?: boolean
+                             spf_notice_days?: number | null }[] }
   first_activation_month?: string | null
   unattributed_label?: string; basis?: string; line_match_note?: string
   why_text?: Record<string, string>; notes?: string[]
@@ -354,11 +367,23 @@ export default function CommissionLegsPage() {
         get: (r: StoreSheetRow) => r[`r_${k}`] },
       { header: `${co?.rung_labels?.[k] || k} expected`, field: `e_${k}`, money: true,
         get: (r: StoreSheetRow) => r[`e_${k}`] },
+      // WHAT IS OWED AND WHAT MAY BE WITHDRAWN travels into the export too: a reader who takes the
+      // expected column away in a spreadsheet must not lose the half of it that is discretionary.
+      { header: `${co?.rung_labels?.[k] || k} owed`, field: `c_${k}`, money: true,
+        get: (r: StoreSheetRow) => r[`c_${k}`] },
+      { header: `${co?.rung_labels?.[k] || k} withdrawable`, field: `w_${k}`, money: true,
+        get: (r: StoreSheetRow) => r[`w_${k}`] },
       { header: `${co?.rung_labels?.[k] || k} ${cohortView === 'payment' ? 'cohort' : 'paid in'}`,
         field: `o_${k}`, get: (r: StoreSheetRow) => r[`o_${k}`] },
     ])),
     { header: 'Received', field: 'received', money: true, get: (r: StoreSheetRow) => r.received },
     { header: 'Expected', field: 'expected', money: true, get: (r: StoreSheetRow) => r.expected },
+    { header: 'Of that, owed', field: 'contractual', money: true,
+      get: (r: StoreSheetRow) => r.contractual },
+    { header: 'Of that, withdrawable on notice', field: 'withdrawable', money: true,
+      get: (r: StoreSheetRow) => r.withdrawable },
+    { header: 'Of that, promise unstated', field: 'unstated', money: true,
+      get: (r: StoreSheetRow) => r.unstated },
     { header: 'Realisation %', field: 'realisation', get: (r: StoreSheetRow) => r.realisation },
   ], [cohortRungs, cohortView, co])
   const cohortSheetRows: StoreSheetRow[] = useMemo(() => cohortRows.map(r => ({
@@ -370,10 +395,14 @@ export default function CommissionLegsPage() {
       const c = r.rungs?.[k]
       return [[`r_${k}`, c ? c.received : null],
               [`e_${k}`, c ? c.expected : null],
+              [`c_${k}`, c ? (c.contractual ?? null) : null],
+              [`w_${k}`, c ? (c.withdrawable ?? null) : null],
               [`o_${k}`, c ? ((cohortView === 'payment' ? c.activation_month : c.payment_period)
                               || (c.why ? 'no month' : '')) : null]]
     })),
     received: r.received, expected: r.expected, realisation: r.realisation,
+    contractual: r.contractual ?? null, withdrawable: r.withdrawable ?? null,
+    unstated: r.unstated ?? null,
   })), [cohortRows, cohortRungs, cohortView, co])
 
   // ── THE STORE AXIS — how much each store RECEIVED, by month and by rung ──────────────────────
@@ -827,6 +856,20 @@ export default function CommissionLegsPage() {
               {(co.notes || []).map((n: string) => (
                 <div key={n} style={{ background: 'var(--c-bg-fff7ed)', border: '1px solid var(--c-bg-fdba74)', color: 'var(--c-fg-9a3412)', borderRadius: 8, padding: '8px 12px', fontSize: 12.5, marginBottom: 10, lineHeight: 1.6 }}>⚠ {n}</div>
               ))}
+              {/* WHAT THE EXPECTED FIGURE IS MADE OF, in the server's own words — about half of the
+                  trailing ladder is incentive funding the carrier may withdraw on notice, and a
+                  single "expected" figure reports it as owed (§COMMCALC-141). Neither sentence is
+                  re-worded here: the notice period is the company's declaration, not the browser's. */}
+              {co.withdrawable_note && (
+                <div style={{ background: 'var(--c-bg-fffbeb)', border: '1px solid var(--c-bg-fde047)', color: 'var(--c-fg-92400e)', borderRadius: 8, padding: '8px 12px', fontSize: 12.5, marginBottom: 10, lineHeight: 1.6 }}>
+                  <b>Not all of this is owed.</b> {co.withdrawable_note}
+                </div>
+              )}
+              {co.unstated_kind_note && (
+                <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '8px 12px', fontSize: 12.5, marginBottom: 10, lineHeight: 1.6 }}>
+                  {co.unstated_kind_note}
+                </div>
+              )}
               {co.declaration && !co.declaration.declared && (
                 <div style={{ background: 'var(--c-bg-fffbeb)', border: '1px solid var(--c-bg-fde047)', color: 'var(--c-fg-92400e)', borderRadius: 8, padding: '8px 12px', fontSize: 12.5, marginBottom: 10, lineHeight: 1.6 }}>
                   <b>No schedule declared.</b> {co.declaration.note}
@@ -836,7 +879,16 @@ export default function CommissionLegsPage() {
               <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 14 }}>
                 {[['Received (all cells)', co.totals?.received, 'var(--c-fg-065f46)'],
                   ['Received where a rate is declared', co.totals?.received_compared, 'var(--c-fg-1d4ed8)'],
-                  ['Expected on those cells', co.totals?.expected, 'var(--c-fg-6d28d9)']].map(([l, v, c]) => (
+                  ['Expected on those cells', co.totals?.expected, 'var(--c-fg-6d28d9)'],
+                  // THE TWO HALVES OF "EXPECTED", because they are two different claims about money:
+                  // one the agreement obliges the carrier to pay, one it may stop paying on notice.
+                  ['Of that, owed under the agreement', co.totals?.contractual_total, 'var(--c-fg-065f46)'],
+                  [co.withdrawable_notice_days != null
+                    ? `Of that, withdrawable on ${co.withdrawable_notice_days} days' notice`
+                    : 'Of that, withdrawable on notice', co.totals?.withdrawable_total, 'var(--c-fg-9a3412)'],
+                  ...(co.totals?.unstated_total
+                    ? [['Of that, promise unstated', co.totals?.unstated_total, 'var(--text2)'] as const]
+                    : [])].map(([l, v, c]) => (
                   <div key={String(l)} style={{ border: '1px solid var(--border)', borderRadius: 10, padding: '10px 14px', minWidth: 210 }}>
                     <div style={{ fontSize: 11, color: 'var(--text3)', textTransform: 'uppercase' }}>{String(l)}</div>
                     <div style={{ fontSize: 21, fontWeight: 700, color: String(c) }}>
@@ -852,6 +904,9 @@ export default function CommissionLegsPage() {
                   </div>
                   <div style={{ fontSize: 11, color: 'var(--text3)' }}>
                     {co.totals?.cells_compared ?? 0} of {co.totals?.cells ?? 0} cells comparable
+                    {co.totals?.withdrawable_share != null
+                      ? ` · ${co.totals.withdrawable_share}% of the expected figure can be withdrawn`
+                      : ''}
                   </div>
                 </div>
               </div>
@@ -887,6 +942,23 @@ export default function CommissionLegsPage() {
                                 {other || 'no month'}{c.expected !== null && c.expected !== undefined
                                   ? ` · of ${fmt(c.expected)}` : ' · no rate'}
                               </div>
+                              {/* HOW MUCH OF THIS CELL'S EXPECTATION IS SAFE. Shown only where some
+                                  of it is not: a promise nobody needs to read trains a reader to
+                                  ignore the ones that matter. */}
+                              {c.withdrawable ? (
+                                <div style={{ fontSize: 10.5, color: 'var(--c-fg-9a3412)' }}
+                                     title={co.withdrawable_note || ''}>
+                                  {fmt(c.withdrawable)} can be withdrawn
+                                  {co.withdrawable_notice_days != null
+                                    ? ` on ${co.withdrawable_notice_days} days' notice` : ' on notice'}
+                                </div>
+                              ) : null}
+                              {c.unstated ? (
+                                <div style={{ fontSize: 10.5, color: 'var(--text3)' }}
+                                     title={co.unstated_kind_note || ''}>
+                                  {fmt(c.unstated)} — nobody has said if it is owed
+                                </div>
+                              ) : null}
                               {c.realisation !== null && c.realisation !== undefined && (
                                 <div style={{ fontSize: 10.5, fontWeight: 600,
                                               color: c.realisation < 80 ? 'var(--c-fg-9a3412)' : 'var(--c-fg-065f46)' }}>
@@ -922,7 +994,7 @@ export default function CommissionLegsPage() {
               </div>
               <div style={{ fontSize: 11, color: 'var(--text3)' }}>
                 {co.declaration?.declared
-                  ? `Schedule: ${(co.declaration.ladders || []).map(l => `${l.component || 'declared'} M${l.first_rung}–M${l.last_rung} @ ${l.value}${l.rate_type === 'pct_mrc' ? ' of list MRC' : ' flat'}`).join(' · ')}`
+                  ? `Schedule: ${(co.declaration.ladders || []).map(l => `${l.component || 'declared'} M${l.first_rung}–M${l.last_rung} @ ${l.value}${l.rate_type === 'pct_mrc' ? ' of list MRC' : ' flat'}${l.commission_kind_label ? ` — ${l.commission_kind_label}` : ''}`).join(' · ')}`
                   : 'No schedule declared for this company.'}
                 {co.first_activation_month ? ` · activation statement starts ${co.first_activation_month}` : ''}
               </div>
