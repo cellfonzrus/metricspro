@@ -353,6 +353,33 @@ jobs:
       - name: harness_person_in_org
         run: python backend/harness_person_in_org.py
 
+  unidentified-caller-is-not-authorized:
+    # Enforcing (index §CORE-109). Measured on production by the access probe (run 358, 2026-12-23,
+    # module `supply`): `asset/purchase_orders._require_po_admin` answered `if caller is None:
+    # return` — it ALLOWED — and it is the gate on `POST /supply/vendors/{vendor_id}/catalog/read`,
+    # the act that opens a live browser session at a vendor's ordering portal with the tenant's
+    # STORED password. Its own sibling `supply/router._require_buyer` already refused. This fails the
+    # build if a gate or a pure caller-predicate starts permitting a caller the platform could not
+    # identify without a declared reason, if such a declaration goes stale, if the gate stops
+    # dereferencing `core/caller_standing`, if the ★ NO LOCKOUT ★ degrade on a FAILED LOOKUP is
+    # removed, or if an act that spends a stored credential is ever declared lenient.
+    name: An unidentified caller is not an authorized caller
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.11" }
+      - run: pip install -r backend/requirements.txt
+      # requirements.txt carries no pytest — the same two-line install every other proof step in
+      # this workflow uses (lines 188, 448, 479).
+      - run: pip install pytest
+      - name: harness_caller_standing
+        run: python backend/harness_caller_standing.py
+      - name: the unit proof
+        run: cd backend && python -m pytest tests/unit/test_an_unidentified_caller_is_not_an_authorized_caller.py -q
+      - name: the route proof
+        run: cd backend && python -m pytest tests/integration/test_the_vendor_gate_refuses_an_unidentified_caller.py -q
+
   recorded-position-disclosure:
     # Enforcing (index §CORE-108). Keeping a recorded position had a registry, a platform-wide sweep
     # and a lock; SHOWING one had a redactor with a single caller, in storevisit, whose docstring
