@@ -370,12 +370,15 @@ jobs:
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - run: pip install -r backend/requirements.txt
+      # requirements.txt carries no pytest — the same two-line install every other proof step in
+      # this workflow uses (lines 188, 448, 479).
+      - run: pip install pytest
       - name: harness_caller_standing
         run: python backend/harness_caller_standing.py
       - name: the unit proof
-        run: python -m pytest backend/tests/unit/test_an_unidentified_caller_is_not_an_authorized_caller.py -q
+        run: cd backend && python -m pytest tests/unit/test_an_unidentified_caller_is_not_an_authorized_caller.py -q
       - name: the route proof
-        run: python -m pytest backend/tests/integration/test_the_vendor_gate_refuses_an_unidentified_caller.py -q
+        run: cd backend && python -m pytest tests/integration/test_the_vendor_gate_refuses_an_unidentified_caller.py -q
 
   recorded-position-disclosure:
     # Enforcing (index §CORE-108). Keeping a recorded position had a registry, a platform-wide sweep
