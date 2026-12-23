@@ -43331,12 +43331,20 @@ async def _run_ftp_sweep(org_id):
 
 @router.get("/ftp-sweep/config")
 def get_ftp_config(org_id: str = ORG_ID, authorization: str = Header(default="")):
-    """Config WITHOUT the password (presence only)."""
+    """Config WITHOUT any credential column (presence only).
+
+    DEREFERENCED FROM THE REGISTRY (`core/portal_secret`), never named by hand — the same correction
+    `_strip_pw` already carries for the mailbox config. `_ftp_cfg` reads this row through
+    `_psec.open_row`, which DECRYPTS it, so a credential column this read did not know to remove
+    would be served in cleartext: sealed at rest and handed out through the API is the
+    two-controls-not-one lesson §CORE-03 is built on. Found by access-probe run 358 (§CORE-109),
+    where this was the last read still stripping by hand."""
     _require_import_admin(authorization, org_id)
     require_org(org_id)
     cfg = _ftp_cfg(sb(), org_id) or {"org_id": org_id, "patterns": [], "port": 21, "passive": True}
     cfg = dict(cfg)
-    cfg['has_password'] = bool(cfg.pop('password', None))
+    for _col in _psec.SECRET_COLUMNS.get('ftp_sweep_config', ('password',)):
+        cfg[f'has_{_col}'] = bool(cfg.pop(_col, None))
     return cfg
 
 

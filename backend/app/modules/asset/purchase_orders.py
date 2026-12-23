@@ -166,14 +166,33 @@ def _require_po_admin(authorization: str, org_id: str):
     settings area (core._can_edit_setting). That area isn't registered in core.SETTING_AREAS yet (see
     NEEDS CORE in the handoff) — _can_edit_setting's default rule (full-scope admin / role=='admin') still
     enforces correctly without that registration; registering it only adds a per-role toggle in the Roles
-    UI. Degrades OPEN when the caller can't be resolved (RBAC off) so it never locks the house org out of
-    its own vendor list."""
+    UI.
+
+    ★ AN UNIDENTIFIED CALLER IS REFUSED (index §CORE-109, access-probe run 358). ★ This gate used to
+    answer `if caller is None: return` — it ALLOWED — and it is the gate on
+    `POST /supply/vendors/{vendor_id}/catalog/read`, the act that opens a live browser session at the
+    vendor's ordering portal with the tenant's STORED password. With no `Authorization` header at all
+    `uid` is None, so `caller` was None, so this permitted; only the middleware's 401 stood in front
+    of it. Its own sibling `supply/router._require_buyer` already refused, and said so in its
+    docstring. The standing is asked of the one home (`core/caller_standing`), which tells "no
+    credential at all" (401) from "a credential naming no row here" (403) — two different facts that
+    were sharing one answer.
+
+    ★ NO LOCKOUT ★ The leniency that was WORTH keeping is kept, untouched, in the `except` branch
+    below: when the identity lookup ITSELF fails — an unreadable roles table, a database hiccup —
+    this still degrades open, because §22 is right that an unreadable answer must never start
+    refusing requests that worked a second ago. What changed is only the case where an answer DID
+    come back and the answer was nobody. No role that can edit the vendor roster today loses it:
+    every such caller resolves."""
     try:
+        from app.core import caller_standing as _cs
         from app.modules.core.router import _uid_from_token, _resolve_caller, _can_edit_setting
         uid = _uid_from_token(authorization)
         caller = _resolve_caller(sb(), uid) if uid else None
-        if caller is None:
-            return
+        _cs.refuse_unknown_caller(
+            uid, caller,
+            no_token_detail="Sign in to edit Purchase Orders vendors/settings for this tenant.",
+            unknown_detail="Only an administrator may edit Purchase Orders vendors/settings for this tenant.")
         if not _can_edit_setting(caller, "asset_purchase_orders"):
             raise HTTPException(403, "Only an administrator may edit Purchase Orders vendors/settings for this tenant.")
     except HTTPException:
