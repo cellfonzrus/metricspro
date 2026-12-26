@@ -28627,6 +28627,7 @@ status word rather than a blank that reads as nil.
 | ACCOUNT-07 | account, commcalc |
 | ACCOUNT-08 | account |
 | ACCOUNT-09 | account |
+| ACCOUNT-10 | account, commcalc |
 <!-- SECTION-REGISTER:END -->
 
 ### CORE-01.6 Modules no section documents yet
