@@ -52,7 +52,7 @@ function code(src) {
     .replace(/(^|[^:])\/\/[^\n]*/g, (m, p) => p)                 // // line comments (not `https://`)
     .replace(/\/\*[\s\S]*?\*\//g, keepLines)                     // /* block comments */
     .replace(/`(?:\\[\s\S]|[^`\\])*`/g, keepLines)               // template literals
-    .replace(/'(?:\\.|[^'\\\n])*'/g, (m) => "''")                // 'single quoted'
+    .replace(/'(?:\\.|[^'\\\n])*'/g, () => "''")                 // 'single quoted'
     .replace(/"(?:\\.|[^"\\\n])*"/g, () => '""')                 // "double quoted"
 }
 
