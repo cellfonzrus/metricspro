@@ -151,6 +151,20 @@ def sb():
     return get_supabase().schema("storeops")
 
 
+def _read_period(period):
+    """THE one question a payroll READ asks about the period its caller typed, dereferenced from
+    `core/period_gate` (index §CORE-66.7) — the SAME home the finance reads ask, so payroll and
+    finance cannot disagree about what a month is.
+
+    §CORE-105 reported this on 2026-12-20 and left it for its own PR: `/pto-accrual/{period}`,
+    `/payroll-expenses/{period}` and `/salary-advance/additional-payroll/{period}` answered a masked
+    500 to a period that names no month, re-measured on production 2026-12-26 (access probe run
+    361) for `abc` and for `' or 1=1--` alike. A read with nothing to look up refuses and says what
+    to type. Called AFTER each handler's own gate, never before."""
+    from app.modules.core.period_gate import refuse_unreadable_period
+    return refuse_unreadable_period(period)
+
+
 def _biz_tz_for(org_id: str):
     """The tenant's OWN business timezone when set (storeops.tenants.timezone, mig 085 — added for
     Luxelink's pay-period setup but never wired to the clock until now), else the house-wide
@@ -9978,6 +9992,7 @@ def get_pto_accrual(period: str, authorization: str = Header(default=""), org_id
     (mod-commission) can re-pull the numbers directly if the push-on-run didn't land. Always computed
     LIVE from current shifts/time-off/config (never reads the ledger for the numbers themselves — the
     ledger is only consulted for `last_run_at` and for each employee's PRIOR-period running balance)."""
+    period = _read_period(period)   # §CORE-66.7 — a read refuses a period it cannot look up
     result, meta = _pto_gather(org_id, period)
     last_run_at = None
     try:
@@ -10675,6 +10690,7 @@ def get_payroll_expenses(period: str, authorization: str = Header(default=""), o
     LIVE (never reads the ledger for the numbers — only for `last_run_at`). Also surfaces the
     separate GROSS PAYROLL cells (source_key='payroll_gross') that /run pushes as its own P&L line —
     see gross_cells / gross_last_run_at (migration 405; degrades to [] / None until it's applied)."""
+    period = _read_period(period)   # §CORE-66.7 — a read refuses a period it cannot look up
     g = _payex_gather(org_id, period)
     last_run_at = None
     try:
@@ -11166,6 +11182,7 @@ def get_additional_payroll(period: str, authorization: str = Header(default=""),
     """Read-only preview (no push) of this period's Additional Payroll — the Salary Advances page's
     'Additional Payroll preview' card. Always computed LIVE (see _additional_payroll_gather); degrades
     to available:false pre-migration-419."""
+    period = _read_period(period)   # §CORE-66.7 — a read refuses a period it cannot look up
     g = _additional_payroll_gather(org_id, period)
     ks = scope_keyset(authorization, org_id)
     employees = [e for e in g["employees"] if in_keyset(ks, e.get("store"))] if ks is not None else g["employees"]

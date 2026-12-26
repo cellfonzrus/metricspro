@@ -7629,7 +7629,7 @@ Cross-ref §14s (the three hours states), §14y, §13d/§64 (the store resolver)
 | `commcalc/expenses_effective.effective_series` (code) — **what a store spent in a month, for a whole AXIS of months at once, including a month it never saved.** Dereferences `pick_carry_period` + `manual_rows`, the same two pure facts the single-period reader uses, so a series and a single month cannot drift; proved equivalent by the lock, not asserted | code | `commcalc.router.expenses_trend` (`GET /commcalc/expenses-trend`, which read the raw table and so had no October while the P&L booked $379,108.81 carried); `effective_expense_rows` for the P&L and GP report; lock `harness_expense_one_path.py` §B/§C/§E (129) — §19.50 |
 | `commcalc/labour_coverage.VERDICT_MEASURED` / `VERDICT_NOT_CONFIGURED` (code) — **did this check actually RUN, or is its clean result just an empty config?** `total_double_booked` is None when nothing was measured, so an absence cannot be summed or charted | code | `labour_coverage.commission_collisions` → the GP payload's `labour_double_booked`; the sibling `suppression_plan` already said so via `active`; lock `harness_expense_one_path.py` §A/§E (129) — §19.50. Live 2026-10-06: the house org reported $0.00 double-booked against a real $19,860.23 overlap (Jul–Sep) because its name list is empty |
 | `account/analysis.dedupe_latest` (code) — **one month stored under two spellings is ONE row, freshest wins.** Public because every reader that WIDENS its period filter needs it: widening without deduping turns one month into two and SUMS them | code | `analysis.assemble` and `account/statement_filter.filtered_statement` (which matched one spelling and returned an EMPTY filtered statement at `net_income 0.00` for a month stored under the other); lock `harness_expense_one_path.py` §D (129) — §19.50 |
-| `account/_period.canonical_period` / `period_keys` / `is_canonical_period` / **`period_shape`** / **`incomplete_period_reason`** (code) — **the ONE spelling a month-period is STORED under, every spelling a filter must match, and whether the string is a period a landing MAY store at all.** A second private copy, a period-keyed write that passes the caller's raw string, or a landing that stamps a month with no year, fails the build | code | `commcalc.router._canon_period` (dereferences, no longer re-derives), `_write_gp_snapshot` / `_gp_snapshot_period` / `_tperiods` / `gp_trend` / `save_config`, `account/engine._persist` + its purge, `statement_engine` purge, the journal writer, `account/router.overview` + `_consolidated_pl`; `coa.journal_rows` is the one home for a month's manual journal entries; the refusal at a writer is **`core/period_gate.refuse_incomplete_period`** (and `landing_period`, which adds the canonical spelling, for the commission ledger), dereferenced by all six ingest doors and the five routed writers, the rest pinned shrink-only in `backend/period_gate_pending.txt`; lock `harness_period_one_spelling.py` (146) — §19.47, §CORE-66 |
+| `account/_period.canonical_period` / `period_keys` / `is_canonical_period` / **`period_shape`** / **`incomplete_period_reason`** (code) — **the ONE spelling a month-period is STORED under, every spelling a filter must match, and whether the string is a period a landing MAY store at all.** A second private copy, a period-keyed write that passes the caller's raw string, or a landing that stamps a month with no year, fails the build | code | `commcalc.router._canon_period` (dereferences, no longer re-derives), `_write_gp_snapshot` / `_gp_snapshot_period` / `_tperiods` / `gp_trend` / `save_config`, `account/engine._persist` + its purge, `statement_engine` purge, the journal writer, `account/router.overview` + `_consolidated_pl`; `coa.journal_rows` is the one home for a month's manual journal entries; the refusal at a writer is **`core/period_gate.refuse_incomplete_period`** (and `landing_period`, which adds the canonical spelling, for the commission ledger), dereferenced by all six ingest doors and the five routed writers, the rest pinned shrink-only in `backend/period_gate_pending.txt`; the refusal at a **READ** is **`core/period_gate.refuse_unreadable_period`** over **`_period.unreadable_period_reason`** (§CORE-66.7, access probe run 361) — one `_read_period` helper per router, dereferenced by 17 finance reads and 3 payroll reads, with `dm-accessory-attribution` and `staffing-heatmap` excused BY NAME because each already answers its own measured 400; lock `harness_period_one_spelling.py` (169) — §19.47, §CORE-66, §CORE-66.7 |
 | `commcalc.asset_ledger` / `pos_tender_summary` / `inventory_value` — their **arrival** column, newly declared: these three have NO `created_at`, so the default left `last_ingest_at` None and the §19.18 arrival-vs-content diagnosis was dead on them | migrations (unchanged); `FRESHNESS_COLUMN_BY_TABLE` declares `uploaded_at` / `updated_at` / `updated_at` | `_table_feed_freshness` via `data_lineage_registry.freshness_column` — §19.43 |
 | `commcalc.installment_category_rule` (mig 245) — now also **the device an Exec-MTD activation event activated** (`tablet` / new `watch`) · `accessory_config.activation_details_rules.devices` (`{enabled, applies_to}`, no migration) | `POST/DELETE /plan-installments/category-rules` (drop the config memo) · `PUT /accessory-config` | `router._line_rules_resolve` → `line_class.resolve_devices` → `_device_of_lines` (= `installment_category.resolve_chain_category`) → `unit_devices` → `_sales_cell_agg` `_dev_tablet`/`_dev_watch` → `_apply_activation_basis` `act_tablet`/`act_watch` → Exec MTD → `_commission_from_mtd_rows` (§6n) |
 | *(none — §40 One domain creates no table and touches no database; its facts are deploy config, see §18)* | — | — |
@@ -63098,6 +63098,92 @@ The cost side is missing because that tenant's line-level sales feed (`raw_sales
 (§30.13). A contra-COGS with no cost behind it should be surfaced rather than folded silently into
 gross profit; that is the finance module's and is not in this change.
 
+
+### §CORE-66.7 The READ half — a read that cannot look the period up refuses, measured 2026-12-26
+
+**ACCESS PROBE RUN 361** (2026-12-26, module `account`, index §CORE-42). **THE MODULE'S DOOR WAS
+SOUND AND MEASURED SO:** 178 probes, **0 findings**, `measured: true` — a stranger **401 on all 34
+reads**, both confined NY LOGISTICS reps **403 `not_your_access` on all 34**, and the tenant admin
+only its own org (`?org_id=` for NY LOGISTICS / LuxeLink / Vzone, a junk id, a blank and `' or 1=1--`
+all returned **byte-identical** bodies on nine money reads, and `labour-breakdown?store=2224 Avenue U`
+answered `rows: [], people: 0, measured: false` with the foreign marker only in the echoed filter).
+The finding came, as it always does, from the BLAST-RADIUS question after.
+
+**THE INSTANCE, reproduced by hand on production `92588d9`.** Six money reads take the caller's
+`{period}` into `_period.period_keys()` and on into `.in_("period", …)`:
+
+```
+GET /api/v1/account/credit-memos/october       -> 200  {"credit_memos": [], "count": 0}
+GET /api/v1/account/pl/abc                     -> 200  {"computed": false, … every figure 0}
+GET /api/v1/account/credit-memos/' or 1=1--    -> 500  {"detail":"A system error occurred. …"}
+GET /api/v1/account/pl-range?period_from=' or 1=1--
+                                               -> 400  not a month period: "' or 1=1--" (use YYYY-MM)
+```
+
+**TWO WRONG ANSWERS FROM ONE MISSING QUESTION, and the sibling that already asked it.** `period_keys`
+keeps the caller's literal verbatim — its own documented contract, so a query can never lose a row —
+so a string that names no month becomes a FILTER VALUE. PostgREST answers "no rows" to most of them
+and REFUSES the filter outright for the spellings its `in.(…)` grammar cannot carry unquoted (the
+supabase client quotes `,` `"` `(` `)` but not a space or `--`), which the app surfaces as a masked
+500. **NOT an injection and measured not assumed:** `neq.`, `in.(…)`, `like.*`, `not.is.null`,
+`*` and a bare quote were each sent and each matched nothing as a LITERAL, and `org_id` is the
+middleware's throughout, so nothing can be widened. The 500 fails CLOSED and leaks no stack. **The
+dangerous answer is the 200**: a $0 P&L is a plausible figure, which is the owner's own 2026-10-30
+rule about zero, and `/account/pl-range` — the same report over a range — already answered a clean
+400 because it dereferenced the one home.
+
+**THE CLASS, named rather than the instance (directive 2026-09-20): a READ whose period names no
+month must refuse, because there is nothing for it to look up.** §CORE-66 built the WRITE half — a
+month with no year cannot be STAMPED on rows — and the question (`_period.period_shape`) already had
+one home. The read half had none.
+
+**ONE HOME, dereferenced:** `_period.unreadable_period_reason` (the sentence) and
+`core/period_gate.refuse_unreadable_period` (the refusal, beside `refuse_incomplete_period` and
+calling it, so one gate answers BOTH halves: a month with no year gets the landing sentence, which
+asks for the year; a string that is no month at all gets the read sentence). It REFUSES and nothing
+else — it never respells, because a caller that splits the numeric form on `-` must get back what it
+sent. **★ NO LOCKOUT ★** a blank period means "every period" at several reads and passes through, and
+no answer that exists can stop existing: a period that reaches real rows parses as a month by
+construction, so this can only refuse a call that already answered zero or raised.
+
+**THE SIBLINGS, in this PR, each measured and then fixed or EXCUSED.** 17 finance reads
+(`account/router.py` 13 + `account/royalty_router.py` 4) wired through one local `_read_period`
+helper per file. Plus the three §CORE-105 reported on 2026-12-20 and deferred ("a different one
+home, a different owner, its own PR") — the home is now shared, so the remaining work was the
+dereference: `/storeops/pto-accrual/{period}`, `/payroll-expenses/{period}` and
+`/salary-advance/additional-payroll/{period}`, **re-measured 2026-12-26 answering a masked 500 to
+`abc` AND to `' or 1=1--`**, a step worse than the account reads. ★ **EXCUSED, NOT FORGOTTEN:**
+`/storeops/dm-accessory-attribution/{period}` already answers `400 unrecognized period: 'abc'` and
+`/storeops/staffing-heatmap?period=` answers `400 period must be 'YYYY-MM' or 'Month YYYY'`, both
+also refusing `october`, measured. They answer the question in their OWN words, which is a wording
+duplication and not this defect; folding three sentences into one changes two working surfaces and
+is its own PR. They are named in the lock so the sweep cannot pass by pretending they do not exist.
+
+**LOCK:** `harness_period_one_spelling.py` grows **§L — 169 checks total, DB-free**: the refusal's
+one home and that it re-derives neither the shape nor the sentence; that it refuses both halves,
+invents no year and never respells; that each router reaches the home through exactly ONE local
+helper and nowhere else; an **AST sweep of every GET whose own signature takes a period** (by the
+PARAMETER, never a name list — `from_period` and `period_from` ask the same question), compared with
+a DECLARED set BOTH WAYS so a read that leaves the sweep names itself; that the gate runs AFTER each
+handler's authorization, so an unauthenticated caller is told nothing, not even a 400; that
+`period_keys` was not narrowed; and negative controls including the lockout one. **Proved red by
+un-wiring a single read** (`L11 … ungated: account/router.py::get_credit_memos`).
+
+**TESTS (TDD, red before the code):** 8 unit + 31 integration. The integration double behaves like
+PostgREST — an `in.(…)` value its grammar cannot carry RAISES — so reaching the store IS the defect,
+reproduced; 17 of them were red on the pre-change tree. ★ **NO LOCKOUT is proved by what the store
+was ASKED**, not by a status code, because a refused period and a month with no rows both answer
+200/empty and only the record of the filter tells them apart. The payroll cases assert the live
+gather is never even reached.
+
+**TWO NEIGHBOURING LOCKS RE-BASELINED, never switched off:** `harness_finance_sync_in_async.py`
+(`ALLOWED_NEW` gains `_read_period`, with the reason) and `harness_device_purchases.py` §B3 (the
+account-module file list gains `_period.py` and `royalty_router.py`). And
+`harness_pay_visibility.py` execs the SHIPPED payroll-read source against a hand-built globals dict,
+so the new dereference was a `NameError` there — it now holds the **REAL** gate and not a stub, for
+the reason that file already states about `roster_visibility`.
+
+**No migration, no permission row, no money moved, nothing written to production.**
 
 ## §COMMCALC-92. EVERY REP WORKING A SCOPE, BESIDE THE SCOPE'S OWN BASELINE — AND THE COLUMN ADDS UP (owner 2026-12-03)
 

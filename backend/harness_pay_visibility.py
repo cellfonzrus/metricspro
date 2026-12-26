@@ -195,6 +195,7 @@ class FakeClient:
 FAKE_DEFAULT = FakeClient()
 
 import app.modules.storeops.pay_visibility as pv                     # noqa: E402
+from app.modules.core import period_gate as _period_gate              # noqa: E402  the REAL read gate
 import app.modules.core.roster_visibility as _roster_visibility      # noqa: E402
 
 # ══════════════════════════════════════════════════════════════════════════════════════════════════
@@ -678,7 +679,15 @@ _HOLDER = [FAKE_DEFAULT]
 _BASE_NS = {"Header": _fastapi.Header, "HTTPException": _HTTPException, "ORG_ID": "ORG1",
             "_payvis": pv, "_rv": _roster_visibility,
             "sb": lambda: _HOLDER[0], "get_supabase": lambda: _HOLDER[0],
-            "scope_keyset": lambda *a, **k: None, "in_keyset": lambda ks, code: True}
+            "scope_keyset": lambda *a, **k: None, "in_keyset": lambda ks, code: True,
+            # ★ THE REAL READ PERIOD GATE, not a stub (§CORE-66.7, 2026-12-26) ★ The shipped
+            # `get_pto_accrual` / `get_payroll_expenses` / `get_additional_payroll` source now
+            # dereferences `_read_period`, and this file execs that source against THIS dict — so a
+            # missing entry is a NameError and a STUB would let the harness pass over a refusal that
+            # had stopped working. Every period these cases pass is a real month, so the gate is a
+            # no-op for what this file measures (pay visibility) and the real module is what keeps
+            # it one.
+            "_read_period": _period_gate.refuse_unreadable_period}
 
 
 def _ns(**extra):

@@ -114,6 +114,28 @@ def incomplete_period_reason(period):
             f"(e.g. '{_MONTHS[pm]} 2026'). Nothing was imported.")
 
 
+def unreadable_period_reason(period):
+    """The sentence a READ door refuses with when `period` is not a month period at all, else ''.
+
+    The READ half of §CORE-66 (access probe run 361, 2026-12-26, module `account`). A landing
+    refuses a month with no year because nothing would ever find the rows again;
+    a READ has the mirror problem — there is nothing for it to look up — and until this existed it
+    asked the store anyway, because `period_keys` keeps the caller's literal verbatim (its own
+    contract: a query may never lose a row). Measured on production, that produced TWO wrong
+    answers from one missing question: `'abc'` came back as a $0 P&L marked `computed: false`, and
+    `"' or 1=1--"` came back as a masked 500, because PostgREST's `in.(…)` grammar cannot carry
+    every spelling unquoted. A zero is the one that hides, zero being a plausible figure.
+
+    A BLANK period is not an unreadable one — several reads use it for "every period" — so it comes
+    back with no reason, exactly as `incomplete_period_reason` leaves it alone. The three answers
+    are `period_shape`'s, dereferenced, never re-derived."""
+    raw = str(period or "").strip()
+    if not raw or period_shape(raw) != SHAPE_NOT_A_PERIOD:
+        return ""
+    return (f"The period {raw!r} does not name a month, so there is nothing to look up "
+            f"(use YYYY-MM, e.g. '2026-11', or a month name with its year, e.g. 'November 2026').")
+
+
 def period_keys(period):
     """Every period-string spelling a `.in_("period", …)` filter must match for `period`:
     the month-name form ('June 2026' — the CANONICAL spelling, listed FIRST), the zero-padded

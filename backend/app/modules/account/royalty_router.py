@@ -37,6 +37,15 @@ def _need_org(org_id):
         raise HTTPException(400, "org_id required")
 
 
+def _read_period(period):
+    """The READ period gate, dereferenced from `core/period_gate` (index §CORE-66.7) — the same one
+    home `account/router._read_period` asks, so the royalty reads and the statement reads cannot
+    disagree about what a month is. Authorization is already done when a handler body runs: this
+    router carries `require_module('royalty')` and the finance dependency above."""
+    from app.modules.core.period_gate import refuse_unreadable_period
+    return refuse_unreadable_period(period)
+
+
 def _pre_migration(e):
     return HTTPException(409, f"{_MIG} is not applied yet — the royalty / center tables do not exist ({str(e)[:120]})")
 
@@ -400,6 +409,7 @@ def royalty_batch_import(org_id: str = ORG_ID, files: List[UploadFile] = File(..
 @router.get("/royalty/reports")
 def royalty_reports(org_id: str = ORG_ID, period: str = ""):
     _need_org(org_id)
+    period = _read_period(period)   # §CORE-66.7 — a read refuses a period it cannot look up
     reps = R.load_reports(sb(), org_id, _period.period_keys(period) if period else None, with_lines=False)
     reps.sort(key=lambda r: (_period.parse_period(r.get("period") or "")[1], _period.parse_period(r.get("period") or "")[0],
                              r.get("center_code") or ""), reverse=True)
@@ -491,6 +501,7 @@ def _recon_for(client, org_id, rep, vocab, cfg, daily, tenders, resolve):
 @router.get("/royalty/recon/{period}")
 def royalty_recon(period: str, org_id: str = ORG_ID, center: str = ""):
     _need_org(org_id)
+    period = _read_period(period)   # §CORE-66.7 — a read refuses a period it cannot look up
     client = sb()
     vocab, _ready, cfg = _ctx(client, org_id)
     reps = R.load_reports(client, org_id, _period.period_keys(period))
@@ -636,6 +647,7 @@ def centers_line_tag(body: LineTagIn, org_id: str = ORG_ID):
 def centers_profit_pl(period: str, org_id: str = ORG_ID, profit_center: str = ""):
     """A profit center's P&L — the statement engine's own `profit_center:<code>` scope (fresh, on demand)."""
     _need_org(org_id)
+    period = _read_period(period)   # §CORE-66.7 — a read refuses a period it cannot look up
     from app.modules.account import statement_engine
     if not profit_center:
         raise HTTPException(400, "profit_center required")
@@ -646,6 +658,7 @@ def centers_profit_pl(period: str, org_id: str = ORG_ID, profit_center: str = ""
 def centers_cost_view(period: str, org_id: str = ORG_ID, scope: str = "consolidated"):
     """The assembled P&L (any scope the engine knows) regrouped by cost center — ties to the statement to the cent."""
     _need_org(org_id)
+    period = _read_period(period)   # §CORE-66.7 — a read refuses a period it cannot look up
     from app.modules.account import statement_engine
     client = sb()
     st = statement_engine.statement(client, org_id, period, scope=scope, kinds=("pl",))
