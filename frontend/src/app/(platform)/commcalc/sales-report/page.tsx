@@ -32,6 +32,7 @@ import { usePosTerm } from '@/lib/report-labels'
 import ScreenLink from '@/components/ScreenLink'
 import { sourceLabel } from '@/lib/sourceLabels'
 import { rowStripe } from '@/lib/surface'
+import { boxGateValueOptions } from '@/lib/box-gate-values'
 
 // Targeted super-admin org-resolution mitigation (see NEEDS CORE): the sales-report reads carry NO org_id
 // in the URL, so for a super-admin (whom the tenant middleware does NOT rewrite) the backend defaults to
@@ -135,14 +136,14 @@ export default function SalesReportPage() {
   const [boxGateOpts, setBoxGateOpts] = useState<{ fields: string[]; ops: string[] }>({ fields: [], ops: [] })
   const [boxFit, setBoxFit] = useState<BoxFit | null>(null)
   const [boxFitBusy, setBoxFitBusy] = useState(false)
-  // The values offered to tick follow the CHOSEN FIELD. Offering department values while matching on
-  // the category path would hand the operator a list that cannot match — which is the shape of the
-  // original defect, just moved into the browser.
-  const boxGateValueOptions = useMemo<string[]>(() => {
-    if (boxGate.field === 'category') return (accFields.categories || []) as string[]
-    if (boxGate.field === 'product_desc') return (accFields.products || []) as string[]
-    return (accFields.departments || []) as string[]
-  }, [boxGate.field, accFields])
+  // The values offered to tick follow the CHOSEN FIELD, through the ONE home (§CORE-110). Offering
+  // department values while matching on the category path would hand the operator a list that cannot
+  // match — which is the shape of the original defect, just moved into the browser. The lists only
+  // arrive when the settings modal fetches them, so `accFields` is null on every render before that:
+  // the one home ANSWERS that absence with an empty list instead of being dereferenced through it.
+  const boxGateValues = useMemo<string[]>(
+    () => boxGateValueOptions(boxGate.field, accFields),
+    [boxGate.field, accFields])
   const [catOn, setCatOn] = useState(false)                        // catalog-driven accessory classification (mig 231)
   const [gpOn, setGpOn] = useState(false)                          // GP-report adoption of these rules (mig 250)
   const [catCats, setCatCats] = useState<string[]>([])             // which catalog categories = accessory
@@ -825,7 +826,7 @@ export default function SalesReportPage() {
                     </div>
                   )}
                   <div style={{ maxHeight: 200, overflowY: 'auto', border: '1px solid var(--border)', borderRadius: 8, padding: 8 }}>
-                    {(boxGateValueOptions || []).length === 0 ? <div style={{ fontSize: 12, color: 'var(--text3)' }}>no {BOX_FIELD_LABELS[boxGate.field] || boxGate.field} values in this period</div> : (boxGateValueOptions || []).map((v: string) => (
+                    {boxGateValues.length === 0 ? <div style={{ fontSize: 12, color: 'var(--text3)' }}>no {BOX_FIELD_LABELS[boxGate.field] || boxGate.field} values in this period</div> : boxGateValues.map((v: string) => (
                       <label key={v} style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 13, padding: '2px 0' }}>
                         <input type="checkbox" checked={accSel.box.includes(v)}
                           onChange={() => { setAccSel(s => ({ ...s, box: toggle(s.box, v) })); setBoxFit(null) }} />
