@@ -435,6 +435,17 @@ check("B3 …and the only account-module file this work touches at all, besides 
                     # comment pointing at the new home. Nothing this report reads is involved.
                     "backend/app/modules/account/pl_booking.py",
                     "backend/app/modules/account/ledger_pnl.py",
+                    # RE-BASELINED 2026-12-26 (§CORE-66.7, access probe run 361). The READ half of
+                    # the period gate: `_period.py` gains `unreadable_period_reason` (a SENTENCE, no
+                    # arithmetic) and the two routers each gain a three-line `_read_period` that
+                    # dereferences `core/period_gate`. Nothing books, nothing is derived and no
+                    # existing handler's body changed but for one added gate line after its own
+                    # authorization call. This report's own read (`device_purchases`) is one of the
+                    # seventeen wired, and its `from_period` / `to_period` still reach
+                    # `dp.parse_month` exactly as before for every month a caller can really name.
+                    # Locked by harness_period_one_spelling.py §L.
+                    "backend/app/modules/account/_period.py",
+                    "backend/app/modules/account/royalty_router.py",
                     # RE-BASELINED 2026-09-22 (index §4b.1 — a config reader tolerates ANY subset of
                     # its columns; owner defect: the ledger chosen on the panel, `feeds` read by the
                     # P&L). The per-org config READERS in these two files (billpay_pl.load_config,

@@ -699,5 +699,159 @@ check("K5 the orphan report now flags the live instance",
 
 
 
+# ═══ L. EVERY FINANCE READ ASKS THE SAME QUESTION ABOUT ITS PERIOD ════════════════════════════
+# §CORE-66.7, access probe run 361 (2026-12-26, module `account`). §J closed the WRITE half: a month
+# with no year can no longer be STAMPED on rows. The READ half was open, and it failed two ways from
+# one missing question, because `period_keys` keeps the caller's literal verbatim (its own contract —
+# a query may never lose a row) and so hands it to the store as a FILTER VALUE:
+#
+#   GET /account/pl/abc                   -> 200  a $0 statement marked computed:false
+#   GET /account/credit-memos/' or 1=1--  -> 500  masked, PostgREST refused the in.(…) filter
+#   GET /account/pl-range?period_from=…   -> 400  the sibling that ALREADY asked the one home
+#
+# The zero is the dangerous answer: zero is a plausible figure on a P&L. The refusal now has one
+# home beside the landing refusal, and every finance read dereferences it.
+print("\nL. every finance read refuses a period it cannot look up")
+RD_GATE = func_src(GATE_HOME, "refuse_unreadable_period") or ""
+AC_ROY = "app/modules/account/royalty_router.py"
+READ_GATE_NAMES = ("refuse_unreadable_period", "_read_period")
+
+check("L0 the read refusal exists in the SAME home as the landing refusal", bool(RD_GATE))
+check("L1 it dereferences the one home's sentence rather than re-deriving the shape",
+      "unreadable_period_reason" in RD_GATE
+      and "period_shape" not in RD_GATE and "parse_period" not in RD_GATE,
+      "a second copy of the shape test is the defect §J exists to prevent")
+check("L2 it refuses BOTH halves — a month with no year is unfindable by a read too",
+      "refuse_incomplete_period(" in RD_GATE)
+check("L3 it REFUSES with a 400 and invents no year", "HTTPException(400, reason)" in RD_GATE
+      and "datetime" not in RD_GATE and "today" not in RD_GATE)
+check("L4 it never respells the period — a caller that splits on '-' must get back what it sent",
+      "canonical_period" not in RD_GATE)
+REASON = func_src(HOME, "unreadable_period_reason") or ""
+check("L5 the sentence has ONE home and asks the shape there",
+      bool(REASON) and "period_shape" in REASON)
+check("L6 a BLANK period is not an unreadable one (several reads mean 'every period' by it)",
+      "if not raw or" in REASON, "refusing a blank period is a LOCKOUT")
+check("L7 the sentence names the spelling to type", "YYYY-MM" in REASON)
+for rel in (AC_RT, AC_ROY, SO_RT):
+    check(f"L8 {rel} asks the shared gate through ONE local helper, not per handler",
+          "from app.modules.core.period_gate import refuse_unreadable_period"
+          in (func_src(rel, "_read_period") or ""))
+    _helper = func_src(rel, "_read_period") or ""
+    check(f"L9 {rel}: the home is reached ONLY through that helper",
+          code_only_full(rel).replace(_helper, "").count("refuse_unreadable_period") == 0,
+          "a handler importing the home itself is the second copy")
+
+
+# ── THE SWEEP + THE SHRINK-ONLY PIN: every READ that takes a period ───────────────────────────
+def period_reads(rel):
+    """Every GET handler in `rel` whose own signature takes a caller-supplied period, and whether it
+    hands that period to the read gate. BY AST, and by the PARAMETER rather than by a name list: a
+    handler that spells its period `from_period` asks exactly the same question (§CORE-81's rule —
+    ask the thing, never the spelling of its field)."""
+    out = []
+    tree = ast.parse(src(rel))
+    for node in ast.walk(tree):
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        is_get = any(isinstance(d, ast.Call) and isinstance(d.func, ast.Attribute)
+                     and d.func.attr == "get" and isinstance(d.func.value, ast.Name)
+                     and d.func.value.id == "router" for d in node.decorator_list)
+        if not is_get:
+            continue
+        args = [a.arg for a in node.args.args + node.args.kwonlyargs]
+        periods = [a for a in args
+                   if a == "period" or a.endswith("_period") or a.startswith("period_")]
+        if not periods:
+            continue
+        gated = {a.targets[0].id for a in ast.walk(node)
+                 if isinstance(a, ast.Assign) and len(a.targets) == 1
+                 and isinstance(a.targets[0], ast.Name) and isinstance(a.value, ast.Call)
+                 and isinstance(a.value.func, ast.Name) and a.value.func.id in READ_GATE_NAMES}
+        out.append((f"{rel}::{node.name}", sorted(periods), all(p in gated for p in periods)))
+    return sorted(out)
+
+
+READS = period_reads(AC_RT) + period_reads(AC_ROY) + period_reads(SO_RT)
+read_holes = sorted(k for k, _p, g in READS if not g)
+# §CORE-10 — derived set vs DECLARED set, BOTH WAYS, so a read that leaves the sweep names itself.
+PERIOD_READS = {
+    "app/modules/account/router.py::device_purchases",
+    "app/modules/account/router.py::get_bs",
+    "app/modules/account/router.py::get_cf",
+    "app/modules/account/router.py::get_credit_memos",
+    "app/modules/account/router.py::get_journal",
+    "app/modules/account/router.py::get_pl",
+    "app/modules/account/router.py::get_pl_range",
+    "app/modules/account/router.py::get_recon",
+    "app/modules/account/router.py::labour_breakdown",
+    "app/modules/account/router.py::on_demand_statement",
+    "app/modules/account/router.py::overview",
+    "app/modules/account/router.py::overview_narrative",
+    "app/modules/account/router.py::pl_sales_map",
+    "app/modules/account/royalty_router.py::centers_cost_view",
+    "app/modules/account/royalty_router.py::centers_profit_pl",
+    "app/modules/account/royalty_router.py::royalty_recon",
+    "app/modules/account/royalty_router.py::royalty_reports",
+    # §CORE-105 measured these three on 2026-12-20 and left them for their own PR ("a different one
+    # home, a different owner"). The home is now shared, so the remaining work was the dereference.
+    # Re-measured on production 2026-12-26 before wiring: all three answered a masked 500 to 'abc'
+    # AND to "' or 1=1--", which is WORSE than the account reads (those answered zeros for 'abc').
+    "app/modules/storeops/router.py::get_pto_accrual",
+    "app/modules/storeops/router.py::get_payroll_expenses",
+    "app/modules/storeops/router.py::get_additional_payroll",
+    # ★ EXCUSED, NOT FORGOTTEN, and each measured rather than read ★ These two already REFUSE —
+    # `GET /storeops/dm-accessory-attribution/abc` -> 400 "unrecognized period: 'abc'" and
+    # `GET /storeops/staffing-heatmap?period=abc` -> 400 "period must be 'YYYY-MM' or 'Month YYYY'",
+    # both also refusing 'october', measured on production 2026-12-26. They answer the question with
+    # their own SENTENCE, which is a wording duplication and not this defect: the class here is a
+    # read that cannot ANSWER. Folding three sentences into one changes two working surfaces and is
+    # its own PR. They are listed so the sweep cannot pass by pretending they do not exist, and
+    # L11 excludes them BY NAME rather than by a silent gap.
+    "app/modules/storeops/router.py::dm_accessory_attribution",
+    "app/modules/storeops/router.py::staffing_heatmap",
+}
+# The two above answer their own refusal; every other swept read must dereference the shared gate.
+ANSWERS_WITH_ITS_OWN_SENTENCE = {
+    "app/modules/storeops/router.py::dm_accessory_attribution",
+    "app/modules/storeops/router.py::staffing_heatmap",
+}
+_read_derived = {k for k, _p, _g in READS}
+check("L10 the swept reads are EXACTLY the declared set (none left the sweep unnoticed)",
+      _read_derived == PERIOD_READS,
+      "gone: " + ", ".join(sorted(PERIOD_READS - _read_derived)[:4])
+      + " | new: " + ", ".join(sorted(_read_derived - PERIOD_READS)[:4]))
+check("L11 EVERY swept read gates every period its signature takes, bar the two that answer "
+      "with their own measured sentence",
+      not [h for h in read_holes if h not in ANSWERS_WITH_ITS_OWN_SENTENCE],
+      "ungated: " + ", ".join(h for h in read_holes
+                              if h not in ANSWERS_WITH_ITS_OWN_SENTENCE))
+check("L11b the excused two are still really excused — each still carries its OWN refusal, so the "
+      "exemption cannot outlive the sentence that earned it",
+      "period must be" in (func_src(SO_RT, "staffing_heatmap") or "")
+      and "unrecognized period" in src("app/modules/storeops/target_attribution.py"),
+      "an excused read that stopped refusing is an ungated read")
+check("L12 the gate runs AFTER the authorization gate in every read it is wired into",
+      all((lambda b: "_read_period(" not in b or b.index("_read_period(") > max(
+          [b.index(a) for a in ("require_finance_access(", "_need_org(") if a in b] or [-1]))(
+              func_src(rel, fn) or "")
+          for rel_fn in sorted(PERIOD_READS)
+          for rel, fn in [rel_fn.split("::")]),
+      "an unauthenticated caller must not be told anything, not even a 400")
+check("L13 the gate did not narrow the lookup — a month is still read under every spelling",
+      _PD.period_keys("2026-11") == ["November 2026", "2026-11"])
+# NEGATIVE CONTROLS for this section: each planted version of the pre-fix behaviour is caught.
+check("L14 the pre-fix answer is caught: an unreadable period would reach the store",
+      bool(_PD.unreadable_period_reason("abc"))
+      and bool(_PD.unreadable_period_reason("' or 1=1--")),
+      "both measured production answers (zeros and the masked 500) start here")
+check("L15 a gate satisfied by a COMMENT that merely names it would fail L11",
+      "_read_period(" in code_only_full(AC_RT))
+check("L16 a readable month is never refused (the lockout control)",
+      not _PD.unreadable_period_reason("November 2026")
+      and not _PD.unreadable_period_reason("2026-11")
+      and not _PD.incomplete_period_reason("2026-11"))
+
+
 print(f"\n{'─' * 78}\n{ok} ok, {fail} FAIL\n{'─' * 78}")
 sys.exit(1 if fail else 0)

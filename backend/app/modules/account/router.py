@@ -39,6 +39,22 @@ def sb():
     return get_supabase()
 
 
+def _read_period(period):
+    """THE one question every finance READ asks about the period its caller typed, dereferenced from
+    `core/period_gate` (index §CORE-66.7) — never re-derived here.
+
+    Access probe run 361 (2026-12-26) measured what happens without it: `period_keys` keeps the
+    caller's literal verbatim, by its own contract, so `GET /account/pl/abc` asked the store for a
+    period that names no month and answered a $0 statement, and `GET /account/credit-memos/' or
+    1=1--` answered a masked 500 because PostgREST's `in.(…)` grammar cannot carry that spelling.
+    A read with nothing to look up refuses and says what to type instead.
+
+    It is called AFTER the authorization gate in every handler, never before: an unauthenticated
+    caller must not be told anything, not even a 400 (the §CORE-66 J10 rule)."""
+    from app.modules.core.period_gate import refuse_unreadable_period
+    return refuse_unreadable_period(period)
+
+
 def require_finance_access(org_id: str, authorization: str = "", keys=()):
     """THE one gate every endpoint in this module asks, at the top of its body (index §CORE-80).
 
@@ -193,6 +209,7 @@ def assign_stores(body: AssignStoresIn, authorization: str = Header(default=""),
 @router.get("/journal/{period}")
 def get_journal(period: str, authorization: str = Header(default=""), org_id: str = ORG_ID):
     require_finance_access(org_id, authorization)
+    period = _read_period(period)   # §CORE-66.7 — a read refuses a period it cannot look up
     # EVERY stored spelling (index §19.47) — the page must show the entries the statements use,
     # and the statements read both. A one-spelling read here made the journal page look empty for a
     # month whose entries were saved under the other form.
@@ -821,6 +838,7 @@ def pl_single_month(period, scope="consolidated", stores="", markets="", org_id=
 async def get_pl(period: str, scope: str = "consolidated", stores: str = "", markets: str = "",
                  authorization: str = Header(default=""), org_id: str = ORG_ID):
     require_finance_access(org_id, authorization)
+    period = _read_period(period)   # §CORE-66.7 — a read refuses a period it cannot look up
     return pl_single_month(period, scope, stores, markets, org_id)
 
 
@@ -838,6 +856,8 @@ async def get_pl_range(period_from: str, period_to: str = "", scope: str = "cons
     the months. A month never computed is a blank column named in `missing_months` (never $0.00). 400 on an
     unparseable, reversed or over-long range. Index §4c."""
     require_finance_access(org_id, authorization)
+    period_from = _read_period(period_from)
+    period_to = _read_period(period_to)   # §CORE-66.7 — a read refuses a period it cannot look up
     from app.modules.account import _period, pl_range
     try:
         months = _period.month_range(period_from, period_to or period_from, pl_range.MAX_MONTHS)
@@ -873,6 +893,7 @@ async def get_bs(period: str, scope: str = "consolidated", stores: str = "", mar
     what a line can and cannot name — a stored statement does not record which feed each line was
     read out of, which is stated rather than guessed."""
     require_finance_access(org_id, authorization)
+    period = _read_period(period)   # §CORE-66.7 — a read refuses a period it cannot look up
     if (stores or "").strip() or (markets or "").strip():
         return _with_statement_drilldown(
             _filtered_read(period, "balance_sheet", scope, stores, markets, org_id),
@@ -918,6 +939,7 @@ async def get_cf(period: str, scope: str = "consolidated", authorization: str = 
     two stored statements — and the beginning / ending cash balances belong to the Balance Sheet, so
     neither offers a panel; `account/statement_drilldown.py` says why in words."""
     require_finance_access(org_id, authorization)
+    period = _read_period(period)   # §CORE-66.7 — a read refuses a period it cannot look up
     row = _read(period, "cash_flow", scope, org_id)
     stale = autocompute.staleness(sb(), org_id, period, computed_at=(row.get("computed_at") if row else None))
     if not row:
@@ -939,6 +961,7 @@ async def on_demand_statement(period: str, scope: str = "consolidated",
     Platform-wide: other modules and the notify report registry call the same
     statement_engine.statement() this endpoint fronts. Org-scoped, fail-closed on unknown scopes."""
     require_finance_access(org_id, authorization)
+    period = _read_period(period)   # §CORE-66.7 — a read refuses a period it cannot look up
     ks = tuple(k.strip() for k in (kinds or "").split(",")
                if k.strip() in ("pl", "balance_sheet", "cash_flow")) or ("pl", "balance_sheet", "cash_flow")
     try:
@@ -1256,6 +1279,7 @@ def overview(period: str, stores: str = "", markets: str = "", authorization: st
     company — is DROPPED from the dropdown (`coa.filter_org_scopes`), never rendered. This is the
     single scope-picker source for the Account dashboard, P&L, Balance Sheet and Cash Flow pages."""
     require_finance_access(org_id, authorization)
+    period = _read_period(period)   # §CORE-66.7 — a read refuses a period it cannot look up
     # EVERY stored spelling of the month, newest snapshot per (scope, statement) (index §19.47).
     # This read matched ONLY the caller's spelling, so a month computed under the other form was
     # invisible here while the narrative banner — which reads both — quoted it; and once both forms
@@ -1469,6 +1493,7 @@ def overview_narrative(period: str, authorization: str = Header(default=""), org
     revenue and gross-profit / margin trend. Computed from the SAME `account_statements` the dashboard
     reads, so it can never disagree with the figures. DISPLAY-ONLY; hidden until statements are computed."""
     require_finance_access(org_id, authorization)
+    period = _read_period(period)   # §CORE-66.7 — a read refuses a period it cannot look up
     return _account_narrative(sb(), org_id, period)
 
 
@@ -1477,6 +1502,7 @@ def overview_narrative(period: str, authorization: str = Header(default=""), org
 async def get_recon(period: str, tolerance: float = 1.0, date_col: str = "mi_activation_date",
                     analyze: bool = False, authorization: str = Header(default=""), org_id: str = ORG_ID):
     require_finance_access(org_id, authorization)
+    period = _read_period(period)   # §CORE-66.7 — a read refuses a period it cannot look up
     from app.modules.account import recon
     # SEV-1 2026-07-30 — reconcile() is blocking (bulk Supabase reads; with analyze=true also one
     # Claude missed-days call). On the event loop, `?analyze=true` could freeze the whole backend for
@@ -1503,6 +1529,7 @@ def sync_recon_flags(period: str, tolerance: float = 1.0, date_col: str = "mi_ac
 @router.get("/credit-memos/{period}")
 def get_credit_memos(period: str, authorization: str = Header(default=""), org_id: str = ORG_ID):
     require_finance_access(org_id, authorization)
+    period = _read_period(period)   # §CORE-66.7 — a read refuses a period it cannot look up
     # EVERY stored spelling (index §19.47) — the recon that reads these matches both forms, so a
     # one-spelling read here showed fewer memos on the page than the reconciliation used.
     rows = (sb().schema("commcalc").table("vip_credit_memos").select("*")
@@ -1577,6 +1604,8 @@ async def device_purchases(from_period: str = "", to_period: str = "",
     `/account/liabilities-due`) — module `accounts`, nav scopes ['all','market'], no new grant key.
     Org-scoped on every read."""
     require_finance_access(org_id, authorization)
+    from_period = _read_period(from_period)
+    to_period = _read_period(to_period)   # §CORE-66.7 — a read refuses a period it cannot look up
     from app.modules.account import device_purchases as dp
     now = datetime.now(timezone.utc)
     a = dp.parse_month(from_period) or (now.year, 1)
@@ -1769,6 +1798,7 @@ def pl_sales_map(authorization: str = Header(default=""), org_id: str = ORG_ID, 
     sales scan (coa.build_inputs, the one derivation) passed over: unbooked lines by department × category, lines a
     rule booked, lines suppressed because the franchise royalty report books that line for the period."""
     require_finance_access(org_id, authorization)
+    period = _read_period(period)   # §CORE-66.7 — a read refuses a period it cannot look up
     client = sb()
     try:
         rules = (client.schema("commcalc").table("pl_sales_line_map").select("*")
@@ -1996,6 +2026,7 @@ def labour_breakdown(period: str, store: str = "", stores: List[str] = Query(def
     # one the four narrow finance reports use): `salary_drilldown` ALONE satisfies it, so holding
     # `finance_statements` does not open a colleague's pay and holding this does not open the books.
     require_finance_access(org_id, authorization, keys=(report_gates.SALARY_DRILLDOWN,))
+    period = _read_period(period)   # §CORE-66.7 — a read refuses a period it cannot look up
     # THE PLATFORM'S OWN PERIOD SPELLINGS, through the one parser (`account/_period`, §19.47): the
     # three surfaces hold a month as 'November 2026' (the period switcher) or '2026-11'. A drill-down
     # that accepted only one of them would refuse the very screen that rendered the figure. A month

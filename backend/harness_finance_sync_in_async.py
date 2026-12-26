@@ -366,10 +366,19 @@ ALLOWED_NEW = {
     #   address and a code answer alike) and the house drill panel shape. Gated by
     #   `require_finance_access(..., keys=(report_gates.SALARY_DRILLDOWN,))`, default-closed.
     #   Locked by harness_salary_parts_one_home.py §A–§Z (45 checks).
+    #   account/router.py +{_read_period} 2026-12-26 (§CORE-66.7, access probe run 361). A PURE
+    #   dereference of `core/period_gate.refuse_unreadable_period` — three lines, one import and a
+    #   return. It derives no money, reads no row and writes nothing; it refuses a 400 when the
+    #   period a READ was handed names no month a reader could find, which is what six finance reads
+    #   answered with a $0 statement (`/account/pl/abc`) or a masked 500 (`/account/credit-memos/'
+    #   or 1=1--`) on production, measured. A period that reaches real rows parses as a month by
+    #   construction, so no answer that exists can stop existing. Locked by
+    #   harness_period_one_spelling.py §L (19 checks, L11 proven red by un-wiring one read).
     AROUTER: {"device_purchases", "device_payable", "pl_single_month", "get_pl_range", "get_pl_range._run",
               "_overview_filtered", "require_finance_access",
               "labour_breakdown", "_salary_breakdown_producer", "_salary_breakdown_roster",
-              "_salary_breakdown_code_for_key", "_salary_panel", "salary_drilldown_offered"},
+              "_salary_breakdown_code_for_key", "_salary_panel", "salary_drilldown_offered",
+              "_read_period"},
     #   account/coa.py +{chargeback_expense_by_store, opex_off_the_sheet, opex_off_the_sheet._bump}
     #   (2026-12-09, index §ACCOUNT-03.10, OWNER RULING *"The gross profit report should read the
     #   same way the other reports read to be on the same page"*). NOTHING NEW IS DERIVED and no

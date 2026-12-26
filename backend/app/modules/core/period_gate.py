@@ -57,3 +57,33 @@ def landing_period(period):
     respelled here."""
     period = refuse_incomplete_period(period)
     return _pd.canonical_period(period) if period else period
+
+
+def refuse_unreadable_period(period):
+    """THE READ REFUSAL: a 400 when `period` names no month that a reader could find, otherwise the
+    value handed in, BYTE FOR BYTE.
+
+    `refuse_incomplete_period` above is the LANDING half — it stops a month with no year being
+    STAMPED on rows. This is the READ half, found by access probe run 361 (2026-12-26, module
+    `account`, index §CORE-66.7): six money reads took the caller's `{period}` into
+    `_period.period_keys()` and on into `.in_("period", …)`, so a string that names no month became
+    a filter value. `GET /account/pl/abc` answered a $0 statement and `GET /account/credit-memos/'
+    or 1=1--` answered a masked 500 — the same route unable to ANSWER, twice over, and the zero is
+    the dangerous one because zero looks like a figure.
+
+    BOTH halves of the question are refused here, because a read cannot find either kind: a month
+    with no year ('october') gets the LANDING sentence, which asks for the year, and a string that
+    is no month at all ('abc', 'Q3') gets the read sentence. Each sentence has one home in
+    `_period`; neither is re-derived, and no year is ever guessed.
+
+    It REFUSES and nothing else — it never respells the period. A caller that hands the numeric
+    form on to a helper which splits it on '-' must get back exactly what it passed in.
+
+    ★ NO LOCKOUT ★ A blank period means "every period" at several reads and passes through. And no
+    call that answers can stop answering: a period that reaches real rows parses as a month by
+    construction, so this can only refuse a call that already answered zero or raised."""
+    period = refuse_incomplete_period(period)
+    reason = _pd.unreadable_period_reason(period)
+    if reason:
+        raise HTTPException(400, reason)
+    return period
