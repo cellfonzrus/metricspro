@@ -806,7 +806,11 @@ def _filtered_read(period, st_type, scope, stores, markets, org_id):
                 "scope_display": _scope_display("filtered", None, org_id), **stale}
     f = statement_filter.filtered_statement(sb(), org_id, period, st_type, scope, stores, markets)
     return {"period": period, "computed": True, "narrative": None, "model": None,
-            "crosscheck_ok": None, **f, **stale,
+            # The completeness verdict is a fact about the FEEDS behind the month, not about the
+            # stores a filter selected, so a filtered read quotes the same verdict the unfiltered
+            # statement carries (§ACCOUNT-10) rather than claiming none.
+            "crosscheck_ok": None, "completeness": analysis.pl_completeness(base.get("payload") or {}),
+            **f, **stale,
             "scope_display": _scope_display(f.get("scope_key") or "filtered",
                                             f.get("scope_label"), org_id)}
 
@@ -831,6 +835,13 @@ def pl_single_month(period, scope="consolidated", stores="", markets="", org_id=
     return {"period": period, "scope": scope, "computed": True,
             "scope_display": _scope_display(scope, row.get("scope_label"), org_id),
             "statement": row["payload"], "narrative": row.get("narrative"),
+            # HOW COMPLETE THESE FIGURES ARE (owner report 2026-12-26, index §ACCOUNT-10). A
+            # DIFFERENT question from `stale`: staleness asks whether something has landed since we
+            # computed, this asks whether every feed behind the lines had reached the period at all.
+            # December 2026 was computed minutes earlier and was still missing 17 days of device
+            # cost. Derived through `analysis.pl_completeness` — the SAME home the hub and the Gross
+            # Profit report read — so the three screens cannot differ on this either.
+            "completeness": analysis.pl_completeness(row["payload"] or {}),
             "model": row.get("model"), "crosscheck_ok": row.get("crosscheck_ok"), **stale}
 
 
@@ -1318,6 +1329,13 @@ def overview(period: str, stores: str = "", markets: str = "", authorization: st
             s["gross_profit"] = t["gross_profit"]
             s["net_income"] = t["net_income"]
             s["expenses"] = t["expenses"]
+            # …AND HOW COMPLETE THOSE FIGURES ARE (owner report 2026-12-26, index §ACCOUNT-10).
+            # The hub prints net income as a headline tile; the statement's own verdict on whether
+            # every feed behind it had landed through the period was measured at compute time and
+            # reached no screen, so an in-progress month was indistinguishable from a finished one.
+            # Read through `analysis.pl_completeness` — the SAME home the P&L page and the Gross
+            # Profit report read it through — off this very snapshot, never re-derived here.
+            s["completeness"] = analysis.pl_completeness(p)
         elif r["statement_type"] == "balance_sheet":
             s["assets"] = p.get("assets_total")
             s["balanced"] = p.get("balanced")

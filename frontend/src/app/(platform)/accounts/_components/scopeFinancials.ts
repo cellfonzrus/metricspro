@@ -98,6 +98,21 @@ export type ScopeRow = {
   expenses?: number | null
   assets?: number | null
   balanced?: boolean
+  /** HOW COMPLETE the figures above are — the statement's OWN verdict (§ACCOUNT-10), quoted from
+   *  `analysis.pl_completeness`. FOUR states: complete / incomplete / not_measured / not_stated.
+   *  ABSENT or `not_stated` is never an all-clear: it means the snapshot stored no verdict. */
+  completeness?: StatementCompleteness | null
+}
+
+/** The stored completeness verdict of one statement (§ACCOUNT-10). Shaped by the server; the
+ *  `note` is the statement's own sentence and is rendered verbatim, never re-worded. */
+export type StatementCompleteness = {
+  state?: string
+  horizon?: string | null
+  basis?: string | null
+  short?: string[]
+  month_state?: string | null
+  note?: string
 }
 
 export type StatementLine = { key?: string; label?: string; amount?: number; kind?: string; note?: string; detail?: Record<string, number> }

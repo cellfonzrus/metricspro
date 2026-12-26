@@ -390,7 +390,12 @@ def net_income_basis(gp_net_profit, pl_statements, store_keys=(), finance_permit
     """
     gp = round(safe_float(gp_net_profit), 2)
     basis = {'gp_basis': gp, 'pl_basis': None, 'difference': None, 'pl_computed_at': None,
-             'stores_quoted': 0, 'stores_with_no_statement': [], 'note': '', 'withheld': False}
+             'stores_quoted': 0, 'stores_with_no_statement': [], 'note': '', 'withheld': False,
+             # THE BOOKS' OWN VERDICT ON HOW COMPLETE THE FIGURE IS (owner report 2026-12-26, index
+             # §ACCOUNT-10) — quoted from the snapshot beside the figure itself, never re-derived
+             # here and never defaulted. None means no verdict travelled with the figure, which is
+             # exactly what "the books were not read" and "this caller may not see it" mean.
+             'completeness': None}
     if not finance_permitted:
         basis['withheld'] = True
         basis['note'] = (
@@ -440,6 +445,8 @@ def net_income_basis(gp_net_profit, pl_statements, store_keys=(), finance_permit
 
     pl = round(safe_float(cons.get('net_income')), 2)
     basis['pl_basis'] = pl
+    _cov = cons.get('completeness')
+    basis['completeness'] = _cov if isinstance(_cov, dict) else None
     basis['difference'] = round(gp - pl, 2)
     basis['pl_computed_at'] = cons.get('computed_at') or None
     bits = [
@@ -453,6 +460,12 @@ def net_income_basis(gp_net_profit, pl_statements, store_keys=(), finance_permit
         "sales and the financing reimbursement cancel), and it carries rep pay in its own column "
         "rather than inside operating expenses.",
     ]
+    # THE COMPLETENESS SENTENCE IS THE BOOKS' OWN, QUOTED. A second wording of one fact is the
+    # duplicate the house rules forbid, and this report is not the home of that judgement: it says
+    # only that the figure it is quoting carries the caveat, then hands over the statement's words.
+    if isinstance(basis['completeness'], dict) and \
+            basis['completeness'].get('state') in ('incomplete', 'not_measured', 'not_stated'):
+        bits.append("That net income is not a finished figure: " + basis['completeness']['note'])
     if missing:
         bits.append(
             "%d of the %d store(s) below have no statement for this month, so no net income is "
