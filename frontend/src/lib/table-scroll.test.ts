@@ -1,54 +1,52 @@
 // Unit tests for the one home of "where does a table's scroll bar sit" (index §CORE-100).
 //
 // Owner 2026-12-17: the horizontal bar sat at the bottom of the TABLE, so a 300-row employee table
-// had to be scrolled to its end before it could be scrolled sideways. The numbers below are the ones
-// MEASURED in a real Chromium on a page shaped like this app's busiest — a table whose top is 663px
-// down an 800px window — not invented ones.
+// had to be scrolled to its end before it could be scrolled sideways. Owner 2026-12-26, on the Gross
+// Profit report: the stores "appear one by one from nbottom to utop when scrolled" — the first answer
+// had measured the box from its own top, leaving it 121px tall there and leaving the document too
+// short to scroll, so it could never grow. The numbers below are the ones MEASURED in a real
+// Chromium on that page shape (a table 663px down an 800px window), not invented ones.
 import { describe, expect, it } from 'vitest'
 import {
-  BOTTOM_GUTTER_PX, MIN_BOX_PX, TABLE_SCROLL_ATTR, TABLE_SCROLL_CAP_ATTR,
+  BOTTOM_GUTTER_PX, TABLE_SCROLL_ATTR, TABLE_SCROLL_CAP_ATTR,
   applyTableScrollBoxes, effectiveMaxHeight, parseMaxHeightPx, scrollBoxFor, scrollBoxMaxHeight,
   type ScrollBoxDocument, type ScrollBoxElement,
 } from './table-scroll'
 
-/** The smallest thing the module will accept, plus a `rect` the test can move up and down the
- *  window. The module takes structural types precisely so a test needs no DOM to drive it. */
+/** The smallest thing the module will accept. The module takes structural types precisely so a test
+ *  needs no DOM to drive it — and, since 2026-12-26, no position either. */
 interface TestNode extends ScrollBoxElement {
   readonly parentElement: TestNode | null
   attrs: Record<string, string>
-  rect: { top: number }
   style: { maxHeight: string }
 }
 
 const node = (tagName: string, parentElement: TestNode | null = null,
               attrs: Record<string, string> = {}): TestNode => ({
-  tagName, parentElement, attrs, style: { maxHeight: '' }, rect: { top: 0 },
+  tagName, parentElement, attrs, style: { maxHeight: '' },
   hasAttribute(n: string) { return n in this.attrs },
   getAttribute(n: string) { return n in this.attrs ? this.attrs[n] : null },
   setAttribute(n: string, v: string) { this.attrs[n] = v },
-  getBoundingClientRect() { return this.rect },
 })
 const doc = (tables: TestNode[]): ScrollBoxDocument => ({ querySelectorAll: () => tables })
 
-describe('scrollBoxMaxHeight — the bottom edge lands inside the window', () => {
-  it('gives a table at the top of the page the whole window, less the gutter', () => {
-    expect(scrollBoxMaxHeight(0, 800)).toBe(800 - BOTTOM_GUTTER_PX)
+describe('scrollBoxMaxHeight — one window, and no position in it', () => {
+  it('gives a box the window, less the gutter', () => {
+    expect(scrollBoxMaxHeight(800)).toBe(800 - BOTTOM_GUTTER_PX)
   })
-  it('gives a table 663px down an 800px window only what is visible (the measured busy page)', () => {
-    expect(scrollBoxMaxHeight(663, 800)).toBe(121)
-    expect(663 + scrollBoxMaxHeight(663, 800)).toBeLessThanOrEqual(800)
+  it('does not depend on where the box sits — the input it had was its own output', () => {
+    // MEASURED in Chromium 1280x800 with the old position-measured height, on the shape of the
+    // Gross Profit report (the table is the last element): successive passes gave 521, 507, 493,
+    // 479, 465, 451 — each shortening clamped the page's scroll, which moved the box down, which
+    // shortened it again — and at the threshold the box flickered 321 <-> 784 <-> 321.
+    expect(scrollBoxMaxHeight.length).toBeLessThanOrEqual(2)   // (viewportPx, gutterPx?) — no top
   })
-  it.each([0, 100, 300, 500, 663, 688])('keeps the bar on screen at depth %i', top => {
-    expect(top + scrollBoxMaxHeight(top, 800)).toBeLessThanOrEqual(800)
+  it('is never taller than the window, so the bar is at most one page-scroll away', () => {
+    expect(scrollBoxMaxHeight(800)).toBeLessThanOrEqual(800)
+    expect(scrollBoxMaxHeight(80)).toBe(80 - BOTTOM_GUTTER_PX)
   })
-  it('lets a box scrolled past the top of the window fill it, rather than grow past it', () => {
-    expect(scrollBoxMaxHeight(-900, 800)).toBe(scrollBoxMaxHeight(0, 800))
-  })
-  it('never squeezes below the floor — a scroll bar with no rows over it is worse', () => {
-    expect(scrollBoxMaxHeight(799, 800)).toBe(MIN_BOX_PX)
-  })
-  it('keeps the floor low, because a 220px floor is what put the bar under the fold', () => {
-    expect(MIN_BOX_PX).toBeLessThanOrEqual(120)
+  it('never goes negative on a window smaller than the gutter', () => {
+    expect(scrollBoxMaxHeight(8)).toBe(0)
   })
 })
 
@@ -91,14 +89,20 @@ describe('scrollBoxFor — which element becomes the box', () => {
 })
 
 describe('applyTableScrollBoxes — the sweep', () => {
-  it('marks the box and caps it to what is visible', () => {
-    const box = node('DIV', node('BODY')); box.rect.top = 663
+  it('marks the box and caps it at one window', () => {
+    const box = node('DIV', node('BODY'))
     applyTableScrollBoxes(doc([node('TABLE', box)]), 800, () => 'none')
     expect(box.hasAttribute(TABLE_SCROLL_ATTR)).toBe(true)
-    expect(box.style.maxHeight).toBe('121px')
+    expect(box.style.maxHeight).toBe('784px')
+  })
+  it('gives a table at the bottom of a busy page the same window — the 2026-12-26 report', () => {
+    // 121px here, two stores, and a document too short to scroll: that was the defect.
+    const box = node('DIV', node('BODY'))
+    applyTableScrollBoxes(doc([node('TABLE', box)]), 800, () => 'none')
+    expect(box.style.maxHeight).toBe('784px')
   })
   it('writes nothing on a second run — a style write that wakes its own observer is a loop', () => {
-    const box = node('DIV', node('BODY')); box.rect.top = 300
+    const box = node('DIV', node('BODY'))
     const table = node('TABLE', box)
     let reads = 0
     applyTableScrollBoxes(doc([table]), 800, () => { reads++; return 'none' })
@@ -107,17 +111,16 @@ describe('applyTableScrollBoxes — the sweep', () => {
     expect(box.style.maxHeight).toBe(first)
     expect(reads).toBe(1)
   })
-  it('GROWS the box as the table rises up the window — the measured regression', () => {
-    // Held in a map a remount replaced, a 121px box stayed 121px when 531px was available, because
-    // the browser reports OUR height once we have written one. The ceiling lives on the element.
-    const box = node('DIV', node('BODY')); box.rect.top = 663
+  it('keeps the page\'s own ceiling on the element, not in a map a remount replaces', () => {
+    // Measured 2026-12-17: held in a WeakMap that a remount replaced, the control read its own
+    // written height back as the page's ceiling and a 121px box could never grow.
+    const box = node('DIV', node('BODY'))
     const table = node('TABLE', box)
     const readsItsOwnAnswerBack = (el: ScrollBoxElement) => el.style.maxHeight || 'none'
     applyTableScrollBoxes(doc([table]), 800, readsItsOwnAnswerBack)
-    expect(box.style.maxHeight).toBe('121px')
-    box.rect.top = 253
-    applyTableScrollBoxes(doc([table]), 800, readsItsOwnAnswerBack)
-    expect(box.style.maxHeight).toBe('531px')
+    expect(box.style.maxHeight).toBe('784px')
+    applyTableScrollBoxes(doc([table]), 600, readsItsOwnAnswerBack)
+    expect(box.style.maxHeight).toBe('584px')          // a smaller window, not our own last answer
     expect(box.getAttribute(TABLE_SCROLL_CAP_ATTR)).toBe('none')
   })
   it('measures a box holding two tables once', () => {

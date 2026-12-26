@@ -5,11 +5,18 @@
 // bar from left to right ot top to bottom, first find all tables which need this and then apply that
 // to all tables"*.
 //
+// OWNER REPORT 2026-12-26, on /commcalc/gp (§CORE-100.7): *"the stores are the bottom need hard
+// scrolling they are not displayed as you gp down, they appear one by one from nbottom to utop when
+// scrolled"*. The first answer sized the box from the table's OWN TOP, which on that page left it
+// 121px tall — two stores — and left the document SHORTER THAN THE WINDOW, so the page could not be
+// scrolled and the box could never grow. The height is the window's now, and §A/§H below fail the
+// build if a position ever gets back into it.
+//
 // The same thing was reported on 2026-09-24 and answered with a CSS class a page has to ask for by
 // name. Measured on 2026-12-17: 624 tables in 290 files, 93 asking. That is why it came back, and it
 // is why this file exists — not to check the fix, but to make the fix impossible to un-wire:
 //
-//   §A  the geometry is right, including the window it cannot fit in
+//   §A  the geometry is right, and takes NO position (the 2026-12-26 correction)
 //   §B  the right element becomes the box, and a nested table does not get a second one
 //   §C  the sweep marks and caps, is idempotent, and the author's ceiling survives its own writes
 //       (the regression that was MEASURED in a real browser: held in a map, a 121px box could never
@@ -17,6 +24,7 @@
 //   §D  the control is mounted ONCE, in the root layout, and nothing else measures a table
 //   §E  the stylesheet keys off the box, not an opt-in class, and spells no height of its own
 //   §F  no page carries a scroll box of its own — the second copy this change deleted 310 of
+//   §H  nothing reads a table's position to size it, and nothing re-sizes on scroll
 //   §G  negative controls: every section above can go red
 //
 // Drives the REAL shipped module (ts_import.mjs explains why there is no re-implementation here).
@@ -58,26 +66,22 @@ const FILES = walk(SRC)
 const code = text => text.replace(/^\s*\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '')
 
 // ─── §A the geometry ──────────────────────────────────────────────────────────────────────────────
-console.log('§A the geometry — the bottom edge lands inside the window')
-const H = (top, vh) => T.scrollBoxMaxHeight(top, vh)
-check('A1 a table at the top of a 800px window gets the window, less the gutter',
-  H(0, 800) === 800 - T.BOTTOM_GUTTER_PX, H(0, 800))
-check('A2 a table 663px down a 800px window gets only what is visible — the measured busy page',
-  H(663, 800) === 800 - 663 - T.BOTTOM_GUTTER_PX, H(663, 800))
-// Every depth at which the window still has room for the floor — which is every page this app has.
-const DEPTHS = [0, 100, 300, 500, 663, 688]
-check('A3 the box bottom is inside the window at every depth, which is the whole ask',
-  DEPTHS.every(t => t + H(t, 800) <= 800), DEPTHS.map(t => t + H(t, 800)))
-check('A3b below that only the floor is left, and it is named rather than pretended away',
-  760 + H(760, 800) > 800 && H(760, 800) === T.MIN_BOX_PX)
-check('A4 a box scrolled past the top of the window may fill it (top is negative, not a bigger box)',
-  H(-900, 800) === H(0, 800), [H(-900, 800), H(0, 800)])
-check('A5 it is never squeezed below the floor — a scroll bar with no rows over it is worse',
-  H(799, 800) === T.MIN_BOX_PX, H(799, 800))
-check('A6 …and the floor itself gives way to a window smaller than it',
-  H(10, 80) <= 80 - T.BOTTOM_GUTTER_PX, H(10, 80))
-check('A7 the floor is LOW on purpose: a 220px floor is what put the bar 85px under the fold',
-  T.MIN_BOX_PX <= 120, T.MIN_BOX_PX)
+console.log('§A the geometry — one window, and no position in it')
+const H = vh => T.scrollBoxMaxHeight(vh)
+check('A1 a box gets the window, less the gutter', H(800) === 800 - T.BOTTOM_GUTTER_PX, H(800))
+check('A2 it is never taller than the window — the bar is at most one page-scroll away, never at the '
+  + 'far end of a 300-row table', H(800) <= 800 && H(600) <= 600)
+check('A3 a smaller window gives a smaller box', H(600) === 600 - T.BOTTOM_GUTTER_PX, H(600))
+check('A4 a window smaller than the gutter gives nothing, not a negative box', H(8) === 0, H(8))
+// THE 2026-12-26 CORRECTION, pinned: a height measured from the box's own top moves that top (the box
+// is what gives the page its height), so the measurement has no fixed point. Measured in Chromium:
+// 521, 507, 493, 479, 465, 451 on successive passes, and 321 <-> 784 <-> 321 at the threshold.
+check('A5 the height takes NO position — its input was its own output', T.scrollBoxMaxHeight.length <= 2,
+  T.scrollBoxMaxHeight.length)
+check('A6 …and the same window always gives the same answer, however the page has moved',
+  new Set([H(800), H(800), H(800)]).size === 1)
+check('A7 the module exports no floor to squeeze a box towards any more',
+  !('MIN_BOX_PX' in T) && !('READABLE_BOX_PX' in T), Object.keys(T))
 check('A8 the page may only ever be SHORTENED by this control, never stretched',
   T.effectiveMaxHeight(600, 260) === 260 && T.effectiveMaxHeight(200, 260) === 200)
 check('A9 …and a page that declared no ceiling gets the measured one',
@@ -117,26 +121,25 @@ check('B5 a box inside a box is refused — one box per table',
 // ─── §C the sweep ─────────────────────────────────────────────────────────────────────────────────
 console.log('§C the sweep marks, caps, and remembers the page\'s own ceiling')
 function fakeDoc(tables) { return { querySelectorAll: () => tables } }
-const b1 = node('DIV', body); const t1 = node('TABLE', b1); b1.rect.top = 663
+const b1 = node('DIV', body); const t1 = node('TABLE', b1)
 let reads = 0
-const readCss = el => { reads++; return el === b1 ? 'none' : 'none' }
+const readCss = () => { reads++; return 'none' }
 const touched = T.applyTableScrollBoxes(fakeDoc([t1]), 800, readCss)
 check('C1 the box is marked, so the stylesheet can make it scroll', b1.hasAttribute(T.TABLE_SCROLL_ATTR))
-check('C2 …and capped to what is visible', b1.style.maxHeight === `${800 - 663 - T.BOTTOM_GUTTER_PX}px`, b1.style.maxHeight)
+check('C2 …and capped at one window', b1.style.maxHeight === `${800 - T.BOTTOM_GUTTER_PX}px`, b1.style.maxHeight)
 check('C3 the sweep reports what it touched', touched.length === 1 && touched[0] === b1)
 const before = b1.style.maxHeight
 T.applyTableScrollBoxes(fakeDoc([t1]), 800, readCss)
 check('C4 running it again changes nothing — a style write that wakes its own observer is a loop',
   b1.style.maxHeight === before && reads === 1, { reads })
 // THE MEASURED REGRESSION. The browser reports OUR height once we have written one, so a control
-// that asks a second time reads its own answer back as the page's ceiling and can never grow.
-b1.rect.top = 253
-T.applyTableScrollBoxes(fakeDoc([t1]), 800, el => el.style.maxHeight || 'none')
-check('C5 the box GROWS when the table rises up the window — the ceiling is the PAGE\'s, read once',
-  b1.style.maxHeight === `${800 - 253 - T.BOTTOM_GUTTER_PX}px`, b1.style.maxHeight)
+// that asks a second time reads its own answer back as the page's ceiling and is stuck with it.
+T.applyTableScrollBoxes(fakeDoc([t1]), 600, el => el.style.maxHeight || 'none')
+check('C5 a resized window re-caps the box — the ceiling is the PAGE\'s, read once',
+  b1.style.maxHeight === `${600 - T.BOTTOM_GUTTER_PX}px`, b1.style.maxHeight)
 check('C6 …and the page\'s own ceiling is remembered on the element, not in a map a remount replaces',
   b1.getAttribute(T.TABLE_SCROLL_CAP_ATTR) === 'none')
-const b2 = node('DIV', body); const t2 = node('TABLE', b2); b2.rect.top = 100
+const b2 = node('DIV', body); const t2 = node('TABLE', b2)
 T.applyTableScrollBoxes(fakeDoc([t2]), 800, () => '260px')
 check('C7 a page that asked for a SHORT box keeps it — a preview is not a mistake to correct',
   b2.style.maxHeight === '260px', b2.style.maxHeight)
@@ -217,17 +220,30 @@ check('F3 the two shared table components carry no height of their own',
     .split('className="table-wrapper"')[1]?.slice(0, 200) ?? '') &&
   !/maxHeight\?: string/.test(readFileSync(join(SRC, 'components/DataGrid.tsx'), 'utf8')))
 
+// ─── §H no position goes into a table's height, and nothing re-sizes on scroll ────────────────────
+console.log('§H no position goes into a table\'s height')
+const HOME = readFileSync(join(SRC, 'lib/table-scroll.ts'), 'utf8')
+check('H1 the one home reads no element geometry — that read is what had no fixed point',
+  !/getBoundingClientRect/.test(code(HOME)))
+check('H2 the control does not re-measure on scroll — a shrinking box clamps the scroll that moved it',
+  !/addEventListener\(\s*'scroll'/.test(code(GUARD)))
+check('H3 …and still re-measures on the two things that DO change the answer: the window and new rows',
+  /addEventListener\('resize'/.test(code(GUARD)) && /new MutationObserver/.test(code(GUARD)))
+check('H4 no page sizes a table box from a measured position of its own',
+  FILES.filter(f => !SWEEP_HOMES.includes(f) && !/\.test\.tsx?$/.test(f) &&
+    /getBoundingClientRect\(\)[\s\S]{0,80}maxHeight|maxHeight[\s\S]{0,80}getBoundingClientRect\(\)/.test(code(readFileSync(f, 'utf8')))).length === 0)
+
 // ─── §G negative controls ─────────────────────────────────────────────────────────────────────────
 console.log('§G negative controls — each sweep above can go red')
-check('G1 §A would catch a box that hangs below the window',
-  !(663 + 600 <= 800))
+check('G1 §A would catch a box taller than the window it is drawn in',
+  !(H(800) > 800))
 check('G2 §B would catch a <td> being taken for a scroll box',
   T.scrollBoxFor(node('TABLE', node('TD', node('TR', node('TABLE', body))))) === null &&
   T.scrollBoxFor(node('TABLE', node('SECTION', body))) !== null)
 check('G3 §C would catch a ceiling re-read from our own write',
-  (() => { const b = node('DIV', body); const t = node('TABLE', b); b.rect.top = 663
+  (() => { const b = node('DIV', body); const t = node('TABLE', b)
     T.applyTableScrollBoxes(fakeDoc([t]), 800, () => 'none'); const first = b.style.maxHeight
-    b.rect.top = 0; T.applyTableScrollBoxes(fakeDoc([t]), 800, () => 'none')
+    T.applyTableScrollBoxes(fakeDoc([t]), 500, () => 'none')
     return b.style.maxHeight !== first })())
 check('G4 §E reads the real stylesheet, not a name it hopes is there',
   CSS.includes('[data-table-scroll]') && CSS.length > 5000)
@@ -243,6 +259,10 @@ check('G6 …and does NOT fire on a scroll box with no table in it',
     const m = [...kanban.matchAll(OWN_BOX)]
     return m.length === 1 && !holdsATable(kanban.slice(kanban.indexOf('>', m[0].index) + 1))
   })())
+
+check('G7 §H\'s sweeps really fire on a planted position read',
+  /getBoundingClientRect/.test("const h = el.getBoundingClientRect().top") &&
+  /addEventListener\(\s*'scroll'/.test("window.addEventListener('scroll', schedule)"))
 
 console.log(`\n${pass} checks passed, ${fails.length} failed`)
 if (fails.length) { console.log('FAILED:\n  ' + fails.join('\n  ')); process.exit(1) }

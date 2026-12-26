@@ -2,10 +2,10 @@
 // REAL DOM, over pages shaped like this app's — one that uses the old `table-wrapper` class, one that
 // has never heard of it, and one whose rows arrive after the first paint.
 //
-// jsdom lays nothing out, so `getBoundingClientRect` is stubbed with the geometry MEASURED in a real
-// Chromium on 2026-12-17: a table 663px down an 800px window. What is under test is the wiring —
-// that the control finds every table, marks its box, caps it, remembers the page's own ceiling, and
-// re-measures when rows arrive — not the browser's layout engine.
+// Since the 2026-12-26 correction (§CORE-100.7) the height is the WINDOW's and no position is read,
+// so jsdom laying nothing out no longer matters: what is under test is the wiring — that the control
+// finds every table, marks its box, caps it at the window, remembers the page's own ceiling, and
+// re-measures when rows arrive and when the window resizes — not the browser's layout engine.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { render, act } from '@testing-library/react'
 import TableScrollGuard from '../TableScrollGuard'
@@ -13,9 +13,6 @@ import { TABLE_SCROLL_ATTR, TABLE_SCROLL_CAP_ATTR } from '@/lib/table-scroll'
 
 const VIEWPORT = 800
 
-function placeAt(el: Element, top: number) {
-  vi.spyOn(el, 'getBoundingClientRect').mockReturnValue({ top } as DOMRect)
-}
 /** Let the control's requestAnimationFrame and the MutationObserver callback run. */
 async function settle() {
   await act(async () => { await new Promise(r => setTimeout(r, 30)) })
@@ -38,34 +35,45 @@ function page(wrapperClass = '') {
 describe('<TableScrollGuard />', () => {
   it('caps a table that no page ever opted in — the 531-of-624 case', async () => {
     const box = page()
-    placeAt(box, 663)
     render(<TableScrollGuard />)
     await settle()
     expect(box.hasAttribute(TABLE_SCROLL_ATTR)).toBe(true)
-    expect(box.style.maxHeight).toBe('121px')   // 800 − 663 − 16: the bar is inside the window
+    expect(box.style.maxHeight).toBe('784px')   // one window, less the gutter
   })
 
   it('treats a page that names the old class exactly the same way', async () => {
     const box = page('table-wrapper')
-    placeAt(box, 663)
     render(<TableScrollGuard />)
     await settle()
-    expect(box.style.maxHeight).toBe('121px')
+    expect(box.style.maxHeight).toBe('784px')
   })
 
-  it('re-measures when rows arrive after the first paint', async () => {
+  it('caps a table at the bottom of a busy page at the window too — the 2026-12-26 report', async () => {
+    // It used to read this box's own top (663px down an 800px window) and give it the 121px left
+    // under it: two stores, and a document too short for the page to scroll the box back open.
     const box = page()
-    placeAt(box, 663)
     render(<TableScrollGuard />)
     await settle()
-    expect(box.style.maxHeight).toBe('121px')
-    // The filters moved the table up the page, and 200 rows landed.
-    placeAt(box, 253)
+    expect(box.style.maxHeight).toBe('784px')
+    expect(Number(box.style.maxHeight.replace('px', ''))).toBeGreaterThan(121)
+  })
+
+  it('re-measures when rows arrive after the first paint, and when the window resizes', async () => {
+    const box = page()
+    render(<TableScrollGuard />)
+    await settle()
+    expect(box.style.maxHeight).toBe('784px')
     await act(async () => {
       box.querySelector('tbody')!.appendChild(document.createElement('tr'))
       await new Promise(r => setTimeout(r, 30))
     })
-    expect(box.style.maxHeight).toBe('531px')   // it GREW: the ceiling read is the page's, not ours
+    expect(box.style.maxHeight).toBe('784px')
+    Object.defineProperty(window, 'innerHeight', { value: 600, configurable: true })
+    await act(async () => {
+      window.dispatchEvent(new Event('resize'))
+      await new Promise(r => setTimeout(r, 30))
+    })
+    expect(box.style.maxHeight).toBe('584px')   // the ceiling read is the page's, never our own
     expect(box.getAttribute(TABLE_SCROLL_CAP_ATTR)).toBe('none')
   })
 
@@ -76,7 +84,6 @@ describe('<TableScrollGuard />', () => {
     document.body.appendChild(host)
     const outer = host.querySelector('#outer') as HTMLElement
     const cell = host.querySelector('#cell') as HTMLElement
-    placeAt(outer, 300)
     render(<TableScrollGuard />)
     await settle()
     expect(outer.hasAttribute(TABLE_SCROLL_ATTR)).toBe(true)

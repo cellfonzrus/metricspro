@@ -4,11 +4,17 @@
 // OWNER REPORT 2026-12-17: on a table wider than the window you had to scroll the PAGE to the bottom
 // to reach the horizontal bar, then drag it sideways, then scroll back up. Index §CORE-100.
 //
-// WHY A COMPONENT AND NOT A CLASS. A stylesheet can say "cap this box at 70% of the window"; it
-// cannot say "cap this box so its BOTTOM lands inside the window", because that depends on how far
-// down the page the table starts, which differs per page and changes as the window resizes, as
-// filters open and as rows load. Every previous attempt wrote a constant instead — `100vh - 220px`,
-// `70vh` — and each is wrong on exactly the busy pages the complaint comes from. This measures.
+// WHY A COMPONENT AND NOT A CLASS. The box has to be MARKED (one box per table, never a <td>, never
+// a box inside a box) and the page's own shorter ceiling has to be read once and remembered on the
+// element before anything of ours can be read back as the page's; neither is sayable in a
+// stylesheet. The height is the window's — `window.innerHeight`, not `100vh`, which on a mobile
+// browser is the large viewport and taller than the window with its chrome showing.
+//
+// IT NO LONGER MEASURES THE TABLE'S POSITION (owner report 2026-12-26, §CORE-100.7). It did, and on
+// the Gross Profit report — where the table is the last element — that left the box 121px tall and
+// the document too short to scroll, so the stores could only be dragged past a two-row window one at
+// a time. A height measured from a position the height itself moves has no fixed point: see
+// src/lib/table-scroll.ts for the measured creep and flicker.
 //
 // WHY MOUNTED IN THE ROOT LAYOUT. 624 tables live in 290 files across every module tree. Asking each
 // to opt in is what produced today's 93-of-624 (CLAUDE.md 2026-09-20: a fact every caller needs lives
@@ -40,9 +46,9 @@ export default function TableScrollGuard() {
 
     measure()
     window.addEventListener('resize', schedule)
-    // Passive: the page's own scrolling must never wait on this. As the table's top rises towards the
-    // window's top edge the box is allowed to grow, so the bar stays at the bottom of what you see.
-    window.addEventListener('scroll', schedule, { passive: true })
+    // NO scroll listener. The height depends on the window alone, so a page that has moved has
+    // nothing to re-measure — and re-measuring on scroll is precisely what let a shrinking box clamp
+    // the page's scroll, move its own top and shrink again (the measured creep, §CORE-100.7).
     // childList/subtree ONLY — deliberately not `attributes`, which would observe this very control's
     // own writes. Rows arriving from a fetch, a filter re-render and a route change all land here.
     const mo = new MutationObserver(schedule)
@@ -51,7 +57,6 @@ export default function TableScrollGuard() {
     return () => {
       if (frame) cancelAnimationFrame(frame)
       window.removeEventListener('resize', schedule)
-      window.removeEventListener('scroll', schedule)
       mo.disconnect()
     }
   }, [])
