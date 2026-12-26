@@ -1544,6 +1544,35 @@ FACTS: dict[str, dict] = {
             'app/modules/hr/router.py': ('_person',),
         },
     },
+    # ── §CORE-109 (access-probe run 358, 2026-12-23) ─ may an UNIDENTIFIED caller act? ───────────
+    'caller_standing': {
+        "question": 'MAY A CALLER THE PLATFORM COULD NOT IDENTIFY ACT? `asset/purchase_orders'
+                    '._require_po_admin` answered `if caller is None: return` — it ALLOWED — and it '
+                    'is the gate on POST /supply/vendors/{vendor_id}/catalog/read, the act that '
+                    'opens a live browser session at the vendor\'s ordering portal with the tenant\'s '
+                    'STORED password; with no Authorization header at all `uid` is None, so `caller` '
+                    'was None, so it permitted, and only the middleware\'s 401 stood in front of it. '
+                    'Its own sibling `supply/router._require_buyer` already refused and said so. '
+                    'THE CLASS: whether an unidentified caller may act is a POLICY, written in code, '
+                    'privately, BOTH ways, with nothing comparing an act\'s risk against its gate\'s '
+                    'leniency. The fix is NOT "always refuse" — a lockout is a defect of equal '
+                    'weight (§22) and commcalc\'s money-posture gates degrade open deliberately — so '
+                    'the posture is DECLARED here once with a reason, an act that SPENDS a stored '
+                    'credential may never be declared lenient, and the leniency worth keeping (the '
+                    'identity LOOKUP itself failing) is untouched. Three standings, because they '
+                    'were three facts sharing one answer: no credential at all (401), a credential '
+                    'naming no row here (403), a row that was found (the gate\'s own question). An '
+                    'EMPTY dict is RESOLVED, not unidentified — reading an empty answer as no answer '
+                    'is how `may_pick_any({})` became True (§CORE-72).',
+        "homes": ('app/core/caller_standing.py',),
+        "index": ('CORE-109',),
+        "locks": ('harness_caller_standing.py',),
+        # SNAPSHOT — written BY HAND, never blessed (§50). The guard verifies it against the real
+        # import graph.
+        "callers": {
+            'app/modules/asset/purchase_orders.py': ('_cs',),
+        },
+    },
     # ── §POS-22 (owner ask 2026-12-19) ─ which NUMBER identifies a product ────────────────
     'pos_product_code': {
         "question": 'WHICH NUMBER IDENTIFIES THIS PRODUCT IN THIS COMPANY\'S CATALOG, and who may '

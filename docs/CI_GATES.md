@@ -30,12 +30,12 @@ neither and which holds 49 jobs. Workflow filenames are not a map. This is. (§C
 | `module-graph-guard.yml` | 2 | `pull_request`, `push`, `workflow_dispatch` |
 | `org-scope-guard.yml` | 19 | `pull_request`, `push`, `workflow_dispatch` |
 | `privacy-guard.yml` | 1 | `pull_request`, `push`, `workflow_dispatch` |
-| `security.yml` | 24 | `pull_request`, `push`, `workflow_dispatch`, `schedule` |
+| `security.yml` | 25 | `pull_request`, `push`, `workflow_dispatch`, `schedule` |
 | `tests.yml` | 22 | `pull_request`, `push`, `workflow_dispatch` |
 | `vision-health-guard.yml` | 1 | `pull_request`, `push`, `workflow_dispatch` |
 | `watchdog-guard.yml` | 1 | `pull_request`, `push`, `workflow_dispatch` |
 
-## Gated — 787 gates
+## Gated — 788 gates
 
 A gate whose workflow does not run on `pull_request` is **not** gating your PR, and
 the Runs on column is how you can tell.
@@ -131,6 +131,7 @@ the Runs on column is how you can tell.
 | `harness_browser_sweep_kinds.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_byod_upgrade_day.py` | `carrier-vocab-guard.yml` | Brought device then upgrade on one number (DB-free, the real detector and the real wiring) (`byod-upgrade-same-number-lock`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_byod_upgrade_wiring.py` | `carrier-vocab-guard.yml` | Brought device then upgrade on one number (DB-free, the real detector and the real wiring) (`byod-upgrade-same-number-lock`) | `pull_request`, `push`, `workflow_dispatch` |
+| `harness_caller_standing.py` | `security.yml` | An unidentified caller is not an authorized caller (`unidentified-caller-is-not-authorized`) | `pull_request`, `push`, `workflow_dispatch`, `schedule` |
 | `harness_carrier_claim_value.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_carrier_device_money.py` | `carrier-vocab-guard.yml` | Brought device then upgrade on one number (DB-free, the real detector and the real wiring) (`byod-upgrade-same-number-lock`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_carrier_dollar_class.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
@@ -840,6 +841,7 @@ the Runs on column is how you can tell.
 | `pytest` | `org-scope-guard.yml` | What each tenant is offered (`tenant-gates`) | `pull_request`, `push`, `workflow_dispatch` |
 | `pytest` | `org-scope-guard.yml` | The employee's reach (`employee-reach`) | `pull_request`, `push`, `workflow_dispatch` |
 | `pytest` | `security.yml` | A new table is granted by the migration that creates it, and never to the public key (Data API) (`data-api-grants`) | `pull_request`, `push`, `workflow_dispatch`, `schedule` |
+| `pytest` | `security.yml` | An unidentified caller is not an authorized caller (`unidentified-caller-is-not-authorized`) | `pull_request`, `push`, `workflow_dispatch`, `schedule` |
 | `pytest` | `security.yml` | We never lock a caller out of a declared-public path (`router-gate-standdown`) | `pull_request`, `push`, `workflow_dispatch`, `schedule` |
 | `pytest` | `security.yml` | The published API map carries no internal prose (`published-api-prose`) | `pull_request`, `push`, `workflow_dispatch`, `schedule` |
 | `pytest:integration` | `tests.yml` | Backend integration tests (`backend-integration`) | `pull_request`, `push`, `workflow_dispatch` |
