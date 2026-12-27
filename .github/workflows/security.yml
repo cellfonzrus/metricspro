@@ -353,6 +353,9 @@ jobs:
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - run: pip install -r backend/requirements.txt
+      # requirements.txt is the RUNTIME set and carries no test runner, so the two pytest steps
+      # below die on `No module named pytest` without this (measured on this PR's first CI run).
+      - run: pip install pytest
       - name: harness_upstream_refusal
         run: python backend/harness_upstream_refusal.py
       - name: the pure condition
