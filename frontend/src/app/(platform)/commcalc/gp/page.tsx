@@ -81,6 +81,17 @@ interface NetProfitBasis {
 // books' own net income is QUOTED here beside this report's gross-profit figure, with the
 // difference stated by the server. Nothing below is re-derived on the page: a second subtraction
 // on screen is how a fourth number would appear.
+// THE BOOKS' OWN VERDICT ON HOW COMPLETE THE FIGURE IS (owner report 2026-12-26, §ACCOUNT-10).
+// FOUR states, never two: complete / incomplete / not_measured / not_stated. Typed, not `any` —
+// the page carries an explicit-`any` ratchet and a new payload read gets an interface.
+interface StatementCompleteness {
+  state?: string
+  horizon?: string | null
+  basis?: string | null
+  short?: string[]
+  month_state?: string | null
+  note?: string
+}
 interface NetIncomeBasis {
   gp_basis?: number
   pl_basis?: number | null
@@ -89,6 +100,7 @@ interface NetIncomeBasis {
   stores_quoted?: number
   stores_with_no_statement?: string[]
   note?: string
+  completeness?: StatementCompleteness | null
 }
 interface NetIncomeTotals {
   net_income_pl_basis?: number | null
@@ -294,7 +306,12 @@ const COLS_BASE: ColDef[] = [
   { key: 'salary_total', label: 'of which Salary', group: 'Deductions', red: true, quoted: true,
     title: 'The wages and salary inside −Expenses — the same figure the P&L books, produced by the payroll report. Blank means this company has not told us which of its expense rows are payroll, which is not $0.00. Click it (with the salary drill-down permission) to see each person, their hours and their rate.' },
   { key: 'net_phone_cost', label: '−Phone Cost', group: 'Deductions', red: true },
-  { key: 'net_profit',   label: 'Net Profit',  group: 'Summary', bold: true, highlight: true },
+  // NOT "Net Profit" ANY MORE (owner report 2026-12-26). This column books no device cost at all,
+  // carries rep pay outside operating expenses and nets accessories on its own basis, so the word
+  // it was printed under was the whole of the owner's four-time complaint. The figure is unchanged
+  // and the payload key is unchanged — only the claim it makes on screen is.
+  { key: 'net_profit',   label: 'GP-basis profit',  group: 'Summary', bold: true, highlight: true,
+    title: 'This report\u2019s own gross-profit basis \u2014 NOT net income. It books no device cost (device sales and the carrier reimbursement cancel), carries rep pay in its own column rather than inside operating expenses, and nets accessories on its own basis. The books\u2019 figure is the Net Income column beside it.' },
   { key: 'net_income_pl_basis', label: 'Net Income (books)', group: 'Summary', bold: true, quoted: true,
     title: 'Net income as the books state it — this store\u2019s own P&L for the month, quoted from the Account module, the same figure the P&L report shows. Blank means the books place no money at this store this month, which is not $0.00. It is NOT the Net Profit column beside it: this report books no device cost.' },
   { key: 'net_profit_target', label: 'NP Target', group: 'Summary' },
@@ -551,6 +568,11 @@ export default function GPReportPage() {
   const niDiff: number | null = typeof niBasis.difference === 'number' ? niBasis.difference : null
   const niMissing: string[] = Array.isArray(niBasis.stores_with_no_statement)
     ? niBasis.stores_with_no_statement : []
+  // QUOTED, never judged here: the state and the short lines come off the server's own verdict.
+  const niComplete: string = typeof niBasis.completeness?.state === 'string'
+    ? niBasis.completeness.state : ''
+  const niShort: string[] = Array.isArray(niBasis.completeness?.short)
+    ? (niBasis.completeness?.short as string[]) : []
   // QUOTED from the server's own fold of the residual slice. Summing the rows on screen could not
   // answer this at all: a pull DATE is not a column of any store row.
   const miSrv: Partial<MiBasis> = (data?.totals || {}) as Partial<MiBasis>
@@ -712,7 +734,12 @@ export default function GPReportPage() {
         <div>
           <h1 style={{ fontSize: 22, fontWeight: 700, margin: 0 }}>Gross Profit Report</h1>
           <p className="pg-note" style={{ color: 'var(--text2)', fontSize: 14, margin: '4px 0 0' }}>
-            {period} · {rows.length} stores · Net: <strong style={{ color: totals.net_profit >= 0 ? 'var(--green)' : 'var(--red)' }}>{fmt(totals.net_profit || 0)}</strong>
+            {/* THE BOOKS' FIGURE LEADS (§ACCOUNT-10). It is the one the P&L report and the Account
+                module show, so the header of this page may not open with a different answer to the
+                same word. Quoted from the server, never summed here. A caller without the finance
+                grant sees no books figure at all (§CORE-80) and the GP-basis one is NAMED. */}
+            {period} · {rows.length} stores{niPl !== null ? <> · Net income (books): <strong style={{ color: niPl >= 0 ? 'var(--green)' : 'var(--red)' }}>{fmt(niPl)}</strong></> : null}
+            {' '}· GP-basis profit: <strong style={{ color: totals.net_profit >= 0 ? 'var(--green)' : 'var(--red)' }}>{fmt(totals.net_profit || 0)}</strong>
           </p>
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
@@ -785,7 +812,8 @@ export default function GPReportPage() {
           { label: 'Rep Incentives', key: 'rep_pay', icon: '👥', red: true },
           { label: 'Store Expenses', key: 'exp_total', icon: '🏪', red: true },
           { label: 'of which Salary', key: 'salary_total', icon: '💵', red: true, sub: 'click for the people in it' },
-          { label: 'Net Profit', key: 'net_profit', icon: '📊', highlight: true },
+          { label: 'GP-basis profit', key: 'net_profit', icon: '📊', highlight: true,
+            sub: 'not net income — this report books no device cost' },
         ] as { label: string; key: string; icon: string; sub?: string; red?: boolean; highlight?: boolean }[])
         .map(({ label, key, icon, sub, red, highlight }) => {
           const val = gpTile(key)
@@ -988,6 +1016,20 @@ export default function GPReportPage() {
             {niBasis.pl_computed_at && (
               <span style={{ fontSize: 11, color: 'var(--text3)' }}>
                 books computed {String(niBasis.pl_computed_at).slice(0, 19).replace('T', ' ')} UTC
+              </span>
+            )}
+            {/* HOW COMPLETE THAT FIGURE IS — the statement's own verdict, quoted (§ACCOUNT-10). A
+                month whose cost feed stopped before its revenue feed is not a finished month, and
+                before this the screen could not tell the reader apart from one that was. */}
+            {niComplete !== '' && niComplete !== 'complete' && (
+              <span style={{ fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 10,
+                background: 'var(--c-bg-fffbeb)', color: 'var(--c-fg-92400e)',
+                border: '1px solid var(--c-bg-fde047)' }}>
+                {niComplete === 'incomplete'
+                  ? `figures incomplete — ${niShort.length} line(s) short`
+                  : niComplete === 'not_measured'
+                    ? 'completeness not measured'
+                    : 'completeness not stated — recompute'}
               </span>
             )}
           </div>

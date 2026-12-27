@@ -1892,6 +1892,12 @@ on:
       - "backend/harness_residual_month_vintage.py"
       - "backend/harness_one_net_income.py"
       - "backend/app/modules/account/statement_filter.py"
+      # index §ACCOUNT-10 — a net income is published WITH the completeness of the figures it
+      # was built from. The lock reads the one home, the write, all four dereferences and the
+      # three pages that render it, so a change to any of them must run it.
+      - "backend/harness_net_income_completeness.py"
+      - "backend/app/modules/account/analysis.py"
+      - "backend/app/modules/commcalc/feed_day_coverage.py"
       # index §58.10 — the one store vocabulary behind all three pickers. The lock reads the home,
       # the Account hub's filtered read, the Gross Profit row stamping and all three report pages,
       # so a change to any of them must run it.
@@ -3077,6 +3083,19 @@ jobs:
       - name: Run the one-net-income lock (the P&L and the Account module publish one figure to the cent and the Gross Profit report published another, because it books no device cost at all; the books' net income is now QUOTED on that page, company-wide and per store, with the difference stated once — and "the newest stored statement of this month" went from five copies to one, the fifth of which read a period spelling the writer never stores and left the executive dashboard's P&L panel empty. Owner report 2026-12-12, index §58.9)
         working-directory: backend
         run: python3 harness_one_net_income.py | tail -50 | tee -a "$GITHUB_STEP_SUMMARY"
+
+  net-income-completeness:
+    name: A net income says how complete it is (the statement's own verdict reaches all three screens)
+    # ITS OWN JOB, like the two around it, so a regression here reports in two minutes instead of
+    # last behind the 35-minute sweep. Index §ACCOUNT-10.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.11" }
+      - name: Run the net-income-completeness lock (December 2026 showed a $330,035.98 net income on all three screens while device cost had landed only through the 9th against the reimbursement revenue it pays for through the 24th — roughly $230k of cost absent. The verdict saying so was measured at compute time and carried into statement META alone, which none of the three screens read, so it was stored nowhere and shown nowhere. It is now stored on every P&L payload and read back through ONE home, with FOUR answers so a snapshot that stored no verdict can never read as a finished month. Owner report 2026-12-26, index §ACCOUNT-10)
+        working-directory: backend
+        run: python3 harness_net_income_completeness.py | tail -60 | tee -a "$GITHUB_STEP_SUMMARY"
 
   one-store-vocabulary:
     name: One store vocabulary on every report (the P&L, Gross Profit and Account pickers offer the same stores)

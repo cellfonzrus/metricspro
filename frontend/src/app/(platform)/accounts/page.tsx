@@ -13,7 +13,7 @@ import {
   allSections, drillFilter, drillRootLevels, expenseTieOut, isStoreScope, levelTotals,
   lineTieOut, marginIdentity, marketsForScope, nextRung, SECTION_TITLE,
   scopeBalanceSheetHref, scopeDetailHref, scopeDisplay, scopeExpenses,
-  type DrillLevel, type ScopeRow, type Statement,
+  type DrillLevel, type ScopeRow, type Statement, type StatementCompleteness,
 } from './_components/scopeFinancials'
 import { plQuery } from './_components/plStatement'
 import SalaryDrillLink from '@/components/SalaryDrillLink'
@@ -180,6 +180,12 @@ export default function AccountsDashboard() {
                   </span>
                 </div>
               </div>
+              {/* HOW COMPLETE IS THE FIGURE ABOVE (owner report 2026-12-26, §ACCOUNT-10). The
+                  statement measured this at compute time and it reached no screen, so December 2026
+                  showed a $330,035.98 net income with 17 days of device cost not yet landed and
+                  nothing to say so. The sentence is the statement's OWN, quoted from the server's
+                  `completeness` verdict — this page judges nothing and re-words nothing. */}
+              <CompletenessBanner row={consolidated} />
               <div style={{ marginTop: 12, display: 'flex', gap: 10, flexWrap: 'wrap' }}>
                 <Link className="btn" href={`/accounts/pl?scope=consolidated`}>📈 View P&amp;L</Link>
                 <Link className="btn" href={`/accounts/balance-sheet?scope=consolidated`}>⚖️ View Balance Sheet</Link>
@@ -435,6 +441,30 @@ function AccountConfigCard() {
           </div>
         </div>
       )}
+    </div>
+  )
+}
+
+// ── THE FIGURE AND HOW FINISHED IT IS, TOGETHER (owner report 2026-12-26, §ACCOUNT-10) ──────────
+// FOUR states, never two. `complete` renders nothing — an all-clear badge beside every headline is
+// noise, and the three states that matter are the ones a reader must not miss. `not_stated` is NOT
+// an all-clear: it means this snapshot predates the verdict being stored, and it asks for a
+// recompute rather than claiming anything.
+function CompletenessBanner({ row }: { row: ScopeRow }) {
+  const c: StatementCompleteness = row.completeness || {}
+  const state = typeof c.state === 'string' ? c.state : ''
+  if (!state || state === 'complete') return null
+  const short = Array.isArray(c.short) ? c.short : []
+  const head = state === 'incomplete'
+    ? `⚠ These figures are incomplete — ${short.length} line(s) have not landed through this period${c.horizon ? ` (${c.horizon})` : ''}`
+    : state === 'not_measured'
+      ? '⚠ Nothing behind this statement could be measured for completeness'
+      : '⚠ This statement does not say how complete its figures are — recompute it'
+  return (
+    <div style={{ marginTop: 12, padding: '10px 12px', borderRadius: 8, fontSize: 12,
+      lineHeight: 1.5, background: 'var(--c-bg-fffbeb)', color: 'var(--c-fg-92400e)',
+      border: '1px solid var(--c-bg-fde047)' }}>
+      <strong>{head}.</strong>{c.note ? ` ${c.note}` : ''}
     </div>
   )
 }

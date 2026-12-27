@@ -292,7 +292,14 @@ section("A. get_pl == its pre-change inline body (the refactor moved code, chang
 # stays VERBATIM — the identity is still proved over everything else, with that one additive key
 # removed from BOTH sides (the oracle's filtered branch calls the real `_filtered_read`, which
 # stamps it too) — and A1b then proves the key is present and is a NAME, never the key.
-ADDITIVE_KEYS = ("scope_display",)
+# `completeness` is the SECOND such key (owner report 2026-12-26, index §ACCOUNT-10: a net income
+# is published with the completeness of the figures it was built from, so the books' figure cannot
+# be quoted without its caveat). It is DISPLAY ONLY — it reads no dollar and is never summed — and
+# it appears on exactly the months whose statement exists, which is why the never-computed month
+# below is identical on both sides. That it is PRESENT on this read, and on every other surface, is
+# proved by harness_net_income_completeness.py §D; this oracle only has to stop reading an additive
+# key as a changed figure.
+ADDITIVE_KEYS = ("scope_display", "completeness")
 
 
 def without_additive(d):

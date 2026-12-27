@@ -7629,6 +7629,7 @@ Cross-ref §14s (the three hours states), §14y, §13d/§64 (the store resolver)
 | `account/analysis.statement_crosscheck` / `pl_crosscheck` / `CROSSCHECK_TOLERANCE` (code) — **"was this statement checked, and did it pass?": the verdict is EARNED, tri-state (`passed`/`failed`/`not_measured`), and `ok` is None for anything that cannot be judged.** A boolean cannot tell "checked and fine" from "never checked" | code | `account/engine._persist`'s caller and `account/statement_engine` (both writers dereference it, so the stored flag and the served flag can never disagree); the P&L identity reads `pl_totals` -> `EXPENSE_SECTIONS`, never re-summing sections; lock `harness_statement_crosscheck_earned.py` (63) — §19.49 |
 | `commcalc/expenses_effective.effective_series` (code) — **what a store spent in a month, for a whole AXIS of months at once, including a month it never saved.** Dereferences `pick_carry_period` + `manual_rows`, the same two pure facts the single-period reader uses, so a series and a single month cannot drift; proved equivalent by the lock, not asserted | code | `commcalc.router.expenses_trend` (`GET /commcalc/expenses-trend`, which read the raw table and so had no October while the P&L booked $379,108.81 carried); `effective_expense_rows` for the P&L and GP report; lock `harness_expense_one_path.py` §B/§C/§E (129) — §19.50 |
 | `commcalc/labour_coverage.VERDICT_MEASURED` / `VERDICT_NOT_CONFIGURED` (code) — **did this check actually RUN, or is its clean result just an empty config?** `total_double_booked` is None when nothing was measured, so an absence cannot be summed or charted | code | `labour_coverage.commission_collisions` → the GP payload's `labour_double_booked`; the sibling `suppression_plan` already said so via `active`; lock `harness_expense_one_path.py` §A/§E (129) — §19.50. Live 2026-10-06: the house org reported $0.00 double-booked against a real $19,860.23 overlap (Jul–Sep) because its name list is empty |
+| `account/analysis.pl_completeness` + `STATEMENT_COMPLETE`/`STATEMENT_INCOMPLETE`/`STATEMENT_NOT_MEASURED`/`STATEMENT_NOT_STATED` (code) — **how complete are the figures this statement was built from?** FOUR answers, never two: a snapshot that stored no verdict reads `not_stated` and may never read as a finished month. The verdict is MEASURED by §77's `feed_day_coverage.period_depth` at compute time and STORED on the payload (`statement_engine._STORED_COVERAGE_KEYS`) — it used to ride on statement META alone, which the three screens that print net income never read | code | `statement_filter.scope_pl_totals` (the figure and its completeness travel together), `account/router.overview` + `pl_single_month` + `_filtered_read`, `commcalc/gp_report.net_income_basis`; the three pages render it; lock `harness_net_income_completeness.py` (50) — §ACCOUNT-10 |
 | `account/analysis.dedupe_latest` (code) — **one month stored under two spellings is ONE row, freshest wins.** Public because every reader that WIDENS its period filter needs it: widening without deduping turns one month into two and SUMS them | code | `analysis.assemble` and `account/statement_filter.filtered_statement` (which matched one spelling and returned an EMPTY filtered statement at `net_income 0.00` for a month stored under the other); lock `harness_expense_one_path.py` §D (129) — §19.50 |
 | `account/_period.canonical_period` / `period_keys` / `is_canonical_period` / **`period_shape`** / **`incomplete_period_reason`** (code) — **the ONE spelling a month-period is STORED under, every spelling a filter must match, and whether the string is a period a landing MAY store at all.** A second private copy, a period-keyed write that passes the caller's raw string, or a landing that stamps a month with no year, fails the build | code | `commcalc.router._canon_period` (dereferences, no longer re-derives), `_write_gp_snapshot` / `_gp_snapshot_period` / `_tperiods` / `gp_trend` / `save_config`, `account/engine._persist` + its purge, `statement_engine` purge, the journal writer, `account/router.overview` + `_consolidated_pl`; `coa.journal_rows` is the one home for a month's manual journal entries; the refusal at a writer is **`core/period_gate.refuse_incomplete_period`** (and `landing_period`, which adds the canonical spelling, for the commission ledger), dereferenced by all six ingest doors and the five routed writers, the rest pinned shrink-only in `backend/period_gate_pending.txt`; the refusal at a **READ** is **`core/period_gate.refuse_unreadable_period`** over **`_period.unreadable_period_reason`** (§CORE-66.7, access probe run 361) — one `_read_period` helper per router, dereferenced by 17 finance reads and 3 payroll reads, with `dm-accessory-attribution` and `staffing-heatmap` excused BY NAME because each already answers its own measured 400; lock `harness_period_one_spelling.py` (169) — §19.47, §CORE-66, §CORE-66.7 |
 | `commcalc.asset_ledger` / `pos_tender_summary` / `inventory_value` — their **arrival** column, newly declared: these three have NO `created_at`, so the default left `last_ingest_at` None and the §19.18 arrival-vs-content diagnosis was dead on them | migrations (unchanged); `FRESHNESS_COLUMN_BY_TABLE` declares `uploaded_at` / `updated_at` / `updated_at` | `_table_feed_freshness` via `data_lineage_registry.freshness_column` — §19.43 |
@@ -8378,6 +8379,7 @@ every store's record is a report (§STOREOPS-12, §CORE-33.1).
 | **Do these two feeds for the SAME carrier money cover the same days?** — a month whose coverage is incomplete is not a finished month | `raw_payment_detail.payment_date` vs `raw_comp_report.begin_date` | `pay_data_quality.day_coverage_gap` → `GET /commcalc/pay-feed-balance`; §19.48. Live 2026-10-06, re-verified 2026-10-08: the statement is missing the final day of all seven closed months ($111,949.22); October has two days in both and ties to the penny, and August 1-30 is $523,093.67 on both sides. ⚠ This question alone is BLIND to a day BOTH feeds lost — that is `statement_month_coverage`'s calendar question above (§19.54) |
 | **Which month of a multi-month curve is this subscriber / sale in — and is that month PROVEN?** — the ROW'S OWN anchor (`mi_activation_date`, or the row's own origin month), never the oldest month the reader happened to pull; the basis is reported with every row (`activation_date` / `origin_period` / `window_edge`) and an unanchored row is counted AND priced, never absorbed | `commcalc.raw_mi.mi_activation_date` per subscriber; the sale path's own `sale_period` | ONE home `commcalc/installment_month.resolve_month` (+ `in_schedule` / `horizon`), dereferenced by BOTH multi-month engines; `month_basis` on the ledger row and `month_basis.unanchored_amount` on the result; lock `harness_installment_month_anchor.py` (151) — §19.51. Live 2026-10-06: the window-edge derivation put **16,757 rows / $119,887.50 of $177,462.50** at month 6 of a 6-month curve, payable again every month, and disagreed with the rows' own activation date on **11,780 of 15,337 (76.8%)** anchored subscribers |
 | **Did the multi-month residual engine actually pay nothing, or could it not place anything?** — an unresolved schedule, an unanchored month, payout naming no rep and an incomplete ledger write are each REPORTED with their counts and dollars; a raised engine is a CRITICAL notice, never a $0.00 | the org's own `payout_schedule` rows (RULE TWO) × what the feed stamps on its rows | `installment_engine`'s `unresolved_schedule` / `month_basis` / `totals.amount_no_rep` / `persisted` → `router._apply_new_engines` notices (the SAME channel the sale engine has used since mig 245/247); lock `harness_installment_month_anchor.py` §I/§J — §19.51. Live 2026-10-06: `residual_installment_comm` is **$0.00 across all 571 rep_commissions rows** and `subscriber_installments` is **empty**, because `raw_mi.carrier_id` is NULL on **326,051/326,051** rows while all 14 active schedules name a carrier that is not in this org's `carrier` table |
+| **How complete are the figures this statement was built from?** — `complete` / `incomplete` / `not_measured` / **`not_stated`**; a snapshot that stored no verdict never reads as a finished month, and the sentence is the statement's OWN, quoted | the stored `account_statements` payload's `feed_coverage`, written at compute time from §77's `feed_day_coverage.period_depth` (which feed's which DATE COLUMN each gross-profit line is recognised on, against the period's horizon) | **ONE home** `account/analysis.pl_completeness(payload)` → `statement_filter.scope_pl_totals` (beside the figures), `/account/overview` scope rows, `GET /account/pl/{period}`, and the Gross Profit report's quoted net income; all three pages render it. Lock `harness_net_income_completeness.py` (50) — §ACCOUNT-10. Live 2026-12-26: December's house statement had FIVE short lines (`device_cost` through 2026-12-09 against `vip_reimb` through 2026-12-24, ~$230k of cost not yet booked) and `payload->'feed_coverage'` was null on every stored statement ever written |
 | **Was this statement actually crosschecked, and did it pass?** — `passed` / `failed` / `not_measured`; an absence is never a pass | the statement payload's own sections (P&L: `gross_profit == revenue − cogs` and `net_income == gross_profit − expenses`), `balanced` for a balance sheet, `tied` for a cash flow | `analysis.statement_crosscheck` → the stored `account_statements.crosscheck_ok` and the flag `account/router` serves; lock `harness_statement_crosscheck_earned.py` (63) — §19.49. Live 2026-10-06: all **329** stored P&L snapshots pass at a **$0.00** total gap (the arithmetic is SOUND, proven not assumed), while the flag had been an unconditional `True` that checked nothing; `balance_sheet` fails 327/329 and `cash_flow` 159/166, both already surfaced by the Journal note |
 | **What did this store spend in this month — including a month it never saved?** — the carry-forward rule, for one month or a whole axis of them; a carried month is labelled, never silent | `commcalc.store_expenses` (own rows win; else the latest strictly-prior month's MANUAL rows) | ONE home `commcalc/expenses_effective` (`effective_expense_rows` for a month, `effective_series` for an axis — proved equivalent); dereferenced by the P&L `coa.build_inputs`, the GP report `router._compute_gp`, `GET /commcalc/expenses-trend` and `GET /commcalc/sales-comparison`'s expense line (§COMMCALC-18); the per-store FOLD is `totals_by_store`, store rule injected; lock `harness_expense_one_path.py` (137, §G) — §19.50. Live 2026-10-06: the trend had no October while the P&L booked $379,108.81 of carried October opex |
 | **Did this check actually RUN, or is its clean result just an empty config?** — `measured` / `not_configured`; a gated detector that did not measure says so, and reports None rather than 0.00 | the org's OWN `account_config.labour_commission_expense_names` (RULE TWO) | `labour_coverage.VERDICT_MEASURED` / `VERDICT_NOT_CONFIGURED` → `commission_collisions` → the GP payload; lock `harness_expense_one_path.py` (129) — §19.50. Live 2026-10-06: $0.00 reported against a real $19,860.23 of double-booked labour |
@@ -28627,6 +28629,7 @@ status word rather than a blank that reads as nil.
 | ACCOUNT-07 | account, commcalc |
 | ACCOUNT-08 | account |
 | ACCOUNT-09 | account |
+| ACCOUNT-10 | account, commcalc |
 <!-- SECTION-REGISTER:END -->
 
 ### CORE-01.6 Modules no section documents yet
@@ -61312,6 +61315,112 @@ Unit twin `backend/tests/unit/test_round_once_at_the_total.py` (20 tests, 9 red 
 `safe_float` and nothing else, holds no client and reads no table. Its one caller is
 `account/coa.build_inputs.add`. `harness_device_purchases.py` §B3 lists it as a new account module;
 `harness_finance_sync_in_async.py` sanctions the two coa functions that changed with it.
+
+
+## §ACCOUNT-10. A NET INCOME SAYS HOW COMPLETE IT IS (owner report 2026-12-26)
+
+Owner, verbatim: *"https://app.metricspro.tech/accounts the net income is totally different from the
+gross profit and the p&l for cellular services, cant run business like this involve a senior analyst
+to asses what is going on an fix it from the root problem - been doing this a long time and it is not
+getting fixed, look at the sources and the index"*. The FOURTH report of one complaint
+(§ACCOUNT-03.9/.10/.11 closed the expense half; §58.8 and §58.9 the profit half).
+
+### §ACCOUNT-10.1 Measured read-only FIRST, and two of the three screens were never in disagreement
+
+House org (`Cellular Services`), read through the real producers on 2026-12-26:
+
+| surface | November 2026 | December 2026 | producer |
+|---|---|---|---|
+| Account hub `/accounts` | **46,262.99** | **330,035.98** | the stored snapshot, via `analysis.pl_totals` |
+| P&L report `/accounts/pl` | **46,262.99** | **330,035.98** | THE SAME stored snapshot |
+| live recompute `statement()` | **46,262.99** | **330,035.98** | computed the same minute |
+| Gross Profit report | 26,125.02 | 45,534.63 | its own `net_profit` (§58.9's different question) |
+
+The hub and the P&L read one row, so they cannot differ, and their DEFAULTS cannot differ either —
+one shared month (`period-context`, `localStorage`), both defaulting to `consolidated`, both starting
+with an EMPTY store/market filter. The Gross Profit column books **no device cost at all** and is
+§58.9's named structural gap.
+
+### §ACCOUNT-10.2 What made the agreed figure unusable — and it was already measured
+
+December's $330,035.98 rests on lines of DIFFERENT DEPTHS: `device_cost` had landed only through
+2026-12-09 while the `vip_reimb` revenue it pays for reached 2026-12-24 — roughly **$230,000 of cost
+is not in the books yet** (COGS 118,670.93 against November's 378,353.65 on near-identical revenue).
+
+***THE PLATFORM KNEW, AND NO SCREEN DID.*** §77's `feed_day_coverage.period_depth` computes the
+verdict, `coa.build_inputs` attaches it as a side entry and `statement_engine.side_meta` carries it
+into statement META explicitly *"for a reader that never drills in"* — but META belongs to the
+ON-DEMAND recompute, and the hub, the P&L page and the Gross Profit report all read the STORED
+snapshot, whose payload never carried it. Verified against production: `payload->'feed_coverage'`
+was **null on every stored statement**, for every month and scope.
+
+### §ACCOUNT-10.3 The class
+
+**A derived total was published without the completeness of its own inputs travelling with it.** The
+sibling shapes this house has already named: *a figure that exists only in the payload has not been
+delivered* (§58.8's H16–H19) and *a fact has one home only if every caller dereferences it*
+(§19.18). Here the fact had a home, a measurement and a sentence, and was stored nowhere a reader
+looks — which is why "the numbers are different" kept coming back after each previous fix was right.
+
+### §ACCOUNT-10.4 The fix — one home, stored with the figure, read by every surface that prints it
+
+- **STORED:** `statement_engine.compute_and_store` writes the verdict onto every P&L payload under
+  `feed_coverage`, from the declared field set `_STORED_COVERAGE_KEYS`, and appends the statement's
+  own sentence to `notes`. DISPLAY ONLY — `period_depth` reads no dollar and the key is never summed,
+  so every figure is byte-identical. The empty `by_store` / `company_wide` side-entry keys are NOT
+  stored, so no dollar can become bookable through it.
+- **ONE HOME TO READ IT BACK:** `account/analysis.pl_completeness(payload)` — PURE, the only
+  definition in the backend. **FOUR answers, never two:** `complete` / `incomplete` / `not_measured`
+  / **`not_stated`**. The fourth is the defect itself: a snapshot written before this shipped says
+  nothing, and nothing is not a finished month.
+- **EVERY SURFACE DEREFERENCES IT.** `statement_filter.scope_pl_totals` returns `completeness`
+  beside the figures, so a caller cannot quote net income from the books and leave the caveat
+  behind; `account/router.overview` stamps it on every scope row; `pl_single_month` and the filtered
+  read return it; `gp_report.net_income_basis` carries the books' own verdict or `None`.
+- **ONE WORDING.** The sentence is `feed_day_coverage.coverage_depth_note`'s, QUOTED. No reader
+  composes a second phrasing; the only new sentence is `analysis._NOT_STATED_NOTE`, for the one state
+  the coverage home has no words for.
+- **§CORE-80 UNCHANGED.** A caller without `finance_statements` is refused the figure AND its
+  completeness — the gate returns before any verdict is attached.
+
+### §ACCOUNT-10.5 The second half of the ask — the column that caused four reports
+
+`gp_report`'s `net_profit` was printed under the words **Net Profit** on the tile, the column header
+and the page's own header line, while `statement_engine.profit_by_store`'s `basis` string has always
+declared itself *"the figure every other report must QUOTE instead of deriving profit a second way"*.
+§58.9 put the books' figure beside it and deliberately did not rename the column. The owner reported
+the same thing again. **The figure and the payload key are unchanged; the claim it makes on screen is
+not** — the column, the tile and the header now read **GP-basis profit**, with the books' net income
+leading the header, and the column's tooltip names the three reasons the two differ (no device cost,
+rep pay outside operating expenses, its own accessory basis). *A difference explained in a comment is
+still a difference on the screen* (owner directive 2026-09-20).
+
+### §ACCOUNT-10.6 Live data defects REPORTED, never coded around
+
+- **December's device cost is short by ~$230k** because `asset_ledger.date_sold` stops at 2026-12-09.
+  That is a feed to fill, not a figure to adjust; the statements now SAY it.
+- **Two `commcalc.store_mapping` rows for the house org are not stores**: `store_address =
+  "Cellular Services Dot net LLC (228 N Wood Ave, Syosset, New York, 11791)"` with a NULL
+  `store_code`, and `store_code = store_address = "Cellular Services"` (a company name as a store,
+  carrying −357.28 in November). They are exactly the two rows the Gross Profit report names as
+  having no statement. Tidying them is a data change and is the owner's to approve.
+
+### §ACCOUNT-10.7 Proof and lock
+
+`backend/harness_net_income_completeness.py` (**50 checks**, its own CI job): §A the four states and
+that silence is not "fine"; §B one definition in the whole backend; §C the write, with the stored
+field set compared as a DERIVED SET against everything the reader reads (never a count, §CORE-10);
+§D every surface dereferences the home; §E one author for the sentence; §F the home touches no
+`sections` / `net_income` / `gross_profit` / `amount` / `subtotal` and sums nothing; §G all three
+pages render it AND the Gross Profit page no longer prints `label: 'Net Profit'`; §H four negative
+controls. Twins: `backend/tests/unit/test_net_income_says_how_complete_it_is.py` (13) and
+`backend/tests/integration/test_net_income_completeness_on_every_screen.py` (13, the real reads over
+a seeded double — including the cross-tenant pair, the money-identical assertion over two books
+differing only in the stored verdict, and the §CORE-80 withholding).
+
+**THE OWNER MUST RECOMPUTE ONCE.** The verdict is written at compute time, so every statement stored
+before this merge reads `not_stated` — which the screens say in words, asking for a recompute, rather
+than claiming the figures are whole. "Compute statements" on the Account dashboard fills it in.
 
 
 ## §COMMCALC-87. A TIER THRESHOLD MAY BE A RATIO, AND A RATIO ANSWERS WITH ITS BASIS (owner ask 2026-11-17, mig `1142`)

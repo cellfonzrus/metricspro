@@ -115,6 +115,70 @@ def pl_totals(payload):
             "net_income": _r2((payload or {}).get("net_income"))}
 
 
+# ── THE ONE HOME: HOW COMPLETE ARE THE FIGURES THIS STATEMENT WAS BUILT FROM? ───────────────────
+# OWNER REPORT 2026-12-26 (index §ACCOUNT-10): *"the net income is totally different from the gross
+# profit and the p&l for cellular services … fix it from the root problem"*.
+#
+# Measured first: the hub and the P&L report agree to the CENT (both read the same stored snapshot),
+# and the Gross Profit report's own column is a different question (§58.9). What made December's
+# agreed figure unusable was neither — FIVE of that statement's lines had not landed through the
+# period's own horizon (`device_cost` to 2026-12-09 against `vip_reimb` to 2026-12-24, ~$230k of
+# cost missing), and NOTHING ON ANY SCREEN SAID SO.
+#
+# ***THE FACT WAS ALREADY MEASURED AND REACHED NO READER.*** §77's `feed_day_coverage.period_depth`
+# computes it, `coa.build_inputs` attaches it as a side entry and `statement_engine.side_meta`
+# carries it into statement META explicitly "for a reader that never drills in" — but META belongs
+# to the on-demand recompute, while the Account hub, the P&L page and the Gross Profit report all
+# read the STORED snapshot, whose payload never carried the verdict. *A figure that exists only in a
+# payload nobody serves has not been delivered* — §58.8's own lesson, in the place it was not applied.
+#
+# So the verdict is STORED beside the figures (`statement_engine.compute_and_store`) and read back
+# HERE, once, by every surface that prints net income. DISPLAY ONLY: not one dollar moves, which is
+# the constraint §77's rule already ships under and what makes this safe on a money line.
+#
+# FOUR ANSWERS, NEVER TWO — a complete month / an incomplete one / a month nothing could be measured
+# about / ***a snapshot that stored no verdict at all***. The fourth is the defect itself: silence
+# was indistinguishable from a finished month, and a statement computed before this shipped must say
+# "not stated" rather than inherit "fine".
+STATEMENT_COMPLETE = "complete"
+STATEMENT_INCOMPLETE = "incomplete"
+STATEMENT_NOT_MEASURED = "not_measured"
+STATEMENT_NOT_STATED = "not_stated"
+
+_NOT_STATED_NOTE = (
+    "This statement does not state how complete its figures are: it was computed before the "
+    "platform began storing that verdict, so nothing here says whether every feed behind it had "
+    "landed. Recompute the statements for this period to find out. Silence is not a finished month."
+)
+
+
+def pl_completeness(payload):
+    """PURE: the completeness verdict stored with a P&L snapshot — `state`, the lines that are short,
+    and the sentence the statement wrote for itself.
+
+    The sentence is QUOTED from the stored verdict, never re-worded here: it was written at compute
+    time by `commcalc/feed_day_coverage.coverage_depth_note`, which is the only home for that wording
+    and the only reader of the depths behind it. A second phrasing of one fact is the duplicate this
+    exists to prevent.
+
+    Returns a dict always, never None, because every caller must be able to SAY something; what it
+    never does is claim completeness it was not told about."""
+    cov = (payload or {}).get("feed_coverage") if isinstance(payload, dict) else None
+    if not isinstance(cov, dict):
+        return {"state": STATEMENT_NOT_STATED, "horizon": None, "basis": None, "short": [],
+                "lines": {}, "month_state": None, "note": _NOT_STATED_NOTE}
+    short = [str(k) for k in (cov.get("short") or [])]
+    if not cov.get("measured"):
+        state = STATEMENT_NOT_MEASURED
+    elif short:
+        state = STATEMENT_INCOMPLETE
+    else:
+        state = STATEMENT_COMPLETE
+    return {"state": state, "horizon": cov.get("horizon"), "basis": cov.get("basis"),
+            "short": short, "lines": cov.get("lines") or {},
+            "month_state": cov.get("month_state"), "note": cov.get("note") or ""}
+
+
 def pl_revenue_lines_total(payload, keys):
     """PURE: the total of the NAMED revenue lines inside a stored P&L payload.
 

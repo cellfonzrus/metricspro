@@ -286,9 +286,20 @@ EXPECTED_DELTA = {
     # admin gets the same figures as main to the cent (house −28,442.30, LuxeLink 576.53, Vzone
     # −26,054.79, fourth tenant None — the books are not computed there, which is an absence and not
     # a zero), and the only behavioural change is that an ungranted caller is refused 403.
+    # +`pl_single_month`, `_filtered_read`, `overview` 2026-12-26 (§ACCOUNT-10, owner report *"the
+    # net income is totally different from the gross profit and the p&l"*): ONE added key on each
+    # read's RESPONSE, `completeness`, taken from `analysis.pl_completeness` over the very payload
+    # the read already fetched. The statement's own verdict on whether every feed behind its lines
+    # had landed through the period was measured at compute time (§77) and carried into statement
+    # META alone, which none of the three screens that print net income ever reads — so December
+    # 2026 published a $330,035.98 net income with 17 days of device cost not yet landed and
+    # nothing said so. DISPLAY ONLY: `pl_completeness` reads no `sections`, no `amount`, no
+    # `net_income` and sums nothing (its own lock §F asserts each of those by name), so not one
+    # figure in any response moves. Locked by harness_net_income_completeness.py §D.
     AROUTER: {"compute", "run_due", "get_recon", "get_pl", "put_config",
               "put_journal", "_account_narrative",
               "_read", "_consolidated_pl", "_liabilities_due_impl", "overview",
+              "pl_single_month", "_filtered_read",
               # the §CORE-80 gate line + the Authorization header, and nothing else:
               "assign_stores", "company_valuation", "create_company", "device_payable",
               "device_purchases", "financial_analysis", "financial_projection", "get_bs",
@@ -693,8 +704,13 @@ MONEY_MODULE_DELTA = {
 #   input line, so the two paths cannot answer "which lines drill to people" differently. No amount,
 #   detail dollar or key is read or written by the change; `harness_pl_drill_detail.py` D3 (a
 #   one-store filter equals that store's own scope) is what caught the absence and now proves it.
+#   +`scope_pl_totals` 2026-12-26 (§ACCOUNT-10): ONE added key, `completeness`, read through
+#   `analysis.pl_completeness` off the snapshot this function has already fetched — so the books'
+#   figure and the statement's own verdict on how complete it is travel together and a caller cannot
+#   quote one without the other. No read, filter, order, fold or figure changes; the function
+#   returns the same `analysis.pl_totals` dict with one display-only key beside it.
     f"{MOD}/account/statement_filter.py": ({"aggregate", "filtered_statement",
-                                            "aggregate._ensure_line"},
+                                            "aggregate._ensure_line", "scope_pl_totals"},
                                            {"unbound_spellings", "scope_snapshot",
                                             "scope_pl_totals", "store_filter_keys"}),
 }

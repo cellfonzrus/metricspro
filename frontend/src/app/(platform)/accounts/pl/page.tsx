@@ -170,6 +170,24 @@ function PLInner() {
       <StalenessBanner period={period} computed={data?.computed} computedAt={data?.computed_at}
         newestIngestAt={data?.newest_ingest_at} stale={data?.stale} onRecomputed={() => setReloadKey(k => k + 1)} />
 
+      {/* HOW COMPLETE ARE THESE FIGURES (owner report 2026-12-26, §ACCOUNT-10). STALENESS answers
+          "has something landed since we computed"; this answers the different question "had every
+          feed behind these lines reached the period at all" — December 2026 was freshly computed
+          and still missing 17 days of device cost. The sentence is the statement's own, quoted
+          from the stored verdict, and the SAME one the Account hub and the Gross Profit report
+          show, so the three screens cannot differ on how finished the month is either. */}
+      {data?.completeness && data.completeness.state !== 'complete' && (
+        <div style={{ marginBottom: 14, padding: '10px 12px', borderRadius: 8, fontSize: 12,
+          lineHeight: 1.5, background: 'var(--c-bg-fffbeb)', color: 'var(--c-fg-92400e)',
+          border: '1px solid var(--c-bg-fde047)' }}>
+          <strong>
+            {(data.completeness.short || []).length > 0
+              ? `⚠ ${(data.completeness.short || []).length} line(s) of this statement have not landed through the period`
+              : '⚠ The completeness of these figures is not established'}.
+          </strong>{data.completeness.note ? ` ${data.completeness.note}` : ''}
+        </div>
+      )}
+
       {loading ? (
         <div style={{ display: 'flex', justifyContent: 'center', padding: 60 }}><div className="spinner" /></div>
       ) : !data?.computed ? (

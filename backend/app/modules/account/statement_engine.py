@@ -603,6 +603,15 @@ def _profit_scopes(client, org_id):
         return []
 
 
+# WHICH OF THE COVERAGE VERDICT'S FIELDS ARE STORED WITH EVERY P&L SNAPSHOT (index §ACCOUNT-10).
+# Declared as a SET rather than spelled at the write, so the stored shape and the shape
+# `analysis.pl_completeness` reads back cannot drift apart. `lines` rides along because the screens
+# name the short lines; `by_store` / `company_wide` never do — they are the empty side-entry keys
+# `coa` attaches to keep the verdict unbookable, and storing them would invite a reader to sum them.
+_STORED_COVERAGE_KEYS = ("period", "month_state", "horizon", "basis", "short", "measured",
+                         "note", "lines")
+
+
 def side_meta(inputs):
     """The side entries coa attaches beside the lines (index §37): what the sales scan passed over
     (`_unbooked_sales`) and the royalty report's booked / excluded / unmapped lines
@@ -720,6 +729,24 @@ def compute_and_store(client, org_id, period):
         # (§ACCOUNT-08). `_assemble` has already judged the payload; this merges its sentences into
         # the notes list the P&L renders, instead of overwriting them.
         pl["notes"] = engine._notes(scope_key, include_cw) + contra_integrity.statement_notes(pl)
+        # HOW COMPLETE ARE THESE FIGURES — STORED WITH THEM, NOT ONLY IN META (owner report
+        # 2026-12-26, index §ACCOUNT-10). §77 measured this and `side_meta` carried it into the
+        # statement META "for a reader that never drills in"; META belongs to the ON-DEMAND
+        # recompute, and the Account hub, the P&L page and the Gross Profit report all read the
+        # STORED snapshot — so the verdict reached no screen, and December 2026 printed a
+        # $330,035.98 net income with ~$230k of device cost not yet landed and nothing saying so.
+        # DISPLAY ONLY: `period_depth` reads no dollar and this key is never summed, so every
+        # figure in the payload is byte-identical to before. The sentence also joins `notes`, which
+        # the P&L page already renders, because one fact gets one wording.
+        _cov = (meta or {}).get("feed_coverage")
+        if isinstance(_cov, dict):
+            pl["feed_coverage"] = {k: _cov.get(k) for k in _STORED_COVERAGE_KEYS}
+            if _cov.get("note"):
+                # APPENDED, never reassigned: the contra-integrity sentences were merged into this
+                # list one line above and a second assignment could only throw them away. Same
+                # discipline §77 applies to a LINE's note — a credit with no cost behind it and a
+                # feed that arrived short are separate facts and both can be true of one month.
+                pl["notes"].append(_cov["note"])
         bs["notes"] = engine._notes(scope_key, include_cw) + (
             [] if bs["balanced"] else ["Balance sheet is not yet balanced — enter cash / opening "
                                        "balances via the Journal so Assets = Liabilities + Equity."])

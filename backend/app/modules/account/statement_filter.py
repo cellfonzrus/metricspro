@@ -571,6 +571,13 @@ def scope_pl_totals(client, org_id, period, scope="consolidated"):
     out = dict(_analysis.pl_totals(row.get("payload") or {}))
     out["computed_at"] = row.get("computed_at")
     out["scope_key"] = row.get("scope_key")
+    # THE FIGURE AND THE COMPLETENESS OF THE FIGURE TRAVEL TOGETHER (owner report 2026-12-26, index
+    # §ACCOUNT-10). A caller cannot quote net income from here and leave behind the statement's own
+    # verdict on whether every feed under it had landed — which is how December 2026's $330,035.98
+    # reached three screens with 17 days of device cost missing and nothing saying so. Read through
+    # `analysis.pl_completeness`, the one home, off THIS snapshot, so the figure and the verdict are
+    # the same vintage and never two reads apart.
+    out["completeness"] = _analysis.pl_completeness(row.get("payload") or {})
     return out
 
 
