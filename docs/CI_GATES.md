@@ -30,12 +30,12 @@ neither and which holds 49 jobs. Workflow filenames are not a map. This is. (§C
 | `module-graph-guard.yml` | 2 | `pull_request`, `push`, `workflow_dispatch` |
 | `org-scope-guard.yml` | 19 | `pull_request`, `push`, `workflow_dispatch` |
 | `privacy-guard.yml` | 1 | `pull_request`, `push`, `workflow_dispatch` |
-| `security.yml` | 24 | `pull_request`, `push`, `workflow_dispatch`, `schedule` |
+| `security.yml` | 25 | `pull_request`, `push`, `workflow_dispatch`, `schedule` |
 | `tests.yml` | 22 | `pull_request`, `push`, `workflow_dispatch` |
 | `vision-health-guard.yml` | 1 | `pull_request`, `push`, `workflow_dispatch` |
 | `watchdog-guard.yml` | 1 | `pull_request`, `push`, `workflow_dispatch` |
 
-## Gated — 788 gates
+## Gated — 789 gates
 
 A gate whose workflow does not run on `pull_request` is **not** gating your PR, and
 the Runs on column is how you can tell.
@@ -791,6 +791,7 @@ the Runs on column is how you can tell.
 | `harness_upload_reach.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_upload_reach_integration.py` | `carrier-vocab-guard.yml` | Customer master proof (DB-free, the real functions) (`customer-master-proof`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_upload_trace_coverage.py` | `carrier-vocab-guard.yml` | Store-takeover evaluation proof (DB-free, the real booking homes) (`store-takeover-eval-proof`) | `pull_request`, `push`, `workflow_dispatch` |
+| `harness_upstream_refusal.py` | `security.yml` | A refusal the platform did not make is not its own (upstream refusal) (`upstream-refusal-is-not-our-crash`) | `pull_request`, `push`, `workflow_dispatch`, `schedule` |
 | `harness_user_ui_pref.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_valuation.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_vendor_price_compare.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
@@ -841,6 +842,7 @@ the Runs on column is how you can tell.
 | `pytest` | `org-scope-guard.yml` | What each tenant is offered (`tenant-gates`) | `pull_request`, `push`, `workflow_dispatch` |
 | `pytest` | `org-scope-guard.yml` | The employee's reach (`employee-reach`) | `pull_request`, `push`, `workflow_dispatch` |
 | `pytest` | `security.yml` | A new table is granted by the migration that creates it, and never to the public key (Data API) (`data-api-grants`) | `pull_request`, `push`, `workflow_dispatch`, `schedule` |
+| `pytest` | `security.yml` | A refusal the platform did not make is not its own (upstream refusal) (`upstream-refusal-is-not-our-crash`) | `pull_request`, `push`, `workflow_dispatch`, `schedule` |
 | `pytest` | `security.yml` | We never lock a caller out of a declared-public path (`router-gate-standdown`) | `pull_request`, `push`, `workflow_dispatch`, `schedule` |
 | `pytest` | `security.yml` | The published API map carries no internal prose (`published-api-prose`) | `pull_request`, `push`, `workflow_dispatch`, `schedule` |
 | `pytest:integration` | `tests.yml` | Backend integration tests (`backend-integration`) | `pull_request`, `push`, `workflow_dispatch` |
