@@ -120,10 +120,10 @@ def refuses(**kw):
 
 ok("B1 no verdict without the registry's reach",
    refuses(table="daily_sales_feed", report_key="x", reach=None, surface=("", ""),
-           capture_only=False))
+           capture_only=False, capture_readers=()))
 ok("B2 no verdict without this org's own binding answer",
    refuses(table="raw_custom_import", report_key="x", reach=("undeclared", ""), surface=("", ""),
-           capture_only=None))
+           capture_only=None, capture_readers=()))
 def _why(**kw):
     try:
         RA.destination(**kw)
@@ -134,15 +134,23 @@ def _why(**kw):
 
 ok("B3 the reach refusal names the function to call",
    "reader_reach" in _why(table="daily_sales_feed", report_key="x", reach=None,
-                          surface=("", ""), capture_only=False))
+                          surface=("", ""), capture_only=False, capture_readers=()))
 ok("B4 the binding refusal names the report it was asked about",
    "kpi_details" in _why(table="raw_custom_import", report_key="kpi_details",
-                         reach=("undeclared", ""), surface=("", ""), capture_only=None))
+                         reach=("undeclared", ""), surface=("", ""), capture_only=None,
+                         capture_readers=()))
+ok("B6 no verdict without the captured sheet's own declared readers (§COMMCALC-143)",
+   refuses(table="raw_custom_import", report_key="activation_details",
+           reach=("undeclared", ""), surface=("", ""), capture_only=True, capture_readers=None))
+ok("B7 and that refusal names the one home to ask",
+   "capture_reading_reports" in _why(table="raw_custom_import", report_key="activation_details",
+                                     reach=("undeclared", ""), surface=("", ""),
+                                     capture_only=True, capture_readers=None))
 
 
 def _dest(**kw):
     base = {"table": "", "report_key": "", "reach": ("undeclared", ""), "surface": ("", ""),
-            "capture_only": False}
+            "capture_only": False, "capture_readers": ()}
     base.update(kw)
     return RA.destination(**base)
 
@@ -247,6 +255,94 @@ ok("F6 the report ships the standard filter bar", "<StandardFilterBar" in PAGE)
 ok("F7 and the send bar, through the one toolbar", "<ReportShell" in PAGE)
 ok("F8 the page renders the backend's verdicts rather than computing its own",
    "destination_label" in PAGE and "parsed 0" not in PAGE)
+
+# ══════════════════════════════════════════════════════════════════════════════════════════════════
+print("\n== G. a captured sheet a REPORT reads is not called unread (§COMMCALC-143) ==")
+# ══════════════════════════════════════════════════════════════════════════════════════════════════
+# The defect this locks: the captured-only branch jumped over every other answer, so a sheet bound
+# to no dataset was reported as reaching nothing even while its own reader resolved it out of the
+# capture. Both ways it can un-wire are SILENT — the board could stop asking, or a second list of
+# capture-reading reports could appear beside the registry — so they fail the BUILD.
+from app.modules.commcalc import capture_readers as CAPR   # noqa: E402
+from app.modules.commcalc import custom_report as CRG       # noqa: E402
+
+CODE_REG = CRG.code_registry()
+_readers = CAPR.capture_reading_reports("activation_details", registry=CODE_REG)
+ok("G1 the registry declares a report that reads the capture's Activation Details sheet",
+   bool(_readers), "nothing in the dataset registry reads the capture any more")
+_read_cap = _dest(table="raw_custom_import", report_key="activation_details", capture_only=True,
+                  capture_readers=_readers)
+ok("G2 and such a sheet is NOT reported as reaching nothing",
+   _read_cap["state"] == RA.DEST_REPORT and _read_cap["advice"] == "",
+   "the board tells a person to map a sheet that a report already reads")
+ok("G3 the link it offers is that reader's own",
+   _read_cap["href"] == _readers[0]["href"] and _read_cap["href"] != RA.CAPTURE_VIEWER)
+ok("G4 a captured sheet NOTHING reads still says so (the §COMMCALC-107 answer is intact)",
+   _dest(table="raw_custom_import", report_key="kpi_details", capture_only=True,
+         capture_readers=CAPR.capture_reading_reports("kpi_details", registry=CODE_REG)
+         )["state"] == RA.DEST_CAPTURED_ONLY)
+ok("G5 the board DEREFERENCES the one home rather than deciding for itself",
+   "_capture.capture_reading_reports(" in ARRIVAL_API,
+   "the arrivals board answers 'does a report read this sheet' on its own again")
+ok("G6 and holds no list of capture-reading reports of its own",
+   "backing_tables" not in ARRIVAL_API and "activation_details" not in ARRIVAL_API,
+   "a second copy of which sheets are read has appeared in the API")
+ok("G7 nor does the verdict module itself",
+   "backing_tables" not in RA_SRC and "activation_details" not in RA_SRC,
+   "report_arrival has grown its own idea of which sheets are read")
+CAPR_SRC = strip_comments(read("backend/app/modules/commcalc/capture_readers.py"))
+ok("G8 the one home reads no database and spells no table name of its own",
+   "get_supabase" not in CAPR_SRC and "schema(" not in CAPR_SRC
+   and "raw_custom_import" not in CAPR_SRC and "CUSTOM_CAPTURE" in CAPR_SRC,
+   "the capture table is named twice, so the two spellings can drift")
+ok("G9 every capture-backed dataset in the registry resolves to a reader, so a new capture report "
+   "cannot go unanswered",
+   all(CAPR.capture_reading_reports(k, registry=CODE_REG) for k in CAPR.capture_backed_keys(CODE_REG)))
+ok("G10 and every dedicated surface names a dataset that really reads the capture",
+   set(CAPR.CAPTURE_SURFACE) <= set(CAPR.capture_backed_keys(CODE_REG)),
+   "a screen is offered for a sheet the registry no longer says is read there")
+ok("G11 a dataset with no screen of its own still gets a TRUE link, never another sheet's",
+   all(r["href"] for k in CAPR.capture_backed_keys(CODE_REG)
+       for r in CAPR.capture_reading_reports(k, registry=CODE_REG)))
+def _refuses_registry():
+    try:
+        CAPR.capture_reading_reports("activation_details", registry=None)
+        return False
+    except ValueError:
+        return True
+
+
+ok("G12 and the one home refuses a caller that has not asked the organisation",
+   _refuses_registry(), "a caller with no registry can answer for a tenant it never asked")
+
+
+# NEGATIVE CONTROLS — a lock that cannot go red is not a lock.
+def _holds_a_second_copy(src):
+    """The predicate G6/G7 apply, named once so the controls exercise the REAL test."""
+    return "backing_tables" in src or "activation_details" in src
+
+
+ok("G13 control: the second-copy sweep reds on a source that holds one",
+   _holds_a_second_copy('dest = "activation_details" if row else ""')
+   and _holds_a_second_copy("for t in d['backing_tables']:"))
+ok("G14 control: and stays green on one that asks the one home",
+   not _holds_a_second_copy("_capture.capture_reading_reports(key, registry=registry)"))
+ok("G15 control: the verdict reds if the readers are ignored",
+   _dest(table="raw_custom_import", report_key="activation_details", capture_only=True,
+         capture_readers=())["state"] == RA.DEST_CAPTURED_ONLY,
+   "the readable branch is taken even with no reader, so G2 would pass vacuously")
+
+_unread = _dest(table="raw_custom_import", report_key="bill_payment_transactions",
+                capture_only=True, capture_readers=())
+_said = (_unread["advice"] + " " + RA.DEST_LABELS[RA.DEST_CAPTURED_ONLY]).lower()
+ok("G16 the unread verdict claims only what the board measured",
+   "no report reads" not in _said and "declared" in _said,
+   "the board asserts a universal negative again; a capture report finds its sheet by COLUMNS, not "
+   "by the key it was filed under, so that claim is beyond what it can see")
+ok("G17 and still names the step that makes the figures certain",
+   "map" in _said and "columns" in _said)
+ok("G18 control: the no-reader sweep would red on the sentence it forbids",
+   "no report reads" in "and no report reads them yet.")
 
 print(f"\n{PASS} passed, {FAIL} failed")
 sys.exit(1 if FAIL else 0)
