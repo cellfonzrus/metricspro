@@ -174,7 +174,9 @@ DEST_UNMEASURED = "unmeasured"      # the readers were never measured — claim 
 
 DEST_LABELS = {
     DEST_REPORT: "readable in a report",
-    DEST_CAPTURED_ONLY: "captured only — no report reads it",
+    # NOT "no report reads it" (§COMMCALC-143): that is a universal negative the board cannot see
+    # far enough to make. What it knows is that nothing is DECLARED to read the sheet under this key.
+    DEST_CAPTURED_ONLY: "captured — no declared reader",
     DEST_NO_READER: "no report reads this landing",
     DEST_UNMEASURED: "not measured",
 }
@@ -190,7 +192,7 @@ _REACH_READ = "read"
 _REACH_NO_READER = "no_reader"
 
 
-def destination(*, table, report_key, reach, surface, capture_only) -> dict:
+def destination(*, table, report_key, reach, surface, capture_only, capture_readers) -> dict:
     """"Where can a person SEE what this arrival landed?" → `{state, label, href, href_label, advice}`.
 
     REQUIRED, every one of them, and two of them refuse rather than default:
@@ -201,6 +203,13 @@ def destination(*, table, report_key, reach, surface, capture_only) -> dict:
       `capture_only` THIS ORGANISATION's answer to "the sheet is captured and bound to no dataset".
                      `None` raises, for the same reason and because it is a per-org declaration
                      (owner 2026-10-30: a tenant's own declaration is never defaulted).
+      `capture_readers`
+                     the reports that read this captured SHEET out of the capture, from
+                     `capture_readers.capture_reading_reports(report_key, registry=…)`. `None`
+                     raises: before §COMMCALC-143 this module answered "no report reads it" of a
+                     sheet it had never asked about, and the Activations report had been reading
+                     that sheet all along. An empty tuple is a legitimate answer and means nobody
+                     reads it — never a reason to borrow another sheet's reader.
       `surface`      the `(href, label)` pair for where those figures are displayed, measured in the
                      registry. `("", "")` is a legitimate answer and is reported as no link — never
                      another report's link.
@@ -215,11 +224,30 @@ def destination(*, table, report_key, reach, surface, capture_only) -> dict:
             "destination() needs this organisation's own answer to 'is this sheet bound to a "
             "dataset' for %r — ask the org's binding; there is no house default for a tenant's "
             "own declaration" % (_s(report_key) or "<no report>",))
+    if capture_readers is None:
+        raise ValueError(
+            "destination() needs the declared readers of the captured sheet %r — pass "
+            "capture_readers.capture_reading_reports(report_key, registry=…); a sheet bound to no "
+            "dataset may still be READ out of the capture, and this module must not decide that it "
+            "is not" % (_s(report_key) or "<no report>",))
 
     verdict = _s((tuple(reach) + ("", ""))[0]).lower()
     sentence = _s((tuple(reach) + ("", ""))[1])
     href, href_label = (_s(x) for x in (tuple(surface or ("", "")) + ("", ""))[:2])
     key = _s(report_key)
+
+    if capture_only and tuple(capture_readers):
+        # BOUND TO NO DATASET, AND READ ANYWAY (§COMMCALC-143). The sheet's own reader resolves it
+        # out of the capture, so the figures already reach a report and there is no setup to do.
+        # The link is that reader's own, taken from the one home — never another sheet's.
+        first = tuple(capture_readers)[0] or {}
+        return {
+            "state": DEST_REPORT,
+            "label": DEST_LABELS[DEST_REPORT],
+            "href": _s(first.get("href")),
+            "href_label": _s(first.get("href_label")) or ("Open the report" if _s(first.get("href")) else ""),
+            "advice": "",
+        }
 
     if capture_only:
         return {
@@ -229,9 +257,15 @@ def destination(*, table, report_key, reach, surface, capture_only) -> dict:
             # than pasted in: a `&` or `#` in a declared report key would otherwise mangle the link.
             "href": CAPTURE_VIEWER + ("?report=%s" % _quote(key, safe="") if key else ""),
             "href_label": "See the captured rows",
-            "advice": ("These rows are captured as text under %s and no report reads them yet. "
-                       "Open Email Imports and map this sheet's columns to a dataset — until then "
-                       "the file arrives and the figures reach nothing." % (key or "this report")),
+            # THE BASIS, NOT A UNIVERSAL NEGATIVE (§COMMCALC-143). A capture report resolves its
+            # sheet by the COLUMNS it carries, not by the key it was filed under, so the board
+            # cannot see every way these rows might be read — and the day it claimed it could, it
+            # sent a person to map a sheet the Activations report had already read.
+            "advice": ("These rows are captured as text under %s. No dataset is bound to it and no "
+                       "report is declared to read that key, so map this sheet's columns to a "
+                       "dataset to be sure the figures reach a report. A capture report may still "
+                       "pick the sheet up by its columns — Email Imports shows the rows that "
+                       "arrived." % (key or "this report")),
         }
     if verdict == _REACH_READ:
         return {"state": DEST_REPORT, "label": DEST_LABELS[DEST_REPORT],

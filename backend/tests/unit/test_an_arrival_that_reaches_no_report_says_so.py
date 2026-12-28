@@ -91,7 +91,7 @@ UNDECLARED = ("undeclared", "")
 
 def test_a_landing_a_report_reads_points_at_the_report():
     d = ra.destination(table="daily_sales_feed", report_key="daily_sales", reach=READ,
-                       surface=("/commcalc/sales-report", "Sales report"), capture_only=False)
+                       surface=("/commcalc/sales-report", "Sales report"), capture_only=False, capture_readers=())
     assert d["state"] == ra.DEST_REPORT
     assert d["href"] == "/commcalc/sales-report"
     assert d["href_label"] == "Sales report"
@@ -99,7 +99,7 @@ def test_a_landing_a_report_reads_points_at_the_report():
 
 def test_a_captured_sheet_bound_to_nothing_says_nothing_reads_it_and_what_to_do():
     d = ra.destination(table="raw_custom_import", report_key="kpi_details", reach=UNDECLARED,
-                       surface=("", ""), capture_only=True)
+                       surface=("", ""), capture_only=True, capture_readers=())
     assert d["state"] == ra.DEST_CAPTURED_ONLY
     # The rows ARE visible — the capture viewer is where — and the advice names the missing step.
     assert d["href"] == ra.CAPTURE_VIEWER + "?report=kpi_details"
@@ -110,14 +110,14 @@ def test_a_captured_sheet_bound_to_nothing_says_nothing_reads_it_and_what_to_do(
 
 def test_a_measured_unread_landing_carries_the_registrys_own_sentence():
     d = ra.destination(table="raw_sales_invoice", report_key="sales_by_invoice", reach=NO_READER,
-                       surface=("", ""), capture_only=False)
+                       surface=("", ""), capture_only=False, capture_readers=())
     assert d["state"] == ra.DEST_NO_READER
     assert d["advice"] == NO_READER[1], "the sentence is the registry's, never re-worded here"
 
 
 def test_an_unmeasured_landing_claims_nothing():
     d = ra.destination(table="raw_whatever", report_key="whatever", reach=UNDECLARED,
-                       surface=("", ""), capture_only=False)
+                       surface=("", ""), capture_only=False, capture_readers=())
     assert d["state"] == ra.DEST_UNMEASURED
     assert d["href"] == "" and d["advice"] == ""
 
@@ -127,7 +127,7 @@ def test_an_unmeasured_landing_claims_nothing():
 def test_the_verdict_refuses_without_the_registrys_reach():
     with pytest.raises(ValueError):
         ra.destination(table="daily_sales_feed", report_key="daily_sales", reach=None,
-                       surface=("", ""), capture_only=False)
+                       surface=("", ""), capture_only=False, capture_readers=())
 
 
 def test_the_verdict_refuses_without_this_organisations_own_binding_answer():
@@ -136,15 +136,15 @@ def test_the_verdict_refuses_without_this_organisations_own_binding_answer():
     # it would reach — "a report reads this" — is the one that hid the defect (owner 2026-10-30).
     with pytest.raises(ValueError):
         ra.destination(table="raw_custom_import", report_key="kpi_details", reach=UNDECLARED,
-                       surface=("", ""), capture_only=None)
+                       surface=("", ""), capture_only=None, capture_readers=())
 
 
 def test_no_other_reports_surface_is_ever_borrowed():
     # Two arrivals, one with a declared surface and one without. The second must NOT inherit the
     # first's link — the cross-tenant/cross-report default this house bans.
     first = ra.destination(table="daily_sales_feed", report_key="daily_sales", reach=READ,
-                           surface=("/commcalc/sales-report", "Sales report"), capture_only=False)
+                           surface=("/commcalc/sales-report", "Sales report"), capture_only=False, capture_readers=())
     second = ra.destination(table="raw_custom_import", report_key="kpi_details", reach=UNDECLARED,
-                            surface=("", ""), capture_only=True)
+                            surface=("", ""), capture_only=True, capture_readers=())
     assert first["href"] != second["href"]
     assert "sales-report" not in second["href"]

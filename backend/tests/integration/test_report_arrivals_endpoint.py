@@ -61,6 +61,11 @@ def wired(monkeypatch, fake_supabase):
     fake_supabase.seed("commcalc.report_definitions", [
         {"org_id": org, "report_key": KEY[org], "label": LABEL[org],
          "target_table": "raw_custom_import", "upload_endpoint": "custom"}
+        for org in ORGS] + [
+        # The Activation Details sheet, as every b2b tenant declares it live: a CUSTOM capture,
+        # bound to no dataset — and read out of the capture by the Activations report (§COMMCALC-143).
+        {"org_id": org, "report_key": "activation_details", "label": "Activation Details",
+         "target_table": "raw_custom_import", "upload_endpoint": "custom"}
         for org in ORGS])
     # The dataset binding lives in column_mapping under the custom key, sentinel row naming the
     # dataset — the platform's one home for that fact (migs 208/923), not a second table.
@@ -79,6 +84,13 @@ def wired(monkeypatch, fake_supabase):
         {"org_id": org, "created_at": _iso(5), "source": "email_sweep",
          "filename": "Sales Transaction Details.xlsx", "upload_type": "daily_sales",
          "target_table": "daily_sales_feed", "rows_in": 900, "rows_saved": 900, "status": "ok"}
+        for org in ORGS] + [
+        # §COMMCALC-143 — a captured sheet BOUND TO NOTHING that a report nevertheless READS out
+        # of the capture. Every tenant gets one: the dataset registry declares that reader in code,
+        # so the answer must be the same for all three, and none of them is told to map columns.
+        {"org_id": org, "created_at": _iso(4), "source": "email_sweep",
+         "filename": "My Activation Details new.xlsx", "upload_type": "activation_details",
+         "target_table": None, "rows_in": 1726, "rows_saved": 1726, "status": "ok"}
         for org in ORGS] + [
         # Outside the default look-back: must not appear in a 14-day window.
         {"org_id": org, "created_at": _iso(24 * 40), "source": "manual",
@@ -156,11 +168,43 @@ def test_a_landing_a_report_reads_links_to_that_report(wired, api_client, org):
 
 
 @pytest.mark.parametrize("org", ORGS, ids=[o[-2:] for o in ORGS])
+def test_a_captured_sheet_a_report_reads_is_not_reported_unreadable(wired, api_client, org):
+    """§COMMCALC-143. The Activation Details sheet is bound to no dataset for any of these tenants,
+    and the Activations report reads it out of the capture for all of them. The board used to tell
+    every one of them that the figures reached nothing and to go and map columns."""
+    body = _body(api_client, org)
+    row = [r for r in body["rows"] if r["report_key"] == "activation_details"]
+    assert len(row) == 1, "the arrival is this tenant's own, exactly once"
+    row = row[0]
+    assert row["destination"] == "report", row
+    assert row["view_href"] == "/commcalc/activations"
+    assert row["advice"] == "", "no setup work is proposed for a sheet already being read"
+    assert "activation_details" not in body["unreadable_keys"]
+
+
+@pytest.mark.parametrize("org", ORGS, ids=[o[-2:] for o in ORGS])
+def test_the_unread_captured_sheet_is_still_reported_for_the_tenants_that_have_one(
+        wired, api_client, org):
+    """The §COMMCALC-107 answer is intact: the KPI sheet nothing reads still says so, for the two
+    tenants that have not bound it, and the count names it."""
+    body = _body(api_client, org)
+    row = [r for r in body["rows"] if r["report_key"] == KEY[org]][0]
+    if BOUND[org]:
+        assert row["destination"] != "captured_only"
+    else:
+        assert row["destination"] == "captured_only"
+        assert KEY[org] in body["unreadable_keys"]
+        assert "map" in row["advice"].lower()
+
+
+@pytest.mark.parametrize("org", ORGS, ids=[o[-2:] for o in ORGS])
 def test_the_tally_is_the_one_classifiers_and_names_every_state(wired, api_client, org):
     from app.modules.commcalc import report_arrival as ra
     body = _body(api_client, org)
     assert set(body["states"]) == set(ra.STATES)
-    assert body["states"][ra.OK] == 2, body["states"]
+    # three clean arrivals per tenant in the window: the KPI sheet, the sales landing and the
+    # Activation Details capture (§COMMCALC-143).
+    assert body["states"][ra.OK] == 3, body["states"]
 
 
 # ═════ the window, and the honesty of a failed read ══════════════════════════════════════════════

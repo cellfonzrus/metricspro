@@ -41,6 +41,7 @@ from fastapi import APIRouter, Header, Response
 
 from app.core.database import get_supabase
 from app.modules.commcalc import data_lineage_registry as _lineage
+from app.modules.commcalc import capture_readers as _capture
 from app.modules.commcalc import report_arrival as _ra
 
 router = APIRouter()
@@ -125,7 +126,23 @@ def _declared_reports(org_id, problems) -> dict:
     return out
 
 
-def _arrival_row(trace, declared) -> dict:
+def _dataset_registry(org_id, problems):
+    """THIS org's resolved custom-report dataset registry — the declarations that say which captured
+    sheets a report reads (§COMMCALC-143). Asked of the ONE home the Custom Report screen itself
+    resolves through, so the board and the builder can never disagree about what is readable. A read
+    that fails is REPORTED and yields the code defaults' registry only when it was never reached —
+    here, a failure is reported and an EMPTY registry returned, because claiming a reader we could
+    not confirm is the defect this fixes in the other direction."""
+    from app.modules.commcalc import router as _rtr   # late: router mounts this module
+    try:
+        reg, _present = _rtr._cr_registry(sb(), org_id)
+        return reg or []
+    except Exception as e:
+        problems.append({"read": "custom-report dataset registry", "error": str(e)[:300]})
+        return []
+
+
+def _arrival_row(trace, declared, registry) -> dict:
     """One journal row as the board shows it, with its destination verdict attached."""
     key = _s(trace.get("upload_type"))
     decl = declared.get(key)
@@ -144,7 +161,11 @@ def _arrival_row(trace, declared) -> dict:
         surface=_lineage.reader_surface(table),
         # `capture_only` is FALSE, not None, for a report this org has not declared as a custom
         # sheet: the question was asked of the org and the answer is "this is not a captured sheet".
-        capture_only=bool(decl["capture_only"]) if decl else False)
+        capture_only=bool(decl["capture_only"]) if decl else False,
+        # WHETHER A REPORT READS THIS CAPTURED SHEET — asked, never assumed (§COMMCALC-143). The
+        # board used to answer "no report reads it" from the binding alone, while the Activations
+        # report was reading those very rows out of the capture.
+        capture_readers=_capture.capture_reading_reports(key, registry=registry))
     state = _ra.row_state(trace)
     door = _s(trace.get("source")) or "manual"
     fix_href, fix_label = DOOR_FIX.get(door, DOOR_FIX_DEFAULT)
@@ -203,7 +224,8 @@ def report_arrivals(days: int = DEFAULT_DAYS, org_id: str = ORG_ID,
                    "created_at,source,filename,upload_type,target_table,rows_in,rows_saved,"
                    "status,note,error,skipped",
                    org_id, problems, limit=MAX_ROWS, order="created_at", created_at=since)
-    rows = [_arrival_row(t, declared) for t in traces]
+    registry = _dataset_registry(org_id, problems)
+    rows = [_arrival_row(t, declared, registry) for t in traces]
 
     if response is not None:
         response.headers["Cache-Control"] = "no-store"
