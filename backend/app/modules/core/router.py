@@ -1624,18 +1624,37 @@ class OtpUnavailable(Exception):
 
 def _masked_500(client, org_id, source, exc):
     """Log the real internal error to core.failure_log under a short reference id and return a GENERIC
-    HTTPException(500) carrying only that id (directive item 5b — no SQL / provider / migration string
-    ever reaches the client). Caller does: `raise _masked_500(...)`."""
+    HTTPException carrying only that id (directive item 5b — no SQL / provider / migration string
+    ever reaches the client). Caller does: `raise _masked_500(...)`.
+
+    ★ §CORE-110 ★ THE SIBLING OF `main.HardeningMiddleware`, and it must answer the same question.
+    When the control in FRONT of the data API refused the request, this is not a crash of ours: the
+    status, the sentence and the Failure Logs category come from the one home
+    `app.core.upstream_refusal`, never from a second copy of the test. Found by access-probe run 362
+    (2026-12-27); the global masker was wired in the same change, because one of two maskers fixed is
+    the same defect wearing a hat."""
+    from app.core import upstream_refusal as _ur
+    verdict = _ur.classify(exc)
     ref = secrets.token_hex(4)
     try:
         client.schema("core").table("failure_log").insert({
-            "org_id": org_id or ORG_ID, "category": "system_error", "severity": "error",
-            "source": str(source)[:200], "message": f"Auth error [{ref}] at {source}"[:1000],
-            "detail": {"ref": ref, "error": str(exc)[:1200]},
-            "remediation": "Search the failure log for this reference id to see the internal detail.",
+            "org_id": org_id or ORG_ID,
+            "category": (verdict or {}).get("category") or "system_error",
+            "severity": (verdict or {}).get("severity") or "error",
+            "source": str(source)[:200],
+            "message": ((f"Refused upstream [{ref}] at {source}" if verdict
+                         else f"Auth error [{ref}] at {source}")[:1000]),
+            "detail": {"ref": ref, "error": str(exc)[:1200],
+                       "upstream_status": (verdict or {}).get("upstream_status")},
+            "remediation": ("The request was REFUSED by the control in front of the data service; the "
+                            "platform itself did not fail (index §CORE-110)."
+                            if verdict else
+                            "Search the failure log for this reference id to see the internal detail."),
         }).execute()
     except Exception:
         pass
+    if verdict:
+        return HTTPException(verdict["status"], f"{verdict['detail']} Reference: {ref}")
     return HTTPException(500, f"A system error occurred. Reference: {ref}")
 
 

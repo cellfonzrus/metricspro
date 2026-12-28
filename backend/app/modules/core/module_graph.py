@@ -93,6 +93,38 @@ FACTS: dict[str, dict] = {
             'app/modules/commcalc/agency.py': ('_tenant_identity',),
         },
     },
+    # ── §CORE-110 (access probe run 362, 2026-12-27) — WHOSE REFUSAL WAS THIS ────────────────────
+    'upstream_refusal': {
+        "question": 'WHOSE REFUSAL WAS THIS? A control in FRONT of the data API can refuse the '
+                    'request the platform forwards — measured on production 2026-12-27, a filter '
+                    'value that reads as an attack came back as a 403 markup page, and the platform '
+                    'caught an exception it could not place and reported somebody else\'s refusal as '
+                    'its OWN crash: a masked 500 on the screen and a `system_error` row carrying a '
+                    'traceback for an incident that was not a fault. The caller learns nothing, '
+                    'Failure Logs cannot tell a blocked attack from a bug, and a LEGITIMATE value '
+                    'that trips the edge rule — the tenant\'s own data, the user\'s own typed text — '
+                    'is unexplainable on the screen and undiagnosable from the reference id. The '
+                    'home answers the STATUS and the LOG CATEGORY; every SENTENCE stays '
+                    '`app/core/setup_notice.py`\'s business, so the two do not overlap. Detected by '
+                    'SHAPE (a BARE three-digit HTTP status where the data API would carry a '
+                    'SQLSTATE, AND a payload of markup or a bare reason phrase), never by a '
+                    'vendor\'s name — RULE TWO, and so a data API that one day reports numeric codes '
+                    'cannot have its real errors swallowed as somebody else\'s refusal.',
+        "homes": [
+            "app/core/upstream_refusal.py"
+        ],
+        "index": [
+            "CORE-110"
+        ],
+        "locks": [
+            "harness_upstream_refusal.py"
+        ],
+        "callers": {
+            # The two MASKERS — the places an unplaceable exception becomes an HTTP answer.
+            'app/main.py': ('upstream_refusal',),
+            'app/modules/core/router.py': ('_ur',),
+        },
+    },
     # ── §CORE-79 (access probe run 347, 2026-12-12) — WHO DID THIS, on an audited row ────────────
     'audit_actor': {
         "question": 'WHO DID THIS, ON A ROW THAT RECORDS IT? Three answers lived in this codebase '

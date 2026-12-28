@@ -10,6 +10,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import JSONResponse
 from app.core import forwarded_tls
+from app.core import upstream_refusal          # §CORE-110: whose refusal was this (one home)
 from app.core.body_limit import BodySizeLimitMiddleware
 from app.core.tenant_middleware import TenantScopeMiddleware
 from app.modules.commcalc.router import router as commcalc_router
@@ -88,7 +89,11 @@ app.openapi = _published_openapi
 # HTTPExceptions (intentional 4xx/5xx with a chosen detail) are handled INNER of this by Starlette's
 # ExceptionMiddleware, so this only catches genuine unhandled crashes — validation/auth messages are
 # untouched (directive item 5c). Best-effort logging never itself raises.
-def _log_system_error(request, exc) -> str:
+def _log_system_error(request, exc, verdict=None) -> str:
+    # `verdict` is `app.core.upstream_refusal.classify(exc)` when the hop in FRONT of the data
+    # API refused the request (§CORE-110). It is not ours to call a crash, so the row is filed
+    # under that category and severity instead of `system_error`/`error`. Read, never re-derived:
+    # this function does not ask the question a second time.
     ref = secrets.token_hex(4)
     # The crash path logs the URL too, so it needs the same credential stripping as the access log:
     # a 500 inside a capability-URL endpoint would otherwise write the token to stderr AND to
@@ -123,17 +128,28 @@ def _log_system_error(request, exc) -> str:
         except Exception:
             _acting = None
         org_id = _PLATFORM_ORG_ID
+        _cat = (verdict or {}).get("category") or "system_error"
+        _sev = (verdict or {}).get("severity") or "error"
+        _msg = (f"Refused upstream [{ref}] on {safe_path}" if verdict
+                else f"Unhandled server error [{ref}] on {safe_path}")
         get_supabase().schema("core").table("failure_log").insert({
-            "org_id": org_id, "category": "system_error", "severity": "error",
+            "org_id": org_id, "category": _cat, "severity": _sev,
             "source": f"{request.method} {safe_path}"[:200],
-            "message": f"Unhandled server error [{ref}] on {safe_path}"[:1000],
+            "message": _msg[:1000],
             "detail": {"ref": ref, "method": request.method, "path": safe_path,
                        "exc_type": type(exc).__name__,
                        "acting_org": (str(_acting) if _acting else None),
+                       "upstream_status": (verdict or {}).get("upstream_status"),
                        "traceback": traceback.format_exc()[-4000:]},
-            "remediation": ("An unexpected server error. Search the failure log for this reference id to "
-                            "see the full trace. Fix the underlying cause; the masked message shields the "
-                            "internals from the client."),
+            "remediation": (
+                ("The request was REFUSED by the control in front of the data service, which answered "
+                 "the status in `upstream_status` — the platform itself did not fail. Nothing was "
+                 "read or written. If the caller's values were legitimate, the edge rule is what "
+                 "needs changing, not this code (index §CORE-110).")
+                if verdict else
+                ("An unexpected server error. Search the failure log for this reference id to "
+                 "see the full trace. Fix the underlying cause; the masked message shields the "
+                 "internals from the client.")),
         }).execute()
     except Exception:
         pass  # mig 112 un-run / logging blocked → still return the masked message (never a stack trace)
@@ -166,10 +182,21 @@ class HardeningMiddleware(BaseHTTPMiddleware):
         try:
             response = await call_next(request)
         except Exception as exc:   # genuine unhandled crash only (HTTPException handled inner)
-            ref = _log_system_error(request, exc)
-            response = JSONResponse(
-                status_code=500,
-                content={"detail": f"A system error occurred. Reference: {ref}"})
+            # ★ §CORE-110 ★ WHOSE REFUSAL WAS THIS. A control in FRONT of the data API can refuse the
+            # request the app forwards (measured 2026-12-27: a 403 markup page for a filter value that
+            # reads as an attack). That is not a crash, and reporting it as one tells the caller
+            # nothing, hands Failure Logs a traceback for a non-fault, and leaves a legitimate value
+            # that trips the rule unexplainable on the screen. ASK the one home; never re-derive it.
+            verdict = upstream_refusal.classify(exc)
+            ref = _log_system_error(request, exc, verdict=verdict)
+            if verdict:
+                response = JSONResponse(
+                    status_code=verdict["status"],
+                    content={"detail": f"{verdict['detail']} Reference: {ref}"})
+            else:
+                response = JSONResponse(
+                    status_code=500,
+                    content={"detail": f"A system error occurred. Reference: {ref}"})
         for k, v in _SECURITY_HEADERS.items():
             response.headers.setdefault(k, v)
         # NEVER REDIRECT A CALLER OFF TLS (access probe run 326, index §CORE-43). The root fix is the

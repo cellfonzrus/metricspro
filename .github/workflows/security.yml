@@ -335,6 +335,34 @@ jobs:
       - name: harness_stored_id_shape
         run: python backend/harness_stored_id_shape.py
 
+  upstream-refusal-is-not-our-crash:
+    # Enforcing (index §CORE-110). Measured on production by the access probe (run 362, 2026-12-27)
+    # as a tenant admin: `GET /api/v1/approvals?status=' or 1=1--` answered a masked 500 six times
+    # out of six, while `?status=abc`, `?status=a'b` and `?status=1=1` all answered 200. One layer
+    # down the data API had answered the app a 403 markup page -- the control in FRONT of the store
+    # refusing the request, not the store failing -- and the platform reported somebody else's
+    # refusal as its OWN crash: an unexplainable error for a caller whose value may have been
+    # perfectly legitimate, and a `system_error` row with a traceback for a non-fault. This fails the
+    # build if a MASKER stops asking `core/upstream_refusal.classify`, if a NEW masker appears that
+    # never asks, if a second copy of the edge-payload test is written, or if the home stops being
+    # pure.
+    name: A refusal the platform did not make is not its own (upstream refusal)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.11" }
+      - run: pip install -r backend/requirements.txt
+      # requirements.txt is the RUNTIME set and carries no test runner, so the two pytest steps
+      # below die on `No module named pytest` without this (measured on this PR's first CI run).
+      - run: pip install pytest
+      - name: harness_upstream_refusal
+        run: python backend/harness_upstream_refusal.py
+      - name: the pure condition
+        run: cd backend && python -m pytest tests/unit/test_upstream_refusal_is_not_our_crash.py -q
+      - name: through the real app
+        run: cd backend && python -m pytest tests/integration/test_upstream_refusal_through_the_app.py -q
+
   person-record-names-its-person:
     # Enforcing (index §CORE-106). Measured on production by the access probe (run 356, 2026-12-21)
     # as a tenant admin: `GET /storeops/payroll/actual-hours-detail?employee_id=<absent>` answered
