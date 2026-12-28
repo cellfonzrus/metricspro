@@ -37,7 +37,7 @@ HOME = os.path.join(APP, HOME_REL)
 # exception it could not place into an HTTP answer". Both were wired in the same change, because one
 # of two fixed is the same defect wearing a hat.
 WIRED = {
-    "main.py": ("dispatch", "_log_system_error"),
+    "main.py": ("dispatch", "_log_system_error", "_refusal_before_our_own_5xx"),
     os.path.join("modules", "core", "router.py"): ("_masked_500",),
 }
 
@@ -221,6 +221,52 @@ for rel in WIRED:
     for literal in ("blocked_upstream", "rate_limited_upstream", "data_store_unreachable"):
         ok(f"F1 {rel} does not hard-code the category {literal}", literal not in body,
            "the category is READ from the verdict, never typed beside it")
+
+# ── §R ★ §CORE-111 ★ THE HOME IS ASKED OF THE CAUSE CHAIN, AND OF A HANDLER'S OWN 5xx ─────────────
+# §CORE-110's home was reached from the outermost frame only, so a route doing
+# `except Exception as e: raise HTTPException(500, str(e))` answered for itself and the home was
+# never asked — measured on production `e539afe`, 24 filtered reads over 6 modules, 11 echoing the
+# upstream page. Two things must not un-wire: the chain walk, and the app-level handler that asks.
+_home_tree = ast.parse(home_src) if home_src else ast.parse("")
+_home_funcs = functions(_home_tree)
+
+ok("R1 the home walks the cause chain", "_chain" in _home_funcs,
+   "classify answered of ONE exception object again — a catching handler then hides the refusal")
+_chain_node = _home_funcs.get("_chain")
+_chain_src = ast.get_source_segment(home_src, _chain_node) if _chain_node is not None else ""
+# ★ READ THE CODE, NOT THE PROSE ★ The first draft of R2 searched the whole source segment, so
+# dropping the `__context__` hop while the docstring still EXPLAINED it passed the lock — the
+# `a-lock-that-reads-prose-is-not-a-lock` trap, inside the very check written to prevent un-wiring.
+# `code_strings_of` drops docstrings, and both spellings reach `getattr` as code strings.
+_chain_code_strings = code_strings_of(_chain_node) if _chain_node is not None else []
+for spelling in ("__cause__", "__context__"):
+    ok(f"R2 the chain walk reads {spelling}", spelling in _chain_code_strings,
+       "`raise X from e` sets __cause__ and a bare `raise X` sets __context__; one spelling is half "
+       "the question (the `_fields` lesson, one level out). Asked of CODE strings, never the docstring")
+ok("R3 the chain walk is bounded", "_CHAIN_DEPTH" in _chain_src and "range(" in _chain_src,
+   "an unbounded walk makes the classifier the fault it exists to prevent")
+ok("R4 the chain walk cannot loop on a cycle", "seen" in _chain_src and "id(" in _chain_src,
+   "__context__ can point back; without identity-tracking this hangs on the error path")
+ok("R5 `classify` asks the chain, not the object", "_chain(" in (
+    ast.get_source_segment(home_src, _home_funcs["classify"]) if "classify" in _home_funcs else ""),
+   "classify stopped dereferencing _chain — the §CORE-111 defect restored verbatim")
+
+_main_src = src(os.path.join(APP, "main.py")) if os.path.isfile(os.path.join(APP, "main.py")) else ""
+_main_funcs = functions(ast.parse(_main_src)) if _main_src else {}
+ok("R6 the app asks the home about a handler's OWN 5xx", "_refusal_before_our_own_5xx" in _main_funcs,
+   "without it, every handler that catches its own exception opts out of the one home")
+_h = ast.get_source_segment(_main_src, _main_funcs["_refusal_before_our_own_5xx"]) if \
+    "_refusal_before_our_own_5xx" in _main_funcs else ""
+ok("R7 that handler asks the one home", any(a in _h for a in ASKS),
+   "it must ASK `upstream_refusal.classify`, never re-derive whose refusal it was")
+ok("R8 that handler is registered as an exception handler",
+   "@app.exception_handler(StarletteHTTPException)" in _main_src,
+   "an unregistered handler is a function nobody calls — the un-wiring that reds nothing else")
+ok("R9 ★ NO LOCKOUT ★ it may only reach a 5xx", "status >= 500" in _h,
+   "a 4xx the platform chose must read exactly as before; widening this takes screens away")
+ok("R10 that handler never echoes the handler's own detail",
+   "exc.detail" not in _h and "str(exc)" not in _h,
+   "`detail` is SENTENCES[...] by construction — copying the handler's message restores the leak")
 
 print(f"\nupstream refusal lock: {checks - len(fails)} passed, {len(fails)} failed")
 for f in fails:
