@@ -143,6 +143,45 @@ def _category_for(status: int) -> str:
     return REFUSED
 
 
+def _classify_one(exc):
+    """The condition itself, asked of ONE exception object. `None` when that object is ours."""
+    code, message, details, hint = _fields(exc)
+    upstream = _bare_http_status(code)
+    if upstream is None:
+        return None
+    if not _answered_by_the_hop_in_front(message, details, hint):
+        return None
+    category = _category_for(upstream)
+    return {"status": _STATUS_FOR[category], "category": category,
+            "detail": SENTENCES[category], "severity": SEVERITIES[category],
+            "upstream_status": upstream}
+
+
+# How far up the cause chain to look. A handler wraps once or twice ("could not read X: {…}" inside a
+# retry inside a route); a depth beyond that is a chain nobody built on purpose, and walking it
+# forever is how a classifier becomes the fault it exists to prevent.
+_CHAIN_DEPTH = 8
+
+
+def _chain(exc):
+    """`exc` and the exceptions it was raised FROM, nearest first, bounded and cycle-safe.
+
+    ★ §CORE-111 ★ `raise X` inside an `except` block sets `X.__context__`, and `raise X from e` sets
+    `X.__cause__`. Either way the original refusal is still ATTACHED to whatever a catching handler
+    raised, which is why no handler has to be edited to be wired to this home. Reading both spellings
+    is one reader of one chain's two spellings, not a second copy of the question — the same reason
+    `_fields` reads an attribute and a dict argument.
+    """
+    seen, cur = set(), exc
+    for _ in range(_CHAIN_DEPTH):
+        if cur is None or id(cur) in seen:
+            return
+        seen.add(id(cur))
+        yield cur
+        nxt = getattr(cur, "__cause__", None)
+        cur = nxt if nxt is not None else getattr(cur, "__context__", None)
+
+
 def classify(exc):
     """`None` when this exception is OURS — a genuine crash, or the data API answering about data.
 
@@ -151,17 +190,20 @@ def classify(exc):
 
     `detail` is the whole sentence a caller may be shown; `category` and `severity` are what the
     Failure Logs row is filed under. Never raises, for any input, including None.
+
+    ★ ASKED OF THE WHOLE CAUSE CHAIN (§CORE-111). ★ Asked only of the outermost object, this home was
+    reachable from the global middleware alone: a handler doing `except Exception as e: raise
+    HTTPException(500, str(e))` answered for itself, kept the one home unasked, and — because the
+    detail was `str(e)` — handed the upstream control's own error page back to the caller. Measured
+    on production commit `e539afe`, 2026-12-28: 24 filtered reads across 6 modules, 11 of them
+    echoing the markup. `detail` here is still only ever `SENTENCES[...]`, so an answer built from
+    this verdict cannot carry an upstream body whatever the handler put in its own message.
     """
     try:
-        code, message, details, hint = _fields(exc)
-        upstream = _bare_http_status(code)
-        if upstream is None:
-            return None
-        if not _answered_by_the_hop_in_front(message, details, hint):
-            return None
-        category = _category_for(upstream)
-        return {"status": _STATUS_FOR[category], "category": category,
-                "detail": SENTENCES[category], "severity": SEVERITIES[category],
-                "upstream_status": upstream}
+        for link in _chain(exc):
+            verdict = _classify_one(link)
+            if verdict is not None:
+                return verdict
+        return None
     except Exception:
         return None                      # a classifier fault must never replace the real error
