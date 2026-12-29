@@ -102,7 +102,17 @@ def test_the_status_the_handler_chose_is_kept(api_client):
         except ValueError as e:
             raise HTTPException(503, f"rebuild failed: {type(e).__name__}: {e}")
     except HTTPException as chosen:
-        answer = asyncio.run(_refusal_before_our_own_5xx(_FakeRequest(api_client.app), chosen))
+        # NOT `asyncio.run`: it closes the loop it made and leaves the thread with NO current
+        # loop, which breaks every later test in the session that calls `get_event_loop()`
+        # (11 of them, measured in CI). Leave a usable loop behind.
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+        try:
+            answer = loop.run_until_complete(
+                _refusal_before_our_own_5xx(_FakeRequest(api_client.app), chosen))
+        finally:
+            loop.close()
+            asyncio.set_event_loop(asyncio.new_event_loop())
     assert answer.status_code == 503
     body = answer.body.decode()
     assert "invalid literal" not in body and "A system error occurred." in body
