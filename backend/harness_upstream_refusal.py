@@ -268,6 +268,56 @@ ok("R10 that handler never echoes the handler's own detail",
    "exc.detail" not in _h and "str(exc)" not in _h,
    "`detail` is SENTENCES[...] by construction — copying the handler's message restores the leak")
 
+# ── §S ★ §CORE-112 ★ A 5xx WE CHOSE MAY NOT QUOTE THE EXCEPTION THAT CAUSED IT ───────────────────
+# §CORE-111 pinned this as the next class: `HTTPException(500, f"… {type(e).__name__}: {e}")` hands
+# the caller the exception's own text whether or not anybody upstream refused anything. MEASURED on
+# production `ff8ce37`, 2026-12-29 (access probe run 364): `/commcalc/payout-schedule/preview` and
+# `/account/liabilities-due` answered `ValueError: invalid literal for int() with base 10: 'or'` and
+# `ValueError: Invalid isoformat string: …` while 15 sibling reads answered the masked sentence.
+# What must not un-wire: the one home that compares a detail with its cause chain, and the same
+# handler asking it when nobody refused anything.
+ok("S1 the home answers whether a detail quotes its cause", "quotes_its_cause" in _home_funcs,
+   "without it the 5xx answer path can only recognise sentence SHAPES somebody enumerated")
+_q_node = _home_funcs.get("quotes_its_cause")
+_q_strings = code_strings_of(_q_node) if _q_node is not None else []
+_q_src = ast.get_source_segment(home_src, _q_node) if _q_node is not None else ""
+ok("S2 it is derived from the exception, not from a list of words",
+   "_chain(" in _q_src and "detail" in _q_strings,
+   "a needle list of exception names goes stale the day somebody raises a new one (RULE TWO)")
+ok("S3 it compares the class name as well as the text",
+   "__name__" in _q_src,
+   "the two measured leaks interpolate `{type(e).__name__}: {e}`; the text alone misses the half "
+   "where the class name is the only internal fact that travelled")
+ok("S4 a coincidence is not a quotation", "_QUOTE_MIN" in _q_src,
+   "str(e) of '' or 'x' appears in almost any sentence; without a floor every 5xx is masked")
+# ★ ASKED OF THE CALL, NOT OF THE SEGMENT ★ The first draft of S5 searched `_h` (the handler's raw
+# source), and the comment block above the call NAMES `quotes_its_cause` — so replacing the call with
+# a literal `False` left this check green. The `a-lock-that-reads-prose-is-not-a-lock` trap, in the
+# check written to prevent un-wiring, for the second consecutive section (§CORE-111's own R2 met it).
+_h_node = _main_funcs.get("_refusal_before_our_own_5xx")
+_h_calls = {ast.unparse(n.func) for n in ast.walk(_h_node) if isinstance(n, ast.Call)} if _h_node else set()
+_h_tests = {ast.unparse(n) for n in ast.walk(_h_node) if isinstance(n, ast.Compare)} if _h_node else set()
+ok("S5 the 5xx answer path asks that home", "upstream_refusal.quotes_its_cause" in _h_calls,
+   "the handler stopped dereferencing it — the §CORE-112 defect restored verbatim. Asked of the CALL "
+   "node: the comment above it names the function, so a source search passes with the call removed")
+# The guard has to be on THAT branch. `status >= 500` also appears on the `classify` line, so asking
+# the function for the phrase anywhere passes with this branch left ungated.
+_guarded = any("upstream_refusal.quotes_its_cause" in ast.unparse(n.test)
+               and "status >= 500" in ast.unparse(n.test)
+               for n in ast.walk(_h_node) if isinstance(n, ast.If)) if _h_node else False
+ok("S6 ★ NO LOCKOUT ★ that branch itself is reached only for a 5xx", _guarded,
+   "a 4xx the platform chose, and a 5xx sentence the platform WROTE, must read exactly as before")
+# Counted over STRING VALUES in the tree, never raw source — line 88's comment explains the sentence
+# and a raw count would read that as a second copy (`a-lock-that-reads-prose-is-not-a-lock`).
+_main_strings = [t for n in ast.walk(ast.parse(_main_src)) if isinstance(n, ast.Constant)
+                 and isinstance(n.value, str) for t in [n.value]] if _main_src else []
+ok("S7 the masked sentence has one home in main.py", "_masked_detail" in _main_funcs
+   and sum("A system error occurred." in t for t in _main_strings) == 1,
+   "the unhandled path and the handled path must answer the SAME words, or a caller can tell which "
+   "frame answered; two copies is how they drift")
+ok("S8 both answer paths use it", _main_src.count("_masked_detail(") >= 2,
+   "one path left on its own literal is the duplicate this check exists to prevent")
+
 print(f"\nupstream refusal lock: {checks - len(fails)} passed, {len(fails)} failed")
 for f in fails:
     print("  FAIL", f)

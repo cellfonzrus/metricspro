@@ -78,6 +78,10 @@ def test_the_handler_really_is_the_one_that_catches_it(answer, monkeypatch):
     500 carrying `str(e)` — the production defect, reproduced here."""
     from app.core import upstream_refusal as ur
     monkeypatch.setattr(ur, "classify", lambda exc: None)
+    # §CORE-112 added the SECOND half of this answer — a 5xx whose detail quotes its own cause is
+    # masked even when nobody refused anything upstream — so blinding `classify` alone no longer
+    # reproduces the defect, and leaving it blinded alone would make this guard pass vacuously.
+    monkeypatch.setattr(ur, "quotes_its_cause", lambda exc: False)
     r = answer(EDGE_403)
     assert r.status_code == 500, r.text
     assert "Cloudflare" in r.text, "the handler, not the middleware, must be the one answering"
@@ -116,17 +120,36 @@ def test_a_genuine_data_api_error_still_answers_the_handlers_own_500(answer):
     assert "could not be used as written" not in r.text
 
 
-def test_a_plain_crash_in_the_handler_is_untouched(answer):
-    """★ MEASURED, NAMED, AND DELIBERATELY NOT CHANGED HERE ★ `raise HTTPException(500, str(e))`
-    hands the caller the exception's own text for EVERY exception, not only an upstream refusal —
-    live on 2026-12-28 as `"could not read daily_closing: {…}"` and `"Sales recon failed: {…}"`, a
-    table name and an internal sentence reaching a client, against the house rule that no SQL or
-    file path ever does. That is a SECOND class, over ~264 sites in 16 modules, and narrowing it
-    means auditing every 5xx sentence the platform means a user to read: widening this change to
-    cover it would be a lockout shipped blind. Pinned here so it reads as known, not overlooked."""
-    r = answer(ValueError("boom"))
+def test_a_plain_crash_in_the_handler_no_longer_hands_over_its_own_text(answer):
+    """★ THE PIN THIS FILE LEFT, NOW RESOLVED (§CORE-112, probe run 364) ★ It used to assert that
+    `raise HTTPException(500, str(e))` still handed the caller the exception's own text for EVERY
+    exception — true on 2026-12-28, measured again on 2026-12-29 as
+    `"payout preview failed: ValueError: invalid literal for int() with base 10: 'or'"`. A 5xx whose
+    detail QUOTES its own cause is now the house sentence plus a reference, from the same mint an
+    unhandled crash uses; a 5xx the platform WROTE is untouched (see the next test)."""
+    r = answer(ValueError("could not read daily_closing for org 0000-0001"))
     assert r.status_code == 500, r.text
-    assert "boom" in r.text, "still true today — see §CORE-111.4; change this test WITH that fix"
+    assert "daily_closing" not in r.text
+    assert "A system error occurred." in r.json()["detail"] and "Reference:" in r.json()["detail"]
+
+
+def test_a_5xx_sentence_the_platform_wrote_is_untouched(api_client, monkeypatch):
+    """★ NO LOCKOUT ★ The mirror direction: a 5xx the platform composed itself — no `{e}` in it —
+    still says exactly what it said, because nothing in it quotes the exception that caused it."""
+    import fastapi
+
+    from app.core import upstream_refusal as ur
+    try:
+        try:
+            raise RuntimeError("Invalid isoformat string: '2026-13-99'")
+        except RuntimeError:
+            # RAISED inside the except, so `__context__` really is attached — the same shape the
+            # leaking handlers have. The only difference is that this sentence is OURS.
+            raise fastapi.HTTPException(503, "The nightly rebuild is still running. Try again shortly.")
+    except fastapi.HTTPException as chosen:
+        assert chosen.__context__ is not None, "the fixture must build the real cause chain"
+        assert ur.quotes_its_cause(chosen) is False
+        assert ur.classify(chosen) is None
 
 
 def test_a_4xx_the_platform_chose_is_untouched(api_client):

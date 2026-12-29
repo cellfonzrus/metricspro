@@ -182,6 +182,45 @@ def _chain(exc):
         cur = nxt if nxt is not None else getattr(cur, "__context__", None)
 
 
+# ── ★ §CORE-112 ★ DOES THIS DETAIL QUOTE THE EXCEPTION THAT CAUSED IT ───────────────────────────
+# The question `classify` asks is "WHOSE refusal was this". This is the next one along, and only the
+# frame holding the exception object can answer it: "is the sentence this handler chose actually the
+# exception's own text?" It cannot be asked of the sentence alone, which is why
+# `core/setup_notice` — the one home for "does this sentence name an internal fact" — can only
+# recognise the SHAPES it has enumerated, and why `ValueError: invalid literal for int()` walked out
+# of two production reads on 2026-12-29 while `{'code': '23505', …}` was caught.
+#
+#     MEASURED, production commit `ff8ce37`, as the tenant admin (access probe run 364):
+#       GET /api/v1/commcalc/payout-schedule/preview?period=' or 1=1--
+#         -> 500 {"detail":"payout preview failed: ValueError: invalid literal for int() with base 10: 'or'"}
+#       GET /api/v1/account/liabilities-due?date=' or 1=1--
+#         -> 500 {"detail":"liabilities-due failed: ValueError: Invalid isoformat string: \"' or 1=1--\""}
+#     while 15 sibling reads sent the same value answered the masked house sentence.
+#
+# DERIVED FROM THE EXCEPTION, NEVER FROM A LIST OF WORDS (RULE TWO, and the reason this is not a
+# second detector): the answer is a comparison between the detail and the cause chain this request
+# actually built, so a shape nobody has thought of yet is covered the day it is written.
+_QUOTE_MIN = 6      # below this a match is a coincidence ("1", "", "x"), not a quotation
+
+
+def quotes_its_cause(exc) -> bool:
+    """True when `exc`'s own `detail` carries the text — or the class name — of an exception in its
+    cause chain, i.e. the handler composed its message out of `{e}`. Never raises, for any input."""
+    detail = getattr(exc, "detail", None)
+    if not isinstance(detail, str) or not detail:
+        return False
+    try:
+        for cause in _chain(exc):
+            if cause is exc:
+                continue
+            for text in (str(cause), repr(cause), type(cause).__name__):
+                if isinstance(text, str) and len(text) >= _QUOTE_MIN and text in detail:
+                    return True
+    except Exception:
+        return False
+    return False
+
+
 def classify(exc):
     """`None` when this exception is OURS — a genuine crash, or the data API answering about data.
 
