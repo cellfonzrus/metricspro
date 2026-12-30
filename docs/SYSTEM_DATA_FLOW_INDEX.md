@@ -28628,6 +28628,7 @@ status word rather than a blank that reads as nil.
 | CORE-110 | core, approvals, pos, storevisit |
 | CORE-111 | core, asset, closing, commcalc, helpdesk |
 | CORE-112 | core, billing, commcalc, account |
+| CORE-113 | core, chat |
 | COMMCALC-90 | commcalc |
 | ACCOUNT-07 | account, commcalc |
 | ACCOUNT-08 | account |
