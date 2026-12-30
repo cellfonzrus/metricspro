@@ -129,6 +129,16 @@ SYSTEM_INTERNAL = re.compile("|".join([
     r"\b(?:postgrest|psycopg2?|supabase)(?:\.[a-z_]+)*\.(?:\w*Error|\w*Exception)\b",  # postgrest.exceptions.APIError
     r"\bAPIError\(",
     r"\b[\w-]+\.(?:supabase\.co|railway\.app|vercel\.app)\b",                         # a hosting host
+    # ★ §CORE-112 ★ THE INTERPRETER'S OWN REPORT, the other half of the same `{e}`. `detail=f"… {e}"`
+    # is the shape this detector was written for, and only the DATABASE half of `{e}` was enumerated
+    # above — so `{'code': '23505', …}` was caught and `ValueError: invalid literal for int()` walked
+    # out of two production reads (probe run 364). BY SHAPE, never by a list of exception names: a
+    # CamelCase identifier ending Error/Exception, followed by the `:` or `(` that makes it a REPORT
+    # rather than a word. CASE-SENSITIVE on purpose, inside an otherwise case-insensitive pattern —
+    # `re.I` would make "Terror:" and "an error:" match, which is copy a customer may legitimately
+    # read, so the prefix is required to be ≥2 characters and capitalised (`(?-i:…)`).
+    r"(?-i:\b[A-Z][A-Za-z0-9]+(?:Error|Exception)\b)\s*[:(]",
+    r"(?-i:\bTraceback \(most recent call last\))",
 ]), re.I)
 
 
@@ -218,7 +228,11 @@ _MARKERS = (b".sql", b"mig", b"sql editor", b"supabase", b"pgrst", b"42p01", b"4
             b"duplicate key", b"violates ", b"null value in column", b"permission denied for", b"invalid input",
             b"too long for type", b"out of range for type", b"statement timeout", b"deadlock detected", b"sqlstate",
             b"'code'", b'\\"code\\"', b"postgrest", b"psycopg", b"apierror", b"railway.app",
-            b"vercel.app")
+            b"vercel.app",
+            # §CORE-112 — the interpreter's own report. A DETECTOR THE PREFILTER NEVER REACHES IS NOT
+            # WIRED: `may_carry_hint` decides whether the body is parsed at all, and no marker above
+            # matches `… : ValueError: …`. These two cost one `in` each over the same window.
+            b"error:", b"error(", b"exception:", b"exception(", b"traceback (most recent")
 _KEY_AT = re.compile(rb'"(?:' + b"|".join(re.escape(k.encode()) for k in sorted(MESSAGE_KEYS)) + rb')"')
 _MIGKEY_TOKENS = (b'migration"', b'migrations"', b'migrations_missing"')
 _MIGKEY_PREFIX = re.compile(rb"[a-z_]*")

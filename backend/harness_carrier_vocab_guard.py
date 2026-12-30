@@ -1528,6 +1528,14 @@ def infra_wiring(home_src, fe_label_src, tables):
     m = re.search(r"^_MARKERS\s*=\s*\((.*?)\)\n", code, re.M | re.S)
     out.append(("IW2 the byte prefilter carries the SYSTEM_INTERNAL markers (else a runtime error is never parsed)",
                 bool(m and all(t in m.group(1) for t in ('b"duplicate key"', 'b"permission denied for"', 'b"postgrest"')))))
+    # ── §CORE-112: the interpreter's own report is the other half of the same `{e}` ────────────────
+    out.append(("IW5 the byte prefilter carries the §CORE-112 markers too (else `… : ValueError: …` is never parsed)",
+                bool(m and all(t in m.group(1) for t in ('b"error:"', 'b"exception:"', 'b"traceback (most recent"')))))
+    rx = re.search(r"^SYSTEM_INTERNAL\s*=\s*re\.compile\((.*?)\), re\.I\)", code, re.M | re.S)
+    out.append(("IW6 SYSTEM_INTERNAL detects an exception REPORT, case-sensitively (`re.I` would make 'Terror:' and "
+                "'an error:' match a customer's own copy)",
+                bool(rx and "(?-i:" in rx.group(1)
+                     and re.search(r"\(\?-i:.*Error\|Exception.*\)", rx.group(1)))))
     keys = set(re.findall(r"^\s+([a-z][a-z0-9_]*)\s*:", fe_label_src, re.M))
     out.append(("IW3 every key of the frontend feed-label home (lib/sourceLabels.ts) is a REGISTERED table — no stale name"
                 + (f" — unknown: {sorted(keys - tables)}" if keys - tables else ""), bool(keys) and keys <= tables))
@@ -1656,6 +1664,38 @@ def infra_guard():
     ok &= _ctl("S7 data rows whose note / detail / message cells carry database-error or infra text are never touched "
                "(byte-identical, SAME object)", b is body and orig == [] and new["rows"] is rows)
 
+    # ── ★ §CORE-112 ★ the interpreter's own report, the other half of the same `{e}` ──────────────────────────────
+    print("  — the boundary: the interpreter's own exception report (§CORE-112) —")
+    reports = [
+        # the two production answers, verbatim (access probe run 364, 2026-12-29, commit ff8ce37)
+        "payout preview failed: ValueError: invalid literal for int() with base 10: 'or'",
+        'liabilities-due failed: ValueError: Invalid isoformat string: "\' or 1=1--"',
+        "could not read daily_closing: KeyError: 'store_code'",
+        "TypeError: unsupported operand type(s) for +: 'int' and 'str'",
+        "save failed: AttributeError: 'NoneType' object has no attribute 'data'",
+        "Traceback (most recent call last):",
+    ]
+    ok &= _ctl(f"S8 each exception-report shape ({len(reports)}: ValueError x2 / KeyError / TypeError / AttributeError / "
+               "traceback header) is neutralized and admitted by the byte prefilter under detail and note",
+               all(sn.neutralize_text(t) == sn.SYSTEM_NOTICE for t in reports)
+               and all(sn.may_carry_hint(json.dumps({k: t}).encode()) for t in reports for k in ("detail", "note")))
+    rep = json.dumps({"detail": reports[0]}).encode()
+    err = io.StringIO()
+    with contextlib.redirect_stderr(err):
+        _, b = _asgi_run(NotSuper, [rep])
+    ok &= _ctl("S9 the measured production answer reaches a tenant as the one sentence (no exception class, no "
+               "interpreter message, no handler prefix naming an internal step)",
+               json.loads(b) == {"detail": sn.SYSTEM_NOTICE})
+    ok &= _ctl("S10 …the original goes to the server log", "invalid literal for int" in err.getvalue())
+    _, b = _asgi_run(Super, [rep])
+    ok &= _ctl("S11 …and the platform super admin sees it unchanged", b == rep)
+    talks = ["Error: pick a store before running this.", "An error occurred while saving — check the entry.",
+             "Terror Squad is not a valid vendor name.", "The exception you requested has been recorded.",
+             "Value Error Logistics LLC has no store code.", "Mirror the September plan onto October?"]
+    ok &= _ctl("S12 ★ NO LOCKOUT ★ copy that only TALKS like an error ('Error: pick a store', 'an error occurred', "
+               "'Terror Squad', 'Value Error Logistics') is untouched (SAME object)",
+               all(sn.neutralize_text(t) is t for t in talks))
+
     # ── performance ──────────────────────────────────────────────────────────────────────────────────────────────
     print("  — performance —")
     big = json.dumps({"rows": [{"rep": "Miguel", "plan": "duplicate key value violates unique constraint",
@@ -1743,6 +1783,12 @@ def infra_guard():
     ok &= _ctl("I17 the boundary stops dereferencing is_system_internal → RED", not w[next(k for k in w if k.startswith("IW1"))])
     w = dict(infra_wiring(home_src, fe_labels + "\n  raw_no_such_table: 'x',", tables))
     ok &= _ctl("I18 a frontend feed label for a table that does not exist → RED", not w[next(k for k in w if k.startswith("IW3"))])
+    w = dict(infra_wiring(home_src.replace('b"error:", b"error("', 'b"never-matches:"'), fe_labels, tables))
+    ok &= _ctl("I19 the prefilter loses the §CORE-112 markers (detector present, body never parsed) → RED",
+               not w[next(k for k in w if k.startswith("IW5"))])
+    w = dict(infra_wiring(home_src.replace("(?-i:\\b[A-Z][A-Za-z0-9]+(?:Error|Exception)\\b)", "\\bNoSuchShape\\b"), fe_labels, tables))
+    ok &= _ctl("I20 the exception-report shape is dropped, or stops being case-sensitive → RED",
+               not w[next(k for k in w if k.startswith("IW6"))])
     print("  " + ("OK — the infra-names lock holds." if ok else "FAIL — the infra-names lock is open."))
     return ok
 

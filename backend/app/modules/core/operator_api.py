@@ -1233,7 +1233,14 @@ def console_sign_out(authorization: str = Header(default=""), x_active_org: str 
             # ★ SAYING "ok" AFTER A FAILED WRITE IS THE WORST ANSWER ★ The operator believes they
             # left the console and the session is still open. Told plainly instead, with the session
             # it really is in. (Found by this change's own security review.)
+            # ★ §CORE-112 ★ The sentence says WHAT HAPPENED and names nothing internal. It used to
+            # interpolate `(%s) % e`, which put the data API's own error text on the operator's
+            # screen; `main._refusal_before_our_own_5xx` would now mask the whole sentence for that,
+            # taking "you are still signed in" — the half that matters — away with it. The exception
+            # still reaches stderr and `core.failure_log` with a reference id, so nothing is lost
+            # for triage. Found by §CORE-112's own CI run: it is the one sentence in the platform
+            # whose prose a caller NEEDS and which quoted its cause.
             raise HTTPException(503, "You are still signed in to the console: leaving it could not "
-                                     "be recorded (%s). Try again." % e)
+                                     "be recorded. Try again.") from e
         _write_action(caller, "console.signout", required=False)
     return {"ok": True, "session": _console_payload(uid, policy=_policy_row())}

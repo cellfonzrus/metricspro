@@ -90,6 +90,16 @@ app.openapi = _published_openapi
 # HTTPExceptions (intentional 4xx/5xx with a chosen detail) are handled INNER of this by Starlette's
 # ExceptionMiddleware, so this only catches genuine unhandled crashes — validation/auth messages are
 # untouched (directive item 5c). Best-effort logging never itself raises.
+# THE masked 5xx sentence, one home in this file: the unhandled-crash path (HardeningMiddleware) and
+# the handled-crash path (§CORE-112, `_refusal_before_our_own_5xx`) must answer the SAME words, or a
+# caller can tell which frame answered — and a second copy is how they drift.
+_MASKED_5XX = "A system error occurred."
+
+
+def _masked_detail(ref: str) -> str:
+    return f"{_MASKED_5XX} Reference: {ref}"
+
+
 def _log_system_error(request, exc, verdict=None) -> str:
     # `verdict` is `app.core.upstream_refusal.classify(exc)` when the hop in FRONT of the data
     # API refused the request (§CORE-110). It is not ours to call a crash, so the row is filed
@@ -195,9 +205,7 @@ class HardeningMiddleware(BaseHTTPMiddleware):
                     status_code=verdict["status"],
                     content={"detail": f"{verdict['detail']} Reference: {ref}"})
             else:
-                response = JSONResponse(
-                    status_code=500,
-                    content={"detail": f"A system error occurred. Reference: {ref}"})
+                response = JSONResponse(status_code=500, content={"detail": _masked_detail(ref)})
         for k, v in _SECURITY_HEADERS.items():
             response.headers.setdefault(k, v)
         # NEVER REDIRECT A CALLER OFF TLS (access probe run 326, index §CORE-43). The root fix is the
@@ -326,14 +334,34 @@ async def _refusal_before_our_own_5xx(request, exc):
     from fastapi.exception_handlers import http_exception_handler
     status = getattr(exc, "status_code", 500)
     verdict = upstream_refusal.classify(exc) if status >= 500 else None
-    if not verdict:
-        return await http_exception_handler(request, exc)
-    # Filed under the refusal's own category/severity, exactly as the middleware files it, and the
-    # caller is told WHAT HAPPENED — never shown the page. `detail` is `SENTENCES[...]` by
-    # construction, so whatever the handler put in its own message cannot travel from here.
-    ref = _log_system_error(request, exc, verdict=verdict)
-    return JSONResponse(status_code=verdict["status"],
-                        content={"detail": f"{verdict['detail']} Reference: {ref}"})
+    if verdict:
+        # Filed under the refusal's own category/severity, exactly as the middleware files it, and the
+        # caller is told WHAT HAPPENED — never shown the page. `detail` is `SENTENCES[...]` by
+        # construction, so whatever the handler put in its own message cannot travel from here.
+        ref = _log_system_error(request, exc, verdict=verdict)
+        return JSONResponse(status_code=verdict["status"],
+                            content={"detail": f"{verdict['detail']} Reference: {ref}"})
+    # ── ★ §CORE-112 ★ A 5xx WE CHOSE MAY NOT QUOTE THE EXCEPTION THAT CAUSED IT ─────────────────
+    # §CORE-111's own report named this as the next class and PINNED it with a passing test:
+    # `HTTPException(500, f"… {e}")` hands the caller the exception's own text for EVERY exception,
+    # not only somebody else's refusal — live on 2026-12-29 as `"payout preview failed: ValueError:
+    # invalid literal for int() with base 10: 'or'"` (probe run 364) and on 2026-12-28 as
+    # `"could not read daily_closing: {…}"`, a table name reaching a client. ~264 sites in 16
+    # modules compose a 5xx that way, and the house rule is that no stack trace, SQL or file path
+    # ever reaches a client — a rule this very file's own middleware enforces three screens up, for
+    # the unhandled case only. The handled case opted out by answering for itself.
+    #
+    # ASKED OF THE ONE HOME, never re-derived here, and derived from the exception rather than from
+    # a list of words: `quotes_its_cause` compares the detail with the cause chain this request
+    # actually built. ★ NO LOCKOUT, narrow on purpose ★ — a 4xx we chose is untouched, a 5xx whose
+    # sentence the platform WROTE (no `{e}` in it) is untouched and still says what it said, and the
+    # status never changes. Only a sentence that is the exception's own text becomes the house
+    # sentence, with the reference id that makes it diagnosable — the same answer, from the same
+    # mint, that an unhandled crash down this path already gets.
+    if status >= 500 and upstream_refusal.quotes_its_cause(exc):
+        ref = _log_system_error(request, exc)
+        return JSONResponse(status_code=status, content={"detail": _masked_detail(ref)})
+    return await http_exception_handler(request, exc)
 
 
 @app.exception_handler(BrowserWorkProxy)
