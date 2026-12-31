@@ -1,6 +1,6 @@
 """Unit + integration: a loader that returns TWO facts is read as two, never as one.
 
-MEASURED ON PRODUCTION by the access probe, 2026-12-31, module `closing` (index §CORE-115):
+MEASURED ON PRODUCTION by the access probe, 2026-12-31, module `closing` (index §CLOSING-05):
 
     GET /api/v1/closing/metric-catalog  ->  500 {"detail":"A system error occurred. Reference: …"}
 

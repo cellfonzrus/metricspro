@@ -286,7 +286,7 @@ eq(notol["verdict"], "variance", "G7 ...and without one, exactness is the defaul
 
 
 # ── §H  a loader that returns TWO facts is read as two, by every caller ───────────────────────────
-# ★ ACCESS PROBE RUN 366, 2026-12-31, module `closing` (index §CORE-115) ★ Measured on production:
+# ★ ACCESS PROBE RUN 366, 2026-12-31, module `closing` (index §CLOSING-05) ★ Measured on production:
 #   GET /api/v1/closing/metric-catalog  ->  500 {"detail":"A system error occurred. Reference: …"}
 # for EVERY signed-in caller on EVERY tenant — both NY LOGISTICS reps and the house admin. The cause,
 # reproduced in-process against production:

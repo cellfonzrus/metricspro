@@ -149,6 +149,7 @@ Primary code homes:
 | CORE-20 | **A request path is not evidence of which route it reached** | "Act as a security agent and find the vulnerability in the code. Which paths does the platform let through without a login, what declares that list, and what stops a route the list never meant to name from satisfying it?" |
 | CLOSING-02 | **A declared category names what in the sales feed should agree with it** | "Add a field in as no of edge for total and no of financicing in thr daily closing for all employees to declare along with the $amount of edge and acima as they get paid for each transcoding they do, this would then be checked with our system if our system is capturing the sales as declared by the sales rep." Which half of that already existed as config, what had no home at all, and what stops the next category from being checked against a number nobody measured? |
 | CLOSING-04 | **A closing asks a rep for a COUNT; it must never ask for a READING** | "The rep declared $422 of bill-pay cash and the POS screen said $342.37 — which of the two is a figure a human can make, who told the rep to type the other one, and why did a derived closing write that leg as a literal $0.00 for every store-day while the recon below it compared that zero against real bank deposits?" |
+| CLOSING-05 | **A loader that returns two facts is read as two** | ACCESS PROBE RUN 366 (2026-12-31, rotation module `closing`, index §CORE-42) found `GET /api/v1/closing/metric-catalog` answering **`500 {"detail":"A system error occurred. Reference: …"}` to EVERY signed-in caller on EVERY tenant** — reproduced by hand against production as both confined NY LOGISTICS reps and the house-org admin, and raised for all four tenant orgs when the handler was run in-process against the live database. The cause: `AttributeError: 'list' object has no attribute 'get'` at `closing/declared_feed_recon.py:137` (`counterpart_options` -> `v.get("vendor_key")`), because `commcalc/financing_registry.load_vendors` returns **`(vendors, ready)`** and the handler read it as `load_vendors(client, org_id) or []`, so the TUPLE became the vendor list and the reconciler iterated it. The metric catalog is the ONE home for what a tenant declares it counts at closing (§76) and both the incentive-rule editor and the targets editor read it, so both were broken for every tenant. **No tenant data was exposed — this is an availability defect, recorded here because the access probe is what found it, and because run 342 (2026-12-07) had already REPORTED this 500 and it sat for 24 days: "reported not repaired" on a rep-facing screen needs a PR, not a line in the run log.** ★ **THE CLASS: a loader that returns two facts cannot be read as one — and the handler's own defensive `try/except` around the CALL cannot catch it, because a mis-shape surfaces at the first USE, a line further on and outside the guard.** Nothing is more careful than that `except`; being careful is not the control, so the SHAPE is locked instead. ★ **THE SIBLINGS, RESOLVED BY IMPORT AND NOT BY NAME, and the first draft of that sweep was wrong in BOTH directions with its own armed controls catching it**: a bare-name walk flagged `financing_registry.py:425`, which holds the pair under one name and unpacks it two lines on (correct), and MISSED the real defect, because `load_vendors(...) or []` is a `BoolOp` and not a `Call`. `load_vendors` and `classify_line` each name several unrelated functions in this codebase — `supply/store.load_vendors` returns a plain list and is read correctly as one — so a call is attributed by the module the file actually imported, and a single-name binding is allowed when the name is unpacked later in the same function. Resolved honestly, the registry's two two-value loaders have **six call sites and exactly one was wrong**: `commcalc/router.py:53081`, `:53286`, `:53090` and `financing_registry.py:380` unpack two names, `financing_registry.py:425` holds and unpacks, and `closing/router.py:4199` did not. **LOCKED** by `harness_declared_feed_recon.py` §H, **67 -> 74 checks**: H1 walks every call of a two-value loader that really reaches this registry and fails the build when one binds a single name that is never taken apart, H2 is its anti-vacuity, H3b is the armed control that the production line's own shape — a pair bound to one name behind `or []` and never unpacked — is exactly what the sweep looks for, and H4 is the reproduction at the seam. **TDD**: `tests/unit/test_a_pair_is_not_a_list.py`, 5 checks, unit and integration over the route with the database and the registry stubbed at their own seams, including ★ NO LOCKOUT ★ (a tenant with no vendor rows still gets its catalog); reverting the one-line fix turns both integration tests red with the exact production exception. **Verified after the fix, in-process against production, every tenant answers**: house 8 metrics, LuxeLink 13, NY LOGISTICS 17, Vzone 4, four counterpart options each. No migration, no money moved, no permission row. |
 | CLOSING-03 | **A closing form asks for what the TENANT declared, on the phone too** | "Make scheduling and hr with store vista and closing live in the app also" — the store's own daily closing existed only on the web; the phone had the DM's sign-off and nothing to sign off. Every field on that form is a tenant declaration with real money on it, so what stops a phone build from showing one tenant's tender names to another, or routing a per-person money figure into a store-level tally? |
 | STOREOPS-06 | **A sensitive answer has three states, and a blank box is not one of them** | "Make scheduling and hr with store vista and closing live in the app also" — a rep had no phone surface for their own HR record at all. The server deliberately never echoes a sensitive stored answer back, so on the phone a blank box means *we are not telling you*, not *unanswered*: who owns that distinction, and what stops a screen from nagging a rep about a form they already filled — or letting a required field through unfilled? |
 | CORE-21 | **An in-process cache keyed by something a client can mint is bounded by construction** | "Simulate a thousand users and see what breaks. What does the platform keep in each worker's memory while they are signed in, what decides when an entry leaves, and what fails the build the day a new cache ships without a bound?" |
@@ -28316,6 +28317,7 @@ status word rather than a blank that reads as nil.
 | CLOSING-02 | closing |
 | CLOSING-03 | closing |
 | CLOSING-04 | closing |
+| CLOSING-05 | closing, commcalc |
 | 15.1 | notify |
 | 15.2 | notify |
 | 15.3 | notify |
@@ -76342,13 +76344,13 @@ remembering for any test that drives an `async` handler directly.
 No migration, no money moved, no permission row.
 
 
-## §CORE-115 A LOADER THAT RETURNS TWO FACTS IS READ AS TWO (access probe run 366, 2026-12-31)
+## §CLOSING-05 A LOADER THAT RETURNS TWO FACTS IS READ AS TWO (access probe run 366, 2026-12-31)
 
 **Where:** `backend/app/modules/closing/router.py` `get_metric_catalog`,
 `backend/app/modules/commcalc/financing_registry.py` `load_vendors` / `load_acima_tenders`,
 `backend/harness_declared_feed_recon.py` §H, `backend/tests/unit/test_a_pair_is_not_a_list.py`.
 
-### §CORE-115.1 The live defect, measured
+### §CLOSING-05.1 The live defect, measured
 
 Found by the access probe on module `closing`, and reproduced by hand against production as four
 separate identities:
@@ -76376,14 +76378,14 @@ it. **The metric catalog is the ONE home for what a tenant declares it counts at
 were broken for every tenant. No tenant data was exposed — this is an availability defect, reported
 here because the probe is what found it.
 
-### §CORE-115.2 The class
+### §CLOSING-05.2 The class
 
 ★ **A loader that returns two facts cannot be read as one — and the handler's own defensive
 `try/except` around the CALL cannot catch it, because a mis-shape surfaces at the first USE, a line
 further on and outside the guard.** ★ Nothing is more careful than that `except`; being careful is not
 the control. The shape is locked instead.
 
-### §CORE-115.3 The siblings, resolved by IMPORT and not by name
+### §CLOSING-05.3 The siblings, resolved by IMPORT and not by name
 
 ★ The first draft of the sweep was WRONG in both directions, and its own armed controls caught it. ★
 A bare-name walk flagged `financing_registry.py:425` — which holds the pair under one name and
@@ -76397,7 +76399,7 @@ wrong**: `commcalc/router.py:53081`, `:53286` and `financing_registry.py:380` un
 `commcalc/router.py:53090` unpacks `load_acima_tenders`, `financing_registry.py:425` holds and
 unpacks — and `closing/router.py:4199` did not.
 
-### §CORE-115.4 The lock and the tests
+### §CLOSING-05.4 The lock and the tests
 
 `harness_declared_feed_recon.py` **§H, 67 → 74 checks**. H1 walks every call of a two-value loader
 that really reaches this registry and fails the build when one binds a single name that is never
