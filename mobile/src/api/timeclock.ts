@@ -62,6 +62,19 @@ export type ClockInResult =
       message: string
     }
   | { success: false; needs_priority_ack: true; store_code: string; priority: unknown; message: string }
+  // BLOCKED-AND-HELD (mig 915, §STOREOPS-23): no punch was opened, the tap is captured and the
+  // store's manager has been asked to add the shift. The phone had NO branch for this shape, so a
+  // held tap produced no alert at all — the rep saw their own screen do nothing. The web kiosk has
+  // shown the waiting state since 915 shipped; this is the same answer on the other surface.
+  | {
+      success: false
+      status: 'pending_schedule_approval'
+      store_code: string
+      home_store: string | null
+      requested_at?: string
+      hold_reason?: string
+      message: string
+    }
 
 export type ClockOutResult =
   | { success: true; data: { time: string; hours: number | null; clock_in: string }; missed_closing_notice?: string }

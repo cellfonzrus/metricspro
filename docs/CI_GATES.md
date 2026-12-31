@@ -31,11 +31,11 @@ neither and which holds 49 jobs. Workflow filenames are not a map. This is. (§C
 | `org-scope-guard.yml` | 19 | `pull_request`, `push`, `workflow_dispatch` |
 | `privacy-guard.yml` | 1 | `pull_request`, `push`, `workflow_dispatch` |
 | `security.yml` | 25 | `pull_request`, `push`, `workflow_dispatch`, `schedule` |
-| `tests.yml` | 22 | `pull_request`, `push`, `workflow_dispatch` |
+| `tests.yml` | 23 | `pull_request`, `push`, `workflow_dispatch` |
 | `vision-health-guard.yml` | 1 | `pull_request`, `push`, `workflow_dispatch` |
 | `watchdog-guard.yml` | 1 | `pull_request`, `push`, `workflow_dispatch` |
 
-## Gated — 789 gates
+## Gated — 790 gates
 
 A gate whose workflow does not run on `pull_request` is **not** gating your PR, and
 the Runs on column is how you can tell.
@@ -157,6 +157,7 @@ the Runs on column is how you can tell.
 | `harness_clawback_lock.py` | `org-scope-guard.yml` | One clawback test, one appeal state machine (`commission-withholding-locks`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_client_ip.py` | `security.yml` | The client address has one home (X-Forwarded-For lock) (`client-ip`) | `pull_request`, `push`, `workflow_dispatch`, `schedule` |
 | `harness_clock_feed.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
+| `harness_clock_in_policy.py` | `tests.yml` | One answer to whether a tap opens a punch (lock) (`unscheduled-tap-held-lock`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_clock_variance.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_clock_variance_api.py` | `carrier-vocab-guard.yml` | Customer master proof (DB-free, the real functions) (`customer-master-proof`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_clockin_evidence.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `push`, `workflow_dispatch` |

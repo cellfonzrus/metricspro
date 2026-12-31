@@ -355,6 +355,7 @@ Primary code homes:
 | CORE-95 | **Which surface a screen belongs to is a fact about the screen, not about who is looking** | OWNER DIRECTIVE 2026-12-16, the morning after §CORE-93 put a door on the operator console: *"console should liv e out side teh main platform"*. The console had replaced the tenant chrome since §22, but **11 of the platform's own screens were still rendering inside the company application** — the company's sidebar, the company's branding, the company's chrome wrapped around `/admin/tenants`, `/admin/billing`, `/admin/pricing`, the platform access log and the control box. The cause is ONE predicate asking the wrong question: `platformOK(entry, user)` asked **who is looking**, so it hid those screens from every tenant admin (right) and kept them in the company application for the one person holding platform authority (wrong). **Which surface a screen belongs to is a fact about THE SCREEN.** `navOffered(entry, surface)` takes no user, cannot reach `super_admin` or `isPlatformAdmin` from inside it, and PARTITIONS every NAV row — each is offered on exactly one surface, never both, never neither; authority is still enforced where it always was. Why the move costs no link, bookmark or permission row (a route group is not part of the URL, so `(platform)/admin/tenants/page.tsx` → `(operator)/admin/tenants/page.tsx` keeps the address and changes only the layout), why the figure is 11 and not the ~25 first estimated (read out of `PLATFORM_ONLY_HREFS`, not counted by eye), and **why four locks crashed the moment a page moved** — each had spelled the page's path itself, and a lock holding its own copy of where a page lives cannot witness the page moving. |
 | STOREOPS-21 | **A salary figure names the people in it, and only a granted reader may open it** | OWNER 2026-12-16: *"what is the break up of the salary for lincoln heights for november, it shows 6884 … the salaries should have a brakdown if it is clicked on it to get the full details what is making up those salaries on all p&l , gross profit , finance dashboard , the drill down should take to the loest level, only admin can drill down, the others do not even have the option to click so they feel they are missing out - it shoulud not give them a message that they are not allowed - gate them out as defualt but add option in roles to change"*. "What makes up this store's salary", who may ask it, and the two facts the figure was hiding — hours costed at nothing, and a store no manager covers. |
 | STOREOPS-22 | **Where a salary belongs is a declaration, not a side effect of a schedule** | OWNER DIRECTIVE 2026-12-17, on a decision card asking where a market manager's $8,000 a month should land instead of the single store carrying all of it: *"Company overhead, no store"*. **THE CLASS: "does this person's pay belong to a store at all?" had no home** — `payroll_salary.allocate_across_stores` could answer it only from INPUTS (an assignment, hours worked, a home-store pin), so the answer moved whenever an input did. MEASURED live, the same salary in two consecutive months: November **all $7,912.09 on one store that logged none of his hours** (the home-store rung), October split **$6,043.00 / $2,132.83** over two other stores off **23 scheduled hours**. Twenty-three hours moved a whole salary between stores and no screen said which rule had answered. **THE FIX IS A DECLARATION WITH ONE READER** — `storeops.employees.pay_allocation` (mig 1168) read only through `payroll_salary.allocation_is_company`, and RUNG 0 of the same ladder, above the three rungs that infer. NOT a blank home store: clearing it lands the pay in the same company bucket today and says the OPPOSITE thing to `overhead_allocation.classify_employee`, whose structural test reads "salaried AND no home store" as *spread this person over the stores*. ★ **ABSENCE IS NEVER A DECLARATION** ★ — a missing column, a NULL, a blank and an unknown word all keep today's ladder to the cent, so no tenant's figure moves when 1168 runs; the column takes its OWN any-subset rung in the roster read rather than joining `PAY_FIELDS`, because PostgREST would otherwise take `pay_basis`/`pay_amount` down with it and silently switch the whole salary feature off. Written by one gated, audited endpoint (`PATCH /storeops/employees/{employee_id}/pay-allocation`, pay-visibility gated, `entry_point = 'pay_allocation_change'`) which REFUSES a word the pay path cannot read, and declared on screen beside the pay-from-schedule box on HR → Employees & Pay. MEASURED on live data both ways: the declared salary moves off the store and onto the company key **to the cent, with the tenant's payroll total unchanged** (November QV $11,950.71 → $4,038.62; October Ave U and Lefferts give back $8,175.83), and the §STOREOPS-21 parts still foot. Locked by `harness_manager_coverage_allocation.py` §H (13 checks, proven red) + 9 unit + 11 integration tests, red first. |
+| STOREOPS-23 | **An unscheduled tap is held wherever it is made — the rep's OWN store included** | *"vadim was tgrying to clock in ny logistics but he was not on schdule it dit not come ot me for approval"* (owner 2026-12-30), and his ruling on the card the same evening: hold it and notify me. Measured read-only first: nothing refused that rep and nobody was asked, because the gate in front of a punch asked **"is this a store the kiosk may offer?"** — home union scheduled union floater — and a rep's own home store is offered whether or not they are on the schedule, so migration 915's block-and-hold could only ever fire for somebody standing in a store that is not theirs (41 held taps on one tenant in December, and not one row ever for the tenant that reported this). What is a set assembled to OFFER options worth as an answer to whether an option is ALLOWED, what stops a hold becoming a rep standing in a shop unpaid because a read failed, and how does the warning on the kiosk stay the same answer as the gate on the server? |
 | CORE-92 | **A bootstrap rung is for when there is nobody else** | Found by the daily adversarial access probe (§CORE-42) on 2026-12-15, while wiring the `cross_tenant` persona the owner had just supplied credentials for. `GET /core/me` answered `super_admin: true` for a tenant admin that appeared in NEITHER audit surface — not `GET /core/super-admins`, not the operator roster — and that contradiction is the find. `_require_super_admin` reads TWO rungs through `_platform_admin_rungs`: the `app_users.super_admin` flag, and **any admin of the HOUSE org**, the latter written as a bootstrap *"so the very first operator is never locked out before the flag is seeded"*. **Nothing ever asked whether it had since been seeded.** A rung justified by an ABSENCE that is never conditional on that absence is not a bootstrap, it is a permanent grant. **MEASURED ON PRODUCTION, read-only, the same day:** **8 active `admin` logins in the house org**, each holding every platform capability; `GET /core/super-admins`, whose own docstring calls it *"the audit surface for who holds the keys"*, listed **1** of them, because it reads the `super_admin` COLUMN and nothing else — **a holder no screen can name cannot be revoked**, which is why eight of them went unnoticed; the operator registry held 1 record and the legacy list 1 row, so the bootstrap's own premise was false twice over. ★ **THE TENANT BOUNDARY ITSELF HELD, and the two answers are the class** ★: `tenant_middleware._resolve_identity` computes `super_admin` from the COLUMN alone, so the house rung never bought the no-rewrite branch — sent as that admin, `?org_id=` and `X-Active-Org:` naming another tenant both came back with its own org and no foreign marker. So `/me` and every `_require_super_admin` gate said platform-wide while the middleware said tenant-scoped: **one fact, two answers**. **THE ESCALATION, code-proved and deliberately NOT SENT** (it is a production write): `POST /core/super-admins` is gated by this rung, so a house-org admin can mint or elevate a true `super_admin` — and THAT flag the middleware does honour, so the rung sat one write away from a real cross-tenant bypass. **THE FIX.** Pure `operator.house_bootstrap_decision(legacy_flag_holders=, active_registry_operators=)` — both REQUIRED keywords — retires the rung the moment anybody holds authority by a rung a screen can NAME, and ★ NO LOCKOUT ★ **keeps it when the census cannot be read or believed** (None, a string, a negative, a bool), because stranding the owner outside their own platform is a defect of equal weight; `_platform_authority_census` reads a RAISE as unknown, never as zero, and is cached 60s for `/me`'s hot path. `_platform_admin_rungs` now takes the client as a REQUIRED argument — a caller that cannot ask the platform must not be able to answer for it — and **the keys list names every holder with the rung they are in by**, riders included while that rung is live, plus the rung's own live/why. **THE SIBLING**, found by this change's own lock: `commcalc/router._menu_gate_caller` re-derived the shape inline, so the tile-layout gate kept granting a rung that had retired; it dereferences the one home now. Locks: `harness_platform_authority_rungs.py` (34, with 6 negative controls) · `harness_super_admin_toolbox.py` §H (the call text, repaired for the new signature, expectation untouched). Tests: `tests/unit/test_a_bootstrap_rung_retires_when_it_is_not_needed.py` (15) · `tests/integration/test_who_holds_the_platform_keys.py` (10, red before the code, and re-proved red by disarming the subtraction). No migration, no schema change, no money moved. |
 | COMMCALC-90 | **A declared sign convention is honoured on every landing, or it is a question asked and thrown away** | A tenant can DECLARE what their file's sign means — `commcalc.column_mapping.sign_convention`, the intake's 3.4 question — and exactly one of its readers dereferenced it: the commission ledger's own import. Every landing through `column_mapping.map_records` (the generic `/upload-mapped` ingest, the custom-report dataset binding, the prospect evaluation) mapped the money column raw. Found on a UPS Store sales export whose every one of 98 lines reads negative. Why is the flip in `map_records` and not in `apply_mapping`, why does an undeclared column stay EXACTLY as written when the ledger's own default is the opposite, why is an unknown convention name treated as no answer rather than as the default, and why can a declaration never rewrite a word to 0.0? |
 | CORE-33 | **What an employee may reach is one declaration, and the API is what enforces it** | "on ny logistics Manan was able to go past [the clock-in screen] and also see the adjustment hours, this should not be allowed for any sales reps — this is universal across the board". The browser was the only gate: a menu row the viewer could see opened its whole subtree by URL, and the payroll writes behind those pages asked for no authority at all. Who decides what a surface's audience is, and what makes the API refuse a caller the menu would not offer it to? |
@@ -28606,6 +28607,7 @@ status word rather than a blank that reads as nil.
 | CORE-91 | core, commcalc |
 | STOREOPS-21 | storeops, account, commcalc |
 | STOREOPS-22 | storeops, account |
+| STOREOPS-23 | storeops |
 | CORE-92 | core, commcalc |
 | CORE-93 | core |
 | CORE-94 | core, closing |
@@ -72928,6 +72930,109 @@ and passing `company_wide=False` from the override (§H's dereference check red 
 Tests: `tests/unit/test_pay_belongs_to_a_store_or_to_the_company.py` (9) +
 `tests/integration/test_pay_allocation_reaches_the_books.py` (11), red first.
 
+
+## §STOREOPS-23. AN UNSCHEDULED TAP IS HELD WHEREVER IT IS MADE — THE REP'S OWN STORE INCLUDED (owner directive 2026-12-30)
+
+**OWNER REPORT 2026-12-30:** *"vadim was tgrying to clock in ny logistics but he was not on schdule
+it dit not come ot me for approval"*. **OWNER, on a decision card the same evening:** hold it and
+notify me.
+
+**MEASURED FIRST, read-only, against production, and the measurement is the design.** That rep
+(`E299`, home store `7710`) is on the schedule for 27, 28, 29 and 31 December and **not** for the
+30th; four colleagues are scheduled at that store that day; he has **no punch** on the 30th, so
+nothing refused him and nothing opened for him either. The real finding is why nobody was asked:
+**the gate in front of a punch asked "is this a store the kiosk may offer?"** — `_allowed_clock_stores`,
+which is home ∪ scheduled ∪ floater — **and a rep's OWN home store is offered whether or not they are
+on the schedule.** The one home resolver, run against production for that rep on that date, answers
+`['7710']` with no shift in sight. So the block-and-hold of migration `915` can only ever fire for
+somebody standing in a store that is not theirs: `storeops.pending_clockin` holds **41 held taps for
+one tenant in December, every one activated by a manager saving the shift, and not one row — ever —
+for the tenant that reported this.** The machinery works; it was gating the wrong question.
+
+### §STOREOPS-23.1 THE CLASS
+
+**"May this person open a punch here today" is a POLICY question, and it was being answered by a SET
+BUILT FOR A PICKER.** The allowed-store set exists to tell a kiosk which stores to put in a dropdown.
+Reading it as an authorization made *"you have a home store"* mean *"you need no schedule"* — in
+every tenant, for the four months since `915` shipped, with every test in the suite passing
+throughout. Naming the instance would have been "NY Logistics does not hold Vadim's tap"; the class
+is that **a set assembled to offer options is not an answer to whether an option is allowed.**
+
+### §STOREOPS-23.2 The design fix
+
+* **ONE HOME** `app/modules/storeops/clock_in_policy.py` — `decide` / `held_stores` /
+  `policy_for_rows`, PURE (no database, no clock, no HTTP, no tenant or store literal). Every
+  argument is **keyword-only and un-defaulted**: a caller that has not read the tenant's policy, or
+  has not asked what the schedule says, must not be able to answer. The verdict carries **WHY**
+  (`hold_reason`) and **which question was asked** (`policy`), the §14y posture — no answer without
+  its basis.
+* **CONFIG, NEVER CODE (RULE TWO).** Which question a tenant wants asked is a row,
+  `storeops.tenants.clock_in_schedule_policy` (migration `1181`), `allowed_stores` (the HOUSE
+  DEFAULT, exactly today's gate) or `scheduled_only`. **Applying the migration moves nothing for
+  anybody**; declaring `scheduled_only` for one tenant is a separate, owner-approved statement. A
+  house default is right here because this is a **POLICY** (a switch), not a vocabulary a tenant
+  declares in its own words — the 2026-10-30 ban on house defaults covers the latter.
+* **ONE SCHEDULE READ.** `_scheduled_clock_stores` is the one home for "which stores is this person
+  scheduled at today", and `_allowed_clock_stores` **dereferences** it rather than querying
+  `storeops.shifts` again — so the gate and the picker cannot disagree about what is scheduled. It
+  answers **`None` when the read could not be made**, a distinction the picker never needed and the
+  gate cannot do without.
+* **THE WARNING AND THE GATE ARE ONE ANSWER.** `GET /storeops/timeclock/allowed-stores` publishes
+  `needs_approval` (and `clock_in_policy`) from `held_stores`, which delegates to `decide`; the kiosk
+  renders that list instead of re-deriving a warning that could promise a punch the route will hold.
+* **THE SIBLING SURFACE, found by asking who else answers this.** The phone app had **no branch at
+  all** for the held shape (`status: 'pending_schedule_approval'`): `success` false, neither
+  `needs_override` nor `needs_priority_ack`, so every branch fell through and the rep's screen simply
+  did nothing. The web kiosk has shown the waiting state since `915` shipped. Inert today — 0 of
+  1,031 December punches came from the phone, all 1,031 from the kiosk — and fixed in the same change
+  because one of two paths fixed is the same defect wearing a hat (directive 2026-09-20).
+
+### §STOREOPS-23.3 NO LOCKOUT
+
+A hold is a rep standing in a shop not being paid, so every unknown resolves the generous way.
+An **unreadable schedule** (`scheduled_stores is None`) lets the tap through and says it did so
+because it could not ask, never that the rep was allowed. The **offered store list is never narrowed**
+by the policy — a rep with no store to tap cannot raise the request this feature exists to raise.
+An **unreadable or absent policy column** resolves to the house default, which is deploy-order safety
+rather than a courtesy: both hosts auto-deploy from `main` while a migration waits for the owner, so
+between the merge and the SQL this code runs against a database with no such column. An **empty
+schedule is a real answer** and holds — that asymmetry with the allowed set IS the feature, and the
+lock asserts it both ways.
+
+### §STOREOPS-23.4 Who is asked, measured
+
+`_create_pending_clockin` → `_notify_pending_clockin_managers` already files an **approvals-inbox
+intimation** (mig `867`, carrying a schedule deep-link pre-filled with employee, store, date and the
+store-local tap time) **and emails the store's approvers** through the same
+`_permission_approver_emails` resolver every timeclock approval uses: the store's DM, every manager
+above them, and **only when that store has no DM wired, the tenant admins, so a request is never
+stranded**. Measured live for the reporting tenant's store `7710`: **no DM is wired at all**
+(`org_chain.dm_by_store` returns nothing), so the request reaches the tenant admin by the fallback.
+That is **REPORTED, not repaired** — wiring a district manager for that store is the tenant's own
+decision, and the fallback is working as designed. Saving the shift still auto-activates the held
+punch back-dated to the original tap (`_activate_pending_clockins_for_shift`); nothing in that path
+changed.
+
+### §STOREOPS-23.5 What the lock holds
+
+`harness_clock_in_policy.py` (**63 checks**) fails the build when: the gate stops dereferencing
+`decide` or compares a store against a set itself; the gate names a policy constant instead of
+reading the tenant's row; a second module **decides** a policy from a literal word (an **AST** sweep
+over comparisons, `policy=` literals and assignments to policy-named targets — a plain text search
+manufactures findings, because `closing/router` carries an unrelated response key spelled
+`scheduled_only` and `storeops/router` one spelled `allowed_stores`, and neither decides anything);
+an argument of `decide` gains a default; the schedule is read anywhere but its one home; the offered
+store list is narrowed; `held_stores` tests membership itself; a tenant name or a second store-code
+fold appears in the one home. **Disarm-verified three ways** (hard-coding the policy reds 2, a planted
+second decider reds 1, un-wiring the picker reds 1), with in-harness negative controls and a
+non-vacuity check on the vocabulary sweep.
+Tests: `tests/unit/test_an_unscheduled_tap_is_held_at_any_store.py` (18) +
+`tests/integration/test_an_unscheduled_tap_reaches_a_manager.py` (19, across three tenant shapes —
+one that declared `scheduled_only`, one that declared nothing, one that declared `allowed_stores` in
+so many words). **Six of the integration tests are red** when the gate stops reading the tenant's
+declaration, which is the defect as it stood.
+**Migration `1181` is SURFACED FOR OWNER APPROVAL and not applied. No money moves** — a held tap
+accrues no time until a manager adds the shift, exactly as a held tap at another store already does.
 ## §COMMCALC-131. COMMISSION DISCREPANCY — A LINE THE CARRIER PAID FOR AND THEN STOPPED PAYING (owner ask 2026-12-15)
 
 Owner, verbatim: *"Add the following flags … Commission received in 1st month but not in any of the
