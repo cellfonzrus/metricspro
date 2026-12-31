@@ -46,6 +46,9 @@ export default function PortalPage() {
 
   // clock state
   const [stores, setStores] = useState<string[]>([])     // stores this employee may clock in at today (no override)
+  // Which of those stores a tap would be HELD at — the SERVER's own answer (§STOREOPS-23). Never
+  // re-derived here: a warning this screen computes could promise a punch the route will hold.
+  const [needsApproval, setNeedsApproval] = useState<string[]>([])
   const [allStores, setAllStores] = useState<{ code: string; label: string }[]>([])  // every store (for the picker)
   const [selStore, setSelStore] = useState('')           // the store they're clocking in at
   const [ovr, setOvr] = useState<{ store_code: string; selfie: string; g: any; client_request_id?: string } | null>(null)  // pending override
@@ -337,12 +340,15 @@ export default function PortalPage() {
 
   // which stores can this employee clock in at today (home + scheduled + floater)?
   useEffect(() => {
-    if (!empId || !token) { setStores([]); return }
+    if (!empId || !token) { setStores([]); setNeedsApproval([]); return }
     authed('/api/v1/storeops/timeclock/allowed-stores', { signal: tsig(30000) }).then((r: any) => {
       const list: string[] = r?.stores || []
       setStores(list)
+      // A missing key (older backend) reads as "nothing needs approval" — the warning is a courtesy
+      // and the server still holds what it holds, so a stale client under-warns and never lies.
+      setNeedsApproval(Array.isArray(r?.needs_approval) ? r.needs_approval : [])
       setSelStore(prev => prev || (r?.home_store ? String(r.home_store).toUpperCase() : '') || list[0] || '')
-    }).catch(() => setStores([]))
+    }).catch(() => { setStores([]); setNeedsApproval([]) })
   }, [empId, token, authed])
 
   // full store list for the "which store are you at?" picker (so a floater/visiting rep can choose)
@@ -738,10 +744,10 @@ export default function PortalPage() {
                   <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--c-fg-475569)', marginBottom: 5 }}>Which store are you at?</div>
                   <select value={selStore} onChange={e => setSelStore(e.target.value)} style={{ ...inp, marginTop: 0 }}>
                     {!selStore && <option value="">Select store…</option>}
-                    {allStores.map(s => <option key={s.code} value={s.code}>{s.label}{stores.includes(s.code) ? '  ✓' : ''}</option>)}
+                    {allStores.map(s => <option key={s.code} value={s.code}>{s.label}{stores.includes(s.code) && !needsApproval.includes(s.code) ? '  \u2713' : ''}</option>)}
                   </select>
-                  {selStore && !stores.includes(selStore) && (
-                    <div style={{ fontSize: 12, color: 'var(--c-fg-b45309)', marginTop: 5 }}>⚠️ You&apos;re not scheduled here — a manager will need to approve after the photo.</div>
+                  {selStore && (!stores.includes(selStore) || needsApproval.includes(selStore)) && (
+                    <div style={{ fontSize: 12, color: 'var(--c-fg-b45309)', marginTop: 5 }}>⚠️ You&apos;re not on the schedule here — your manager will be asked to add you, and you&apos;ll be clocked in from the time you tap.</div>
                   )}
                 </div>
               )}
