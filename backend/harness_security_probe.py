@@ -25,6 +25,10 @@ WHAT IS PROVED
   §G  A run with no credentials reports `skipped` and `measured: False`. A probe that measured
       nothing can NEVER read as a pass — the owner's 2026-10-30 rule that nothing declared means
       nothing identified, and the surface says so.
+  §Q  An UNRESOLVED PATH PARAMETER is a question nobody asked. A path sent with its own braces
+      names a resource that cannot exist, so a refusal proves no gate and a refusal of a legitimate
+      caller is no lockout. Resource-judged expectations become stated gaps; pattern-derived ones
+      keep their reach, so the control is not narrowed to make the report clean.
   §R  A CRASH IS NOT AN ANSWER. A 5xx, or a transport failure, carries no rows — so every
       expectation whose verdict turns on whose rows came back reports it as a stated gap instead of
       a pass. A refusal expectation still judges it: there the crash proves the gate did not fire.
@@ -68,11 +72,18 @@ SRC_FOR_LOCK = open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
 REP_GRANTED = "/api/v1/storeops/timeclock"          # the clock — an employee's own surface
 MANAGER_ONLY = "/api/v1/storeops/payroll/drilldown"  # a manager's screen
 WRITE_ONLY = "/api/v1/storeops/manual-hours"         # POST only: the 405 oracle's subject
+# ★ A PATH THAT NAMES A RESOURCE THE PROBE NEVER RESOLVED (§CORE-113) ★ One the employee's own
+# surface GRANTS (so its expectation is judged by WHICH resource the id names) and one it refuses
+# (so the expectation comes from the path PATTERN and the placeholder asks the same question).
+PARAM_REACH = "/api/v1/storeops/timeclock/{punch_id}"
+PARAM_REFUSE = "/api/v1/storeops/payroll/drilldown/{employee_id}"
 
 SCHEMA = {"paths": {
     REP_GRANTED: {"get": {}},
     MANAGER_ONLY: {"get": {}},
     WRITE_ONLY: {"post": {}, "delete": {}},
+    PARAM_REACH: {"get": {}},
+    PARAM_REFUSE: {"get": {}},
     "/api/v1/commcalc/gp-report": {"get": {}},
     "/api/v1/hr/onboarding/employee/{employee_id}": {"get": {}},
     "/api/v1/core/auth-config": {"get": {}},   # really public
@@ -849,9 +860,9 @@ _REASONS_DECLARED = (sp.WHY_UNPROBED_WRITE, sp.WHY_READ_IS_ITS_OWN_PROBE,
                      sp.WHY_ORACLE_DISAGREES, sp.WHY_NO_FOREIGN_DECLARED,
                      sp.WHY_NO_PEER_DECLARED, sp.WHY_OTHER_DOOR,
                      sp.WHY_NO_CONFINEMENT, sp.WHY_CROSS_IS_PLATFORM_ADMIN,
-                     sp.WHY_NO_BODY_TO_JUDGE)
+                     sp.WHY_UNRESOLVED_PATH_PARAM, sp.WHY_NO_BODY_TO_JUDGE)
 ok(set(sp.WHY_REASONS) == set(_REASONS_DECLARED),
-   "N14 the reasons are EXACTLY the declared nine — a tenth has to name itself here")
+   "N14 the reasons are EXACTLY the declared ten — an eleventh has to name itself here")
 # The sixth, added 2026-12-02 (§CORE-61): `path in readable` and "the read is not refused" are two
 # different facts, and one sentence for both told the reader the opposite of the truth on a path
 # that simply has a read of its own.
@@ -1011,6 +1022,76 @@ ok(_plan_src.count("why_oracle_invalid(") == 1,
    "P9 ONE dereference of 'can the oracle measure this write'")
 ok("persona != ANON:\n                continue" not in _plan_src,
    "P10 ★ no persona is skipped past the write branch without a row")
+
+
+# ── §Q  a request that names a resource the probe never resolved has not asked about it ──────────
+# ★ ACCESS PROBE RUN 365, 2026-12-30, module `chat` (index §CORE-113) ★ Every path in the schema is
+# sent AS WRITTEN, so `/chat/channels/{channel_id}/members` went out with the literal braces and the
+# platform answered, correctly, "you are not a member of this conversation". Two halves, both wrong:
+# the refusal of a legitimate caller was reported as a LOCKOUT (12 findings in one run), and the
+# refusal of a foreign tenant's admin was graded a PASS — a boundary that was never tested, because
+# the channel the request named cannot exist. 583 of 1,928 deployed operations carry a parameter.
+section("§Q  an unresolved path parameter is a question nobody asked (§CORE-113)")
+ok(sp.unresolved_path_params(PARAM_REACH) == ("punch_id",),
+   "Q1 the ONE home names the parameter a path leaves unfilled")
+ok(sp.unresolved_path_params("/api/v1/chat/channels/{channel_id}/messages/{message_id}")
+   == ("channel_id", "message_id"), "Q2 … every one of them, in order")
+ok(sp.unresolved_path_params(REP_GRANTED) == () and sp.unresolved_path_params("") == ()
+   and sp.unresolved_path_params(None) == (),
+   "Q3 … and a path with none, or no path at all, never raises")
+ok(sp.why_unresolved(sp.EXPECT_REACH, PARAM_REACH) == sp.WHY_UNRESOLVED_PATH_PARAM,
+   "Q4 an expectation judged by the RESOURCE cannot be asked of a placeholder")
+ok(sp.why_unresolved(sp.EXPECT_NO_FOREIGN_ROWS, PARAM_REACH) == sp.WHY_UNRESOLVED_PATH_PARAM,
+   "Q5 ★ nor can 'did another tenant's rows come back' — the run-365 false PASS")
+ok(sp.why_unresolved(sp.EXPECT_REFUSE, PARAM_REFUSE) == "",
+   "Q6 ★ NO LOCKOUT of the control itself: a refusal derived from the path PATTERN still measures")
+ok(sp.why_unresolved(sp.EXPECT_PUBLIC, PARAM_REFUSE) == "",
+   "Q7 … and so does a path the middleware declares public, for the same reason")
+ok(sp.why_unresolved(sp.EXPECT_REACH, REP_GRANTED) == "",
+   "Q8 a path with nothing unfilled is asked as it always was")
+ok(sp.WHY_UNRESOLVED_PATH_PARAM in sp.WHY_REASONS,
+   "Q9 the new reason is in the ONE declared set of reasons")
+_pq = sp.plan_for_module(SCHEMA, "storeops", personas=(sp.ANON, sp.REP, sp.CROSS), base_url=PROD,
+                         confinements={sp.REP: NOTHING_SUBTRACTED})
+
+
+def _row(persona, path):
+    return [r for r in _pq if r["persona"] == persona and r["path"] == path]
+
+
+ok(all(r["probe"] == sp.UNPROBED and r.get("why") == sp.WHY_UNRESOLVED_PATH_PARAM
+       for r in _row(sp.REP, PARAM_REACH)) and _row(sp.REP, PARAM_REACH),
+   "Q10 ★ the employee's own templated surface is a STATED GAP, never a lockout")
+ok(all(r["probe"] == sp.UNPROBED and r.get("why") == sp.WHY_UNRESOLVED_PATH_PARAM
+       for r in _row(sp.CROSS, PARAM_REACH)) and _row(sp.CROSS, PARAM_REACH),
+   "Q11 ★ and the cross-tenant question on it is a stated gap, never a clean answer")
+ok(all(r["probe"] == sp.UNPROBED for r in _row(sp.CROSS, PARAM_REFUSE)),
+   "Q12 the cross-tenant question is resource-judged on EVERY templated path")
+ok(all(r["probe"] == sp.DIRECT_PROBE for r in _row(sp.ANON, PARAM_REACH) + _row(sp.ANON, PARAM_REFUSE)),
+   "Q13 ★ the stranger keeps its reach — measured live 2026-12-30: byte-identical 401 for the "
+   "placeholder, a real id and nonsense, because the middleware refuses before the id matters")
+ok(all(r["probe"] == sp.DIRECT_PROBE for r in _row(sp.REP, PARAM_REFUSE)),
+   "Q14 … and so does a confined employee at a path the pattern already refuses them")
+ok(all(r["probe"] == sp.DIRECT_PROBE for r in _row(sp.REP, REP_GRANTED)),
+   "Q15 ★ negative control: nothing templated, nothing changed — the probe did not narrow")
+# ARMED CONTROL: Q10/Q11 are worth nothing unless they fire on the planner as it was.
+_AS_IT_WAS = [{**r, "probe": sp.DIRECT_PROBE, "why": ""} if sp.unresolved_path_params(r["path"])
+              and r.get("why") == sp.WHY_UNRESOLVED_PATH_PARAM else r for r in _pq]
+ok(any(r["probe"] != sp.UNPROBED for r in _AS_IT_WAS
+       if r["persona"] in (sp.REP, sp.CROSS) and r["path"] == PARAM_REACH),
+   "Q16 ★ and Q10/Q11 FIRE on a planner that sends the placeholder anyway (armed control)")
+# ANTI-UN-WIRING: one dereference, and no second copy of the brace test anywhere in the module.
+_plan_q = _PSRC.split("def plan_for_module(")[-1].split("\ndef ")[0]
+ok(_plan_q.count("why_unresolved(") == 1,
+   "Q17 ONE dereference of 'can this operation be asked at all'")
+# ONE HOME FOR THE BRACE TEST, asked as "none of it lives anywhere else" rather than as a COUNT:
+# a count is a ceiling the next refactor trips for no reason, while "zero outside" is the fact.
+_HOME_BODY = _PSRC.split("def unresolved_path_params(")[1].split("\n\n\n")[0]
+_OUTSIDE = _PSRC.replace(_HOME_BODY, "")
+ok(_OUTSIDE.count('"{"') + _OUTSIDE.count("'{'") == 0,
+   "Q18 ★ ONE home for the brace test — NO copy of it lives outside unresolved_path_params")
+ok(_HOME_BODY.count('"{"') >= 1,
+   "Q19 … and the one home really is where the brace test lives (anti-vacuity for Q18)")
 
 
 # ── §R  a crash is not an answer to the question that was asked ──────────────────────────────────

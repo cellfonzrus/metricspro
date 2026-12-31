@@ -495,6 +495,56 @@ def is_production(base_url):
                                           "-git-", ".vercel.app", "preview", "staging", "test."))
 
 
+def unresolved_path_params(path):
+    """The parameters this path leaves UNFILLED, in order — the ONE home for the question, so no
+    branch can keep a brace test of its own. PURE.
+
+    ★ ACCESS PROBE RUN 365, 2026-12-30, module `chat` (index §CORE-113) ★ Every path is sent exactly
+    as the route table writes it, so `GET /api/v1/chat/channels/{channel_id}/members` went out with
+    the literal braces and the platform answered, correctly, *"you are not a member of this
+    conversation"*. A request that names a resource nobody resolved has not asked about that
+    resource, and BOTH readings of that answer were wrong: the refusal of a legitimate caller was
+    reported as a LOCKOUT (12 findings in that one run, all false, all reproduced by hand), and the
+    refusal of a foreign tenant's admin was graded a PASS — a boundary never tested, because the
+    channel the request named cannot exist. 583 of 1,928 deployed operations carry a parameter, and
+    `chat` — whose whole access model IS channel membership — carries one on 16 of its 28.
+    """
+    text = str(path or "")
+    out = []
+    i = text.find("{")
+    while i >= 0:
+        j = text.find("}", i + 1)
+        if j < 0:
+            break
+        name = text[i + 1:j]
+        if "/" in name:
+            break
+        out.append(name)
+        i = text.find("{", j + 1)
+    return tuple(out)
+
+
+# WHICH EXPECTATIONS TURN ON THE RESOURCE the parameter names, rather than on the path PATTERN. The
+# distinction is the declaration's own, never a persona rule: `_is_public` and `rep_surface
+# .api_allowed` are both asked of the PATTERN and the middleware refuses before the router ever
+# looks the id up (measured live 2026-12-30 — a stranger gets a byte-identical 401 for the
+# placeholder, a real channel id and nonsense alike), so a placeholder asks those the same question.
+# "May I reach my own surface" and "did another tenant's rows come back" are questions ABOUT THE
+# RESOURCE, and neither can be asked of one that does not exist.
+RESOURCE_JUDGED = (EXPECT_REACH, EXPECT_NO_FOREIGN_ROWS)
+
+
+def why_unresolved(expect, path):
+    """WHY this operation cannot be asked at all — "" when it can. PURE, ONE home.
+
+    ★ NO LOCKOUT OF THE CONTROL ITSELF ★ This never narrows what the probe looks at: an expectation
+    the declaration derives from the path pattern keeps its probe, and only a question that turns on
+    the resource becomes the stated gap it has always been."""
+    if expect not in RESOURCE_JUDGED:
+        return ""
+    return WHY_UNRESOLVED_PATH_PARAM if unresolved_path_params(path) else ""
+
+
 METHOD_PROBE = "method"   # the 405 oracle: a read sent at a write-only path
 DIRECT_PROBE = "direct"   # the method the operation actually declares
 UNPROBED = "unprobed"     # planned, counted, NOT sent — a gap this run states out loud
@@ -581,10 +631,21 @@ def plan_for_module(schema, module, personas=(ANON, REP, CROSS), base_url="", co
                              "probe": UNPROBED, "declared_method": method,
                              "expect": EXPECT_UNPROBED, "why": blocked})
                 continue
+            expect = expectation(persona, method, path, confinement=mine)
+            # ★ A REQUEST THAT NAMES A RESOURCE NOBODY RESOLVED HAS NOT ASKED ABOUT IT (§CORE-113) ★
+            # Asked ONCE, of the one home, before any branch decides how to send — because the
+            # answer is the same whether the operation is a read, a write or the 405 oracle: the
+            # placeholder names nothing, so the gate's refusal is about nothing.
+            unresolved = why_unresolved(expect, path)
+            if unresolved:
+                plan.append({"persona": persona, "method": method, "path": path,
+                             "probe": UNPROBED, "declared_method": method,
+                             "expect": EXPECT_UNPROBED, "why": unresolved})
+                continue
             if method in READ_METHODS:
                 plan.append({"persona": persona, "method": method, "path": path,
                              "probe": DIRECT_PROBE,
-                             "expect": expectation(persona, method, path, confinement=mine)})
+                             "expect": expect})
                 continue
             # A write — and TWO different things could be meant by probing one. ★ Run 337,
             # 2026-12-02, index §CORE-61 ★
@@ -770,6 +831,11 @@ WHY_CROSS_IS_PLATFORM_ADMIN = ("the account configured for the cross-tenant pers
                                "a boundary — this persona needs an admin of a tenant that is not the "
                                "house org, and until it has one the question was never asked (it is "
                                "NOT a clean answer)")
+WHY_UNRESOLVED_PATH_PARAM = ("this path names a resource by a parameter the probe never resolved, "
+                             "so the request goes out with the placeholder itself and asks about a "
+                             "resource that cannot exist — a refusal proves no gate and a refusal of "
+                             "a legitimate caller is no lockout, so the question was never asked (it "
+                             "is NOT a clean answer); it needs a resolved id for this persona")
 # A caller that does not know the status asks a DIFFERENT question from one reporting "the server
 # answered with nothing", and `None` cannot mean both: `int(None or 0)` is 0, which IS an unanswered
 # request. So "not given" has a name of its own and only a caller holding a real status gets a
@@ -781,7 +847,8 @@ WHY_NO_BODY_TO_JUDGE = ("the server gave no answer for this question to read —
                         "asked (it is NOT a clean answer)")
 WHY_REASONS = (WHY_UNPROBED_WRITE, WHY_READ_IS_ITS_OWN_PROBE, WHY_ORACLE_DISAGREES,
                WHY_NO_FOREIGN_DECLARED, WHY_NO_PEER_DECLARED, WHY_OTHER_DOOR,
-               WHY_NO_CONFINEMENT, WHY_CROSS_IS_PLATFORM_ADMIN, WHY_NO_BODY_TO_JUDGE)
+               WHY_NO_CONFINEMENT, WHY_CROSS_IS_PLATFORM_ADMIN, WHY_UNRESOLVED_PATH_PARAM,
+               WHY_NO_BODY_TO_JUDGE)
 
 
 def not_measured_why(probe, foreign_markers=(), body="", status=NO_STATUS):
