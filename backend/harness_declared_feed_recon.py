@@ -389,13 +389,23 @@ ok(_single_name_call_sites() == [],
    "H1 ★ every caller of a two-value loader binds TWO names",
    "; single-name call sites: " + ", ".join(_single_name_call_sites()))
 # ANTI-VACUITY: the sweep must be able to SEE a call site at all, or H1 passes on an empty walk.
+# The set is DECLARED BY NAME, never bounded by a count — a lower bound lets a file drop out of the
+# walk unnoticed, which is the very blindness this check exists to catch (harness_subject_set_lock
+# §B1 fails the build for a bare lower bound on a set derived from the code). Two of these call a
+# DIFFERENT function that merely shares the name, and they belong here for exactly that reason: the
+# walk must reach them and H1 must still not flag them.
+_CALLING_FILES = ("modules/closing/router.py", "modules/commcalc/financing_registry.py",
+                  "modules/commcalc/router.py", "modules/supply/router.py", "modules/supply/store.py")
+_APP = os.path.join(ROOT, "backend", "app")
 _SEEN = []
-for _r, _d, _fs in os.walk(os.path.join(ROOT, "backend", "app")):
-    for _f in _fs:
-        if _f.endswith(".py") and any(t + "(" in open(os.path.join(_r, _f)).read() for t in _TWO_VALUE):
-            _SEEN.append(_f)
-ok(len(_SEEN) >= 3, "H2 … and the sweep really reaches the files that call them (anti-vacuity)",
-   f"; files seen: {len(_SEEN)}")
+for _r, _d, _fs in os.walk(_APP):
+    for _f in sorted(_fs):
+        _path = os.path.join(_r, _f)
+        if _f.endswith(".py") and any(t + "(" in open(_path).read() for t in _TWO_VALUE):
+            _SEEN.append(os.path.relpath(_path, _APP))
+ok(sorted(_SEEN) == sorted(_CALLING_FILES),
+   "H2 … and the sweep reaches EXACTLY the declared calling files (anti-vacuity)",
+   f"; seen: {sorted(_SEEN)}")
 # ARMED CONTROL: H1 is worth nothing unless a single-name binding trips it.
 _ARMED = ast.parse("import app.modules.commcalc.financing_registry as reg\n"
                    "vendors = reg.load_vendors(client, org_id) or []\n")
