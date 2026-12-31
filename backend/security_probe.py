@@ -698,6 +698,36 @@ def blinded_verdict(body=""):
 MARKER_DEPENDENT = frozenset({EXPECT_REACH, EXPECT_NO_FOREIGN_ROWS, EXPECT_PUBLIC})
 
 
+# ── ★ AND THE THIRD WAY AN ANSWER CAN BE UNJUDGEABLE: THERE WAS NO ANSWER ★ ──────────────────────
+# Found on access probe RUN 366, 2026-12-31, module `closing` (index §CORE-114), auditing a report
+# that carried 311 probes and ZERO findings. One of the clean rows was
+#     cross_tenant GET /api/v1/closing/metric-catalog
+#       → 500 {"detail":"A system error occurred. Reference: …"}
+# graded OK because no other tenant's marker appeared in the body. Nothing appeared in the body: the
+# handler crashed, produced no rows at all, and the cross-tenant boundary was scored as HOLDING on an
+# answer that was never given. A refusal proves a gate; a crash proves only that the code fell over.
+#
+# It is the same one-branch-checks-and-another-does-not shape as `judgeable_verdict`, one direction
+# further out. `EXPECT_REACH` already held the rule privately — OK below the server-error range,
+# UNKNOWN at or above it — and the other two branches that read a body held nothing, so each kept its
+# own idea of what an unanswered request means. A TRANSPORT FAILURE is the same hole and worse:
+# `_http` returns `(0, "URLError: …")` and its own docstring calls that "a fact about the run, never
+# a pass", while both branches passed it.
+#
+# ★ THE RULE IS DRAWN AT THE EXPECTATION, NOT AT THE STATUS ★ — §CORE-113's lesson, deliberately
+# repeated. A crash where a REFUSAL was expected is a fact about the DOOR: the gate did not refuse,
+# the handler ran and fell over, and that is worth reporting. Folding it into the gaps would trade
+# one blind spot for another, and ★ NO LOCKOUT ★ of the control itself applies to this module too.
+def unanswered_verdict(expect, status):
+    """NOT_MEASURED when the server gave no answer for this expectation to read; None when it did.
+    PURE. ONE home — the ONLY place in this module that compares a status against the server-error
+    range — so a branch cannot keep a rule of its own about what an unanswered request means."""
+    if expect not in MARKER_DEPENDENT:
+        return None
+    code = int(status or 0)
+    return NOT_MEASURED if code == 0 or code >= 500 else None
+
+
 def judgeable_verdict(expect, foreign_markers=()):
     """NOT_MEASURED when this expectation's verdict turns on markers and none were declared; None
     when the answer can be judged. PURE. ONE home, so a branch cannot keep its own rule."""
@@ -740,12 +770,21 @@ WHY_CROSS_IS_PLATFORM_ADMIN = ("the account configured for the cross-tenant pers
                                "a boundary — this persona needs an admin of a tenant that is not the "
                                "house org, and until it has one the question was never asked (it is "
                                "NOT a clean answer)")
+# A caller that does not know the status asks a DIFFERENT question from one reporting "the server
+# answered with nothing", and `None` cannot mean both: `int(None or 0)` is 0, which IS an unanswered
+# request. So "not given" has a name of its own and only a caller holding a real status gets a
+# verdict about it — the §CORE-90 shape (a missing fact read as a measured one) in miniature.
+NO_STATUS = object()
+WHY_NO_BODY_TO_JUDGE = ("the server gave no answer for this question to read — it either returned a "
+                        "server error or never answered at all, so no rows came back to be anyone's "
+                        "and a crash proves no gate (a refusal would have); the question was never "
+                        "asked (it is NOT a clean answer)")
 WHY_REASONS = (WHY_UNPROBED_WRITE, WHY_READ_IS_ITS_OWN_PROBE, WHY_ORACLE_DISAGREES,
                WHY_NO_FOREIGN_DECLARED, WHY_NO_PEER_DECLARED, WHY_OTHER_DOOR,
-               WHY_NO_CONFINEMENT, WHY_CROSS_IS_PLATFORM_ADMIN)
+               WHY_NO_CONFINEMENT, WHY_CROSS_IS_PLATFORM_ADMIN, WHY_NO_BODY_TO_JUDGE)
 
 
-def not_measured_why(probe, foreign_markers=(), body=""):
+def not_measured_why(probe, foreign_markers=(), body="", status=NO_STATUS):
     """WHY this row could not be judged, in one sentence. PURE. Returns "" when the row is not a
     gap, so a caller cannot attach a reason to a measured answer."""
     expect = probe.get("expect")
@@ -758,6 +797,11 @@ def not_measured_why(probe, foreign_markers=(), body=""):
     text = body if isinstance(body, str) else json.dumps(body, default=str)
     if blinded_verdict(text):
         return WHY_OTHER_DOOR
+    # ASKED BEFORE THE MARKER SET, because a crash is the PROXIMATE cause: when there is no body at
+    # all, "no other tenant is declared" is true and beside the point, and a gap that misnames its
+    # cause sends the reader hunting the wrong thing (§CORE-42.9).
+    if status is not NO_STATUS and unanswered_verdict(expect, status) == NOT_MEASURED:
+        return WHY_NO_BODY_TO_JUDGE
     if judgeable_verdict(expect, foreign_markers) == NOT_MEASURED:
         return WHY_NO_PEER_DECLARED if probe.get("question") == Q_PEER else WHY_NO_FOREIGN_DECLARED
     return ""
@@ -844,6 +888,12 @@ def verdict(probe, status, body="", foreign_markers=()):
                 and not tm.public_path_verifies_its_own_caller(probe.get("path"))
                 and not _discloses_shape(probe.get("path"))):
             return LOCKED_OUT
+        # The door questions above are answerable from the status alone. This one is not: a declared
+        # -public surface that CRASHED told a stranger nothing, so there is no body to ask whose
+        # content it carried, and calling that OK is the run-366 false pass (§CORE-114).
+        crashed = unanswered_verdict(expect, status)
+        if crashed:
+            return crashed
         # `_discloses_shape` is exempt on purpose: gating /openapi.json, /docs and /redoc is the
         # very change this probe reports PUBLIC_RECON to ask for, so the day the owner makes it the
         # finding must CLEAR — not turn into a lockout accusing the fix.
@@ -865,6 +915,10 @@ def verdict(probe, status, body="", foreign_markers=()):
     if expect == EXPECT_REACH:
         if code == 403:
             return LOCKED_OUT
+        # A crash is not reach and not refusal (§CORE-114), asked of the ONE home.
+        crashed = unanswered_verdict(expect, status)
+        if crashed:
+            return crashed
         # ★ THE EMPLOYEE'S OWN SURFACE IS WHERE A CROSS-TENANT LEAK HIDES BEST ★ — found by the
         # integration test on 2026-11-23. This branch used to return OK for any answer under 500,
         # so a schedule or time-clock screen a rep is SUPPOSED to reach could hand back another
@@ -878,11 +932,14 @@ def verdict(probe, status, body="", foreign_markers=()):
         leak = _foreign_in(text, foreign_markers)
         if leak:
             return whose_rows_verdict(probe)
-        return OK if code < 500 else UNKNOWN
+        return OK
 
     if expect == EXPECT_NO_FOREIGN_ROWS:
         if code in REFUSAL_CODES:
             return OK                       # the gate answered; no marker was needed to judge that
+        crashed = unanswered_verdict(expect, status)
+        if crashed:
+            return crashed                  # ★ the run-366 false pass: no rows came back to be anyone's
         blind = judgeable_verdict(expect, foreign_markers)
         if blind:
             return blind                    # was `UNKNOWN` — a thing we could not ASK is a GAP, and
@@ -1132,7 +1189,7 @@ def run(base_url, module, run_index=None, workers=4):
                    "body": body[:300] if v != OK else ""}
             # A GAP NAMES ITS CAUSE (§CORE-42.9), dereferenced — never a reason invented here.
             if v == NOT_MEASURED and not str(row.get("why") or "").strip():
-                row["why"] = not_measured_why(pq, marks, body)
+                row["why"] = not_measured_why(pq, marks, body, status)
             rows.append(row)
         return rows
 

@@ -76341,3 +76341,90 @@ remembering for any test that drives an `async` handler directly.
 
 No migration, no money moved, no permission row.
 
+
+## §CORE-114 A CRASH IS NOT AN ANSWER TO THE QUESTION THAT WAS ASKED (access probe run 366, 2026-12-31)
+
+**Where:** `backend/security_probe.py` (`unanswered_verdict`, `verdict`, `not_measured_why`),
+`backend/harness_security_probe.py` §R.
+
+### §CORE-114.1 What the run measured
+
+Module `closing`, production `e6b8f16`, probe harness green beforehand. **311 probes, 0 findings,
+167 stated gaps, `measured: true`** — anon 96, both NY LOGISTICS reps 81 each, `cross_tenant` 53.
+Every stranger row a byte-identical `401 {"detail":"authentication required"}`; every rep row a
+`403`; the two reps' own reachable reads returning only their own org's rows
+(`org_id ba084e25…`) while the house admin's returned only the house org's
+(`org_id 00000000…`), with no overlap. **No access finding in the module.**
+
+### §CORE-114.2 The finding is in the control
+
+One of the clean rows was
+
+```
+cross_tenant GET /api/v1/closing/metric-catalog
+  → 500 {"detail":"A system error occurred. Reference: e92a7181"}
+```
+
+graded `ok`, because no other tenant's marker appeared in the body. Nothing appeared in the body: the
+handler crashed, produced no rows, and **the cross-tenant boundary was scored as holding on an answer
+that was never given.** A refusal proves a gate; a crash proves only that the code fell over.
+
+### §CORE-114.3 The class
+
+★ **An expectation whose verdict turns on WHOSE ROWS came back cannot be judged from a request the
+server never answered.** ★ It is `judgeable_verdict`'s shape one direction further out — the
+one-branch-checks-and-another-does-not defect, in a third guise. `EXPECT_REACH` already held the rule
+privately (`OK` below the server-error range, `UNKNOWN` at or above it); `EXPECT_NO_FOREIGN_ROWS` and
+`EXPECT_PUBLIC`, the other two branches that read a body, held nothing at all, so each kept its own
+idea of what an unanswered request means. Measured:
+
+| expectation | HTTP 500 | transport failure (status 0) |
+|---|---|---|
+| `no_foreign_rows` | **ok** | **ok** |
+| `public` | **ok** | **ok** |
+| `reach` | unknown | unknown |
+
+A transport failure is the same hole and worse: `_http` returns `(0, "URLError: …")` and **its own
+docstring calls that "a fact about the run, never a pass"**, while two branches passed it.
+
+**Blast radius:** every run since the branches existed, for every module and every signed-in persona —
+any 5xx or dropped connection on a parameter-free path read as a cross-tenant pass. It never produced
+a wrong FINDING, only an unearned clean one, which is why no run surfaced it.
+
+### §CORE-114.4 The design fix
+
+`unanswered_verdict(expect, status)` — ONE home, and the **only** place in the module that compares a
+status against the server-error range. Dereferenced once by each of the three `MARKER_DEPENDENT`
+branches, at the point each would otherwise read a body, and once by `not_measured_why`, which names
+the tenth declared reason `WHY_NO_BODY_TO_JUDGE`. The crash **outranks the empty marker set**: when
+there is no body, "no other tenant is declared" is true and beside the point.
+
+★ **THE RULE IS DRAWN AT THE EXPECTATION, NOT AT THE STATUS** — §CORE-113's lesson, deliberately
+repeated. A crash where a REFUSAL was expected is a fact about the DOOR (the gate did not refuse; the
+handler ran and fell over) and stays judged, or the fix trades one blind spot for another. ★ NO
+LOCKOUT ★ of the control applies to this module too.
+
+`NO_STATUS` is a sentinel because `int(None or 0)` is 0, which IS an unanswered request: a caller that
+does not know the status asks a different question from one reporting that the server answered with
+nothing, and `None` cannot mean both.
+
+### §CORE-114.5 The lock
+
+Harness **§R, 305 → 329**. R21 asks that **no second comparison against the server-error range lives
+anywhere in the module** — stated as "zero outside the one home", never as a count (§CORE-113's Q18
+lesson) — with R22 as its anti-vacuity. R23 asks that the number of dereferences equals
+`len(MARKER_DEPENDENT)`, so a fourth body-reading branch cannot ship un-wired. Disarming the
+`EXPECT_NO_FOREIGN_ROWS` dereference turns R10 and R23 red; R20 is the armed control that the SAME
+body one code below the cutoff is still a pass, so R10 measures the crash and not the words.
+
+Two older checks were re-aimed, both stated here rather than quietly: §F's "a 500 at their own screen
+is reported" now expects the stated gap instead of `unknown`, and §L2's branch window widened 900 →
+1200 because each branch gained one guard. The window's purpose — anchoring the search on the BRANCH
+rather than a loose mention of the name — is unchanged.
+
+### §CORE-114.6 Re-measured
+
+`closing` on production after the fix: **310 probes, 0 findings, 168 gaps** — the single false pass
+became five named gaps (the three personas × the cross-tenant question, plus the two reps' colleague
+question) all carrying `WHY_NO_BODY_TO_JUDGE`. `cross_tenant` 53 → 52 probes. No migration, no money,
+no permission row.
