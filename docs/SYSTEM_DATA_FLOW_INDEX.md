@@ -76371,8 +76371,8 @@ AttributeError: 'list' object has no attribute 'get'
 
 `financing_registry.load_vendors` returns **`(vendors, ready)`**. The handler read it as
 `load_vendors(client, org_id) or []`, so the TUPLE became the vendor list and the reconciler iterated
-it. **The metric catalog is the ONE home for what a tenant declares it counts at closing** (§CORE-?? /
-`closing/metric_catalog.py`); the incentive-rule editor and the targets editor both read it, so both
+it. **The metric catalog is the ONE home for what a tenant declares it counts at closing**
+(`closing/metric_catalog.py`, §76); the incentive-rule editor and the targets editor both read it, so both
 were broken for every tenant. No tenant data was exposed — this is an availability defect, reported
 here because the probe is what found it.
 
