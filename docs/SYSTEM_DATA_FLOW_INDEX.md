@@ -76341,3 +76341,76 @@ remembering for any test that drives an `async` handler directly.
 
 No migration, no money moved, no permission row.
 
+
+## §CORE-115 A LOADER THAT RETURNS TWO FACTS IS READ AS TWO (access probe run 366, 2026-12-31)
+
+**Where:** `backend/app/modules/closing/router.py` `get_metric_catalog`,
+`backend/app/modules/commcalc/financing_registry.py` `load_vendors` / `load_acima_tenders`,
+`backend/harness_declared_feed_recon.py` §H, `backend/tests/unit/test_a_pair_is_not_a_list.py`.
+
+### §CORE-115.1 The live defect, measured
+
+Found by the access probe on module `closing`, and reproduced by hand against production as four
+separate identities:
+
+```
+GET /api/v1/closing/metric-catalog
+  as NY LOGISTICS rep #1   -> 500 {"detail":"A system error occurred. Reference: 05161c14"}
+  as NY LOGISTICS rep #2   -> 500 {"detail":"A system error occurred. Reference: e5281c52"}
+  as the house-org admin   -> 500 {"detail":"A system error occurred. Reference: f904f073"}
+  as a stranger            -> 401 (correct)
+```
+
+Run in-process against the live database, **all four tenant orgs raised** — the house org, LuxeLink,
+NY LOGISTICS and Vzone:
+
+```
+AttributeError: 'list' object has no attribute 'get'
+  app/modules/closing/declared_feed_recon.py:137  counterpart_options  ->  v.get("vendor_key")
+```
+
+`financing_registry.load_vendors` returns **`(vendors, ready)`**. The handler read it as
+`load_vendors(client, org_id) or []`, so the TUPLE became the vendor list and the reconciler iterated
+it. **The metric catalog is the ONE home for what a tenant declares it counts at closing** (§CORE-?? /
+`closing/metric_catalog.py`); the incentive-rule editor and the targets editor both read it, so both
+were broken for every tenant. No tenant data was exposed — this is an availability defect, reported
+here because the probe is what found it.
+
+### §CORE-115.2 The class
+
+★ **A loader that returns two facts cannot be read as one — and the handler's own defensive
+`try/except` around the CALL cannot catch it, because a mis-shape surfaces at the first USE, a line
+further on and outside the guard.** ★ Nothing is more careful than that `except`; being careful is not
+the control. The shape is locked instead.
+
+### §CORE-115.3 The siblings, resolved by IMPORT and not by name
+
+★ The first draft of the sweep was WRONG in both directions, and its own armed controls caught it. ★
+A bare-name walk flagged `financing_registry.py:425` — which holds the pair under one name and
+unpacks it two lines on, correctly — and MISSED the real defect, because
+`load_vendors(...) or []` is a `BoolOp` and not a `Call`. `load_vendors` and `classify_line` each name
+several unrelated functions here (`supply/store.load_vendors` returns a plain list and is read
+correctly as one), so attribution is by the module a file actually imported.
+
+Resolved honestly, the registry's two two-value loaders have **four call sites and exactly one was
+wrong**: `commcalc/router.py:53081`, `:53286` and `financing_registry.py:380` unpack two names,
+`commcalc/router.py:53090` unpacks `load_acima_tenders`, `financing_registry.py:425` holds and
+unpacks — and `closing/router.py:4199` did not.
+
+### §CORE-115.4 The lock and the tests
+
+`harness_declared_feed_recon.py` **§H, 67 → 74 checks**. H1 walks every call of a two-value loader
+that really reaches this registry and fails the build when one binds a single name that is never
+taken apart; H2 is its anti-vacuity (the walk really reaches the calling files); H3/H3b are armed
+controls — H3b asserts the production line's own shape, a pair bound to one name behind `or []` and
+never unpacked, is exactly what the sweep looks for. H4 is the reproduction at the seam: handed the
+loader's real return value, `counterpart_options` raises.
+
+`tests/unit/test_a_pair_is_not_a_list.py` — 5 checks, unit (the contract and the reproduction) and
+integration over the route with the database and the registry stubbed at their own seams, including
+★ NO LOCKOUT ★: a tenant with no vendor rows still gets its catalog. **Reverting the one-line fix
+turns both integration tests red with the exact production exception.**
+
+Verified after the fix, in-process against production: every one of the four tenants answers —
+house 8 metrics, LuxeLink 13, NY LOGISTICS 17, Vzone 4, four counterpart options each. No migration,
+no money moved, no permission row.

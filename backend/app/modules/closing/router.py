@@ -4196,7 +4196,13 @@ def get_metric_catalog(include_inactive: bool = False, org_id: str = ORG_ID):
     # disagree with the Financing report about what a financed sale is.
     try:
         from app.modules.commcalc import financing_registry as _finreg
-        _vendors = _finreg.load_vendors(client, org_id) or []
+        # TWO FACTS, READ AS TWO (index §CORE-115, found by the access probe 2026-12-31). This read
+        # `= load_vendors(...) or []`, so the TUPLE became the vendor list and `counterpart_options`
+        # iterated it — a 500 on this endpoint for every caller on every tenant. The `except` below
+        # could not see it: a mis-shape surfaces at the first USE, a line further on and outside the
+        # guard. Locked by harness_declared_feed_recon.py §H.
+        _vendors, _vendors_ready = _finreg.load_vendors(client, org_id)
+        _vendors = _vendors or []
     except Exception as e:
         print("metric-catalog: financing vendors unavailable for counterpart options:", e)
         _vendors = []
