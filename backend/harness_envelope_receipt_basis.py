@@ -51,6 +51,7 @@ import os
 import re
 import sys
 import types
+from app.core.source_segment import source_segment  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -402,7 +403,7 @@ def main():
     check("the router's envelope-receipt handlers are discoverable",
           {"envelope_report", "save_envelope_count"} <= {f.name for f in callers}, True)
     for f in callers:
-        body = ast.get_source_segment(rsrc, f) or ""
+        body = source_segment(rsrc, f) or ""
         if 'table("daily_closing")' not in body:
             continue        # a handler that reads no closing row has no column list to get wrong
         check("`%s` selects envelope_report.CLOSING_SELECT" % f.name,
@@ -475,10 +476,10 @@ def main():
         for n in ast.walk(ast.parse(src)):
             if not (isinstance(n, ast.BinOp) and isinstance(n.op, ast.Sub)):
                 continue
-            left = (ast.get_source_segment(src, n.left) or "").lower()
-            right = (ast.get_source_segment(src, n.right) or "").lower()
+            left = (source_segment(src, n.left) or "").lower()
+            right = (source_segment(src, n.right) or "").lower()
             if "epay" in right and any(w in left for w in ("t_cash", "store_cash", "total", "drawer")):
-                out.append(ast.get_source_segment(src, n))
+                out.append(source_segment(src, n))
         return out
 
     def net_derivations(path):

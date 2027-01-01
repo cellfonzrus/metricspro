@@ -101,20 +101,25 @@ on:
       - "frontend/src/components/EmployeeWidgets.impl.tsx"
       - "database/migrations/1056_watchdog_rule.sql"
       - ".github/workflows/watchdog-guard.yml"
-  push:
-    branches: [main]
-    paths:
-      - "backend/app/modules/**"
-      - "backend/harness_flag_registry_lock.py"
-      - "backend/harness_cash_watchdog.py"
-      - "backend/harness_void_watchdog.py"
-      - "backend/harness_residual_gap.py"
-      - "backend/harness_flag_label_one_home.py"
-      - "backend/harness_billpay_settlement_gap.py"
-      - "backend/harness_commission_discrepancy_appeals.py"
-      - "backend/harness_product_pay_vs_event.py"
-      - "backend/harness_never_paid_months.py"
-      - "backend/harness_claim_export_layout.py"
+  # NO `push:` TRIGGER, ON PURPOSE (index §CORE-115, owner directive 2027-01-01 "Let us limit the
+  # action"). This workflow used to re-run on every merge to main. A `pull_request` run tests
+  # `refs/pull/N/merge` — the PULL REQUEST ALREADY MERGED INTO ITS BASE — so the merge run was
+  # re-proving the same tree an hour later. Measured over December 2026: 197 merges re-ran these
+  # workflows for about 33,300 job-minutes, a fifth of the repository's entire Actions usage.
+  #
+  # WHAT STILL RUNS ON MAIN, and why it is the one that matters: `module-graph-guard` keeps its
+  # `push:` trigger. It carries `harness_index_section_register` (gapless index ids),
+  # `harness_unique_numbers_lock` (one migration number, one migration) and
+  # `harness_module_graph_guard` — the checks that can only fail once TWO branches have landed,
+  # each green on its own base. That is the collision this trigger existed to catch, and it is
+  # still caught on every single merge.
+  #
+  # WHAT IS GIVEN UP, stated plainly: a LOGIC collision between two pull requests — each changing
+  # the same code in ways that look fine apart and do not hold together — is no longer caught at
+  # the moment of merge. It surfaces on the next pull request, whose own run tests against main as
+  # it then stands. Detection moves by one pull request; it is not removed. If that ever bites,
+  # the remedy is a nightly run of this workflow on main (about 5,600 minutes a month), not the
+  # per-merge one.
   workflow_dispatch:
 
 permissions:

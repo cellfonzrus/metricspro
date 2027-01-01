@@ -69,6 +69,10 @@ export default function TimeClock() {
         Alert.alert('Saved offline', 'Your clock-in will sync automatically when you are back online.')
       } else if (res.success) {
         Alert.alert('Clocked in', `At ${res.data.time} · ${res.data.store_code}`)
+      } else if ('status' in res && res.status === 'pending_schedule_approval') {
+        // Held, not failed: no time is accruing and nothing is lost. Say so in the rep's own terms —
+        // silence here is what the owner's report of 2026-12-30 looked like from the shop floor.
+        Alert.alert('Waiting for your manager', res.message)
       } else if ('needs_override' in res) {
         Alert.alert(
           'Not scheduled here',

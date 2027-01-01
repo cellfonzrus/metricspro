@@ -25,6 +25,7 @@ import ast
 import os
 import re
 import sys
+from app.core.source_segment import source_segment  # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -52,7 +53,7 @@ def func_src(src, name):
     tree = ast.parse(src)
     for node in ast.walk(tree):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == name:
-            return ast.get_source_segment(src, node) or ""
+            return source_segment(src, node) or ""
     return ""
 
 
@@ -116,7 +117,7 @@ ok(len(field_literals(reg_seg)) >= 3,
 others = []
 for node in ast.walk(ast.parse(PS)):
     if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name != REGISTRY_FN:
-        seg = ast.get_source_segment(PS, node) or ""
+        seg = source_segment(PS, node) or ""
         # A nested helper of the registry (the per-field probers) is part of the one home.
         if node.name.startswith("_box_class") or node.name.startswith("_accessory_line") \
                 or node.name.startswith("_bucket_contract"):

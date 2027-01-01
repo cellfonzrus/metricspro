@@ -18,6 +18,7 @@ stored in plaintext for the life of the log.
 import os
 import re
 import sys
+from app.core.source_segment import line_span  # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from app.core import path_redact as R            # noqa: E402
@@ -159,11 +160,10 @@ def main():
     # it are `async def` behind decorators, so a text slice ran on to the BrowserWorkProxy forward at
     # the bottom of the file and reported its (correct, non-logging) request.url.path as a violation.
     import ast as _ast
-    _lines = mn.splitlines()
     err = ""
     for _n in _ast.walk(_ast.parse(mn)):
         if isinstance(_n, (_ast.FunctionDef, _ast.AsyncFunctionDef)) and _n.name == "_log_system_error":
-            err = "\n".join(_lines[_n.lineno - 1:(getattr(_n, "end_lineno", None) or _n.lineno)])
+            err = line_span(mn, _n)  # index §CORE-116: one home for slicing a node out of its source
             break
     ok(bool(err), "_log_system_error was located by parsing main.py")
     ok("safe_path" in err, "_log_system_error computes a redacted path")

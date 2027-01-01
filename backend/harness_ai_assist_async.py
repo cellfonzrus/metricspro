@@ -15,6 +15,7 @@ import sys
 import time
 import types
 import typing
+from app.core.source_segment import source_segment  # noqa: E402
 
 ROUTER = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                       "app", "modules", "helpdesk", "router.py")
@@ -42,7 +43,7 @@ def fn(name):
 
 
 def seg(node):
-    return ast.get_source_segment(SRC, node) or ""
+    return source_segment(SRC, node) or ""
 
 
 print("=" * 78)

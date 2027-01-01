@@ -47,6 +47,7 @@ Stdlib only, DB-free.    python3 backend/harness_achievement_bonus.py
 import ast
 import os
 import sys
+from app.core.source_segment import source_segment  # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -84,7 +85,7 @@ def body_of(src, func):
     tree = ast.parse(src)
     for node in ast.walk(tree):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == func:
-            return ast.get_source_segment(src, node) or ""
+            return source_segment(src, node) or ""
     return ""
 
 

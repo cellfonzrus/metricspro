@@ -34,6 +34,7 @@ import subprocess
 import sys
 import time
 import types
+from app.core.source_segment import source_segment  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -70,7 +71,7 @@ def fn(name):
 
 
 def seg(node):
-    return ast.get_source_segment(SRC, node) or ""
+    return source_segment(SRC, node) or ""
 
 
 DIAG = fn("_ai_diagnose")

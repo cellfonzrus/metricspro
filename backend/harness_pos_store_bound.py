@@ -27,6 +27,7 @@ import ast
 import os
 import re
 import sys
+from app.core.source_segment import source_segment  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -135,7 +136,7 @@ def _handlers(path, src):
                     and dec.args and isinstance(dec.args[0], ast.Constant)):
                 routes.append((dec.func.attr.upper(), dec.args[0].value))
         if routes:
-            out.append((routes, node.name, ast.get_source_segment(src, node) or ""))
+            out.append((routes, node.name, source_segment(src, node) or ""))
     return out
 
 

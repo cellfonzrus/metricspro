@@ -18,6 +18,7 @@ import re
 import sys
 import types
 from pathlib import Path
+from app.core.source_segment import source_segment  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -187,13 +188,13 @@ print("── B. source lock: one login routine for supply vendors ────�
 src = (HERE / "app/modules/supply/portal.py").read_text(encoding="utf-8")
 tree = ast.parse(src)
 fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "run_catalog_sweep")
-body = ast.get_source_segment(src, fn)
+body = source_segment(src, fn)
 check("run_catalog_sweep signs in through sign_in(... VendorScraper)",
       re.search(r"sign_in\(page,\s*cfg,\s*src,\s*vp\._classify,\s*_scraper\(\)\.VendorScraper\)", body) is not None)
 check("run_catalog_sweep follows the vendor's recipe (vendor_scrape_config) with the login page SSRF-guarded",
       "L.vendor_scrape_config(vendor)" in body and re.search(r'login\["url"\]\s*=\s*vp\._norm_url\(', body) is not None)
 check("supply/portal.py never calls the generic typed-login driver", "drive_typed_login" not in src)
-si = ast.get_source_segment(src, next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "sign_in"))
+si = source_segment(src, next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "sign_in"))
 check("sign_in delegates to the scraper's login (no second field-filling routine)",
       ".login()" in si and ".fill(" not in si and "query_selector" not in si)
 

@@ -101,10 +101,7 @@ Primary code homes:
 | POS-24 | **The register is the POS front door, and the modules sit across the top** | "the pos tile on the employee dashboard should show the options of using the register right away and all the other modules should be shown on top spread from left t right so the employees dont have to go out of the reqguter to use the customer screen or product scrteen" (owner, 2026-12-19). Every POS page is `tileOnly`, so none of them is in the sidebar and the only route between two POS screens was out to the group's hub dashboard and back in — and the tile itself opened that dashboard, so reaching the till took two presses and a read. Which page is a NAV group's front door, who decides what goes in a working page's module bar, and why is the answer never a list written in the component? |
 | POS-25 | **A typed number names the product it identifies** | "the search for 121 return a sim card instead of the activation bundle" (register report, 2026-12-19, hours after §POS-22 made item 1212 exist). The product search matched name, full name and UPC and never the product CODE, so the number the catalog prints on every product was the one thing no till could search by — and a SIM card carries its ICCID inside its own name, so the digits landed on 62 SIMs instead. Does this product match what the cashier typed, in what order does a till see the answers, and how many places answer that question? |
 | POS-26 | **A serial is a fact about WHICH UNIT, and nobody asked it** | "when an item is set up with the option of a serial , then it should give the option of scanning the imei number while making a sale , during the set up the compnay will be asked if the imei numbers are tracked or not … everytime a sale is made and the item is not in the inventory then the sales rep willhave to first receive then sell … the admin should be able to make a specific item to not be tracked even if the company says serial tracking … in case the sales rep just makes that receipt where the imei is in the system but the code of that item is used it should be flagged the sales rep told not to make that sale an offered the product which was related to that imei" (owner, 2026-12-19). `pos.apply_sale_item_inventory` marked sold ANY unit answering to a line's serial without asking whether the line named that serial's product, and read a serial it could not find as proof the unit was untracked. Which unit does a scan name, who declares that units are tracked at all, and how do three askers of that question come to have one author? |
-<<<<<<< HEAD
 | POS-27 | **The tender split had three sources and every one was an upload** | "the end of the day closing at this time is not important for boost or ttoal as this is the secondary system but for any other tenant who is unning as the promary pos the closing report should be reconsiled with the pos sales and a proper x report and a z report be generated with tender couns etc as a regular pos system does" (owner, 2026-12-19). `closing_tender_basis` declared three values — the X-report, the invoice tenders, or one else the other — and every one of them is a file somebody uploads, with `x_report` as the house default. So a tenant running this platform as its primary till had nothing to declare and its closing answered `no_pos_data` for ever. Where does a store-day's tender split come from, what does an X report and a Z report say, and which gate does a tender nobody classed belong to? |
-=======
->>>>>>> origin/main
 | 33 | **POS product filters** | "On the register's product picker and the product catalog, how do I narrow the products by department, category, system category, manufacturer, serial / standard and what is in stock here — and does it reach past the 500-row list?" |
 | 34 | **Vendor product pricing (UPS Store tenant, phase 1 kit)** | "Which of our supply vendors is cheaper for this item, is it in stock, and what would one order cost at each? How do the vendor logins, the catalog read and the cross-vendor match work, and where will it live in the app?" |
 | 35 | **Tenant vertical (business type) + the Store Operations dashboard** | "What kind of business is this tenant, where is that declared, and why does a franchise store not see commission, activations or distributor pages? Where is the Store Operations dashboard and what does each tile read?" |
@@ -152,6 +149,7 @@ Primary code homes:
 | CORE-20 | **A request path is not evidence of which route it reached** | "Act as a security agent and find the vulnerability in the code. Which paths does the platform let through without a login, what declares that list, and what stops a route the list never meant to name from satisfying it?" |
 | CLOSING-02 | **A declared category names what in the sales feed should agree with it** | "Add a field in as no of edge for total and no of financicing in thr daily closing for all employees to declare along with the $amount of edge and acima as they get paid for each transcoding they do, this would then be checked with our system if our system is capturing the sales as declared by the sales rep." Which half of that already existed as config, what had no home at all, and what stops the next category from being checked against a number nobody measured? |
 | CLOSING-04 | **A closing asks a rep for a COUNT; it must never ask for a READING** | "The rep declared $422 of bill-pay cash and the POS screen said $342.37 — which of the two is a figure a human can make, who told the rep to type the other one, and why did a derived closing write that leg as a literal $0.00 for every store-day while the recon below it compared that zero against real bank deposits?" |
+| CLOSING-05 | **A loader that returns two facts is read as two** | ACCESS PROBE RUN 366 (2026-12-31, rotation module `closing`, index §CORE-42) found `GET /api/v1/closing/metric-catalog` answering **`500 {"detail":"A system error occurred. Reference: …"}` to EVERY signed-in caller on EVERY tenant** — reproduced by hand against production as both confined NY LOGISTICS reps and the house-org admin, and raised for all four tenant orgs when the handler was run in-process against the live database. The cause: `AttributeError: 'list' object has no attribute 'get'` at `closing/declared_feed_recon.py:137` (`counterpart_options` -> `v.get("vendor_key")`), because `commcalc/financing_registry.load_vendors` returns **`(vendors, ready)`** and the handler read it as `load_vendors(client, org_id) or []`, so the TUPLE became the vendor list and the reconciler iterated it. The metric catalog is the ONE home for what a tenant declares it counts at closing (§76) and both the incentive-rule editor and the targets editor read it, so both were broken for every tenant. **No tenant data was exposed — this is an availability defect, recorded here because the access probe is what found it, and because run 342 (2026-12-07) had already REPORTED this 500 and it sat for 24 days: "reported not repaired" on a rep-facing screen needs a PR, not a line in the run log.** ★ **THE CLASS: a loader that returns two facts cannot be read as one — and the handler's own defensive `try/except` around the CALL cannot catch it, because a mis-shape surfaces at the first USE, a line further on and outside the guard.** Nothing is more careful than that `except`; being careful is not the control, so the SHAPE is locked instead. ★ **THE SIBLINGS, RESOLVED BY IMPORT AND NOT BY NAME, and the first draft of that sweep was wrong in BOTH directions with its own armed controls catching it**: a bare-name walk flagged `financing_registry.py:425`, which holds the pair under one name and unpacks it two lines on (correct), and MISSED the real defect, because `load_vendors(...) or []` is a `BoolOp` and not a `Call`. `load_vendors` and `classify_line` each name several unrelated functions in this codebase — `supply/store.load_vendors` returns a plain list and is read correctly as one — so a call is attributed by the module the file actually imported, and a single-name binding is allowed when the name is unpacked later in the same function. Resolved honestly, the registry's two two-value loaders have **six call sites and exactly one was wrong**: `commcalc/router.py:53081`, `:53286`, `:53090` and `financing_registry.py:380` unpack two names, `financing_registry.py:425` holds and unpacks, and `closing/router.py:4199` did not. **LOCKED** by `harness_declared_feed_recon.py` §H, **67 -> 74 checks**: H1 walks every call of a two-value loader that really reaches this registry and fails the build when one binds a single name that is never taken apart, H2 is its anti-vacuity, H3b is the armed control that the production line's own shape — a pair bound to one name behind `or []` and never unpacked — is exactly what the sweep looks for, and H4 is the reproduction at the seam. **TDD**: `tests/unit/test_a_pair_is_not_a_list.py`, 5 checks, unit and integration over the route with the database and the registry stubbed at their own seams, including ★ NO LOCKOUT ★ (a tenant with no vendor rows still gets its catalog); reverting the one-line fix turns both integration tests red with the exact production exception. **Verified after the fix, in-process against production, every tenant answers**: house 8 metrics, LuxeLink 13, NY LOGISTICS 17, Vzone 4, four counterpart options each. No migration, no money moved, no permission row. |
 | CLOSING-03 | **A closing form asks for what the TENANT declared, on the phone too** | "Make scheduling and hr with store vista and closing live in the app also" — the store's own daily closing existed only on the web; the phone had the DM's sign-off and nothing to sign off. Every field on that form is a tenant declaration with real money on it, so what stops a phone build from showing one tenant's tender names to another, or routing a per-person money figure into a store-level tally? |
 | STOREOPS-06 | **A sensitive answer has three states, and a blank box is not one of them** | "Make scheduling and hr with store vista and closing live in the app also" — a rep had no phone surface for their own HR record at all. The server deliberately never echoes a sensitive stored answer back, so on the phone a blank box means *we are not telling you*, not *unanswered*: who owns that distinction, and what stops a screen from nagging a rep about a form they already filled — or letting a required field through unfilled? |
 | CORE-21 | **An in-process cache keyed by something a client can mint is bounded by construction** | "Simulate a thousand users and see what breaks. What does the platform keep in each worker's memory while they are signed in, what decides when an entry leaves, and what fails the build the day a new cache ships without a bound?" |
@@ -263,7 +261,8 @@ Primary code homes:
 | COMMCALC-140 | **WHICH ACTIVATION MONTH EARNED THIS TRAILING PAYMENT — the M1–M6 columns were six cohorts' money under one heading** | *"i need to see in teh m2-m6 columns the amount of money paid for the activations done in the previous months, for a given store, the actiuvaiton done in january are m1 and the commisison recd for the same nunmber in feb is m2 and so forth so if the foirst month the mrc is 50 we got paid $25 and the second month we got paid $37.5, so if we did 100 activaiton in januray on $50 plans then comm for jan should be 2500 and feb should be 3750 now in march the comm i sshoukd receive should be m1 for feb and m2 for feb and m3 for jan and so forth for the following months"* (owner 2026-12-22, reading the per-store Commission Received report shipped by §COMMCALC-138/139). **NOT A WRONG NUMBER — A MISSING KEY.** Every figure on that report was right; the M1..M6 columns are summed over the WHOLE WINDOW, so a column reads as one month's pay when it is as many cohorts' pay as the window is long, and nothing said which activation month a trailing dollar belonged to. A store whose COHORT is shrinking and a store whose CARRIER is short-paying look identical in a window total, and those are different problems with different fixes. **THE COHORT VIEW ADDS NO MONEY AND READS NO NEW PAYMENT FEED**: `GET /commcalc/commission-received-cohort` calls `/commission-received-breakout` with its store axis on and RE-PARTITIONS the per-store, per-rung cells that pivot already produced — exactly as `/commission-leg-store-trend` pivots the leg trend rather than re-reading it — so Σ(cohort cells) == Σ(the rung cells they came from), asserted into the payload as `ties` and **measured 0.00 out on every tenant**. ★ **THE CONVENTION IS ONE FACT ASKED A THIRD WAY** ★ — `commission_legs` already owned `leg_month_from_dates` (date + period → rung) and `period_of_leg` (date + rung → period); the cohort direction (period + rung → activation MONTH) is `cohort_period_of`, added BESIDE them and proved their mutual inverse over every rung, because deriving `payment month − (n−1)` in the report would have been a third copy of a MEASURED convention (rung 1 is the activation month ITSELF, §4a.2 / §PAYABLES-04.2). **THE EXPECTED SIDE RESTS ENTIRELY ON A DECLARATION AND NEVER ON A RATE IN CODE.** The rate, the first and last rung and the share of list price the statement column holds are the tenant's own contract on `commcalc.carrier_expected_comp` (mig `1174`), priced by `payables.projected_receipts.rung_amount` / `list_mrc` — so the 0.915 gross-up and the 75% are DATA, and a rung no declared ladder covers is reported as UNKNOWN in words, never as $0.00 (which would read as "the carrier owes nothing"). **MEASURED LIVE through the real handler, six months to November 2026, read-only:** the MA-fed tenant received **$525,098.10** over 575 cohort cells, of which **$294,531.77 was expected on the 189 cells that have both sides → 66.8% realisation** (the §PAYABLES-04 ceiling note's measured 71–75% seen per cohort); the owner's own store, 957 Pennsylvania Ave, ties to **$54,258.08** — the exact figure his pasted table showed, $687.50 unlabelled included — with November M2 $1,544.00 against $2,583.74 expected of the October cohort. The **house org has no activation statement on this feed at all**, which is SAID ONCE rather than as 999 separate "that month is missing" cells, and the two single-store orgs have no rows either way. ★ **THE HEADLINE RATIO COMPARES LIKE WITH LIKE** ★ — 386 of 575 cells have no expected figure at all, and dividing ALL the received money by the expected figure of SOME of it read **178%** before that was fixed: a comparison of two populations, not an over-payment. **TWO LIMITS TRAVEL WITH EVERY ANSWER, NAMING THE CELLS THEY TOUCH, because smoothing them over would make a confident grid out of data that cannot support one:** (a) a cohort older than the activation statement's first month CANNOT be completed (173 cells / $141,123.03 live), and that first month is itself flagged as part-loaded (89 cells / $80,092.41 — measured, it holds about a quarter of a normal month's rows, which would make a complete cohort read as a 4x over-payment); (b) **a payment row cannot be matched to the activation row that earned it** — 0 of 22,563 trailing payment rows match any activation order (§4a.2) — so the grain is store × month × rung and `LINE_MATCH_NOTE` says on every answer that a shortfall cannot distinguish "the carrier underpaid" from "those subscribers stopped paying". **THREE SIBLING READS WERE UNIFIED RATHER THAN DUPLICATED, in the same change**: the ACTIVATION read moved to `ma_store_money.read_activations` (the payables projection's `_activation_rows` is now a one-line dereference — one read, two callers, the forward projection and the backward cohort), the LADDER read and its shaping moved to `carrier_expected_comp.fetch_ladder_rows` / `ladders_from_rows` / `rung_expectation`, and "which feed states a line's monthly price" became `data_lineage_registry.pricing_feed`. **A SECOND RATE HOME WAS FOUND AND DELIBERATELY NOT WIRED:** `commission_org_config.ma_leg_rate_schedule` / `ma_mrc_list_divisor` (mig `1015`) propose the same two facts; the columns ARE applied in production (the index recorded them as un-applied — corrected here), are NULL on all four tenants and have no reader anywhere, so reading them would have created the duplicate the house rules forbid — the lock fails the build the day anything reads them. **Locked** by `harness_ma_cohort_activation_month.py` (61 checks, 13 negative controls: one cohort fold, one rung convention with no caller re-deriving the offset, no rate / gross-up / month count / `range(1, 7)` literal in the path — `ast`-based so PROSE may still explain a measurement — every caller dereferencing its one home, one activation read, one ladder shaper, and the retired rate home unread). Tests `tests/unit/test_a_trailing_payment_names_the_month_that_earned_it.py` (25) and `tests/integration/test_the_cohort_that_earned_the_trailing_payment.py` (19 over FOUR tenant shapes — cash-fed with a declared ladder, sheet-fed with a DIFFERENT rate and a different gross-up, own-vocabulary with NO ladder, and declared-nothing — so a leaked rate or gross-up would show as money rather than as an absence); **all 44 red before the code**. Live proof `scratchpad/ma_cohort_activation_month_proof.py`. **READ-ONLY: no migration applied, no payout moved, no permission row, and no figure on the report it reads moves by one cent.** |
 | COMMCALC-141 | **A LADDER HAD ONE RATE AND ONE PROMISE FOR ALL OF ITS RUNGS, and both halves of that were wrong** | Owner 2026-12-22, on reading the Total Wireless Exclusive Retailer Manual effective 11/20/2026: *"Start building the expected commissions so we are ready with the commision when they come in"*. **THE RATE HALF.** `commcalc.carrier_expected_comp` was keyed org x carrier x product x component x plan_category x effective_date, so ONE rate had to answer every rung of a ladder. The manual's own Chart 1 pays **50% of MRC at month 1, 75% at months 2 and 3 and NOTHING at months 4, 5 and 6** on every phone, tablet, data and Fios plan — a stepped ladder the key could not express, and the one live declaration (`pct_mrc` 0.75, rungs 2-6) therefore priced three rungs the contract does not pay for. Migration `1180` adds **`rung`** to the key (`nulls not distinct`, so a row that names no rung still means *any rung in this window* and every row already declared keeps its meaning), and a rung-specific row beats a window row on a tie through ONE precedence function. **THE PROMISE HALF — and it is the bigger finding.** Nothing anywhere could say whether a rung is money the carrier OWES under the agreement or money it may stop paying at will. The manual's Exhibit 1 §8 lets it withdraw **special incentive funding on FIVE DAYS' written notice**, sole discretion, no floor — and the carrier's own feed has been spelling which is which all along: `… New Activation **Commission**` at months 2-3 beside `… New Activation **SPF**` at months 4-6. **Measured read-only, 1 Nov - 18 Dec 2026, the one tenant with a trailing ladder: $65,743.68 contractual against $70,955.74 of incentive funding — 51.9% of the ladder is withdrawable**, and §PAYABLES-04's $200,255.97 forward figure counted every cent of it as owed. `commission_kind` (`contractual` | `spf`) plus `spf_notice_days` / `spf_ends_on` now travel with the rate, `projected_receipts.project` prices **rung by rung** and returns `contractual_total` / `withdrawable_total` / `unstated_total` folded from the rows it already built, and `spf_has_expired(resolved, as_of=…)` takes its date as an ARGUMENT because 'now' is not a date a forecast may assume (§COMMCALC-109). **THE ABSENT KIND IS A THIRD STATE, NOT A DEFAULT** — a row that states no kind resolves to `unstated`, which is NOT one of `COMMISSION_KINDS`, because reading silence as *contractual* would manufacture the very promise this fixes (§STOREOPS-22: absence is never a declaration). **ZERO IS AN ANSWER AND `None` IS NOT**: a rung declared at 0% answers `(0.0, None)` and a rung nothing covers answers `(None, <the reason in words>)`, so the cohort report (§COMMCALC-140) must test `is None` and never truthiness — 0.0 is falsy and the two claims about money print identically otherwise. **NO SECOND HOME AND NO SECOND READER.** The rung and the kind went into the ONE declaration home every surface already dereferences; `rung_expectation` was rewritten as a two-value dereference of a new `rung_expectation_detail` rather than gaining a sibling, and §COMMCALC-140's merged cohort report needed **no rewiring at all** because it already resolves through that callback. **THE REGISTRY IS WIRED, NOT JUST WRITTEN** (§19.18, three times in this repo): the writer derives its column list from `cec.WRITABLE_FIELDS` instead of a typed list, a write the schema cannot yet take is **refused in words** rather than silently shorn of its rung (which would overwrite a sibling rung), the editor renders a control and a table column for each new field, and the kind PICKER and its human wording are **served from `KIND_LABELS` / `COMMISSION_KINDS`** so no third spelling can be coined in the browser. **Locked** by `harness_rung_rate_and_kind.py` (68 checks, DB-free: the manual's ladder rung by rung, absence-is-not-a-declaration, the stepped-ladder split, zero-vs-None, the reachability of the editor, and 6 negative controls). ★ **APPLIED AND DECLARED 2026-12-22 (the owner ran all three steps): six rows live on the Total-fed tenant** — rungs 1/2/3 `contractual` at 50%/75%/75% on `TBV MONTH New Activation Commission`, rungs 4/5/6 `spf` with five days' notice at 75% on `TBV MONTH New Activation SPF`, effective 2026-11-20, the retired window row `dbe50a83` deleted; every constraint, the re-keyed unique index and `cec_rung_lookup` verified in `information_schema` / `pg_constraint` / `pg_indexes`. **Measured through the REAL endpoint immediately after, 23 Dec - 31 Jan: $190,437.56 of which $115,896.47 — 60.9% — is withdrawable incentive funding and only $74,541.09 is owed under the agreement.** The SQL bundle, with every read-only query pre-run against production, is `/mnt/project-files/total-expected-commission-sql/`. **MIGRATION 1180 WAS SURFACED FOR APPROVAL AND SEEDS NO RATES** — a rate card is a contract and the platform does not type one on a tenant's behalf. No payout moved, no figure on any live report changes until a rung is declared. Manual write-up, PDF and extracted text: `/mnt/project-files/total-retailer-manual-2026-11-20/` |
 | COMMCALC-142 | **AN EXPECTED FIGURE THAT MIXED MONEY THE CARRIER OWES WITH MONEY IT MAY WITHDRAW — the BACKWARD half of §COMMCALC-141's split** | Follow-up to §COMMCALC-140/141, owner 2026-12-22. The per-store cohort view answered "expected" with ONE figure. With migration `1180` APPLIED and the Total card declared (six rows on the MA-fed tenant: rungs 1-3 **contractual** at 50/75/75% on `TBV MONTH New Activation Commission`, rungs 4-6 **spf** at 75% on `TBV MONTH New Activation SPF`, five days' written notice, effective 2026-11-20, gross-up 0.915, lags 3), about HALF of the trailing ladder is money the agreement does not oblige the carrier to pay at all — measured 1 Nov - 18 Dec 2026, $65,743.68 contractual against $70,955.74 of incentive funding, and the forward endpoint reads 60.9% withdrawable over 23 Dec - 31 Jan. One blended figure reports the discretionary half as owed, which is a stronger claim than the contract supports, and a reader cannot see which half is which. **THE SPLIT IS READ, NEVER RE-DERIVED.** `router._cohort_expected_for` now dereferences `carrier_expected_comp.rung_expectation_detail` instead of the two-value `rung_expectation`, and `commission_cohort.price` carries the parts the SAME walk produced onto every cell, both row shapes and the window totals (`contractual_total` / `withdrawable_total` / `unstated_total` / `withdrawable_share` — §COMMCALC-141's own words, the same ones the Cash Calendar's forward split uses, rather than a second vocabulary). A second walk to classify the money could disagree with the figure it is classifying, so this surface classifies nothing. **A RUNG WHOSE PROMISE NOBODY STATED IS COUNTED AS NEITHER** — `unstated` is reported on its own and never folded into the owed side (directive 2026-10-30, §STOREOPS-22), and a callback that answers only `(amount, why)` has stated no promise, so its money is UNSTATED rather than quietly owed. **NONE IS STILL NOT ZERO**: a cell with no expected figure has `contractual`/`withdrawable`/`unstated` of `None`, because "$0.00 owed" is a statement about a contract nobody has made; the ONE truthiness test in the fold still guards the realisation DIVISION alone, and the lock fails the build if another appears on an expected figure. **THE NOTICE IS NAMED IN THE READER'S WORDS**, not the carrier's three letters — "can be withdrawn on 5 days' written notice" — with the DAYS read off the declaration (`spf_notice_days`, the shortest any withdrawable row declares) and an undeclared notice period SAID rather than invented. The sentences are `payables.projected_receipts.WITHDRAWABLE_NOTE` / `UNSTATED_KIND_NOTE`, dereferenced so the forward and the backward surface cannot word one fact two ways. **MEASURED LIVE through the real handler, six months to November 2026, read-only:** the MA-fed tenant's $397,366.96 expected over 287 comparable cells is **$311,234.52 owed and $86,132.44 withdrawable (21.7%)** with $0.00 unstated — lower than the forward figure's 60.9% because the withdrawable rungs 4-6 of most cohorts in this window fall BEFORE the activation statement starts (2026-06) and are refused rather than priced; the owner's own store, 957 Pennsylvania Ave, reads $4,407.97 owed against $4,958.97 withdrawable on its June cohort. The **house org declares no such ladder and reads "not declared"** on all 1,027 cells rather than zero, and the two single-store orgs have no rows either way. **Locked** by extending `harness_ma_cohort_activation_month.py` to **79 checks / 16 negative controls** (the partition `contractual + withdrawable + unstated == total` on every priced cell, no parts where there is no figure, the fold holding no opinion about which money is safe, the endpoint reading the DETAIL, and an `ast` sweep that fails the build if a truthiness test creeps back onto an expected figure). Tests: `tests/unit/test_a_trailing_payment_names_the_month_that_earned_it.py` (+11) and `tests/integration/test_the_cohort_that_earned_the_trailing_payment.py` (+10 over the SAME four tenant shapes), **red before the code**. Live proof `backend/scratchpad/ma_cohort_activation_month_proof.py` (extended, not duplicated). **READ-ONLY: no migration, no payout, no permission row — 1180 was already applied by §COMMCALC-141's thread, and not one cent of the RECEIVED side moves.** |
-| COMMCALC-143 | **A CARRIER CAN MAKE OUR RATE DEPEND ON HOW LONG OUR CUSTOMERS KEEP PAYING, and nothing could express that** | Owner directive 2027-01-01: *"We need to now build this into the platform in a generic way so all the tenants can use some form of it, keep the months for payout predefined it changeable from the dashboard ... use everything from thr manual to build a proper workflow nothing should be random"*. **THE CLASS, NOT THE INSTANCE.** The general fact is not that one carrier introduced a seven-month replenishment bracket; it is that a carrier can condition the whole ladder on a retention ratio measured over a window IT defines, and the platform had no way to say so — `grep -i replenish` over this index returned **zero**. The next carrier to do it will use different months, a different activation floor and a different ladder, so the mechanism reads ROWS. **THE DUPLICATE CHECK, STATED: one new declaration area, one new dimension on the EXISTING rate home, three registries extended, no second anything.** The rate stays on `commcalc.carrier_expected_comp`; migration `1183` gives it **`bracket`** with `nulls not distinct`, exactly as `1180` gave it `rung`, so every declaration already live keeps its meaning and no tenant's figure moves on the day it applies — a bracket-specific row beats a bracket-agnostic one through the existing `_precedence` and nowhere else. **`commcalc/mr_bracket.py` IS PURE AND HOLDS NO NUMBER OF ITS OWN**: the look-back, the window length, the activation floor, the replenishment count, the application offset and every threshold arrive as arguments from `mr_bracket_policy` (mig `1181`) and `mr_bracket_grid` (mig `1182`), and the harness's `ast` sweep **fails the build if any of them is ever written as a literal** — the allowlist is `{0,1,2,3,4,12}`, which are facts about a Gregorian quarter and not about a contract. **THE FALLBACK IS AN ORDER, NOT A CHOICE**: policies are walked in their declared `sort_order`, so a location cannot be measured on whichever window happens to pay it best. **POOLED, NEVER AVERAGED** — one numerator over one denominator across the whole window, which is the manual's own wording and which matters: a live location pools to 57.1% (top band) and averages to 56.3% (the band below). **ABSENCE IS NOT A DEFAULT** (directive 2026-10-30): no policy, no grid, no floor declared for the metric asked, or a store size nobody declared, each raise `NotDeclared` **in words** rather than returning a plausible zero — and zero is exactly what this question returns when asked wrong. RULE TWO is locked by source scan, so no carrier, tenant or product name can enter the module, in code OR in prose. **MEASURED AGAINST PRODUCTION 2027-01-01, read-only, and it decides the design**: the two tenant families answer this question with different feeds — the house org has `commcalc.raw_mi` (**416,855 rows, 45,331 distinct phone numbers, one row per number per month**, carrying `subscriber_status` and the activation/deactivation dates), so a retention ratio there is COMPUTABLE from our own data; the MA-fed tenant has no per-number monthly feed at all and only the carrier's own sheet states it. **SCOPE, set by the owner 2027-01-01: the house org is NOT enrolled.** Its carrier is implementing a DIFFERENT rule set from 1 February 2027, not yet supplied. No policy or grid row is seeded for it and no surface offers it one; the feed measurement above says only what that feed COULD evidence, never that the mechanism is switched on. That a second carrier arrives with its own months, floor and ladder on a stated date is the case this design was built for — both declaration tables carry `effective_date`, so its rules land as rows dated 2027-02-01 beside the first carrier's, and neither can reach the other. So the module asks `residual_gap.EVIDENCE_SHAPES` which family a tenant is in rather than assuming, and says in words when the answer is 'this feed cannot tell you'. **AND THE LINK THE OWNER ASKED FOR DOES NOT EXIST — REPORTED, NOT CODED AROUND**: re-measured over all **55,079** `Postpaid Residual Order` rows, there are **55,079 distinct order numbers, no order number appears in more than one month, and NOT ONE matches an activation order**; the cash feed carries no MDN, SIM, IMEI or subscriber column whatsoever. Following a subscriber by the residual reference number from their activation month forward therefore cannot be done on the data as it arrives, and building that join would produce a confident, wrong contact list. What is built instead is the rest of the same instruction: a link probe that records, per feed pair, whether a usable key has appeared, so the day the carrier supplies one the surface switches to per-line evidence **with no code change**. `raw_ma_commission.spiff_m1..m6` is the other candidate and is reported, not used — of 7,109 activations only 745 carry anything in m2–m6 and **none at all in m5 or m6**, precisely the rungs the new card cuts. **Locked** by `harness_mr_bracket.py` (34 checks, DB-free: the manual's own worked example run through the real resolver, the window derivation including the manual's transfer example on unrelated dates, pooled-vs-averaged across a band, the floor-but-not-the-ratio category, the fallback order, four absence refusals, five source locks and **seven negative controls** proving each can go red). Tests `tests/unit/test_mr_bracket_is_declared_not_coded.py` (23, every assertion naming the clause it comes from), **all red before the code**. **MIGRATIONS 1181/1182/1183 ARE SURFACED FOR APPROVAL, NOT APPLIED, AND SEED NO RATES** — a rate card is a contract and the platform does not type one on a tenant's behalf. No payout moves, no permission row, and not one figure on any live report changes until a bracket is declared. Spec and the owner-facing analysis it came from: `/mnt/project-files/mr-bracket-module/` and `/mnt/project-files/total-comp-impact/`. |
+| COMMCALC-143 | **A CAPTURED SHEET THE ACTIVATIONS REPORT WAS ALREADY READING WAS REPORTED AS REACHING NOTHING** | OWNER DIRECTIVE 2026-12-28, pasting the arrivals board's own line for an Activation Details file that had landed by email minutes earlier: *"1726 ingested clean · captured only — no report reads it … Open Email Imports and map this sheet's columns to a dataset — until then the file arrives and the figures reach nothing."* **MEASURED THE SAME HOUR, IN PRODUCTION: the rows were already read.** The 1,726 rows were in `commcalc.raw_custom_import` under `activation_details` for the tenant that uploads that sheet, and `activation_counts` for December moved from **1,008 to 1,085 total activations over 20 stores** on the strength of them. The board sent a person to do setup work that was neither needed nor able to help. **THE CLASS: "nothing reads this" is a claim, and a surface may make it only after asking every way a thing is read.** A custom sheet lands as text in the catch-all capture under the tenant's own report key, and is read in TWO ways — bound onward to a dataset by an active `column_mapping` sentinel row (a fact about SETUP), or READ OUT OF THE CAPTURE by a report that resolves it (`_cr_resolve_activation_details` and its three siblings, declared in the custom-report dataset registry as entries whose `backing_tables` name the capture table). `arrival_api._declared_reports` asked only the first and `report_arrival.destination`'s captured-only branch jumped over every other answer, so the second was never asked — one question, two answers, one of them wrong, which is the duplicate defect the house rules already forbid. **ONE HOME, DEREFERENCED, NEVER COPIED:** `commcalc/capture_readers.capture_reading_reports(report_key, registry=…)` answers it, over the SAME resolved registry the Custom Report screen itself renders from (`router._cr_registry`), so the board and the builder cannot disagree about what is readable. The registry (`custom_report.DATASETS`) is READ, never re-listed; the capture table's name is dereferenced from `data_lineage_registry.CUSTOM_CAPTURE` so the two spellings cannot drift. **THE REGISTRY IS A REQUIRED ARGUMENT** (owner 2026-10-30): `None` RAISES rather than defaulting to the house's datasets, and `destination` now refuses a verdict without the reader answer exactly as it already refuses one without the registry's reach or the org's own binding. An empty reader list is a legitimate answer and never a reason to borrow another sheet's link. **THE VERDICT NO LONGER MAKES A CLAIM IT CANNOT SEE FAR ENOUGH TO MAKE.** A capture resolver finds its sheet by the COLUMNS it carries, not by the key it was filed under — measured live on the same tenant the same day, its `bill_payment_transactions` capture is read by the Bill Payments dataset (**2,821 December rows**) and `my_sales_by_product` by Sales by Product (**111 rows**), under keys matching no dataset key. So `captured only — no report reads it` became **`captured — no declared reader`**, and the advice states its basis (no dataset bound, no report declared to read that key) and says a capture report may still pick the sheet up by its columns, while still naming the step that makes the figures certain. **EXCUSED IN WRITING, NOT FIXED HERE:** answering reach EXACTLY for a sheet filed under a non-matching key needs each capture dataset's column signature declared in one home — the signatures live inside the four resolvers, and copying them into the board would be the second copy this very fix exists to prevent. The board now understates rather than misstates. **MEASURED LIVE through the real board code, all four tenants, read-only:** the emailed arrival reads `report → /commcalc/activations` with no advice; the house estate's 122 and Vzone's 14 unreadable arrivals are unchanged (`sales_trend`, `kpi_details` — genuinely undeclared), and the UPS store has no arrivals at all. **Locked** by extending `harness_report_arrivals.py` to **74 checks** (§G: the refusal, the readable verdict, the §COMMCALC-107 answer still intact, no second copy of the reader list in either the API or the verdict module, every capture-backed dataset resolving to a reader, every dedicated surface naming a dataset that really reads the capture, the forbidden universal negative, and 4 negative controls). Tests: `tests/unit/test_a_captured_sheet_a_report_reads_is_not_captured_only.py` (18, red before the code) and `tests/integration/test_report_arrivals_endpoint.py` (+6 over its three tenant shapes). **READ-ONLY: no migration, no money, no permission row — a verdict changed, not a figure.** Also resolved here: three committed merge-conflict markers left in this index by #1008, which the register harness reads as inert text and therefore never reported. |
+| COMMCALC-144 | **A CARRIER CAN MAKE OUR RATE DEPEND ON HOW LONG OUR CUSTOMERS KEEP PAYING, and nothing could express that** | Owner directive 2027-01-01: *"We need to now build this into the platform in a generic way so all the tenants can use some form of it, keep the months for payout predefined it changeable from the dashboard ... use everything from thr manual to build a proper workflow nothing should be random"*. **THE CLASS, NOT THE INSTANCE.** The general fact is not that one carrier introduced a seven-month replenishment bracket; it is that a carrier can condition the whole ladder on a retention ratio measured over a window IT defines, and the platform had no way to say so — `grep -i replenish` over this index returned **zero**. The next carrier to do it will use different months, a different activation floor and a different ladder, so the mechanism reads ROWS. **THE DUPLICATE CHECK, STATED: one new declaration area, one new dimension on the EXISTING rate home, three registries extended, no second anything.** The rate stays on `commcalc.carrier_expected_comp`; migration `1186` gives it **`bracket`** with `nulls not distinct`, exactly as `1180` gave it `rung`, so every declaration already live keeps its meaning and no tenant's figure moves on the day it applies — a bracket-specific row beats a bracket-agnostic one through the existing `_precedence` and nowhere else. **`commcalc/mr_bracket.py` IS PURE AND HOLDS NO NUMBER OF ITS OWN**: the look-back, the window length, the activation floor, the replenishment count, the application offset and every threshold arrive as arguments from `mr_bracket_policy` (mig `1184`) and `mr_bracket_grid` (mig `1185`), and the harness's `ast` sweep **fails the build if any of them is ever written as a literal** — the allowlist is `{0,1,2,3,4,12}`, which are facts about a Gregorian quarter and not about a contract. **THE FALLBACK IS AN ORDER, NOT A CHOICE**: policies are walked in their declared `sort_order`, so a location cannot be measured on whichever window happens to pay it best. **POOLED, NEVER AVERAGED** — one numerator over one denominator across the whole window, which is the manual's own wording and which matters: a live location pools to 57.1% (top band) and averages to 56.3% (the band below). **ABSENCE IS NOT A DEFAULT** (directive 2026-10-30): no policy, no grid, no floor declared for the metric asked, or a store size nobody declared, each raise `NotDeclared` **in words** rather than returning a plausible zero — and zero is exactly what this question returns when asked wrong. RULE TWO is locked by source scan, so no carrier, tenant or product name can enter the module, in code OR in prose. **MEASURED AGAINST PRODUCTION 2027-01-01, read-only, and it decides the design**: the two tenant families answer this question with different feeds — the house org has `commcalc.raw_mi` (**416,855 rows, 45,331 distinct phone numbers, one row per number per month**, carrying `subscriber_status` and the activation/deactivation dates), so a retention ratio there is COMPUTABLE from our own data; the MA-fed tenant has no per-number monthly feed at all and only the carrier's own sheet states it. **SCOPE, set by the owner 2027-01-01: the house org is NOT enrolled.** Its carrier is implementing a DIFFERENT rule set from 1 February 2027, not yet supplied. No policy or grid row is seeded for it and no surface offers it one; the feed measurement above says only what that feed COULD evidence, never that the mechanism is switched on. That a second carrier arrives with its own months, floor and ladder on a stated date is the case this design was built for — both declaration tables carry `effective_date`, so its rules land as rows dated 2027-02-01 beside the first carrier's, and neither can reach the other. So the module asks `residual_gap.EVIDENCE_SHAPES` which family a tenant is in rather than assuming, and says in words when the answer is 'this feed cannot tell you'. **AND THE LINK THE OWNER ASKED FOR DOES NOT EXIST — REPORTED, NOT CODED AROUND**: re-measured over all **55,079** `Postpaid Residual Order` rows, there are **55,079 distinct order numbers, no order number appears in more than one month, and NOT ONE matches an activation order**; the cash feed carries no MDN, SIM, IMEI or subscriber column whatsoever. Following a subscriber by the residual reference number from their activation month forward therefore cannot be done on the data as it arrives, and building that join would produce a confident, wrong contact list. What is built instead is the rest of the same instruction: a link probe that records, per feed pair, whether a usable key has appeared, so the day the carrier supplies one the surface switches to per-line evidence **with no code change**. `raw_ma_commission.spiff_m1..m6` is the other candidate and is reported, not used — of 7,109 activations only 745 carry anything in m2–m6 and **none at all in m5 or m6**, precisely the rungs the new card cuts. **Locked** by `harness_mr_bracket.py` (34 checks, DB-free: the manual's own worked example run through the real resolver, the window derivation including the manual's transfer example on unrelated dates, pooled-vs-averaged across a band, the floor-but-not-the-ratio category, the fallback order, four absence refusals, five source locks and **seven negative controls** proving each can go red). Tests `tests/unit/test_mr_bracket_is_declared_not_coded.py` (23, every assertion naming the clause it comes from), **all red before the code**. **MIGRATIONS 1184/1185/1186 ARE SURFACED FOR APPROVAL, NOT APPLIED, AND SEED NO RATES** — a rate card is a contract and the platform does not type one on a tenant's behalf. No payout moves, no permission row, and not one figure on any live report changes until a bracket is declared. Spec and the owner-facing analysis it came from: `/mnt/project-files/mr-bracket-module/` and `/mnt/project-files/total-comp-impact/`. |
 | COMMCALC-76 | **A weekly review pack is one fold, read from the reports that own its figures** | The owner asked for the LuxeLink performance deck as an in-app report on the Management tile, admins only, one report per market plus a consolidated one, with inventory aging per carrier among its items, generated at the end of each week for the Monday review with the DMs — and on demand. It derives nothing: profit, commission, the accessory gap, growth, the reps behind, aging and payroll are each QUOTED from the surface that already owns them, and the fold is pure, so a second derivation cannot grow beside the report it quotes. An item nobody measured carries no figure and says why in words; a store no market claims gets its own named scope rather than vanishing between the market packs and the company one; and the market vocabulary is a required argument, so nothing declared means nothing identified. The gate is the server's on every door — a company-wide reporting scope is not an administrator. **Extended 2026-11-30 (§COMMCALC-76.3):** two tiers. An administrator keeps every scope, the config write and the stored run; a manager at market level or wider opens one pack per market they are ASSIGNED to manage (explicit `org_managers` rows, never a placement and never a market pin) beside the consolidated company pack, never another manager's market pack. The scope authority and the coverage read are both dereferenced, the assignment is applied before any requested filter, and a manager with no assignment is refused in words rather than handed an empty review. |
 | COMMCALC-80 | **Money we could not classify is still the day's revenue** | A day's revenue was the sum of the categories we could place — but whether WE can classify a line says nothing about whether the store sold it. $22,653.31 of one tenant's October sat on lines no declared category claimed, in a label-keyed bag with no date on it, so a revenue gate failed on days the store had in fact cleared. Does unclassified money count, and may it ever pay a category? |
 | COMMCALC-81 | **A missed gate is not a zero** | A day that missed its qualifying threshold rendered as $0.00 with no reason, so a day two sales short of a five-sale gate looked identical to a day that sold nothing. And a gate withholds the pay not on the units you were short of but on every unit you already sold. How far short was this day, what did the gate cost, and is that a coaching moment or an admin's unfinished rule? |
@@ -348,7 +347,14 @@ Primary code homes:
 | CORE-106 | **A person-keyed read named the person it had never identified** | ACCESS PROBE RUN 356 (2026-12-21, module `storeops`, index §CORE-42). **THE MODULE'S DOOR WAS SOUND AND MEASURED SO**: all 83 plain storeops reads × 4 personas by hand — a stranger **401 × 83**, both confined NY LOGISTICS reps **403 `not_your_access` × 60** with their 21 granted reads returning only their OWN rows (employee `E297`, store `7710`, `/stores` empty), the tenant admin its own org. The probe's own verdict was 0 findings on 546 probes, `measured: true`. The finding came, as it always does, from the BLAST-RADIUS question after: **the 36 GET operations across 8 modules that take an employee id from the REQUEST, swept as the tenant admin with an id the organisation does not hold.** `GET /storeops/payroll/actual-hours-detail?employee_id=NOPE-123` answered **200 `{"name":"NOPE-123","pay_rate":0.0,"days":[],"total_actual_hours":0}`** — the typed id printed back as the PERSON'S NAME with a row of zeros beside it — and `GET /storeops/payroll-settings/NOPE-123` answered a complete withholding record (`filing_status "Single"`, `state "NY"`), byte-identical to a real employee's. Nothing leaked and no gate was bypassed; the surfaces SPOKE ABOUT a person they had never identified, on the screen a manager opens to settle a disputed hours claim. **THE CLASS, named rather than the instance (directive 2026-09-20): a surface that speaks about a person must establish whom it is speaking about, and say so when it cannot** — the owner's own 2026-10-30 rule one subject over, *nothing identified means the surface says so, never a silent fall back*, and zero hours is a plausible-looking answer, which is why this class hides. ★ **THE RIGHT POSTURE WAS ALREADY ON THE PLATFORM, FOUR TIMES, PRIVATELY** ★: `clock_in_check` declares `resolved: false` plus a plain-language limit, `employee_setup_one` raises `404 "No employee with that ID in this organisation."`, `google_review_employee_detail` raises `404 "Unknown employee."`, `onboarding_forward_accounting` raises `404 "employee not found"`, and the salary-advance WRITE raises `400 "Unknown employee_id — pick an existing employee (no free-text ids)"` under the house's own RULE THREE, *pick-don't-type*. Four spellings of one fact with no home, and the two payroll READS beside them asked nothing. ONE HOME `app/core/person_in_org.py` — `identify` returns the ROSTER'S name or `None` and takes **no fallback argument**, because a fallback is exactly how the typed id became a name; `refuse_if_unidentified` keeps `detail` and `status` as the ROUTE'S OWN, so a refusal cannot be told from the one that route already gave and the message carries no existence oracle. **6 call sites wired across 3 modules.** ★ **NO LOCKOUT** ★: the drill-down keeps ANSWERING, because it exists to explain `GET /storeops/payroll`'s figure and a payroll row can be carried under a spelling the roster does not hold — it states the limit instead of naming somebody; a saved settings row is still returned whatever the roster says, and only the INVENTED blank is refused. **A read that merely FILTERS rows by a person is deliberately left alone** — an empty list claims nothing about the person — and each of the 8 is named with its reason in the lock, proved non-stale. ★ **THE LOCK FOUND A SIBLING THE PRODUCTION SWEEP COULD NOT REACH** ★: `hr/router.onboarding_forward_accounting` carried the same `name = emp.get("name") or employee_id` in the email sent to ACCOUNTING — unreachable behind its own 404 today, which is precisely why no probe could see it. Write the lock before calling a sibling sweep complete. ★ **REPORTED NOT REPAIRED** ★: (a) twelve person-keyed reads in 4 modules answer a masked **500** to an `employee_id` of `or 1=1` while a well-formed absent id answers 200 — §CORE-71's class at a QUERY parameter, which §CORE-105's PATH-parameter sweep did not reach, and the discriminator was not reproducible from this container (every direct database read was refused by the session's permission classifier, 6th run running); (b) the `/hr/onboarding/employee/{id}` family answers 200 for an absent id, which may be deliberate — an invite can precede the roster row — and is HR's own authority to settle, not storeops'. Locked by `harness_person_in_org.py` (**51 checks**, disarm-verified both ways: un-wiring a caller reds 3, a second copy of the typed-id fallback reds 2, plus an in-harness negative control and an over-catch control). Tests: 18 unit + 5 integration, red before the code. No migration, no money moved, no permission row. |
 | CORE-108 | **Keeping where somebody was had a registry; SHOWING it had one caller** | ACCESS PROBE RUN 357 (2026-12-22, rotation module `storevisit`, index §CORE-42). **THE MODULE'S DOOR WAS SOUND AND MEASURED SO**: all 13 plain storevisit reads × 4 personas by hand — a stranger **401 × 13**, both confined NY LOGISTICS reps **403 `not_your_access` × 13**, the tenant admin its own org's rows and nothing else (a typed `?org_id=` and an `x-active-org` naming either other tenant returned the **byte-identical** 114 rows of its own org, carrying no foreign marker), and all three id-keyed visit reads answered the same `404 "visit not found"` to a real absent uuid, `123`, `abc`, `{visit_id}`, `' or 1=1--`, `%00` and `null` alike — §CORE-105's refusal holding, no masked 500, no oracle. The probe's own verdict was 0 findings on 103 probes, `measured: true`. **THE FINDING CAME, AS IT ALWAYS DOES, FROM THE BLAST-RADIUS QUESTION AFTER: who ELSE publishes a person's recorded position.** `core/geo_retention.LOCATION_RELATIONS` (§CORE-31) is the registry of every relation in the platform that stores a fix — swept platform-wide, purged on each tenant's own window and locked so that an unregistered relation fails the build. **The DISCLOSURE half had a redactor with ONE caller**: `store_geofence.strip_fix_columns`, dereferenced by `storevisit/router._location_visible` alone, whose own docstring said the question was *"answered here, once, for both reads"* and whose index entry said the coordinates were *"stripped from any non-manager read"*. **Measured: swept as the tenant admin, all 545 plain reads this platform serves across its operational modules, exactly ONE answered with a person's coordinates — `GET /storeops/timeclock/list`, 384,430 bytes carrying non-null `gps_lat`, `gps_lng`, `gps_accuracy_m` and their three clock-out twins**, the pairs the Time Clock screen renders as a Google Maps link and exports in a column called `GPS`. It asks WHOSE punches (`schedule_emp_ids`, which returns `None` = UNRESTRICTED on an unreadable identity by §22's deliberate fail-open) and it never asked whether this caller may see a position at all. Its sibling `GET /marketing/events/{event_id}` returns `core.marketing_event_checkin` rows whole, `check_in_lat` / `_lng` / `_accuracy` included, and **took no `authorization` parameter**, so it could not have asked — while its own screen renders only the verdict, the distance and the retention date, so the coordinates were published to nobody's benefit. **THE CLASS, named rather than the instance (directive 2026-09-20): keeping a recorded position and disclosing one are two halves of one promise, and only the first had a mechanism.** ONE HOME `app/core/location_disclosure.py` — `fix_columns` READS the columns from the retention registry (which reads them from `PUNCH_COLUMNS`), so a renamed column cannot leave a redactor blanking nothing and a relation registered tomorrow is covered tomorrow; the blanking itself is **delegated to `strip_fix_columns`**, not re-implemented, so what a redacted read keeps is exactly what a PURGE keeps — the verdict and the distance — and a redacted row and a purged row are indistinguishable to every flag, report and export. An **unregistered relation RAISES rather than being published**, and no argument may default, because a caller that has not asked who is calling must not be able to answer. **POSITIVE IDENTIFICATION, never the absence of a refusal**: `caller_may_see_fixes` answers False for a caller it cannot identify, for a token this org has no `app_users` row for, and for a manager of ANOTHER org — inverted relative to the write gates beside it, which fail OPEN on an unreadable identity (★ NO LOCKOUT ★, §22), right for a write and wrong for personal data. **3 readers wired, in storeops, marketing and storevisit.** ★ **NO LOCKOUT** ★: a manager still sees every coordinate their span already reached, and a person always reads their OWN position back (§23.5's transparency promise, which `GET /marketing/my-checkins` exists to keep) — `own_employee_ids` is how a caller says so and it must be STATED. **THE FOUR READS THAT ASK NOTHING ARE NAMED WITH THEIR REASONS AND PROVED NON-STALE** (`/marketing/checkin-retention` counts only, `/marketing/my-checkins` is the caller's own and MUST show a coordinate, `/storeops/staffing-heatmap` fetches the times alone, `/storevisit/visits/{id}/action` lifts six named sign-off fields and never returns the row) — an EXACT set, so a read that starts publishing a position reds the build on the day it appears rather than on the day a probe run lands on its module. ★ **REPORTED NOT REPAIRED** ★: (a) `app_config.rbac_enabled` is a PLATFORM-WIDE row (`id = 1`), not per tenant, so a single `false` there makes `schedule_emp_ids` unrestricted for every caller in every tenant at once — true today, one row from being otherwise, and the disclosure gate above is what now stands between that row and a person's coordinates; (b) the marketing exposure is CODE-PROVED and was never demonstrated with a row — that tenant holds one check-in and it carries no fix, and an empty table turns a leak into a 404. Locked by `harness_location_disclosure_lock.py` (**60 checks**, disarm-verified FOUR ways: un-wiring either reader reds 3 each, a second copy of a coordinate column name reds 1, a newly planted unasked read reds 1). Tests: 9 unit + 7 integration, the two that reproduce the measured defect red before the code. No migration, no money moved, no permission row. |
 | CORE-109 | **A derivation that runs on every render may not assume data that arrives later has arrived** | OWNER REPORT 2026-12-26: *"/commcalc/sales-report ... This screen didn't load"*, the route error boundary's own copy, with the reference `unavailable`. **THAT BLANK REFERENCE WAS THE DIAGNOSIS**: Next writes a `digest` only for an error thrown while the SERVER renders, so no digest means the throw was in the browser — which is why every server check came back clean and misleading. Measured first, as the house requires: every endpoint this page calls answered **200** through the full HTTP stack against production (`/sales-report`, `/sales-report/narrative`, `/sales-diagnostics`, `/sales-fields`, `/sales-report/classification-unmatched`, `/report-kinds`, `/report-labels`), `/health` was green on the deployed commit `92588d9`, and the database logged **no 5xx in six hours**. **THE DEFECT**: a top-level `useMemo` in `sales-report/page.tsx` read `accFields.departments` / `.categories` / `.products` off a state whose initial value is `null` — those distinct-value lists only arrive when the Classification-settings modal fetches `/commcalc/sales-fields`. A `useMemo` body runs on EVERY render including the first, so the page threw `Cannot read properties of null (reading 'departments')` **before a single byte had been fetched**. **EVERY TENANT, NOT THE ONE THAT REPORTED IT** (rule 2026-10-30): reproduced against all four live companies' own `/sales-report` payloads and all four threw — the crash is in the render path, so it needed no company's data to fire. **THE CLASS, NOT THE INSTANCE** (directive 2026-09-20): the absence of not-yet-fetched data is a state a derivation must ANSWER, never one it is dereferenced through. ONE HOME `frontend/src/lib/box-gate-values.ts` — `boxGateValueOptions(field, fields)` takes the payload as a REQUIRED, explicitly nullable argument and answers `[]` for absence, so no caller can forget it. **AND IT NO LONGER OFFERS ANOTHER FIELD'S WORDS**: the replaced code tested two field names and fell THROUGH to the department list for everything else, so a company gating on `catalog_category` or `sku` — both in the platform's own `commcalc/device_vocabulary.GATE_FIELDS` allowlist — was handed department values that cannot match the field being matched on. A field with no list in that payload now offers nothing and the screen says so. **SIBLINGS SWEPT**: all 3 other components in the tree with the same shape were read and are false positives of a file-wide search (a nullable state in one component and a non-nullable prop of the same name in a sibling — `month-review`'s `pack`, `chat`'s `me`, the operator roster's `policy`), which is why the lock scopes per component and proves it with a control. **LOCKED** by `frontend/tools/render-time-null-deref-proof.mjs` (3 negative + 5 positive controls; disarm-verified — putting the original line back reds it by file and line). Tests: 5 unit on the one home + 5 cross-tenant render tests that are RED before the fix. **ALSO REPORTED, NOT REPAIRED** — two missing uploads found while measuring, both data and neither a code defect: the POS **Activation Details** report has never been uploaded for any company but LuxeLink, so `/commcalc/activations` is empty for the rest (the page says so in its own banner); and two companies have no December sales file and no daily feed, so their Sales Report reads 0 rows. No migration, no money moved, no permission row. |
+| CORE-111 | **A catching handler cannot hide whose refusal it was** | ACCESS PROBE RUN 363 (2026-12-28, rotation module `asset`, index §CORE-42). **THE MODULE'S DOOR WAS SOUND AND MEASURED SO**: 10 reads x 4 personas against production commit `e539afe` — a stranger **401** x10, both confined NY LOGISTICS reps **403 `not_your_access`** x10 naming the nine tiles they do have (`rep_surface.api_allowed` grants a confined rep no asset path), the tenant admin its own org only. **No cross-tenant exposure**: `?org_id=` and `x-active-org` naming NY LOGISTICS' real org id plus junk, blank and `' or 1=1--`, over five reads — **35 combinations, byte-identical bodies on every one**, zero foreign markers. **§CORE-71/105 absent, measured**: `/asset/po/{po_id}` x 12 id shapes -> the byte-identical **404 "Purchase order not found."**, no 5xx, no oracle. Standing re-measured per §CORE-90 (`super_admin: false`, `/core/export-event` -> **403**), probe harness **305/305**. **THE FINDING, from the blast-radius question after the clean verdict.** §CORE-110 shipped the day before and IS live — four of six asset reads answer its honest **400** for `' or 1=1--`. `GET /api/v1/asset/po?status=' or 1=1--` answers **500** carrying the upstream control's OWN error page: `{"detail":"{'message': 'Forbidden', 'code': '403', 'details': '<!DOCTYPE html> … Attention Required! | Cloudflare …'}"}`. `list_pos` **catches the exception itself** (`except Exception as e: raise HTTPException(500, str(e))`), so Starlette's ExceptionMiddleware answers it INNER of `HardeningMiddleware`, the one home is never asked, and `str(e)` carries the page out. **MEASURED BLAST RADIUS, not a code sweep**: every GET in the deployed schema with a plain-text filter param was sent that value — **261 reads, 24 answered a 5xx across SIX modules, 11 of them echoing the upstream body** (`/asset/po`, `/asset/po/open`, `/core/failures/grouped`, `/closing/envelope-plan`, `/helpdesk/support/cases`, `/helpdesk/support/fix-requests`, `/commcalc/sales-recon`, `/commcalc/spiff-impact`, 3 x `/commcalc/watchdog/*`). The sharpest two answer *"This feature isn't switched on for your company yet. … | Cloudflare</title>…"* — `core/setup_notice` rewrote the FRONT of the markup page and left the rest stapled on; §CORE-110 NAMED that neighbour rather than duplicating it, and this is what leaving it named costs. ★ **THE CLASS: a one home reached only from the outermost frame is not wired to the callers that catch.** ★ CLAUDE.md's *"writing the registry without wiring the callers is not a fix at all"*, one level out — the declared callers DO dereference it; the ones that intercept opt out silently. **NOT A TENANT-DATA LEAK, measured**: it fails closed, no row crosses. Worst half is still ★ NO LOCKOUT ★ — the edge rule fires on the CONTENT the app forwards, so a legitimate apostrophe in a store name dies on the screen, here not even with the masked sentence but with a vendor's HTML. **THE FIX IS THE CAUSE CHAIN, so NO HANDLER IS EDITED**: `raise X` inside `except` sets `__context__` and `raise X from e` sets `__cause__`, so the refusal is still attached — `upstream_refusal._chain` walks it (bounded 8, cycle-safe) and `classify` asks the chain, not the object; `main._refusal_before_our_own_5xx` (registered on `StarletteHTTPException`) asks the one home about a 5xx a handler chose and answers `SENTENCES[...]` **by construction**, which closes the body leak on all 11 at once. ★ **NO LOCKOUT, narrow on purpose**: a 4xx we chose is untouched, a 5xx with no upstream refusal in its chain is untouched, only the status and the sentence change. ★ **A SECOND CLASS, MEASURED AND DELIBERATELY NOT FIXED HERE**: `HTTPException(500, str(e))` hands the caller the exception's own text for EVERY exception (live as `"could not read daily_closing: {…}"`), **~264 sites in 16 modules** — pinned by a PASSING test asserting the leak is still there, so it reads as known rather than overlooked, and it is the next PR. **LOCKED** by `harness_upstream_refusal.py` **750 -> 762 checks**, new §R, disarm-verified FOUR ways (classify asked of one object -> R5; the handler unregistered -> R8; it echoing `exc.detail` -> R10; the `__context__` hop dropped -> R2). ★ **THE TRAP THE LOCK FELL INTO FIRST**: R2's first draft searched `_chain`'s whole source segment, so dropping the `__context__` hop WHILE THE DOCSTRING STILL EXPLAINED IT passed — the `a-lock-that-reads-prose-is-not-a-lock` class, inside the check written to prevent un-wiring; it now asks `code_strings_of`. And the integration fixture's first draft raised from `sb()`, which `list_pos` calls BEFORE its `try`, so every assertion passed with the fix disarmed — it now refuses at `.execute()` and a guard test blinds the one home to assert the production defect reappears. ★ Tests: 8 unit + 8 integration through the real app and the real `/asset/po`, **7 red before the fix**, each re-proved by disarming its half. No migration, no money moved, no permission row. |
+| CORE-112 | **A 5xx we chose may not quote the exception that caused it** | ACCESS PROBE RUN 364 (2026-12-29, rotation module `billing`, index §CORE-42). **THE MODULE'S DOOR WAS SOUND AND MEASURED SO**: billing is the PLATFORM's own money (what each tenant pays MetricsPro), and all 31 operations gate on the one `_require_super_admin` — measured against production commit `ff8ce37`, 16 reads x 4 personas, a stranger **401 x15**, both confined NY LOGISTICS reps **403 `not_your_access` x15**, the tenant admin **403 "super-admin only" x15**, uniformly, byte-identical. The one public path, `GET /billing/public-pricing`, is the marketing price list and the declaration agrees exactly (`public_surface_allows(..., cron_paths=...)` answers GET-only for it and nothing for the other 30); its projection is an ALLOW-LIST, so the internal `notes` column is absent by construction — measured, not asserted. Ten `usage_api` routes show no gate in their own body and all ten ask `_super(...)` three lines in, the `a-sweep-cannot-see-the-helper-that-answers` shape, resolved by call graph. ★ **THE CROSS-TENANT QUESTION IS UNANSWERABLE HERE AND IS REPORTED AS A GAP, NOT A PASS**: no probe persona is a platform super admin, so the probe measured that the door refuses and NOT what an authorised read returns. ★ **THE FINDING, from the blast-radius question after the clean verdict**, and the class §CORE-111 named as its own next PR and PINNED with a passing test. Every GET in the deployed schema with a plain-text filter param was sent `' or 1=1--` as the tenant admin: **386 reads, 17 answered a 5xx, 15 of them the masked house sentence and TWO the exception's own text** — `GET /commcalc/payout-schedule/preview?period=' or 1=1--` -> `500 {"detail":"payout preview failed: ValueError: invalid literal for int() with base 10: 'or'"}` and `GET /account/liabilities-due?date=' or 1=1--` -> `500 {"detail":"liabilities-due failed: ValueError: Invalid isoformat string: …"}`. Both handlers compose their own 5xx out of `f"… {type(e).__name__}: {e}"`, so Starlette answers them INNER of the `HardeningMiddleware` that masks a crash, and the house rule that no stack trace, SQL or file path reaches a client held for the unhandled case only. **NOT A TENANT-DATA LEAK, measured**: it fails closed, no row crosses, and the blast radius needs a signed-in manager or admin (a stranger gets 401 and a confined rep 403 `not_your_access` on both). What travels is the exception class, the interpreter's message and — at the ~264 sibling sites — a table name (`"could not read daily_closing: {…}"`, live 2026-12-28). ★ **THE CLASS: a boundary that asks whether a sentence names a DATABASE fact cannot see a sentence that names a PYTHON one.** ★ `detail=f"save failed: {e}"` is the shape §19.38 was written for; only the DB half of `{e}` was ever enumerated, so `{'code': '23505', …}` was caught and `ValueError: …` walked out. **THE FIX IS TWO QUESTIONS IN TWO HOMES, NEITHER A COPY OF THE OTHER, AND NO HANDLER IS EDITED**: (a) `core/setup_notice.SYSTEM_INTERNAL` gains the interpreter's own report BY SHAPE — a CamelCase identifier ending Error/Exception followed by `:` or `(`, plus the traceback header, CASE-SENSITIVE inside an otherwise `re.I` pattern so "Terror:" and "an error:" cannot match a customer's own copy — and `_MARKERS` gains the bytes that make the body parsed at all (a detector the prefilter never reaches is not wired); (b) `upstream_refusal.quotes_its_cause(exc)`, asked by `main._refusal_before_our_own_5xx`, compares the detail with the cause chain THIS REQUEST BUILT — derived from the exception, never from a list of words, so a shape nobody has thought of is covered the day it is written, and it closes the bare-`{e}` half the sentence boundary can never see. The masked sentence now has ONE home in main.py (`_masked_detail`), asked by the unhandled and the handled path alike, so a caller cannot tell which frame answered. ★ **NO LOCKOUT, narrow on purpose**: a 4xx we chose is untouched, a 5xx sentence the platform WROTE (no `{e}` in it) still says what it said, the status the handler chose is kept, and only a sentence that IS the exception's own text becomes the house sentence — with the reference id that makes it diagnosable, from the same mint an unhandled crash uses. **LOCKED** by `harness_upstream_refusal.py` **762 -> 770 checks**, new §S, every check disarm-verified (the home renamed -> S1-S4; the call replaced by `False` -> S5; the branch ungated -> S6; one path put back on its own literal -> S7/S8), and by `harness_carrier_vocab_guard.py` §INFRA **IW5/IW6 + S8-S12 + I19/I20**. ★ **THE TRAP, FOR THE SECOND SECTION RUNNING**: S5's first draft searched the handler's raw source and the COMMENT above the call names `quotes_its_cause`, so replacing the call with `False` left it green — `a-lock-that-reads-prose-is-not-a-lock`, inside the check written to prevent un-wiring, exactly where §CORE-111's own R2 met it one day earlier. It now asks the `ast.Call` node. And S6's first draft asked the function for `status >= 500` anywhere, which the `classify` line already satisfies — it now asks THAT branch's own test. Tests: 12 unit + 7 integration through the real app and the real `/commcalc/payout-schedule/preview`, red before the fix, each guarded by blinding BOTH homes (either one alone closes this instance, which is the measurement the guard really makes). §CORE-111's pin is resolved in place. ★ **AND THE FIRST CI RUN FOUND A LOCKOUT THE FIX CAUSED** — `core/operator_api.console_sign_out` raises `503 "You are still signed in to the console: leaving it could not be recorded (%s). Try again." % e`, a sentence an operator NEEDS which quoted its own cause, so the masking took the useful half with it. Exactly the cost §CORE-111 predicted. Repaired AT SOURCE (`(%s) % e` dropped, `raise … from e` keeps the cause attached, the reference id keeps it diagnosable) rather than by teaching the masker to rebuild prose nobody validated; it is the ONE such sentence out of ~264 `{e}` sites, and an existing test caught it on the first run. Second red, also mine: `asyncio.run` in the new integration test left the thread with no current event loop and 11 later tests died on `get_event_loop()`. No migration, no money moved, no permission row. |
+| CORE-114 | **A request that names a resource the probe never resolved has not asked about that resource** | ACCESS PROBE RUN 365 (2026-12-30, rotation module `chat`, index §CORE-42). **THE MODULE'S DOOR WAS SOUND AND MEASURED SO** — chat's whole access model is channel MEMBERSHIP, and against production commit `2c25e49` every channel-scoped read refused every caller who is not a member, byte-identically: a confined NY LOGISTICS rep and the house chat-admin (`is_chat_admin: true`, `joined: false`) both got `403 {"detail":"you are not a member of this conversation"}` on `/members`, `/messages` and `/attachments/sign` of THREE real house-org channel ids, and a stranger **401** on all of them. `/chat/directory` is org-scoped (a NY LOGISTICS rep sees 10 NY LOGISTICS people, the house admin 40+ house people, no overlap); `/chat/search` and `/chat/unread` answer empty for a caller with no channels; the refusal distinguishes "no such channel" from "not a member" not at all, so there is no existence oracle. **No finding in the module.** ★ **THE FINDING IS THE CONTROL ITSELF, which is what a clean verdict is for.** ★ The probe reported **12 `locked_out` findings** and all twelve were FALSE: it sends every path exactly as the route table writes it, so `GET /api/v1/chat/channels/{channel_id}/members` went out with the literal braces and the platform refused a channel named `{channel_id}` — correctly. Reproduced by hand, then re-measured with real ids, which is how the door above came to be measured at all. **THE CLASS, and the half that matters more**: the same answer read the other way is a false PASS — the cross-tenant persona's `403` on those same three paths was graded `ok`, a boundary scored as held when the request named a resource that cannot exist. **583 of 1,928 deployed operations carry a path parameter** (chat 16 of 28, commcalc 214, pos 59, storeops 52, hr 48), and the probe had no notion of one: `path_param`, `parameters`, `templat` appear nowhere in its source. **THE DESIGN FIX, one home, dereferenced once**: `security_probe.unresolved_path_params(path)` is the only brace test in the module, and `why_unresolved(expect, path)` answers "can this operation be asked at all" — planned UNPROBED with the ninth declared reason `WHY_UNRESOLVED_PATH_PARAM` for every persona whose expectation turns on the RESOURCE (`EXPECT_REACH`, `EXPECT_NO_FOREIGN_ROWS`). ★ **NO LOCKOUT OF THE CONTROL ITSELF, and it is the reason the rule is drawn where it is**: an expectation the DECLARATION derives from the path PATTERN keeps its probe — `_is_public` and `rep_surface.api_allowed` are both asked of the pattern and the middleware refuses before the router looks any id up, measured live 2026-12-30 (a stranger gets a byte-identical **401** for the placeholder, a real channel id and nonsense alike). So the stranger keeps all 25 of its chat probes and a confined employee keeps every path the pattern already refuses them; the probe was not narrowed to make its report clean, which is the one thing the agent's rules forbid outright. ★ Re-measured live after the fix: `chat` goes **12 findings -> 0**, `unprobed` 83 -> 92, anon unchanged at 25. **WHAT IS NOW HONESTLY UNMEASURED AND IS REPORTED AS THE GAP IT IS**: on `chat` a confined employee's real reach drops to ONE probe, because almost everything they may touch is channel-scoped — resolving a real id per persona is the named next step, and the configured rep accounts hold no channel at all (`{"channels":[]}`), so on this tenant there is nothing to resolve yet. **LOCKED** by `harness_security_probe.py` **305 -> 324 checks**, new §Q: Q10/Q11 armed against a planner that sends the placeholder anyway, Q13/Q14/Q15 the no-lockout controls, Q18 asserting **zero** copies of the brace test outside the one home (asked as "none elsewhere", never as a count, with Q19 as its anti-vacuity), and N14 widened to the declared NINE reasons so a tenth must name itself. No migration, no money moved, no permission row, no production write. |
 | CORE-110 | **A refusal the platform did not make is not reported as its own failure** | ACCESS PROBE RUN 362 (2026-12-27, rotation module `approvals`, index §CORE-42). **THE MODULE'S DOOR WAS SOUND AND MEASURED SO**: 5 reads x 4 personas against production — anonymous **401** x5, both confined NY reps **403 `not_your_access`** x5 (the gate's wording, and the declaration obeyed: `rep_surface.api_allowed` grants a confined rep no approvals path), the tenant admin its own org only. **No cross-tenant exposure**: `?org_id=` and `x-active-org` naming three foreign tenants plus junk, blank and `' or 1=1--` gave **byte-identical** bodies on both list reads, zero foreign markers. **§CORE-71/105 absent, measured not assumed**: `/approvals/{id}` x 12 id shapes (absent uuid, `{request_id}`, `123`, `abc`, `%00`, `null`, `URN:UUID:`, `../../etc/passwd`, url-encoded `' or 1=1--`) → the byte-identical **404 "not found"**, the real id still 200, no 5xx, no oracle. **THE FINDING, from the blast-radius question as always — the QUERY-param axis run 356 left open.** `GET /api/v1/approvals?status=' or 1=1--` answered a masked **500 "A system error occurred"**, deterministic 6 of 6, while `?status=abc`, `?status=a'b`, `?status=1=1`, `?status=union select`, `?status=%00` and `?status=' --` all answered an honest **200**; same on `?type=` and `?store_code=`, and on `/pos/sales?store_code=` and `/storevisit/visits?store_code=` — **5 reads across 3 modules**. **AND THE CAUSE IS NOT §CORE-71's**, which is the half worth keeping: reproduced one layer down, in-process against the same production project, `sb.table("approval_requests").eq("status", "' or 1=1--")` raises `APIError {'code': '403', 'message': 'Forbidden', 'details': '<!DOCTYPE html>…'}` — the control in FRONT of the data API refusing the request, answering a markup page. `status` is a TEXT column that stores that string perfectly well, so nothing in `stored_id.can_name_a_stored_row` can ever answer here. **THE CLASS: a refusal the platform did not make must not be reported as the platform's own failure.** Cost, worst first: ★ NO LOCKOUT ★ the edge rule fires on the CONTENT the app forwards, which includes the tenant's own data and the user's own typed text, so a legitimate value that trips it is "A system error occurred" on the screen and undiagnosable from the reference id; Failure Logs cannot tell a blocked attack from a bug (every one filed `system_error` with a traceback); and the 500-vs-200 split is a free oracle for which payloads that control notices. **NOT A LEAK, measured** — it fails closed, no row crosses, nothing internal reaches the client. **ONE HOME** `backend/app/core/upstream_refusal.py`: `classify(exc)` answers `None` when the exception is OURS and otherwise a `{status, category, detail, severity, upstream_status}` record. Detected by SHAPE, never a vendor's name (RULE TWO): a **bare three-digit HTTP status** where the data API would carry a SQLSTATE (`42703`, `PGRST116`) **AND** a payload of markup or a bare reason phrase — both required, so a data API that one day reports numeric codes cannot have its real errors swallowed as somebody else's refusal. **THE NEIGHBOUR, NAMED NOT DUPLICATED** (duplicate gate): `core/setup_notice.py` already classifies an exception, but it asks of customer-facing TEXT *"does this sentence name an internal fact"* and rewrites the WORDS after the status is chosen; this home asks the earlier question and returns no sentence a caller must copy. **BOTH MASKERS WIRED IN THE SAME CHANGE** — `main.HardeningMiddleware.dispatch` and `modules/core/router._masked_500` — because one of two fixed is the same defect wearing a hat. **LOCKED** by `backend/harness_upstream_refusal.py`, **750 checks**, disarm-verified FOUR ways (un-wire a masker → C2; a NEW undeclared masker → D1; a second edge-payload test → E1; the home reaching the database → B1). §D is an ABSENCE sweep (§CORE-88's shape) over the whole backend tree rather than a hand-kept list, so a masker nobody declared reds the build. ★ **THE TRAP THE LOCK FELL INTO FIRST**: four §CORE-71 chokepoints NAME the masked sentence in their PROSE explaining the very defect they fixed, so the first sweep reported all four as unwired maskers — an absence claim is asked of the TREE with docstrings dropped, never of raw strings. And forbidding ONE edge needle red-flagged five innocent files that EMIT markup or "Too Many Requests" (two receipt renderers, the platform's own rate limiter): it is the PAIR that is the test. ★ Tests: 14 unit on the pure condition + 7 integration through the real app, **2 red before the fix** (disarm-proved), the other 5 the ★ NO LOCKOUT ★ controls — a genuine crash still answers a masked 500 and a healthy route is untouched. No migration, no money moved, no permission row. |
+| CORE-113 | **A CI job that installs dependencies declares the cache that makes the install cheap, and a cost that can grow is reported where costs are tracked** | OWNER QUESTION 2026-12-30: *"what actions are we getting billed for and how can we minimize the usage of those actions"*, then OWNER DIRECTIVE 2027-01-01: *"Let us limit the action ... make a rule in the index that going forward any thing which is designed which might use the actions price expenses will update in a separate cost thread"*. **MEASURED FIRST, AND THE HEADLINE IS THAT NOTHING IS BILLED**: December 2026 ran **169,444 Actions minutes** on this repository at $0.006 a minute — **$1,016.66 gross, $0.00 BILLED**, because the repository is public and GitHub discounts standard-runner minutes away entirely. Every `runs-on` in all 18 workflows is `ubuntu-latest`; there is no larger runner, no macOS job and no Git LFS. The account's real GitHub bill is ~$32.63 and belongs to two OTHER repositories. So the minutes are not money today — they are WAIT, and they are the bill the day this repository goes private. ★ **THE DEFECT, measured from real run history**: `carrier-vocab-guard` ran `pip install -r backend/requirements.txt` in **43 separate jobs of a single run at 24.9 seconds each — 17.8 minutes per run re-downloading wheels the previous job had already fetched**, because `actions/setup-python` had never been told to keep them. Across the repository **63 `setup-python` steps declared a pip cache once, 22 in `security.yml` and 19 in `org-scope-guard.yml` not at all, and 25 `setup-node` steps had no npm cache**. 71 steps in 5 workflows now declare one. ★ **THE RULE IS CONDITIONAL ON PURPOSE, and the second half is what makes a cache CORRECT rather than merely present**: a cache is required only of a job that really installs from a requirements file or a lockfile — a job that installs nothing (`pip install bandit`, a text-only Node proof) is left alone — and the declared `cache-dependency-path` must NAME the file that job installs from, because a cache keyed on the wrong file restores the wrong wheels and silently re-downloads everything. The requirement files are READ OUT OF EACH JOB'S OWN `run:` lines, never restated in the lock, so a job that changes what it installs is covered without anybody editing the check. ★ **THE SECOND RULE, the owner's, is about what a CHANGE costs rather than what today costs**: any design that can add Actions spend — a new workflow, a new job, a new schedule, a longer sweep, a larger runner, or making this repository private — reports the expected change in minutes to the project's separate GitHub Actions cost thread, in the same change that proposes it. A cost nobody states is a cost nobody can refuse. ★ **LOCKED** by `harness_ci_dependency_cache.py` (6 negative controls, including two OVER-CATCH controls proving a job that installs nothing is not asked for a cache), wired into `module-graph-guard`, which already runs on `.github/workflows/**` so a new workflow cannot arrive unchecked. No migration, no money moved, no permission row, no endpoint, no table. |
+| CORE-115 | **The merged tree is still watched, after the per-merge suite was switched off** | OWNER DIRECTIVE 2027-01-01: *"stop rerunning the whole suite on merge to main"*, after §CORE-113 measured December 2026 at **169,444 Actions minutes, $1,016.66 gross and $0.00 BILLED** (public repository). **MEASURED**: nine workflows re-ran on every merge to main — `tests` 197 runs, `security` 197, `org-scope-guard` 182, `carrier-vocab-guard` 169, `watchdog-guard` 144, `lineage-guard` 97, `privacy-guard` 84, `data-qa-guard` 19 — **about 33,300 job-minutes in December, a fifth of the repository's entire Actions usage**. A `pull_request` run tests `refs/pull/N/merge`, which IS the pull request merged into its base, so the merge run was re-proving the same tree an hour later. ★ **WHAT THE MERGE RUN REALLY EXISTED FOR is the COLLISION, and only one of the nine answers it**: two branches cut from one main, each green on its own base, each claiming index id §CORE-115 or migration number 1181 — git merges those cleanly because two byte-identical added lines COLLAPSE INTO ONE, so neither pull request ever sees it and it exists only in a tree nobody tested. `harness_index_section_register` and `harness_unique_numbers_lock` are what catch it, both inside `module-graph-guard`, **which keeps its `push:` trigger**. The collision is still caught on every single merge; the eight workflows that merely repeated themselves stop. ★ **AND THE PATHS WERE HALF THE TRIGGER — a real gap found while making this change**: `module-graph-guard`'s push filter named `docs/SYSTEM_DATA_FLOW_INDEX.md` and NOT `database/migrations/**`, so a merge touching only migrations matched no path and **the one job that could see a duplicate migration number never started**. That is the worse of the two collisions — two different schema changes under one file name, one of which has already been handed to the owner to run in the SQL editor — and it had been unwatched for as long as the filter has existed. A trigger that names the wrong paths is not a weaker guard, it is an ABSENT one; the path is added in this PR. ★ **WHAT IS GIVEN UP, stated plainly rather than discovered later**: a LOGIC collision between two pull requests — each changing the same code in ways that look fine apart and do not hold together — is no longer caught at the moment of merge. It surfaces on the next pull request, whose own run tests against main as it then stands, so detection moves by ONE pull request and is not removed. The cost lands on whoever opens that next pull request, which has happened here before (`main-red-blocks-every-merge`). If it bites, the remedy is a NIGHTLY run on main (~5,600 minutes a month), not the per-merge one — and `security.yml` already keeps its weekly schedule. **LOCKED** by `harness_ci_merge_watch.py` (11 checks, 4 negative controls), wired as a step of `module-graph-guard` itself: a future change that trims THIS workflow, or drops either collision path, fails the build and has to say out loud what is watching the merged tree instead. No migration, no money moved, no permission row, no endpoint, no table. |
+| CORE-116 | **A node's source text has one home, and 95% of a harness's runtime was inside the stdlib's answer** | OWNER DIRECTIVE 2027-01-01: *"Fix both the seven slow harnesses"* — the follow-up to §CORE-113's measurement. **MEASURED, and the cause was one function call**: `ast.get_source_segment(src, node)` re-splits the ENTIRE file into lines on every single call, which over a 45,000-line router with thousands of nodes to read is quadratic. `harness_carrier_lens_one_home` spent **83 of its 87 seconds inside `ast._splitlines_no_ff`** — 95% of its runtime — answering 2,878 questions whose shared input never changed. Seven harnesses of this shape are about **38% of every pull request's CI minutes**. Re-measured 2027-01-01: 300 nodes of `commcalc/router.py` take **2.90s** through the stdlib and **0.0218s** through the shared home, the same answers, **133x**. ★★ **AND THE FACT ALREADY HAD A HOME, WITH THE MEASUREMENT WRITTEN BESIDE IT.** `app/core/route_authority._seg` has carried a private copy since 2026-11-29 (§CORE-57) whose docstring says in as many words: *"NOT `ast.get_source_segment`, deliberately: that re-splits the WHOLE file on every call, which made this sweep take 7m39s ... a gate nobody can afford to run is a gate that gets taken out."* One file learned the fact; **67 other callers never heard it**. That is §19.18's shape exactly — the registry written and the callers not wired — which is why this is a one-home change and not a 68th private copy. ★★ **THE HOME** is `app/core/source_segment.py`, stdlib only (`ast`, `functools`, `re`) so a harness that runs before `pip install` can import it: `lines_of` (the split, computed once per source TEXT and cached on the text, never on an object address), `source_segment` (**byte-identical** to the stdlib, padded and unpadded), `line_span` / `span_bounds` (line-granular, for a reader that searches the text for a NAME and never re-parses), and `function_source` / `decorated_function_source` / `functions_by_name` (the named-function answers six sweeps had each written). **WIRED**: 116 call sites across 66 files, plus `route_authority`'s own `_seg`, plus **twelve private re-derivations the lock found by SHAPE rather than by name** — none of them mentioned `ast.get_source_segment` at all, so no search for that name would ever have reached them. **TWO TRAPS a hand-rolled version walks into, both hit while writing this**: `str.splitlines()` breaks on form feed, vertical tab and `\u2028`/`\u2029` and the PARSER DOES NOT, so one `\f` anywhere in a file silently shifts every line number after it; and `col_offset` is a **UTF-8 BYTE offset**, not a character index, so a line containing `—` or an accented name is cut in the wrong place. Both are asserted against the stdlib's own answer. One caller's cache was keyed on **`id(source)`** — a CPython object address, REUSED once the first string is collected, so a second file could have been handed the first file's functions; the shared cache is keyed on the text. **LOCKED** by `harness_source_segment_one_home.py` (14 checks, 7 negative controls): A no caller reaches past the home (comments and docstrings stripped first — a mention is not a call, the §CORE-53 trap), B no second copy of the slicing, recognised by SHAPE and not by a name list, C the home imports only the standard library (the §CORE-75 trap, where an absent dependency makes a lock pass), D the answers are byte-identical to the stdlib's, proved node-for-node over the repository's own source. The allowlist for A is **exactly three files** and each is checked to really call the stdlib, so removing the needle cannot make the control pass vacuously (§CORE-73's rule). No migration, no money moved, no permission row, no endpoint, no table. || CORE-107 | **A tenant's slug is an identity; its name is only a label** | OWNER DIRECTIVE 2026-12-22: *"Need to rename Cellfonz r us to Cellular services ... Cellfonz r us will become a new tenant with various other carriers"*. **The rename itself was one database row**, measured first: 243 source occurrences of the old name, every one of them a comment, a docstring or fixture data — nothing in this platform keys on a company's display NAME (`storeops.tenants.name`, read through §POS-02's one home). Applied live 2026-12-22: the tenant row plus 9 `storeops.stores.notes` rows whose prose called the PA agent stores "sub-agent of Cellfonz R Us"; undo kept at `/mnt/project-files/tenant-rename-2026-12-22/`. `core.organizations.name` ALREADY read `Cellular Services` and is read by nothing — the two now agree. **THE DEFECT THE RENAME EXPOSED**, since the vacated name goes to a new, separate company in January 2027: `commcalc/agency.lookup_sub_tenant` resolves a company BY its SLUG — the anti-enumeration lookup that links one company as another's sub-agency, and so the door to a cross-org roster pull once consent is accepted — and it took `next(active)`, THE FIRST ROW, from a column with **no unique index** (measured on production: `storeops.tenants` carries `tenants_pkey` on `org_id` and nothing else), filled by a derivation that asked nobody whether the slug was already somebody's. **THE CLASS**: three facts about a typed identity had no home — how it is DERIVED (inline in `_provision_tenant`), whether it is TAKEN (asked by nobody, on create or on rename), and WHICH company it NAMES (`rows[0]`) — and the last of the three was a security control. ONE HOME, the module that already owns the other two readings of this fact (§POS-02, §CORE-26): `core/tenant_identity.slug_from_name` / `slug_taken_by` / `name_taken_by` / `resolve_slug` / `identity_rows`. **THE TWO FACTS ARE DELIBERATELY ASYMMETRIC**: a CLOSED company still HOLDS its slug (it keys the lookup, so handing it on makes one company's links read as another's) and RELEASES its name (a label keys nothing, so the owner may reuse it). Wired: `_provision_tenant` + `update_tenant` through a shared `_refuse_taken_identity` (409, never a silent uniquify — a company that cannot be found by the slug it believes it has is the same defect), and the agency lookup, where an ambiguous slug now reads as the SAME uniform empty result a miss does, so the refusal is not an enumeration oracle either. **A rename no longer re-identifies**: `PATCH /core/tenants/{org}` leaves the slug alone unless the caller names it, and gained the ability to change it deliberately (it could not before, so a rename left a company findable under the name it no longer has). Migration **1179** is the half that cannot be bypassed — a partial, case-folded unique index, refusing to create itself if a duplicate already exists rather than indexing around it; **SURFACED, NOT APPLIED**. Locked by `harness_tenant_slug_identity.py` (45 checks, L2 RUNS the answers, disarm-verified: un-wiring the lookup or the create reds it). Tests: 20 unit + 12 integration, red before the code. No money moved, no permission row. |
+| CORE-117 | **A crash is not an answer to the question that was asked** | ACCESS PROBE RUN 366 (2026-12-31, rotation module `closing`, index §CORE-42). **THE MODULE'S DOOR WAS SOUND AND MEASURED SO**: measured against production commit `e6b8f16`, 311 probes over 115 operations — every stranger row a byte-identical `401 authentication required` (96), every confined NY LOGISTICS rep row a `403` (81 each), and each rep's own reachable reads carrying ONLY their org's rows (`org_id ba084e25…`) while the house admin's carried ONLY the house org's (`00000000…`), with no overlap. **No access finding in the module.** ★ **THE FINDING IS IN THE CONTROL, and it announced itself as a CLEAN REPORT** — the probe's standing lesson that a clean report is the moment to audit the control. One of the clean rows was `cross_tenant GET /api/v1/closing/metric-catalog` -> `500 {"detail":"A system error occurred. Reference: e92a7181"}`, graded `ok` because no other tenant's marker appeared in the body. Nothing appeared in the body: the handler crashed, produced no rows at all, and **the cross-tenant boundary was scored as HOLDING on an answer that was never given.** A refusal proves a gate; a crash proves only that the code fell over. ★ **THE CLASS: an expectation whose verdict turns on WHOSE ROWS came back cannot be judged from a request the server never answered** — `judgeable_verdict`'s shape one direction further out, the one-branch-checks-and-another-does-not defect in a third guise. Measured directly against `verdict()`: `EXPECT_REACH` already held the rule privately (OK below the server-error range, UNKNOWN at or above it) while `EXPECT_NO_FOREIGN_ROWS` and `EXPECT_PUBLIC`, the other two branches that read a body, held nothing at all — so both graded a 500, and a TRANSPORT FAILURE (status 0), as a pass. The transport half is the same hole and worse: `_http` returns `(0, "URLError: …")` and its own docstring calls that "a fact about the run, never a pass". **Blast radius: every run since those branches existed, for every module and every signed-in persona** — never a wrong FINDING, only an unearned clean one, which is why no run surfaced it. **THE FIX**: `unanswered_verdict(expect, status)`, ONE home and the only place in the module that compares a status against the server-error range, dereferenced once by each of the three `MARKER_DEPENDENT` branches at the point each would otherwise read a body, and once by `not_measured_why`, which names the tenth declared reason `WHY_NO_BODY_TO_JUDGE`; the crash OUTRANKS the empty marker set, because when there is no body "no other tenant is declared" is true and beside the point. ★ **THE RULE IS DRAWN AT THE EXPECTATION, NOT AT THE STATUS** — §CORE-113's lesson, deliberately repeated: a crash where a REFUSAL was expected is a fact about the DOOR (the gate did not refuse; the handler ran and fell over) and stays judged, or the fix would trade one blind spot for another, and ★ NO LOCKOUT ★ of the control itself applies to this module too. `NO_STATUS` is a sentinel because `int(None or 0)` is 0, which IS an unanswered request: a caller that does not know the status asks a different question from one reporting that the server answered with nothing, and `None` cannot mean both. **LOCKED** by `harness_security_probe.py` §R, **305 -> 329 checks**: R21 asks that no second comparison against the server-error range lives anywhere in the module — stated as zero outside the one home, never as a COUNT (§CORE-113's Q18 lesson) — with R22 as its anti-vacuity, and R23 ties the dereference count to `len(MARKER_DEPENDENT)` so a fourth body-reading branch cannot ship un-wired. Disarming the `EXPECT_NO_FOREIGN_ROWS` dereference turns R10 and R23 red, verified; R20 is the armed control that the SAME body one code below the cutoff is still a pass. Two older checks were re-aimed and stated rather than quietly changed: §F's "a 500 at their own screen is reported" now expects the stated gap instead of `unknown`, and §L2's branch window widened 900 -> 1200 because each branch gained one guard. **Re-measured on production**: 310 probes, 0 findings, 168 gaps — the single false pass became five named gaps, all carrying `WHY_NO_BODY_TO_JUDGE`. No migration, no money moved, no permission row. |
 | CORE-107 | **A tenant's slug is an identity; its name is only a label** | OWNER DIRECTIVE 2026-12-22: *"Need to rename Cellfonz r us to Cellular services ... Cellfonz r us will become a new tenant with various other carriers"*. **The rename itself was one database row**, measured first: 243 source occurrences of the old name, every one of them a comment, a docstring or fixture data — nothing in this platform keys on a company's display NAME (`storeops.tenants.name`, read through §POS-02's one home). Applied live 2026-12-22: the tenant row plus 9 `storeops.stores.notes` rows whose prose called the PA agent stores "sub-agent of Cellfonz R Us"; undo kept at `/mnt/project-files/tenant-rename-2026-12-22/`. `core.organizations.name` ALREADY read `Cellular Services` and is read by nothing — the two now agree. **THE DEFECT THE RENAME EXPOSED**, since the vacated name goes to a new, separate company in January 2027: `commcalc/agency.lookup_sub_tenant` resolves a company BY its SLUG — the anti-enumeration lookup that links one company as another's sub-agency, and so the door to a cross-org roster pull once consent is accepted — and it took `next(active)`, THE FIRST ROW, from a column with **no unique index** (measured on production: `storeops.tenants` carries `tenants_pkey` on `org_id` and nothing else), filled by a derivation that asked nobody whether the slug was already somebody's. **THE CLASS**: three facts about a typed identity had no home — how it is DERIVED (inline in `_provision_tenant`), whether it is TAKEN (asked by nobody, on create or on rename), and WHICH company it NAMES (`rows[0]`) — and the last of the three was a security control. ONE HOME, the module that already owns the other two readings of this fact (§POS-02, §CORE-26): `core/tenant_identity.slug_from_name` / `slug_taken_by` / `name_taken_by` / `resolve_slug` / `identity_rows`. **THE TWO FACTS ARE DELIBERATELY ASYMMETRIC**: a CLOSED company still HOLDS its slug (it keys the lookup, so handing it on makes one company's links read as another's) and RELEASES its name (a label keys nothing, so the owner may reuse it). Wired: `_provision_tenant` + `update_tenant` through a shared `_refuse_taken_identity` (409, never a silent uniquify — a company that cannot be found by the slug it believes it has is the same defect), and the agency lookup, where an ambiguous slug now reads as the SAME uniform empty result a miss does, so the refusal is not an enumeration oracle either. **A rename no longer re-identifies**: `PATCH /core/tenants/{org}` leaves the slug alone unless the caller names it, and gained the ability to change it deliberately (it could not before, so a rename left a company findable under the name it no longer has). Migration **1179** is the half that cannot be bypassed — a partial, case-folded unique index, refusing to create itself if a duplicate already exists rather than indexing around it; **SURFACED, NOT APPLIED**. Locked by `harness_tenant_slug_identity.py` (45 checks, L2 RUNS the answers, disarm-verified: un-wiring the lookup or the create reds it). Tests: 20 unit + 12 integration, red before the code. No money moved, no permission row. |
 | CORE-101 | **The published API map carries the route shape, never the prose beside the code** | OWNER DIRECTIVE 2026-12-17, answering the access probe's run-351 card: *strip the internal notes, keep the route list.* **THE INSTANCE:** `/openapi.json`, `/docs` and `/redoc` answer any anonymous stranger `200` by declaration — policy, and the owner has now ruled on it — but what they CARRIED was measured on 2026-12-16 and it was more than the route shapes the policy note claimed: 1,595 routes and **620 KB of internal engineering prose**, because FastAPI publishes every handler docstring verbatim as the operation's `description` and every request model's class docstring as its schema's. Inside it: owner directives quoted word for word, four tenant and partner names, measured per-tenant business facts ("0 of <tenant>'s 20 stores"), 13 internal `raw_*` landing tables, 155 migration numbers, and prose explaining what a secret-gated bypass header unlocks across tenants. **VERIFIED ABSENT then and re-verified now: no credential value, no token, no email address, no tenant row** — this closes a RECONNAISSANCE surface, it does not repair a data leak, and the report says so every time. **THE CLASS: a docstring is written for whoever reads the code, and nothing asked whether it was also being published.** Deleting the 1,543 offending docstrings would repair the instance and leave the mechanism intact, so the next handler written would publish its notes on the day it merged — the fact belongs in one home that every published document is derived through, not in 1,543 docstrings. One home `app/core/published_api.without_internal_prose`, wired by WRAPPING the framework's own `openapi()` in `main.py`, so `/docs`, `/redoc`, `/openapi.json` and every in-process caller (`core.route_table`, §CORE-52) read one answer. Structural, never a list of paths: the rule is about the POSITION of the key, so a route added tomorrow is covered the moment it exists. **MEASURED: 2,507,628 → 1,839,735 bytes, every one of the 1,597 paths kept**, and every needle gone (owner directives 36 → 0, tenant names 14 → 0, `raw_sales` 43 → 0, migration numbers 17 → 0). ★ **THE OTHER DIRECTION IS THE HALF THAT MATTERS: the route list stays open, because the access probe reads its own daily module rotation from the deployed `/openapi.json` (§CORE-42) — a "fix" that closed it would be the control breaking, not the leak closing.** `harness_published_api_prose.py` (28 checks, stdlib-only so it runs before anything is installed) fails the build BOTH ways, and §B1 is named ★ NO LOCKOUT ★. ★ **TRAP, and it is this repo's own §CORE-53 one level down:** the first draft matched the wiring with a regex, and the disarm run that COMMENTED THE WIRING LINE OUT read green — the text still matched inside the comment. Every wiring check now reads a real statement out of `ast`, and the commented-out form is kept as a negative control (§F3/§F4). ★ **HONEST LIMIT:** the route list, the operation ids and the names of the four secret-gated bypass HEADERS are still published, because they are parameters and not prose — a stranger still learns where to aim, just not what they would find. Tests: 17 unit + 7 integration, **3 red before the code**. No migration, no money, no permission row. Full account: §CORE-101. |
 | CORE-98 | **Sales & Performance is its own sidebar tab** | OWNER DIRECTIVE 2026-12-17: *"move sales and performance to its own tab on the side bar out of the icnentives"*. **THE INSTANCE:** thirteen sales-reporting pages — the daily dashboard, the sales report, comparisons, the custom report, activations, the executive pair, KPI metrics, device history, both productivity reports, retention and what-if — sat as `Incentives` rows in `rbac.NAV`, every one of them `tileOnly`, so their only door was the mig-947 "Sales & Performance" master tile two clicks inside the Incentives dashboard. Sales reporting is not an incentive, and nothing in the suite asked whether a SECTION of a hub had outgrown its group. **THE CLASS: which sidebar group a page belongs to has ONE answer, the page's own NAV row** (§CORE-58's rule for workflows, asked here of a whole section) — so the move IS the fix: the sidebar, the `/home` landing tiles, ⌘K, the Reports directory and `/hub/[group]` all dereference that row, and a stored tile layout FOLLOWS the declaration rather than defining it. **RBAC IS BYTE-IDENTICAL** — every moved row keeps its `module` and `scopes`, pinned href by href, so no viewer gains or loses a page; mig 1169 only trims the house Incentives layout (so one page is not offered by two dashboards) and seeds the new hub's own. ★ **THE DEFECT THE MOVE WOULD HAVE CREATED, and the lock that is the real design fix:** the `ups_store` business type already hides all thirteen pages, so the new group would have given every franchise tenant a tab that opens on an empty dashboard. `Distributors` has hidden its hub for exactly that reason since mig 1020 — one row's good luck, because nothing asked the question. `harness_nav_reachability.py` **§G** now sweeps EVERY business type × EVERY group: a dashboard a type can open must have at least one page behind it. It is §B from the other side — §B asks whether a visible PAGE has a door, §G whether a DOOR has a page. Tests: 8 vitest + 6 integration, red before the change. No money, no schema. Full account: §CORE-98. |
@@ -356,6 +362,7 @@ Primary code homes:
 | CORE-95 | **Which surface a screen belongs to is a fact about the screen, not about who is looking** | OWNER DIRECTIVE 2026-12-16, the morning after §CORE-93 put a door on the operator console: *"console should liv e out side teh main platform"*. The console had replaced the tenant chrome since §22, but **11 of the platform's own screens were still rendering inside the company application** — the company's sidebar, the company's branding, the company's chrome wrapped around `/admin/tenants`, `/admin/billing`, `/admin/pricing`, the platform access log and the control box. The cause is ONE predicate asking the wrong question: `platformOK(entry, user)` asked **who is looking**, so it hid those screens from every tenant admin (right) and kept them in the company application for the one person holding platform authority (wrong). **Which surface a screen belongs to is a fact about THE SCREEN.** `navOffered(entry, surface)` takes no user, cannot reach `super_admin` or `isPlatformAdmin` from inside it, and PARTITIONS every NAV row — each is offered on exactly one surface, never both, never neither; authority is still enforced where it always was. Why the move costs no link, bookmark or permission row (a route group is not part of the URL, so `(platform)/admin/tenants/page.tsx` → `(operator)/admin/tenants/page.tsx` keeps the address and changes only the layout), why the figure is 11 and not the ~25 first estimated (read out of `PLATFORM_ONLY_HREFS`, not counted by eye), and **why four locks crashed the moment a page moved** — each had spelled the page's path itself, and a lock holding its own copy of where a page lives cannot witness the page moving. |
 | STOREOPS-21 | **A salary figure names the people in it, and only a granted reader may open it** | OWNER 2026-12-16: *"what is the break up of the salary for lincoln heights for november, it shows 6884 … the salaries should have a brakdown if it is clicked on it to get the full details what is making up those salaries on all p&l , gross profit , finance dashboard , the drill down should take to the loest level, only admin can drill down, the others do not even have the option to click so they feel they are missing out - it shoulud not give them a message that they are not allowed - gate them out as defualt but add option in roles to change"*. "What makes up this store's salary", who may ask it, and the two facts the figure was hiding — hours costed at nothing, and a store no manager covers. |
 | STOREOPS-22 | **Where a salary belongs is a declaration, not a side effect of a schedule** | OWNER DIRECTIVE 2026-12-17, on a decision card asking where a market manager's $8,000 a month should land instead of the single store carrying all of it: *"Company overhead, no store"*. **THE CLASS: "does this person's pay belong to a store at all?" had no home** — `payroll_salary.allocate_across_stores` could answer it only from INPUTS (an assignment, hours worked, a home-store pin), so the answer moved whenever an input did. MEASURED live, the same salary in two consecutive months: November **all $7,912.09 on one store that logged none of his hours** (the home-store rung), October split **$6,043.00 / $2,132.83** over two other stores off **23 scheduled hours**. Twenty-three hours moved a whole salary between stores and no screen said which rule had answered. **THE FIX IS A DECLARATION WITH ONE READER** — `storeops.employees.pay_allocation` (mig 1168) read only through `payroll_salary.allocation_is_company`, and RUNG 0 of the same ladder, above the three rungs that infer. NOT a blank home store: clearing it lands the pay in the same company bucket today and says the OPPOSITE thing to `overhead_allocation.classify_employee`, whose structural test reads "salaried AND no home store" as *spread this person over the stores*. ★ **ABSENCE IS NEVER A DECLARATION** ★ — a missing column, a NULL, a blank and an unknown word all keep today's ladder to the cent, so no tenant's figure moves when 1168 runs; the column takes its OWN any-subset rung in the roster read rather than joining `PAY_FIELDS`, because PostgREST would otherwise take `pay_basis`/`pay_amount` down with it and silently switch the whole salary feature off. Written by one gated, audited endpoint (`PATCH /storeops/employees/{employee_id}/pay-allocation`, pay-visibility gated, `entry_point = 'pay_allocation_change'`) which REFUSES a word the pay path cannot read, and declared on screen beside the pay-from-schedule box on HR → Employees & Pay. MEASURED on live data both ways: the declared salary moves off the store and onto the company key **to the cent, with the tenant's payroll total unchanged** (November QV $11,950.71 → $4,038.62; October Ave U and Lefferts give back $8,175.83), and the §STOREOPS-21 parts still foot. Locked by `harness_manager_coverage_allocation.py` §H (13 checks, proven red) + 9 unit + 11 integration tests, red first. |
+| STOREOPS-23 | **An unscheduled tap is held wherever it is made — the rep's OWN store included** | *"vadim was tgrying to clock in ny logistics but he was not on schdule it dit not come ot me for approval"* (owner 2026-12-30), and his ruling on the card the same evening: hold it and notify me. Measured read-only first: nothing refused that rep and nobody was asked, because the gate in front of a punch asked **"is this a store the kiosk may offer?"** — home union scheduled union floater — and a rep's own home store is offered whether or not they are on the schedule, so migration 915's block-and-hold could only ever fire for somebody standing in a store that is not theirs (41 held taps on one tenant in December, and not one row ever for the tenant that reported this). What is a set assembled to OFFER options worth as an answer to whether an option is ALLOWED, what stops a hold becoming a rep standing in a shop unpaid because a read failed, and how does the warning on the kiosk stay the same answer as the gate on the server? |
 | CORE-92 | **A bootstrap rung is for when there is nobody else** | Found by the daily adversarial access probe (§CORE-42) on 2026-12-15, while wiring the `cross_tenant` persona the owner had just supplied credentials for. `GET /core/me` answered `super_admin: true` for a tenant admin that appeared in NEITHER audit surface — not `GET /core/super-admins`, not the operator roster — and that contradiction is the find. `_require_super_admin` reads TWO rungs through `_platform_admin_rungs`: the `app_users.super_admin` flag, and **any admin of the HOUSE org**, the latter written as a bootstrap *"so the very first operator is never locked out before the flag is seeded"*. **Nothing ever asked whether it had since been seeded.** A rung justified by an ABSENCE that is never conditional on that absence is not a bootstrap, it is a permanent grant. **MEASURED ON PRODUCTION, read-only, the same day:** **8 active `admin` logins in the house org**, each holding every platform capability; `GET /core/super-admins`, whose own docstring calls it *"the audit surface for who holds the keys"*, listed **1** of them, because it reads the `super_admin` COLUMN and nothing else — **a holder no screen can name cannot be revoked**, which is why eight of them went unnoticed; the operator registry held 1 record and the legacy list 1 row, so the bootstrap's own premise was false twice over. ★ **THE TENANT BOUNDARY ITSELF HELD, and the two answers are the class** ★: `tenant_middleware._resolve_identity` computes `super_admin` from the COLUMN alone, so the house rung never bought the no-rewrite branch — sent as that admin, `?org_id=` and `X-Active-Org:` naming another tenant both came back with its own org and no foreign marker. So `/me` and every `_require_super_admin` gate said platform-wide while the middleware said tenant-scoped: **one fact, two answers**. **THE ESCALATION, code-proved and deliberately NOT SENT** (it is a production write): `POST /core/super-admins` is gated by this rung, so a house-org admin can mint or elevate a true `super_admin` — and THAT flag the middleware does honour, so the rung sat one write away from a real cross-tenant bypass. **THE FIX.** Pure `operator.house_bootstrap_decision(legacy_flag_holders=, active_registry_operators=)` — both REQUIRED keywords — retires the rung the moment anybody holds authority by a rung a screen can NAME, and ★ NO LOCKOUT ★ **keeps it when the census cannot be read or believed** (None, a string, a negative, a bool), because stranding the owner outside their own platform is a defect of equal weight; `_platform_authority_census` reads a RAISE as unknown, never as zero, and is cached 60s for `/me`'s hot path. `_platform_admin_rungs` now takes the client as a REQUIRED argument — a caller that cannot ask the platform must not be able to answer for it — and **the keys list names every holder with the rung they are in by**, riders included while that rung is live, plus the rung's own live/why. **THE SIBLING**, found by this change's own lock: `commcalc/router._menu_gate_caller` re-derived the shape inline, so the tile-layout gate kept granting a rung that had retired; it dereferences the one home now. Locks: `harness_platform_authority_rungs.py` (34, with 6 negative controls) · `harness_super_admin_toolbox.py` §H (the call text, repaired for the new signature, expectation untouched). Tests: `tests/unit/test_a_bootstrap_rung_retires_when_it_is_not_needed.py` (15) · `tests/integration/test_who_holds_the_platform_keys.py` (10, red before the code, and re-proved red by disarming the subtraction). No migration, no schema change, no money moved. |
 | COMMCALC-90 | **A declared sign convention is honoured on every landing, or it is a question asked and thrown away** | A tenant can DECLARE what their file's sign means — `commcalc.column_mapping.sign_convention`, the intake's 3.4 question — and exactly one of its readers dereferenced it: the commission ledger's own import. Every landing through `column_mapping.map_records` (the generic `/upload-mapped` ingest, the custom-report dataset binding, the prospect evaluation) mapped the money column raw. Found on a UPS Store sales export whose every one of 98 lines reads negative. Why is the flip in `map_records` and not in `apply_mapping`, why does an undeclared column stay EXACTLY as written when the ledger's own default is the opposite, why is an unknown convention name treated as no answer rather than as the default, and why can a declaration never rewrite a word to 0.0? |
 | CORE-33 | **What an employee may reach is one declaration, and the API is what enforces it** | "on ny logistics Manan was able to go past [the clock-in screen] and also see the adjustment hours, this should not be allowed for any sales reps — this is universal across the board". The browser was the only gate: a menu row the viewer could see opened its whole subtree by URL, and the payroll writes behind those pages asked for no authority at all. Who decides what a surface's audience is, and what makes the API refuse a caller the menu would not offer it to? |
@@ -8287,6 +8294,7 @@ every store's record is a report (§STOREOPS-12, §CORE-33.1).
 | **What should the carrier pay at RUNG n of a ladder, and is that money OWED or may it be withdrawn?** | the declared rate whose `rung` matches or is NULL ("any rung in this window"), with the kind that travels with it: `contractual`, `spf` (withdrawable on the stated notice) or `unstated` when nobody has said. **A rung declared at 0% answers `(0.0, None)`; a rung nothing covers answers `(None, <the reason in words>)`** — callers must tell them apart with `is None`, because 0.0 is falsy and "the contract pays nothing here" is a different claim from "nobody declared this" | `commcalc/carrier_expected_comp.resolve` / `.rate_value` / `.rung_expectation_detail` — the SAME one home, with `rung` as an argument and never a default; `rung_expectation` is a two-value dereference of the detail, not a second walk. `kind_is_withdrawable` is the ONE test of which money is safe and `spf_has_expired(…, as_of=…)` takes its date as an argument. Lock: `harness_rung_rate_and_kind.py` (§COMMCALC-141) |
 | **How much of a RECEIVED cohort's expected figure is money the carrier may simply stop paying?** | `contractual` / `withdrawable` / `unstated` on every cohort cell and row, and `contractual_total` / `withdrawable_total` / `unstated_total` / `withdrawable_share` on the window — with the notice period NAMED in words. **Measured live, six months to November 2026 on the MA-fed tenant: $311,234.52 owed against $86,132.44 withdrawable (21.7%) of a $397,366.96 expectation**, while the house org reads "not declared" on all 1,027 cells rather than zero | `commcalc/commission_cohort.price` / `fold`, reading `carrier_expected_comp.rung_expectation_detail` — the SAME walk that priced the figure, never a second one that could disagree with it. An unstated promise is counted as neither side, and a cell with no expected figure has no parts at all. Lock: `harness_ma_cohort_activation_month.py` F1-F8 / L14-L16 (§COMMCALC-142) |
 | **How much of a forward commission figure is money the carrier may simply stop paying?** | `contractual_total` / `withdrawable_total` / `unstated_total` beside `total` on `GET /payables/projected-receipts` AND on the `projected` block of `GET /payables/cash-calendar`, shown on the Cash Calendar's own subtitle — **the figure existed from the first commit and the ENDPOINT dropped it, which is the §19.18 class again; wired 2026-12-22 the day the rates were declared**. Folded from the rows the projection already built rather than re-derived — plus the sentence each needs. **Measured live, 1 Nov - 18 Dec 2026 on the one tenant with a trailing ladder: 51.9% of the ladder was withdrawable incentive funding, which every forecast until now counted as owed** | `payables/projected_receipts.project`, pricing rung by rung through `carrier_expected_comp.ladder_from_rungs`. An unstated kind is reported on its own and folded into neither side. Lock: `harness_rung_rate_and_kind.py` (§COMMCALC-141) |
+| **Does any report read this CAPTURED sheet, or do its figures reach nothing?** | the reports declared to read the sheet filed under that report key — each with its own screen — or an empty answer, which means nothing is DECLARED to read it and never that nothing can. A sheet bound onward to a dataset is the OTHER half of the same question and is the organisation's own `column_mapping` sentinel row | **ONE home** `commcalc/capture_readers.capture_reading_reports(report_key, registry=…)`, over the SAME resolved dataset registry the Custom Report screen renders from (`router._cr_registry`), with the capture table's name dereferenced from `data_lineage_registry.CUSTOM_CAPTURE`. The registry is a REQUIRED argument and `None` RAISES; `report_arrival.destination` refuses a verdict without the answer. A capture resolver finds its sheet by its COLUMNS, so the unread verdict states its basis and claims no more. §COMMCALC-143 — lock `harness_report_arrivals.py` §G |
 | **What did THIS SOLD LINE earn, and is that figure being split across the months or paid twice?** | the dollars the PLAN engine itself deferred for that line, scaled by the rep's own tier multiplier — never a second calculation | `commcalc/plan_line_earned.earned_index` reads `commission_engine.preview(detail=True)`'s own per-line `would_have_paid` and per-rep `tier_multiplier`; `earned_for_chain` sums the chain's own lines. The plan engine SUPPRESSES those lines at activation (pay-gate code `deferred_installments`), so 50% in month 1 + 50% in month 3 pays the sale ONCE. A chain the plan engine deferred nothing for is `earned_unresolved` and pays NOTHING — a percentage of an unknown number is unknown, not zero. Refused by name: a flat once-per-rep bonus, a rule priced by its own ratio band, a non-qualifying rule. Lock: `harness_pct_earned_installments.py` (§COMMCALC-91) |
 | **How many units of a declared thing did this rep do this month, for a per-unit spiff?** | the record the SPIFF names, in order, and the first that can ANSWER — `name:` / `product:` are the store's own sales report, `metric:` is what the rep declared at closing. Never the sum of two, and never the second record where the first answered ZERO | `commcalc/spiff_units.units_for` — THE one home, returning the units WITH the record that gave them, so no caller can show one without the other. A record falls through only when it has NO OPINION (the report holds no row for that person; the tenant does not declare the category) — an answer of zero IS an answer and stops the ladder. Nothing answered is `record: 'none'`, `answered: false` and a reason, never a silent $0.00. An undeclared spiff resolves to `name:<its own name>`, the identical legacy count. Lock: `harness_spiff_units.py` (§COMMCALC-125) |
 | **Is this store / this person still active?** | the roster row's own `is_active`, where **NULL means ACTIVE** (`BOOLEAN DEFAULT true`, nullable, mig `003`) and only an EXPLICIT false is inactive — the wire spellings `'false'` / `'f'` / `0` count as false, which a bare truthiness test gets backwards | `core/roster_visibility.is_active` / `.visible` / `.hidden_count` — THE one answer, with the browser twin `frontend/src/lib/roster-visibility.ts`. Active-only is the DEFAULT; `include_inactive` (one spelling) is the opt-in the `StandardFilterBar` "Show inactive" checkbox resolves to. `.eq("is_active", True)` is BANNED: it drops NULL, which deleted live employees from every roster. Lock: `harness_roster_visibility.py` (§CORE-45) |
@@ -28315,6 +28323,7 @@ status word rather than a blank that reads as nil.
 | CLOSING-02 | closing |
 | CLOSING-03 | closing |
 | CLOSING-04 | closing |
+| CLOSING-05 | closing, commcalc |
 | 15.1 | notify |
 | 15.2 | notify |
 | 15.3 | notify |
@@ -28515,10 +28524,7 @@ status word rather than a blank that reads as nil.
 | POS-24 | pos |
 | POS-25 | pos |
 | POS-26 | pos |
-<<<<<<< HEAD
 | POS-27 | pos |
-=======
->>>>>>> origin/main
 | PAYABLES-01 | payables |
 | CORE-25 | core |
 | CORE-26 | core |
@@ -28609,6 +28615,7 @@ status word rather than a blank that reads as nil.
 | CORE-91 | core, commcalc |
 | STOREOPS-21 | storeops, account, commcalc |
 | STOREOPS-22 | storeops, account |
+| STOREOPS-23 | storeops |
 | CORE-92 | core, commcalc |
 | CORE-93 | core |
 | CORE-94 | core, closing |
@@ -28628,6 +28635,13 @@ status word rather than a blank that reads as nil.
 | CORE-108 | core, storeops, marketing, storevisit |
 | CORE-109 | core, commcalc |
 | CORE-110 | core, approvals, pos, storevisit |
+| CORE-111 | core, asset, closing, commcalc, helpdesk |
+| CORE-112 | core, billing, commcalc, account |
+| CORE-113 | core |
+| CORE-114 | core, chat |
+| CORE-115 | core |
+| CORE-116 | core |
+| CORE-117 | core |
 | COMMCALC-90 | commcalc |
 | ACCOUNT-07 | account, commcalc |
 | ACCOUNT-08 | account |
@@ -37968,7 +37982,6 @@ Duplicate check: `pos.inventory_serial`, its duplicate-IMEI landing guard, the m
 the adjust paths (§11b) are REUSED, not re-derived — this section adds no second record of a unit.
 The suspended cart (§POS-01.3) is REUSED. The register's existing quick-scan box is EXTENDED rather
 than joined by a second box. `pos_config_effective` is the one config home and is dereferenced.
-<<<<<<< HEAD
 
 ## §POS-27. THE TENDER SPLIT HAD THREE SOURCES AND EVERY ONE WAS AN UPLOAD (owner ask 2026-12-19)
 
@@ -38097,8 +38110,6 @@ Duplicate check: `register_count.sheet` REUSED (no second tender row), `_tender_
 `money_recon` REUSED (no second recon), `tender_vocabulary.offered` and `TENDER_RECON_CLASS`
 DEREFERENCED (no second vocabulary), `<ReportShell>` REUSED (no second export or Send bar),
 `_register_sales` factored so the close sheet and the reports read one day.
-=======
->>>>>>> origin/main
 
 ## §COMMCALC-20. A HANDSET THAT BOOKS A REBATE BOOKS A COST (owner report 2026-10-19)
 
@@ -72932,6 +72943,109 @@ and passing `company_wide=False` from the override (§H's dereference check red 
 Tests: `tests/unit/test_pay_belongs_to_a_store_or_to_the_company.py` (9) +
 `tests/integration/test_pay_allocation_reaches_the_books.py` (11), red first.
 
+
+## §STOREOPS-23. AN UNSCHEDULED TAP IS HELD WHEREVER IT IS MADE — THE REP'S OWN STORE INCLUDED (owner directive 2026-12-30)
+
+**OWNER REPORT 2026-12-30:** *"vadim was tgrying to clock in ny logistics but he was not on schdule
+it dit not come ot me for approval"*. **OWNER, on a decision card the same evening:** hold it and
+notify me.
+
+**MEASURED FIRST, read-only, against production, and the measurement is the design.** That rep
+(`E299`, home store `7710`) is on the schedule for 27, 28, 29 and 31 December and **not** for the
+30th; four colleagues are scheduled at that store that day; he has **no punch** on the 30th, so
+nothing refused him and nothing opened for him either. The real finding is why nobody was asked:
+**the gate in front of a punch asked "is this a store the kiosk may offer?"** — `_allowed_clock_stores`,
+which is home ∪ scheduled ∪ floater — **and a rep's OWN home store is offered whether or not they are
+on the schedule.** The one home resolver, run against production for that rep on that date, answers
+`['7710']` with no shift in sight. So the block-and-hold of migration `915` can only ever fire for
+somebody standing in a store that is not theirs: `storeops.pending_clockin` holds **41 held taps for
+one tenant in December, every one activated by a manager saving the shift, and not one row — ever —
+for the tenant that reported this.** The machinery works; it was gating the wrong question.
+
+### §STOREOPS-23.1 THE CLASS
+
+**"May this person open a punch here today" is a POLICY question, and it was being answered by a SET
+BUILT FOR A PICKER.** The allowed-store set exists to tell a kiosk which stores to put in a dropdown.
+Reading it as an authorization made *"you have a home store"* mean *"you need no schedule"* — in
+every tenant, for the four months since `915` shipped, with every test in the suite passing
+throughout. Naming the instance would have been "NY Logistics does not hold Vadim's tap"; the class
+is that **a set assembled to offer options is not an answer to whether an option is allowed.**
+
+### §STOREOPS-23.2 The design fix
+
+* **ONE HOME** `app/modules/storeops/clock_in_policy.py` — `decide` / `held_stores` /
+  `policy_for_rows`, PURE (no database, no clock, no HTTP, no tenant or store literal). Every
+  argument is **keyword-only and un-defaulted**: a caller that has not read the tenant's policy, or
+  has not asked what the schedule says, must not be able to answer. The verdict carries **WHY**
+  (`hold_reason`) and **which question was asked** (`policy`), the §14y posture — no answer without
+  its basis.
+* **CONFIG, NEVER CODE (RULE TWO).** Which question a tenant wants asked is a row,
+  `storeops.tenants.clock_in_schedule_policy` (migration `1181`), `allowed_stores` (the HOUSE
+  DEFAULT, exactly today's gate) or `scheduled_only`. **Applying the migration moves nothing for
+  anybody**; declaring `scheduled_only` for one tenant is a separate, owner-approved statement. A
+  house default is right here because this is a **POLICY** (a switch), not a vocabulary a tenant
+  declares in its own words — the 2026-10-30 ban on house defaults covers the latter.
+* **ONE SCHEDULE READ.** `_scheduled_clock_stores` is the one home for "which stores is this person
+  scheduled at today", and `_allowed_clock_stores` **dereferences** it rather than querying
+  `storeops.shifts` again — so the gate and the picker cannot disagree about what is scheduled. It
+  answers **`None` when the read could not be made**, a distinction the picker never needed and the
+  gate cannot do without.
+* **THE WARNING AND THE GATE ARE ONE ANSWER.** `GET /storeops/timeclock/allowed-stores` publishes
+  `needs_approval` (and `clock_in_policy`) from `held_stores`, which delegates to `decide`; the kiosk
+  renders that list instead of re-deriving a warning that could promise a punch the route will hold.
+* **THE SIBLING SURFACE, found by asking who else answers this.** The phone app had **no branch at
+  all** for the held shape (`status: 'pending_schedule_approval'`): `success` false, neither
+  `needs_override` nor `needs_priority_ack`, so every branch fell through and the rep's screen simply
+  did nothing. The web kiosk has shown the waiting state since `915` shipped. Inert today — 0 of
+  1,031 December punches came from the phone, all 1,031 from the kiosk — and fixed in the same change
+  because one of two paths fixed is the same defect wearing a hat (directive 2026-09-20).
+
+### §STOREOPS-23.3 NO LOCKOUT
+
+A hold is a rep standing in a shop not being paid, so every unknown resolves the generous way.
+An **unreadable schedule** (`scheduled_stores is None`) lets the tap through and says it did so
+because it could not ask, never that the rep was allowed. The **offered store list is never narrowed**
+by the policy — a rep with no store to tap cannot raise the request this feature exists to raise.
+An **unreadable or absent policy column** resolves to the house default, which is deploy-order safety
+rather than a courtesy: both hosts auto-deploy from `main` while a migration waits for the owner, so
+between the merge and the SQL this code runs against a database with no such column. An **empty
+schedule is a real answer** and holds — that asymmetry with the allowed set IS the feature, and the
+lock asserts it both ways.
+
+### §STOREOPS-23.4 Who is asked, measured
+
+`_create_pending_clockin` → `_notify_pending_clockin_managers` already files an **approvals-inbox
+intimation** (mig `867`, carrying a schedule deep-link pre-filled with employee, store, date and the
+store-local tap time) **and emails the store's approvers** through the same
+`_permission_approver_emails` resolver every timeclock approval uses: the store's DM, every manager
+above them, and **only when that store has no DM wired, the tenant admins, so a request is never
+stranded**. Measured live for the reporting tenant's store `7710`: **no DM is wired at all**
+(`org_chain.dm_by_store` returns nothing), so the request reaches the tenant admin by the fallback.
+That is **REPORTED, not repaired** — wiring a district manager for that store is the tenant's own
+decision, and the fallback is working as designed. Saving the shift still auto-activates the held
+punch back-dated to the original tap (`_activate_pending_clockins_for_shift`); nothing in that path
+changed.
+
+### §STOREOPS-23.5 What the lock holds
+
+`harness_clock_in_policy.py` (**63 checks**) fails the build when: the gate stops dereferencing
+`decide` or compares a store against a set itself; the gate names a policy constant instead of
+reading the tenant's row; a second module **decides** a policy from a literal word (an **AST** sweep
+over comparisons, `policy=` literals and assignments to policy-named targets — a plain text search
+manufactures findings, because `closing/router` carries an unrelated response key spelled
+`scheduled_only` and `storeops/router` one spelled `allowed_stores`, and neither decides anything);
+an argument of `decide` gains a default; the schedule is read anywhere but its one home; the offered
+store list is narrowed; `held_stores` tests membership itself; a tenant name or a second store-code
+fold appears in the one home. **Disarm-verified three ways** (hard-coding the policy reds 2, a planted
+second decider reds 1, un-wiring the picker reds 1), with in-harness negative controls and a
+non-vacuity check on the vocabulary sweep.
+Tests: `tests/unit/test_an_unscheduled_tap_is_held_at_any_store.py` (18) +
+`tests/integration/test_an_unscheduled_tap_reaches_a_manager.py` (19, across three tenant shapes —
+one that declared `scheduled_only`, one that declared nothing, one that declared `allowed_stores` in
+so many words). **Six of the integration tests are red** when the gate stops reading the tenant's
+declaration, which is the defect as it stood.
+**Migration `1181` is SURFACED FOR OWNER APPROVAL and not applied. No money moves** — a held tap
+accrues no time until a manager adds the shift, exactly as a held tap at another store already does.
 ## §COMMCALC-131. COMMISSION DISCREPANCY — A LINE THE CARRIER PAID FOR AND THEN STOPPED PAYING (owner ask 2026-12-15)
 
 Owner, verbatim: *"Add the following flags … Commission received in 1st month but not in any of the
@@ -75908,3 +76022,942 @@ a genuine SQLSTATE error and a plain `ValueError` still answer a masked **500**,
 reaches the client in either direction, and a route whose data API answers normally is untouched.
 
 No migration, no money moved, no permission row.
+
+## §CORE-111 A CATCHING HANDLER CANNOT HIDE WHOSE REFUSAL IT WAS (access probe run 363, 2026-12-28)
+
+### §CORE-111.1 What was measured first, and found sound
+
+Rotation module **`asset`** (53 operations). Probe verdict: **175 probes, 0 findings, 37 unprobed**
+(the writes, one per persona, 405-oracle-invalid), `measured: true` — `anon` 48, both NY LOGISTICS
+reps 48 each, `cross_tenant` 31. `harness_security_probe.py` **305/305** on main's HEAD `e539afe`,
+which production `/health` confirmed is the deployed commit. Standing re-measured per §CORE-90:
+`super_admin: false`, `GET /core/export-event` → **403 "super-admin only"`,
+`cross_standing_from_me` → `{"platform_admin": False}` — the persona genuinely qualifies.
+
+**THE DOOR IS SOUND AND MEASURED SO.** Ten asset reads × four personas by hand: a stranger **401** on
+all ten; both confined reps **403 `not_your_access`** on all ten, naming the nine tiles they do have
+(`rep_surface.api_allowed` grants a confined rep no asset path — the declaration obeyed); the tenant
+admin its own org only.
+
+**NO CROSS-TENANT EXPOSURE.** `?org_id=` and `x-active-org` naming NY LOGISTICS' real org id, plus
+junk, blank and `' or 1=1--`, across five reads — **35 combinations, byte-identical bodies on every
+one** (sha256 of each equal to the baseline), zero foreign markers. The admin holds exactly one
+membership (`/core/my-tenants` → 1 tenant), so the middleware's org rewrite is the whole boundary and
+it held.
+
+**§CORE-71/105 ABSENT, measured not assumed.** `/asset/po/{po_id}` × 12 id shapes (`1`, `0`, `-1`,
+`abc`, an absent uuid, `' or 1=1--`, `%00`, `../../etc/passwd`, `999999999`, `a'b`, `union select`,
+`null`) → the **byte-identical 404 "Purchase order not found."** for eleven and the router's own 404
+for the traversal; no 5xx, no oracle. `/asset/invoice-due/{vip_id}` answers 404 or a 422 int-parse and
+echoes only the caller's own value.
+
+### §CORE-111.2 The finding, from the blast-radius question after the clean verdict
+
+§CORE-110 shipped the day before and is live. Four of six asset reads now answer its honest **400**
+for `' or 1=1--`. One does not:
+
+```
+GET /api/v1/asset/summary?store=' or 1=1--
+  -> 400 {"detail":"That request could not be used as written…"}        §CORE-110, working
+GET /api/v1/asset/po?status=' or 1=1--
+  -> 500 {"detail":"{'message': 'Forbidden', 'code': '403', 'hint': None,
+                     'details': '<!DOCTYPE html> … Attention Required! | Cloudflare … '}"}
+```
+
+`list_pos` **catches the exception itself** — `except Exception as e: … raise HTTPException(500,
+str(e))` — so Starlette's `ExceptionMiddleware` answers it inner of `HardeningMiddleware`, the one home
+is never asked, and because the detail is `str(e)` the upstream control's own error page travels back
+to the caller.
+
+**MEASURED BLAST RADIUS, not a code sweep.** Every GET in the deployed schema carrying a plain-text
+filter param (`status`, `store`, `store_code`, `market`, `vendor_id`, `category`, `type`, `location`,
+`period`, `q`, `search`) was sent `' or 1=1--` as that param — **261 reads**. **24 answered a 5xx**,
+across **six modules**, and **11 of those carried the upstream body**:
+
+| answer | reads | examples |
+|---|---|---|
+| 5xx **echoing the upstream page** | 11 | `/asset/po`, `/asset/po/open`, `/core/failures/grouped`, `/closing/envelope-plan`, `/helpdesk/support/cases`, `/helpdesk/support/fix-requests`, `/commcalc/sales-recon`, `/commcalc/spiff-impact`, 3 × `/commcalc/watchdog/*` (503) |
+| 5xx, body masked | 13 | `/commcalc/x-tender-recon`, `/commcalc/box-gate-fit`, 11 more commcalc `?period=` reads |
+| honest 400/503 with a sentence | the rest | `/asset/summary`, `/asset/rma`, `/vision/busy-hours` |
+
+★ **The sharpest one collides with a recorded neighbour.** `/core/failures/grouped` and
+`/helpdesk/support/cases` answer *"This feature isn't switched on for your company yet. Contact
+support to enable it. | Cloudflare&lt;/title&gt;…"* — `core/setup_notice` rewrote the FRONT of the markup
+page and left the rest of it stapled to the sentence. §CORE-110 NAMED that neighbour rather than
+duplicating it; this is the measurement of what leaving it named costs. ★
+
+### §CORE-111.3 The class
+
+★ **A ONE HOME REACHED ONLY FROM THE OUTERMOST FRAME IS NOT WIRED TO THE CALLERS THAT CATCH.** ★
+
+§CORE-110's registry is right and its two declared maskers do dereference it. But both sit at the
+outside of the request, and a handler that catches its own exception never gets there. This is
+CLAUDE.md's *"writing the registry without wiring the callers is not a fix at all"* one level out: the
+callers ARE wired, and the ones that intercept silently opt out. Worth generalising — **whenever a
+one home is asked from a framework's outermost hook, ask what happens when a caller handles the thing
+itself.**
+
+Cost, worst first. ★ **NO LOCKOUT** ★ remains the heaviest half, as in §CORE-110: the edge rule fires
+on the CONTENT the app forwards, so a legitimate apostrophe in a store name or a customer note reads
+as an attack and the screen dies — here not even with the masked sentence, but with a vendor's HTML
+error page. Then the **recon leak**: the body names the edge product, its 403 shape and the fact that
+the platform passes upstream payloads into `detail` — reachable by any signed-in non-confined user in
+any tenant. **NOT A TENANT-DATA LEAK, measured**: it fails closed, no row crosses.
+
+### §CORE-111.4 The design fix — the wiring is the cause chain
+
+`raise X` inside an `except` block sets `X.__context__`; `raise X from e` sets `X.__cause__`. Either
+way **the original refusal is still attached to whatever the handler raised**. So the fix is asked of
+the one home, and **no handler is edited**:
+
+1. `upstream_refusal._chain(exc)` — `exc` and the exceptions it was raised from, nearest first,
+   **bounded** (`_CHAIN_DEPTH = 8`) and **cycle-safe** (identity set; `__context__` can point back).
+   `classify` asks the chain instead of the object. Reading both spellings is one reader of one
+   chain's two spellings, the same reason `_fields` reads an attribute and a dict argument.
+2. `main._refusal_before_our_own_5xx`, registered on `StarletteHTTPException`, **asks the one home**
+   about an `HTTPException` a handler chose. `detail` is `SENTENCES[...]` **by construction**, so
+   whatever the handler put in its own message cannot travel from here — that is the half that closes
+   the body leak, on all 11 reads at once.
+
+★ **NO LOCKOUT, narrow on purpose**: a **4xx** the platform chose is untouched (`status >= 500`), a
+5xx with no upstream refusal in its chain is untouched, and only the status and the sentence change —
+never the fact that the request failed. This can only make an answer more honest. ★
+
+★ **A SECOND CLASS, MEASURED AND DELIBERATELY NOT FIXED HERE.** `raise HTTPException(500, str(e))`
+hands the caller the exception's own text for **every** exception, not only an upstream refusal —
+live as `"could not read daily_closing: {…}"` and `"Sales recon failed: {…}"`, a table name and an
+internal sentence reaching a client, against the house rule that no SQL or file path ever does. There
+are **~264 such sites in 16 modules** (`commcalc` 136, `core` 31, `asset` 15, …). Narrowing it means
+auditing every 5xx sentence the platform MEANS a user to read, and widening this change to cover it
+would be a lockout shipped blind. It is **pinned by a passing test** that asserts the leak is still
+there, so it reads as known rather than overlooked, and it is the next PR. ★
+
+### §CORE-111.5 The lock
+
+`backend/harness_upstream_refusal.py`, **750 → 762 checks**, same CI job. New **§R**: R1 the home
+walks a chain at all; R2 it reads **both** `__cause__` and `__context__`; R3 the walk is bounded; R4 it
+cannot loop on a cycle; R5 `classify` dereferences `_chain` rather than one object; R6–R10 the app
+handler exists, **asks** the one home, **is registered**, may only reach a 5xx, and never echoes
+`exc.detail`.
+
+Disarm-verified **four ways**: `classify` asked of one object → R5; the handler unregistered → R8; the
+handler echoing `exc.detail` → R10; the `__context__` hop dropped → R2.
+
+★ **THE TRAP THIS LOCK FELL INTO FIRST, inside the check written to prevent un-wiring.** R2's first
+draft searched the whole source segment of `_chain`, so dropping the `__context__` hop **while the
+docstring still explained it** passed the lock — the `a-lock-that-reads-prose-is-not-a-lock` class,
+and the same trap §CORE-110's own §D met one day earlier. It now asks `code_strings_of`, with
+docstrings dropped. ★ And ★ **the integration file's first fixture proved the wrong thing**: it raised
+from `sb()`, which in `list_pos` is called **before** the `try` block, so the exception escaped
+unhandled and §CORE-110's middleware answered — every assertion passed with this fix disarmed. The
+fixture now refuses at `.execute()`, the only point inside the handler's own `try`, and
+`test_the_handler_really_is_the_one_that_catches_it` **blinds the one home and asserts the production
+defect reappears**, so the file cannot go back to proving §CORE-110 while reporting that it proved
+this. ★
+
+### §CORE-111.6 Tests
+
+8 unit (`tests/unit/test_a_catching_handler_cannot_hide_whose_refusal_it_was.py`) and 8 integration
+through the real app, the real middleware stack and the real `/asset/po`
+(`tests/integration/test_a_catching_handler_cannot_hide_whose_refusal_it_was.py`). **3 unit and 4
+integration are RED before the fix**, each re-proved red by disarming the half it covers; the rest are
+the ★ NO LOCKOUT ★ controls and the mirror direction — the data API answering about data is still
+ours, a genuine crash still answers the handler's own 500, and a 4xx the platform chose is untouched.
+
+No migration, no money moved, no permission row.
+
+## §CORE-112 A 5xx WE CHOSE MAY NOT QUOTE THE EXCEPTION THAT CAUSED IT (access probe run 364, 2026-12-29)
+
+Rotation module `billing`. The module's door was sound and measured so; this is the blast-radius
+question after the clean verdict, and the class §CORE-111 named as its own next PR and left PINNED
+with a passing test.
+
+### §CORE-112.1 What was measured first, and found sound
+
+Production commit `ff8ce37` (`/health`), probe harness **305/305**, standing re-measured per
+§CORE-90 (`super_admin: false`, `/core/export-event` -> **403**, exactly ONE membership on
+`/core/my-tenants`, so the org rewrite is the whole boundary).
+
+`billing` is the PLATFORM's own money — what each tenant pays MetricsPro: plans, invoices, the
+itemized statement, AI token margin, module pricing, platform provider costs. All **31 deployed
+operations** gate on the ONE `core.router._require_super_admin`; 16 reads x 4 personas:
+
+```
+GET /api/v1/billing/{plans,plan,invoices,summary,pricing,module-pricing,ai-margin,ai-usage,
+                     module-usage,statement,usage-overview,trials,platform-providers,
+                     platform-connectors,platform-costs}
+  anon                -> 401 {"detail":"authentication required"}          x15, byte-identical
+  rep NY LOGISTICS#1  -> 403 {"code":"not_your_access", …}                 x15
+  rep NY LOGISTICS#2  -> 403 {"code":"not_your_access", …}                 x15
+  tenant admin        -> 403 {"detail":"super-admin only"}                 x15, byte-identical
+GET /api/v1/billing/public-pricing
+  every persona       -> 200, the same 1,251 bytes
+```
+
+`public-pricing` is the marketing price list, and the DECLARATION agrees exactly:
+`tenant_middleware.public_surface_allows(path, method, cron_paths=cron_paths_for_app(app))` answers
+**GET-only** for it and **nothing** for the other 30. Its projection is an ALLOW-LIST
+(`pricing.PUBLIC_FIELDS`), so the internal `notes` column is absent by construction — measured in the
+live body, not asserted from the code. It is not org-scoped at all, so there is no tenant's
+negotiated price to reach.
+
+Ten `usage_api.py` routes show **no gate in their own function body** and all ten ask `_super(...)`
+three lines in — the [[a-sweep-cannot-see-the-helper-that-answers]] shape, resolved by a call-graph
+pass rather than reported as a finding. `billing_plan` is read outside the module in exactly two
+places (`account/finance_attention`, `core/entitlements`), both `.eq("org_id", org_id)`-scoped and
+neither publishing a price.
+
+★ **AND THE CROSS-TENANT QUESTION IS UNANSWERABLE HERE, REPORTED AS A GAP AND NOT AS A PASS.** ★ No
+probe persona is a platform super admin, so what was measured is that the door refuses — not what an
+authorised read returns, and not whether `?org_id=` is honoured once inside. 35 of the module's
+operations went unprobed (every write; a production host may never be written to).
+
+### §CORE-112.2 The finding
+
+Every GET in the deployed schema carrying a plain-text filter param, sent `' or 1=1--` as the tenant
+admin: **386 reads, 17 answered a 5xx. Fifteen gave the masked house sentence. Two gave the
+exception's own text.**
+
+```
+GET /api/v1/commcalc/payout-schedule/preview?period=' or 1=1--
+  -> 500 {"detail":"payout preview failed: ValueError: invalid literal for int() with base 10: 'or'"}
+GET /api/v1/account/liabilities-due?date=' or 1=1--
+  -> 500 {"detail":"liabilities-due failed: ValueError: Invalid isoformat string: \"' or 1=1--\""}
+```
+
+Both handlers compose their own 5xx out of `f"… {type(e).__name__}: {e}"`, so Starlette's
+`ExceptionMiddleware` answers them INNER of the `HardeningMiddleware` that masks a crash — the same
+frame relationship §CORE-111 found, one question along. The house rule that no stack trace, SQL or
+file path ever reaches a client held for the unhandled case only; the handled case opted out by
+answering for itself.
+
+**NOT A TENANT-DATA LEAK, measured.** The request fails closed, no row crosses, and the blast radius
+needs a signed-in manager or admin: a stranger gets **401** and a confined rep **403
+`not_your_access`** on both reads. What travels is the exception class, the interpreter's own message
+and — at the ~264 sibling sites — a table name (`"could not read daily_closing: {…}"`, live on
+2026-12-28). An attacker learns which values the platform parses as a number and as a date, and which
+table a report reads.
+
+### §CORE-112.3 The class
+
+★ **A boundary that asks whether a sentence names a DATABASE fact cannot see a sentence that names a
+PYTHON one.** ★
+
+`core/setup_notice` is the one home for *"does this sentence name an internal fact"*, and §19.38 gave
+it `SYSTEM_INTERNAL` precisely for `detail=f"save failed: {e}"`. Only the DB half of `{e}` was ever
+enumerated — the constraint sentences, the error dict, the client's exception names, the hosting
+hosts — so `{'code': '23505', …}` is caught and `ValueError: invalid literal for int()` walks out. It
+is not a wrong rule; it is a rule asked of a narrower question than the one `{e}` poses, and it was
+invisible because the DB half is the half that gets written about.
+
+The deeper half is that the question *"is this detail the exception's own text"* **cannot be asked of
+the sentence at all** — only the frame holding the exception object can answer it. So no amount of
+enumerating shapes closes a bare `{e}` whose words name nothing anybody listed.
+
+### §CORE-112.4 The design fix — two questions, two homes, no handler edited
+
+**(a) The sentence boundary** — `core/setup_notice.SYSTEM_INTERNAL` gains the interpreter's own
+report, BY SHAPE and never by a list of exception names (RULE TWO): a CamelCase identifier ending
+`Error`/`Exception` followed by the `:` or `(` that makes it a REPORT rather than a word, plus the
+traceback header. **CASE-SENSITIVE (`(?-i:…)`) inside an otherwise `re.I` pattern**, with a prefix of
+at least two characters, so "Terror:", "an error:" and "Value Error Logistics LLC" — copy a customer
+may legitimately read — cannot match. `_MARKERS` gains `b"error:"`, `b"error("`, `b"exception:"`,
+`b"exception("`, `b"traceback (most recent"`: **a detector the byte prefilter never reaches is not
+wired**, because `may_carry_hint` decides whether the body is parsed at all.
+
+**(b) The answer path** — `upstream_refusal.quotes_its_cause(exc)`, pure, asked by
+`main._refusal_before_our_own_5xx`, compares the HTTPException's own `detail` with the cause chain
+THIS REQUEST BUILT (`_chain`, already bounded and cycle-safe for §CORE-111), matching the cause's
+`str`, `repr` or class name above a `_QUOTE_MIN` floor so a coincidence is not read as a quotation.
+Derived from the exception rather than from words, so a shape nobody has thought of is covered the
+day it is written — and it closes the bare-`{e}` half that (a) can never see.
+
+Neither is a copy of the other and neither is a third masker: (a) knows only the words and reaches
+every sentence, including one that leaves in a 200 payload; (b) knows the exception and reaches only
+a 5xx. **The masked sentence itself now has ONE home in `main.py` (`_masked_detail`)**, asked by the
+unhandled path and the handled path alike, so a caller cannot tell which frame answered and the two
+cannot drift.
+
+★ **NO LOCKOUT, narrow on purpose** ★ — a 4xx we chose is untouched; a 5xx sentence the platform
+WROTE (no `{e}` in it) still says exactly what it said; the status the handler chose is kept, so the
+caller does not lose the difference between "we crashed" and "this is temporarily unavailable"; and
+the reference id still makes every masked answer diagnosable.
+
+### §CORE-112.5 The lock
+
+`harness_upstream_refusal.py` **762 -> 770 checks**, new **§S**: the home exists (S1), is derived from
+the chain and not from words (S2), compares the class name as well as the text (S3), keeps the
+coincidence floor (S4), the answer path asks it (S5), that branch is reached only for a 5xx (S6), and
+the masked sentence has one home that both paths use (S7/S8). **Every check disarm-verified**: the
+home renamed -> S1-S4 red; the call replaced by `False` -> S5 red; the branch ungated -> S6 red; one
+path put back on its own literal -> S7/S8 red. `harness_carrier_vocab_guard.py` §INFRA gains
+**IW5** (the prefilter carries the new markers), **IW6** (the shape is case-sensitive), **S8-S12**
+(each report shape neutralized and admitted; the measured production answer end-to-end; the original
+still logged; the super admin unchanged; ★ NO LOCKOUT ★ on copy that only talks like an error) and the
+controls **I19/I20**.
+
+★ **THE TRAP, FOR THE SECOND SECTION RUNNING.** S5's first draft searched the handler's raw source,
+and the COMMENT above the call names `quotes_its_cause` — so replacing the call with a literal
+`False` left the check **green**. [[a-lock-that-reads-prose-is-not-a-lock]], inside the check written
+to prevent un-wiring, in the same place §CORE-111's own R2 met it one day earlier. It now asks the
+`ast.Call` node. S6's first draft asked the function for `status >= 500` anywhere, which the
+`classify` line already satisfies; it now asks THAT branch's own test. S7's first draft counted raw
+source and read line 88's explanatory comment as a second copy; it now counts string VALUES. ★
+
+### §CORE-112.6 Tests
+
+12 unit (`tests/unit/test_an_exception_report_is_internal_text.py`, 59 parametrized cases) and 7
+integration through the real app, the real middleware stack and the real
+`/commcalc/payout-schedule/preview`
+(`tests/integration/test_a_5xx_does_not_quote_the_exception.py`). Red before the fix. Each is guarded
+by a test that blinds **BOTH** homes and asserts the production defect reappears — blinding one alone
+is not enough, which IS the measurement: either home closes this particular instance, and neither
+closes the other's. §CORE-111's pin
+(`test_a_plain_crash_in_the_handler_is_untouched`) is resolved in place, and that file's own guard now
+blinds both halves too, so it cannot pass vacuously.
+
+★ **THE FIXTURE TRAP, inherited and avoided**: `sb()` is called inside the same `try` and BEFORE the
+engine, so a fixture that raises from the engine alone measures `supabase_key is required` while
+reporting it measured the production exception. Both `sb` and the engine are patched.
+
+### §CORE-112.7 ★ The lockout the fix caused, and the one sentence that had to move
+
+CI went red on an EXISTING test —
+`test_the_console_door_is_wired::test_a_failed_sign_out_says_so_instead_of_reporting_success`.
+`core/operator_api.console_sign_out` raises
+
+```python
+raise HTTPException(503, "You are still signed in to the console: leaving it could not "
+                         "be recorded (%s). Try again." % e)
+```
+
+a sentence an operator genuinely NEEDS (saying "ok" after a failed write is the worst possible
+answer), which quoted its own cause — so the masking replaced the whole thing and took *"you are
+still signed in"* away with it. **This is precisely the cost §CORE-111 predicted** when it declined to
+widen its own fix: *"narrowing it means auditing every 5xx sentence the platform means a user to
+read"*.
+
+The answer is at SOURCE, not in the masker. The internal fact should never have been in a sentence
+written for an operator: `(%s) % e` is dropped, `raise … from e` keeps the cause attached for
+`quotes_its_cause` and for Failure Logs, and the exception still reaches stderr and `core.failure_log`
+with the reference id — nothing is lost for triage and the whole user-facing meaning is kept.
+Rebuilding prose inside the masker was considered and rejected: a sentence nobody validated is worse
+than the house sentence.
+
+★ It is the **ONE** such sentence in the platform, out of ~264 `{e}` sites, and **CI found it** — which
+is the lock doing the job the owner's ★ NO LOCKOUT ★ rule asks of it, on the first run. ★
+
+A second red, also mine: `asyncio.run` in the new integration test closed the loop it created and left
+the thread with **no current loop**, so 11 later tests in `test_feed_declared_metrics_endpoint.py` died
+on `get_event_loop()`. It now creates a loop, runs on it, and leaves a usable one behind — worth
+remembering for any test that drives an `async` handler directly.
+
+No migration, no money moved, no permission row.
+
+
+## §CLOSING-05 A LOADER THAT RETURNS TWO FACTS IS READ AS TWO (access probe run 366, 2026-12-31)
+
+**Where:** `backend/app/modules/closing/router.py` `get_metric_catalog`,
+`backend/app/modules/commcalc/financing_registry.py` `load_vendors` / `load_acima_tenders`,
+`backend/harness_declared_feed_recon.py` §H, `backend/tests/unit/test_a_pair_is_not_a_list.py`.
+
+### §CLOSING-05.1 The live defect, measured
+
+Found by the access probe on module `closing`, and reproduced by hand against production as four
+separate identities:
+
+```
+GET /api/v1/closing/metric-catalog
+  as NY LOGISTICS rep #1   -> 500 {"detail":"A system error occurred. Reference: 05161c14"}
+  as NY LOGISTICS rep #2   -> 500 {"detail":"A system error occurred. Reference: e5281c52"}
+  as the house-org admin   -> 500 {"detail":"A system error occurred. Reference: f904f073"}
+  as a stranger            -> 401 (correct)
+```
+
+Run in-process against the live database, **all four tenant orgs raised** — the house org, LuxeLink,
+NY LOGISTICS and Vzone:
+
+```
+AttributeError: 'list' object has no attribute 'get'
+  app/modules/closing/declared_feed_recon.py:137  counterpart_options  ->  v.get("vendor_key")
+```
+
+`financing_registry.load_vendors` returns **`(vendors, ready)`**. The handler read it as
+`load_vendors(client, org_id) or []`, so the TUPLE became the vendor list and the reconciler iterated
+it. **The metric catalog is the ONE home for what a tenant declares it counts at closing**
+(`closing/metric_catalog.py`, §76); the incentive-rule editor and the targets editor both read it, so both
+were broken for every tenant. No tenant data was exposed — this is an availability defect, reported
+here because the probe is what found it.
+
+### §CLOSING-05.2 The class
+
+★ **A loader that returns two facts cannot be read as one — and the handler's own defensive
+`try/except` around the CALL cannot catch it, because a mis-shape surfaces at the first USE, a line
+further on and outside the guard.** ★ Nothing is more careful than that `except`; being careful is not
+the control. The shape is locked instead.
+
+### §CLOSING-05.3 The siblings, resolved by IMPORT and not by name
+
+★ The first draft of the sweep was WRONG in both directions, and its own armed controls caught it. ★
+A bare-name walk flagged `financing_registry.py:425` — which holds the pair under one name and
+unpacks it two lines on, correctly — and MISSED the real defect, because
+`load_vendors(...) or []` is a `BoolOp` and not a `Call`. `load_vendors` and `classify_line` each name
+several unrelated functions here (`supply/store.load_vendors` returns a plain list and is read
+correctly as one), so attribution is by the module a file actually imported.
+
+Resolved honestly, the registry's two two-value loaders have **four call sites and exactly one was
+wrong**: `commcalc/router.py:53081`, `:53286` and `financing_registry.py:380` unpack two names,
+`commcalc/router.py:53090` unpacks `load_acima_tenders`, `financing_registry.py:425` holds and
+unpacks — and `closing/router.py:4199` did not.
+
+### §CLOSING-05.4 The lock and the tests
+
+`harness_declared_feed_recon.py` **§H, 67 → 74 checks**. H1 walks every call of a two-value loader
+that really reaches this registry and fails the build when one binds a single name that is never
+taken apart; H2 is its anti-vacuity (the walk really reaches the calling files); H3/H3b are armed
+controls — H3b asserts the production line's own shape, a pair bound to one name behind `or []` and
+never unpacked, is exactly what the sweep looks for. H4 is the reproduction at the seam: handed the
+loader's real return value, `counterpart_options` raises.
+
+`tests/unit/test_a_pair_is_not_a_list.py` — 5 checks, unit (the contract and the reproduction) and
+integration over the route with the database and the registry stubbed at their own seams, including
+★ NO LOCKOUT ★: a tenant with no vendor rows still gets its catalog. **Reverting the one-line fix
+turns both integration tests red with the exact production exception.**
+
+Verified after the fix, in-process against production: every one of the four tenants answers —
+house 8 metrics, LuxeLink 13, NY LOGISTICS 17, Vzone 4, four counterpart options each. No migration,
+no money moved, no permission row.
+
+
+## §CORE-113 A CI JOB THAT INSTALLS DEPENDENCIES DECLARES THE CACHE THAT MAKES THE INSTALL CHEAP (owner directive 2027-01-01)
+
+Owner question 2026-12-30: *"what actions are we getting billed for and how can we minimize the
+usage of those actions"*. Owner directive 2027-01-01: *"Let us limit the action ... make a rule in
+the index that going forward any thing which is designed which might use the actions price expenses
+will update in a separate cost thread"*.
+
+### §CORE-113.1 What was measured first, and the headline is that nothing is billed
+
+Read from GitHub's own meter and from real run history, 2026-12-30:
+
+| fact | value |
+| --- | --- |
+| December 2026, `Actions Linux` | **169,444.00 minutes**, $0.006/unit |
+| gross amount | **$1,016.66** |
+| **billed amount** | **$0.00** |
+| `Actions storage` | 197.73 GB-hours, gross $0.07, billed $0.00 |
+| workflow runs in December | 8,964 |
+| runners used | `ubuntu-latest` in all 18 workflows — no larger runner, no macOS |
+| Git LFS | none |
+
+The repository is PUBLIC, and GitHub discounts standard-runner minutes on a public repository away
+entirely. **The whole $1,016.66 is discounted to zero every month.** The account's real GitHub bill
+is about $32.63 and belongs to two other repositories.
+
+★ **READ THE "Billed amount" COLUMN, NEVER "Gross amount".** The billing page's *Usage by
+repository* card shows gross only, which is why a repository that costs nothing reads as a
+thousand-dollar one. This index says so because the question was asked from that card. ★
+
+So the minutes here are not money. They are **wait** — a pull request fires ~158 jobs — and they are
+the bill on the day this repository goes private, when the same usage becomes roughly $1,017 a
+month.
+
+### §CORE-113.2 The defect
+
+`carrier-vocab-guard` ran `pip install -r backend/requirements.txt` in **43 separate jobs of a single
+run, at 24.9 seconds each — 17.8 minutes of every run spent re-downloading wheels the previous job
+had already fetched.** Nothing was wrong with any of those jobs. `actions/setup-python` had simply
+never been told to keep the wheels, so each job started from an empty pip cache.
+
+Across the repository before this change: 63 `setup-python` steps in `carrier-vocab-guard` with
+**one** `cache: pip` between them, 22 in `security.yml` with none, 19 in `org-scope-guard.yml` with
+none, and 25 `setup-node` steps with no npm cache. **71 steps in 5 workflows now declare one.**
+
+### §CORE-113.3 The rule, and why it is conditional
+
+A cache is required **only of a job that really installs** — from a requirements file, or from a
+lockfile directory via `npm ci`. A job that installs nothing (`pip install bandit`, a text-only Node
+proof that reads TypeScript as text) is left alone: a cache keyed on a file it never reads would be
+noise, and a lock demanding one would be asking for a thing that cannot help.
+
+The second half is what makes a cache **correct rather than merely present**: the declared
+`cache-dependency-path` must NAME the file that job installs from. A path pointing at
+`requirements-dev.txt` in a job that installs `requirements.txt` restores the wrong cache and
+silently re-downloads everything — present, and useless. So the requirement files are **read out of
+each job's own `run:` lines**, never restated in the lock, and a job installing from two files must
+name both.
+
+### §CORE-113.4 The owner's cost rule
+
+Any design that can add GitHub Actions spend — a new workflow, a new job, a new schedule, a sweep
+that runs longer, a larger runner, or making this repository private — **reports the expected change
+in minutes to the project's separate GitHub Actions cost thread, in the same change that proposes
+it.** A cost nobody states is a cost nobody can refuse.
+
+This is a reporting rule, not a gate: it is stated here and in `CLAUDE.md`, where the working rules
+an agent reads actually live.
+
+### §CORE-113.5 The lock
+
+`backend/harness_ci_dependency_cache.py`, stdlib only, wired as a step of the `module-graph-guard`
+job — which already runs on `.github/workflows/**`, so a new workflow cannot arrive unchecked.
+
+Checks: **A1** a job that installs a requirements file declares `cache: pip`; **A2** it declares a
+`cache-dependency-path`; **A3** that path names every requirements file the job installs; **B1-B3**
+the same three for `npm ci` and `cache: npm`.
+
+Six negative controls, all behaving, and **two of them are OVER-CATCH controls** rather than
+disarm controls — they prove a job that installs nothing and a text-only Node job are *not* asked
+for a cache, which is the half a rule like this gets wrong. Without them the lock would pass by
+demanding caches everywhere, which is how a check becomes noise and then becomes excused.
+
+Wiring the cache into 71 jobs repairs today's instance. Without a check that fails the build, the
+next job copied from an older one brings the uncached shape back and the minutes climb with nobody
+noticing, **because a slow build looks exactly like a big build**.
+
+### §CORE-113.6 What this change does NOT do
+
+It does not remove a check, skip one, shorten one or weaken one. Every harness that ran before runs
+after, in the same job, with the same assertions: this is about how long the *install* takes, never
+about what is proved. No migration, no money moved, no permission row, no endpoint, no table, no
+report — so §16, §17 and §18 gain nothing.
+
+## §CORE-114 A REQUEST THAT NAMES A RESOURCE THE PROBE NEVER RESOLVED HAS NOT ASKED ABOUT THAT RESOURCE (access probe run 365, 2026-12-30)
+
+Rotation module `chat`. The module's door was sound and measured so. This section is the control's
+own defect, found by the standing lesson that **a clean report is the moment to audit the control** —
+except that here the report was not clean, it was twelve findings, and every one of them was false.
+
+### §CORE-114.1 What was measured first, and found sound
+
+Production commit `2c25e49` (`/health`), probe harness **305/305** before the run, standing
+re-measured per §CORE-90 (`super_admin: false`, `/core/export-event` -> **403**).
+
+`chat`'s whole access model is channel MEMBERSHIP, so the question is whether a non-member can read a
+channel. Measured against **three real house-org channel ids** taken from the house admin's own
+`/chat/channels/browse` (`joined: false` on all three):
+
+```
+as a confined NY LOGISTICS rep (org ba084e25), per channel id, per sub-path:
+  GET /api/v1/chat/channels/<real id>/members           -> 403 "you are not a member of this conversation"
+  GET /api/v1/chat/channels/<real id>/messages          -> 403  (byte-identical)
+  GET /api/v1/chat/channels/<real id>/attachments/sign  -> 403  (byte-identical)
+as the house chat-admin (is_chat_admin: true, joined: false), same ids:
+  GET .../members, .../messages                         -> 403  (byte-identical)
+as a stranger, placeholder / real id / nonsense alike:
+  GET .../members, .../messages                         -> 401 "authentication required"
+```
+
+Nine refusals for the foreign tenant's rep, six for the non-member admin, and the admin flag buys
+nothing — a chat admin who has not joined is refused exactly as an outsider is. The refusal does not
+distinguish "no such channel" from "not a member", so there is no existence oracle either.
+`/chat/directory` is org-scoped and measured so (a NY LOGISTICS rep is shown 10 NY LOGISTICS people,
+the house admin 40+ house people, no name in both). `/chat/search?q=a` and `/chat/unread` answer empty
+for a caller with no channels. **No finding in the module.**
+
+### §CORE-114.2 The finding — the probe reported twelve defects and had none
+
+The run's verdict was `12 finding(s)`, all `[medium] locked_out`, all on three paths:
+
+```
+rep:NY LOGISTICS#1/#2  GET /api/v1/chat/channels/{channel_id}/{members,messages,attachments/sign}
+  -> HTTP 403 {"detail":"you are not a member of this conversation"}    verdict=locked_out
+```
+
+`run()` builds the URL as `base_url.rstrip("/") + p["path"]` and `p["path"]` is the OpenAPI template,
+so the request that left the container was literally:
+
+```
+GET https://api.metricspro.tech/api/v1/chat/channels/{channel_id}/members
+```
+
+The platform refused a channel named `{channel_id}`, which is the only correct answer. Reproduced by
+hand, in both spellings (`{channel_id}` and `%7Bchannel_id%7D`), before anything was read.
+
+★ **And the same answer read the other way is the half that matters more: a false PASS.** ★ Replaying
+the plan shows **13 anon rows and 3 `cross_tenant` rows graded `ok`** on those templated paths. The
+cross-tenant `403` was scored as a boundary holding — on a request that named a channel that cannot
+exist. "Did another tenant's rows come back" cannot be answered by a resource nobody resolved, and
+`judgeable_verdict` (§CORE-53) already refuses to grade an answer the probe cannot judge; the same
+question had never been asked of the RESOURCE the request names.
+
+### §CORE-114.3 The class, and its blast radius
+
+**A request that names a resource the probe never resolved has not asked about that resource.** A
+refusal proves no gate, and a refusal of a legitimate caller is no lockout.
+
+Measured against the deployed schema, not derived: **583 of 1,928 operations carry a path parameter**
+— `commcalc` 214, `pos` 59, `storeops` 52, `hr` 48, `core` 29, `helpdesk` 27, and `chat` 16 of its
+own 28, the worst-hit module in the rotation and the one whose access model lives entirely behind
+one. The probe's source mentions `path_param`, `parameters`, `templat` and `unfilled` **zero** times,
+so this has been true of every run since the probe shipped.
+
+This is §CORE-53's shape once more — *a precondition for answering mistaken for an answer* — and
+§CORE-90's — *holding a credential read as having asked*. Here: **naming a resource read as having
+resolved one.**
+
+### §CORE-114.4 The design fix
+
+One home, asked once, no persona rule and no module literal:
+
+- `unresolved_path_params(path)` — the parameters a path leaves unfilled, in order. Pure. The ONLY
+  brace test in the module; a path with none, an empty path and `None` all answer `()`.
+- `RESOURCE_JUDGED = (EXPECT_REACH, EXPECT_NO_FOREIGN_ROWS)` — the expectations that turn on WHICH
+  resource the id names, rather than on the path pattern.
+- `why_unresolved(expect, path)` — "can this operation be asked at all", `""` when it can.
+- `plan_for_module` dereferences it ONCE, before any branch decides how to send, because the answer
+  is the same for a read, a write and the 405 oracle: the placeholder names nothing, so the gate's
+  refusal is about nothing. The row is planned `UNPROBED` with the ninth declared reason,
+  `WHY_UNRESOLVED_PATH_PARAM`, and nothing is sent.
+
+★ **NO LOCKOUT OF THE CONTROL ITSELF — and it is why the rule is drawn at the expectation and not at
+the persona.** ★ An expectation the DECLARATION derives from the path PATTERN keeps its probe:
+`tenant_middleware._is_public` and `rep_surface.api_allowed` are both asked of the pattern, and the
+middleware refuses before the router ever looks an id up. Measured live, 2026-12-30:
+
+```
+anon GET /chat/channels/{channel_id}/members          -> 401 "authentication required"
+anon GET /chat/channels/81545cf4-…/members            -> 401 (identical)
+anon GET /chat/channels/not-a-uuid-at-all/members     -> 401 (identical)
+```
+
+So the stranger keeps all 25 of its chat probes, and a confined employee keeps every path the pattern
+already refuses them. Re-measured live after the fix: `chat` goes **12 findings -> 0**, `unprobed`
+83 -> 92, `anon` unchanged at 25 probes. Narrowing what the probe looks at to make a report clean is
+the one thing the agent's rules forbid outright, and this does not do it.
+
+### §CORE-114.5 What is now honestly unmeasured
+
+On `chat`, a confined employee's measured reach drops to **one** probe per account, because almost
+every path they may touch is channel-scoped. That is the truth replacing a false twelve, and it is
+reported as the gap it is rather than carried as a verdict.
+
+**The named next step: resolve a real id per persona**, so these become measurements instead of
+stated gaps. Note what the run already establishes about the cost: both configured rep accounts hold
+**no channel at all** (`GET /chat/channels` -> `{"channels":[]}`, and `browse` likewise), so on this
+tenant there is nothing yet to resolve — a resolver needs a fixture the probe may create, which on
+production it may not. Until then the gap is stated, per §CORE-42.9.
+
+### §CORE-114.6 The lock
+
+`harness_security_probe.py` **305 -> 324 checks**, new §Q:
+
+- **Q1-Q3** the one home, including the cases that must never raise.
+- **Q4/Q5** a resource-judged expectation cannot be asked of a placeholder — Q5 is the false PASS.
+- **Q6/Q7/Q8** a pattern-derived expectation still measures, and an unparameterised path is asked as
+  it always was.
+- **Q9** the new reason is in the ONE declared set; **N14** widened to the declared NINE, so a tenth
+  must name itself there.
+- **Q10/Q11** the planner's rows, **Q16** the ARMED control: both fire on a planner that sends the
+  placeholder anyway.
+- **Q13/Q14/Q15** the ★ NO LOCKOUT ★ controls — the stranger, the pattern-refused employee and the
+  unparameterised path all keep their probe.
+- **Q18** asserts **zero** copies of the brace test outside the one home, asked as "none elsewhere"
+  rather than as a COUNT (a count is a ceiling the next refactor trips for nothing), with **Q19** as
+  its anti-vacuity so Q18 cannot pass on an empty needle.
+
+No migration, no money moved, no permission row, and nothing was written to production.
+
+## §CORE-115 THE MERGED TREE IS STILL WATCHED, AFTER THE PER-MERGE SUITE WAS SWITCHED OFF (owner directive 2027-01-01)
+
+Owner: *"stop rerunning the whole suite on merge to main"*, and in the same message the question
+this section has to answer — *"can we not have an index of the merges and the migrations where
+before assigning a number it checks from the index first then assigns it so the chance of a
+collision is not there"*. §CORE-113 is the measurement this follows.
+
+### §CORE-115.1 What was measured
+
+December 2026, `push` runs on `main`, counted from the Actions API per workflow:
+
+| workflow | runs on main | minutes each | minutes |
+| --- | ---: | ---: | ---: |
+| carrier-vocab-guard | 169 | 85.4 | 14,433 |
+| tests | 197 | 36.0 | 7,092 |
+| security | 197 | 36.0 | 7,092 |
+| org-scope-guard | 182 | 21.0 | 3,822 |
+| module-graph-guard | 185 | 3.7 | 685 |
+| data-qa-guard | 19 | 4.7 | 89 |
+| watchdog-guard / lineage-guard / privacy-guard | 144 / 97 / 84 | ~0.3 | 97 |
+| **total** | **197 merges** | | **~33,300** |
+
+About **a fifth of the repository's 169,444 minutes**, spent re-proving a tree that had just been
+proved: a `pull_request` run tests `refs/pull/N/merge`, which IS the pull request merged into its
+base.
+
+### §CORE-115.2 What the merge run really existed for
+
+The **collision**. Two branches are cut from one main. Each is tested against main as it was that
+morning and each passes honestly. But both can claim index id §CORE-115, or both number a migration
+`1181`. Git merges that cleanly — two byte-identical added lines **collapse into one** — so neither
+pull request ever sees the problem. It exists only once both have landed, in a tree nobody tested.
+
+Exactly two harnesses can see it, and both live in `module-graph-guard`:
+`harness_index_section_register` (gapless, unique index ids) and `harness_unique_numbers_lock` (one
+migration number, one migration). **That workflow keeps its `push:` trigger.** The other eight stop.
+
+### §CORE-115.3 ★ The paths were half the trigger, and one subject was unwatched ★
+
+`module-graph-guard`'s push filter named `docs/SYSTEM_DATA_FLOW_INDEX.md` and **not**
+`database/migrations/**`. A merge that touched only migrations therefore matched no path, and the
+one job that could see a duplicate migration number **never started**.
+
+That is the worse of the two collisions. A duplicate `## §CORE-115` is a heading a human reads. Two
+files named `1181_*.sql` are two different schema changes under one name, and one of them has
+already been handed to the owner to paste into the SQL editor. The path is added here.
+
+**A trigger that names the wrong paths is not a weaker guard; it is an absent one.** This was found
+only because removing the other eight triggers made this job the last one watching main — the saving
+surfaced a gap that predated it.
+
+### §CORE-115.4 On the owner's question: why an index consulted before assigning does not close it
+
+The allocator the question describes **already exists** — `harness_index_section_register.allocate`
+reads the index and returns the next free id. It does not prevent the collision, and the reason is
+not a missing index: §G of that same harness demands the per-module sequence be **gapless on your
+own branch**, so with main at §CORE-113 the only id that can be green is 114. Two concurrent pull
+requests are therefore *forced* onto the same number; checking the index harder cannot help.
+
+Making a reservation possible means relaxing that gapless rule — letting a hole stand while it is
+claimed — and that is a change to the register's own contract, not to a workflow trigger. It is its
+own piece of work and is NOT done here; this section records why, so nobody re-derives it.
+
+### §CORE-115.4b ★ Two gates had to MOVE, and no lock was relaxed to let them ★
+
+`harness_frontend_lint_lock` rule (d) and `harness_frontend_typecheck_lock` rule (d) each require the
+workflow that runs their gate to fire on a **push as well as a pull request**. Both went RED the
+moment `carrier-vocab-guard` lost its `push:` trigger — which is the system working: two existing
+locks had pinned the very guarantee this change touches.
+
+Neither rule was relaxed, and `carrier-vocab-guard` did not get its trigger back (it is the
+85-minute workflow and would have cost half the saving). **The two gate jobs moved to
+`module-graph-guard`**, the one workflow that still watches the merged tree, whose `pull_request` and
+`push` filters now both name `frontend/**` — not `frontend/src/**`, which would miss
+`eslint.config.mjs`, `package.json`, `package-lock.json` and `frontend/tools/`, every one of which
+can introduce or hide a finding. Nothing about either gate changed; only which workflow carries it.
+
+**This is the shape of the design**: `module-graph-guard` is the merge-time workflow, and anything
+that must see `main` belongs in it rather than in a second trigger somewhere else. The cost of the
+move is the two gate jobs now also running on a frontend merge — roughly 5 minutes each time, against
+the ~33,300 saved.
+
+★ **AND THE THING THAT MAKES THOSE TRIGGERS LOAD-BEARING AT ALL, measured 2027-01-01**: `main` is
+**not a protected branch** (`branches/main` reports `"protected": false`, no required status checks).
+Every merge here goes through a pull request by house rule, so in practice every gate runs — but
+nothing ENFORCES that, and a direct push to `main` would be ungated whatever the triggers say. The
+structural fix is branch protection with required checks, which is owner-only; it is named here
+rather than worked around, the same way CLAUDE.md names "Automatically delete head branches". ★
+
+### §CORE-115.5 What is given up
+
+A **logic** collision — two pull requests changing the same code in ways that look fine apart and do
+not hold together — is no longer caught at the moment of merge. It surfaces on the next pull
+request, whose run tests against main as it then stands. Detection moves by one pull request; it is
+not removed. The cost lands on whoever opens that next pull request, and that has happened here
+before.
+
+If it ever bites, the remedy is a **nightly** run on main (about 5,600 minutes a month), not the
+per-merge one. `security.yml` already keeps its weekly schedule, so the security sweep still meets
+main on its own without any merge.
+
+### §CORE-115.6 The lock
+
+`backend/harness_ci_merge_watch.py`, stdlib only, wired as a step of `module-graph-guard` itself —
+the workflow it makes claims about, so the check travels with its subject.
+
+**C1** the workflow still declares a `push:` trigger on main; **C2** its push paths cover BOTH
+collision subjects, the index file and the migrations folder; **C3** the job really runs both
+collision harnesses. Four negative controls, including one that reproduces the migrations gap this
+section found.
+
+A future change is free to trim another workflow. A change that trims THIS one fails the build and
+has to say, out loud, what is watching the merged tree instead.
+
+
+## §CORE-116 A NODE'S SOURCE TEXT HAS ONE HOME (owner directive 2027-01-01)
+
+Owner: *"Fix both the seven slow harnesses"*. §CORE-113 measured where the CI minutes go; this is the
+largest single line in that table, and the cause turned out to be one standard-library call.
+
+### §CORE-116.1 What was measured
+
+`ast.get_source_segment(source, node)` re-splits the **entire** file into lines on every call. Over a
+45,000-line router with thousands of nodes to read, that is quadratic.
+
+| | |
+| --- | --- |
+| `harness_carrier_lens_one_home` total runtime | 87.5s |
+| of which inside `ast._splitlines_no_ff` | **83.5s (95%)** |
+| calls to `get_source_segment` | 2,878 |
+| 300 nodes of `commcalc/router.py`, stdlib | **2.90s** |
+| the same 300 nodes, shared home | **0.0218s** |
+
+The seven harnesses of this shape are about **38% of a pull request's CI minutes** (§CORE-113).
+
+### §CORE-116.2 ★★ The fact already had a home, with the measurement written beside it ★★
+
+`app/core/route_authority._seg` has carried a private copy since 2026-11-29 (§CORE-57). Its docstring:
+
+> *"NOT `ast.get_source_segment`, deliberately: that re-splits the WHOLE file on every call, which
+> made this sweep take 7m39s over commcalc's 644 routes in a 45,000-line router — too slow to be a CI
+> gate, and a gate nobody can afford to run is a gate that gets taken out."*
+
+One file knew. **Sixty-seven other callers did not.** That is §19.18's shape — the registry written
+and the callers never wired — and it is the reason this section exists rather than a 68th copy.
+
+### §CORE-116.3 The home
+
+`backend/app/core/source_segment.py`, **stdlib only** (`ast`, `functools`, `re`), so a harness that
+runs before `pip install` can import it.
+
+| answer | for |
+| --- | --- |
+| `lines_of(source)` | the split, once per source TEXT, cached **on the text** |
+| `source_segment(source, node, padded=)` | **byte-identical** to the stdlib |
+| `span_bounds(node, with_decorators=)` | the one rule for "which lines" |
+| `line_span(source, node, with_decorators=)` | whole lines, for a reader that searches for a NAME |
+| `line_span_from_lines(lines, node, …)` | the same, for a caller already holding a split list |
+| `function_source` / `decorated_function_source` / `functions_by_name` | the named-function answers |
+
+Choosing `line_span` is a statement that **columns do not matter to that reader**, not a shortcut.
+`with_decorators` exists because a reader asking whether a handler is a route needs `@router.get(...)`
+and a reader searching the body must not be able to have the decorator answer for it.
+
+### §CORE-116.4 What was wired
+
+116 call sites across 66 files, `route_authority._seg`, and **twelve private re-derivations the lock
+found by SHAPE**. None of the twelve mentioned `ast.get_source_segment` anywhere, so no search for
+that name would have reached them. Six of them joined with line endings kept and six without, and six
+returned `""` for a miss where six returned `None` — which is why `keepends` and `default` are both
+parameters: each caller keeps the answer it had rather than being quietly changed.
+
+★ **The trailing-newline difference is not cosmetic.** `harness_commcalc_recompute_guard` searches
+for `"    return _run_calculation(period, org_id)\n"`, **trailing newline included**, so an
+endings-stripped answer does not contain it and a check green for months goes red. A reader that
+searches for a LINE searches for its ending too. Nothing static catches this: it was caught by
+running all 77 rewired harnesses against their own output on `origin/main` and reading every
+disagreement, which is the only proof that a rewire of this size changed no answers. ★
+
+### §CORE-116.5 The two traps, both hit while writing this
+
+1. **`str.splitlines()` is not the parser's idea of a line.** It breaks on form feed, vertical tab,
+   `\x1c`–`\x1e`, `\u2028` and `\u2029`; the parser does not. A single `\f` anywhere in a file
+   shifts every line number after it, and only in the files that contain one.
+2. **`col_offset` is a UTF-8 BYTE offset, not a character index.** A line containing `—`, `★` or an
+   accented name is cut in the wrong place unless every slice goes through `.encode()`.
+
+And one latent defect in a caller: its cache was keyed on **`id(source)`**, a CPython object address,
+which is reused once the first string is collected — a second file could have been handed the first
+file's functions. The shared cache is keyed on the text.
+
+### §CORE-116.6 The lock
+
+`backend/harness_source_segment_one_home.py` — 14 checks, 7 negative controls.
+
+- **A** no caller reaches past the home. Comments and string literals are stripped first: a mention
+  is not a call (the §CORE-53 trap, where a lock matched its own commented-out subject).
+- **B** no second copy of the slicing, recognised by **shape** — a function that splits a source into
+  lines and then indexes them by `lineno` — and not by a list of names. This is what found the twelve.
+- **C** the home imports only the standard library (the §CORE-75 trap, where an absent dependency
+  makes a lock pass instead of fail).
+- **D** the answers are byte-identical to the stdlib's, proved node-for-node over `app/`.
+
+A's allowlist is **exactly three files**, and each is checked to really call the stdlib, so removing
+the needle cannot make the control pass vacuously (§CORE-73's rule).
+
+★ **§CORE-82.5 CAUGHT THIS LOCK IN CI, for the second time a lock of this house has made the same
+mistake.** A2 — the vacuity tripwire that proves the sweep looked at a real repository rather than an
+empty list — asserted `len(mentions) >= 2` on a set it had just DERIVED from the source. That is a
+bare lower bound, and a floor passes while the derivation quietly shrinks: the exact failure A2
+exists to catch, inside A2. `harness_subject_set_lock` §B1 reported it by name. **The repair is the
+house rule and not a bigger number**: the set is DECLARED at module level, `MENTIONS`, so a file that
+stops naming `ast.get_source_segment` names ITSELF instead of reducing the evidence in silence. Six
+files name it — the three in A's allowlist, which really call it, and three that explain in prose why
+they do not (`route_authority`'s 7m39s measurement, and the two sweeps that repeat it). Armed: adding
+a name the repository does not hold turns A2 red and prints which name. Three more unit tests, one of
+them asserting the lower-bound form has not come back.
+## §CORE-117 A CRASH IS NOT AN ANSWER TO THE QUESTION THAT WAS ASKED (access probe run 366, 2026-12-31)
+
+**Where:** `backend/security_probe.py` (`unanswered_verdict`, `verdict`, `not_measured_why`),
+`backend/harness_security_probe.py` §R.
+
+### §CORE-117.1 What the run measured
+
+Module `closing`, production `e6b8f16`, probe harness green beforehand. **311 probes, 0 findings,
+167 stated gaps, `measured: true`** — anon 96, both NY LOGISTICS reps 81 each, `cross_tenant` 53.
+Every stranger row a byte-identical `401 {"detail":"authentication required"}`; every rep row a
+`403`; the two reps' own reachable reads returning only their own org's rows
+(`org_id ba084e25…`) while the house admin's returned only the house org's
+(`org_id 00000000…`), with no overlap. **No access finding in the module.**
+
+### §CORE-117.2 The finding is in the control
+
+One of the clean rows was
+
+```
+cross_tenant GET /api/v1/closing/metric-catalog
+  → 500 {"detail":"A system error occurred. Reference: e92a7181"}
+```
+
+graded `ok`, because no other tenant's marker appeared in the body. Nothing appeared in the body: the
+handler crashed, produced no rows, and **the cross-tenant boundary was scored as holding on an answer
+that was never given.** A refusal proves a gate; a crash proves only that the code fell over.
+
+### §CORE-117.3 The class
+
+★ **An expectation whose verdict turns on WHOSE ROWS came back cannot be judged from a request the
+server never answered.** ★ It is `judgeable_verdict`'s shape one direction further out — the
+one-branch-checks-and-another-does-not defect, in a third guise. `EXPECT_REACH` already held the rule
+privately (`OK` below the server-error range, `UNKNOWN` at or above it); `EXPECT_NO_FOREIGN_ROWS` and
+`EXPECT_PUBLIC`, the other two branches that read a body, held nothing at all, so each kept its own
+idea of what an unanswered request means. Measured:
+
+| expectation | HTTP 500 | transport failure (status 0) |
+|---|---|---|
+| `no_foreign_rows` | **ok** | **ok** |
+| `public` | **ok** | **ok** |
+| `reach` | unknown | unknown |
+
+A transport failure is the same hole and worse: `_http` returns `(0, "URLError: …")` and **its own
+docstring calls that "a fact about the run, never a pass"**, while two branches passed it.
+
+**Blast radius:** every run since the branches existed, for every module and every signed-in persona —
+any 5xx or dropped connection on a parameter-free path read as a cross-tenant pass. It never produced
+a wrong FINDING, only an unearned clean one, which is why no run surfaced it.
+
+### §CORE-117.4 The design fix
+
+`unanswered_verdict(expect, status)` — ONE home, and the **only** place in the module that compares a
+status against the server-error range. Dereferenced once by each of the three `MARKER_DEPENDENT`
+branches, at the point each would otherwise read a body, and once by `not_measured_why`, which names
+the tenth declared reason `WHY_NO_BODY_TO_JUDGE`. The crash **outranks the empty marker set**: when
+there is no body, "no other tenant is declared" is true and beside the point.
+
+★ **THE RULE IS DRAWN AT THE EXPECTATION, NOT AT THE STATUS** — §CORE-113's lesson, deliberately
+repeated. A crash where a REFUSAL was expected is a fact about the DOOR (the gate did not refuse; the
+handler ran and fell over) and stays judged, or the fix trades one blind spot for another. ★ NO
+LOCKOUT ★ of the control applies to this module too.
+
+`NO_STATUS` is a sentinel because `int(None or 0)` is 0, which IS an unanswered request: a caller that
+does not know the status asks a different question from one reporting that the server answered with
+nothing, and `None` cannot mean both.
+
+### §CORE-117.5 The lock
+
+Harness **§R, 305 → 329**. R21 asks that **no second comparison against the server-error range lives
+anywhere in the module** — stated as "zero outside the one home", never as a count (§CORE-113's Q18
+lesson) — with R22 as its anti-vacuity. R23 asks that the number of dereferences equals
+`len(MARKER_DEPENDENT)`, so a fourth body-reading branch cannot ship un-wired. Disarming the
+`EXPECT_NO_FOREIGN_ROWS` dereference turns R10 and R23 red; R20 is the armed control that the SAME
+body one code below the cutoff is still a pass, so R10 measures the crash and not the words.
+
+Two older checks were re-aimed, both stated here rather than quietly: §F's "a 500 at their own screen
+is reported" now expects the stated gap instead of `unknown`, and §L2's branch window widened 900 →
+1200 because each branch gained one guard. The window's purpose — anchoring the search on the BRANCH
+rather than a loose mention of the name — is unchanged.
+
+### §CORE-117.6 Re-measured
+
+`closing` on production after the fix: **310 probes, 0 findings, 168 gaps** — the single false pass
+became five named gaps (the three personas × the cross-tenant question, plus the two reps' colleague
+question) all carrying `WHY_NO_BODY_TO_JUDGE`. `cross_tenant` 53 → 52 probes. No migration, no money,
+no permission row.

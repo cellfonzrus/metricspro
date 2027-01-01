@@ -2366,6 +2366,10 @@ FACTS: dict[str, dict] = {
             # second home of the fact that hid the defect.
             'app/modules/commcalc/arrival_api.py': ('_lineage',),
             'app/modules/commcalc/auto_calc.py': ('_lineage',),
+            # §COMMCALC-143 — "which report reads this CAPTURED sheet" needs the name of the
+            # catch-all capture table, and takes it from the registry rather than spelling it, so
+            # the board and the registry cannot drift about which table the capture is.
+            'app/modules/commcalc/capture_readers.py': ('CUSTOM_CAPTURE',),
             'app/modules/commcalc/carrier_owed_drilldown.py': ('_lineage',),
             'app/modules/commcalc/carrier_pay_drilldown.py': ('_lineage',),
             # §COMMCALC-131: which table is this org's live residual / commission feed.

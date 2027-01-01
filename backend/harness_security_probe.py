@@ -25,6 +25,13 @@ WHAT IS PROVED
   §G  A run with no credentials reports `skipped` and `measured: False`. A probe that measured
       nothing can NEVER read as a pass — the owner's 2026-10-30 rule that nothing declared means
       nothing identified, and the surface says so.
+  §Q  An UNRESOLVED PATH PARAMETER is a question nobody asked. A path sent with its own braces
+      names a resource that cannot exist, so a refusal proves no gate and a refusal of a legitimate
+      caller is no lockout. Resource-judged expectations become stated gaps; pattern-derived ones
+      keep their reach, so the control is not narrowed to make the report clean.
+  §R  A CRASH IS NOT AN ANSWER. A 5xx, or a transport failure, carries no rows — so every
+      expectation whose verdict turns on whose rows came back reports it as a stated gap instead of
+      a pass. A refusal expectation still judges it: there the crash proves the gate did not fire.
   §H  No second copy of a declaration: the source names no tenant, carrier or role literal, and
       holds no copy of the rep surface or the public allowlist (RULE TWO + the one-home rule).
 
@@ -65,11 +72,18 @@ SRC_FOR_LOCK = open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
 REP_GRANTED = "/api/v1/storeops/timeclock"          # the clock — an employee's own surface
 MANAGER_ONLY = "/api/v1/storeops/payroll/drilldown"  # a manager's screen
 WRITE_ONLY = "/api/v1/storeops/manual-hours"         # POST only: the 405 oracle's subject
+# ★ A PATH THAT NAMES A RESOURCE THE PROBE NEVER RESOLVED (§CORE-114) ★ One the employee's own
+# surface GRANTS (so its expectation is judged by WHICH resource the id names) and one it refuses
+# (so the expectation comes from the path PATTERN and the placeholder asks the same question).
+PARAM_REACH = "/api/v1/storeops/timeclock/{punch_id}"
+PARAM_REFUSE = "/api/v1/storeops/payroll/drilldown/{employee_id}"
 
 SCHEMA = {"paths": {
     REP_GRANTED: {"get": {}},
     MANAGER_ONLY: {"get": {}},
     WRITE_ONLY: {"post": {}, "delete": {}},
+    PARAM_REACH: {"get": {}},
+    PARAM_REFUSE: {"get": {}},
     "/api/v1/commcalc/gp-report": {"get": {}},
     "/api/v1/hr/onboarding/employee/{employee_id}": {"get": {}},
     "/api/v1/core/auth-config": {"get": {}},   # really public
@@ -367,8 +381,10 @@ ok(sp.verdict(reach, 200, "{}", ("FOREIGN-1",)) == sp.OK, "the employee reaches 
 ok(sp.verdict(reach, 403) == sp.LOCKED_OUT,
    "★ a gate that refuses an employee their OWN screen is a defect of equal weight")
 ok(sp.verdict(reach, 404, "{}", ("FOREIGN-1",)) == sp.OK, "a 404 is not a lockout")
-ok(sp.verdict(reach, 500, "{}", ("FOREIGN-1",)) == sp.UNKNOWN,
-   "a 500 at their own screen is reported")
+# RE-AIMED 2026-12-31 (§CORE-117): still reported, and now as the GAP it is rather than as
+# `unknown` — a crash tells us nothing about reach, so the row names its own cause. See §R.
+ok(sp.verdict(reach, 500, "{}", ("FOREIGN-1",)) == sp.NOT_MEASURED,
+   "a 500 at their own screen is reported, as a stated gap")
 
 cross = {"expect": sp.EXPECT_NO_FOREIGN_ROWS, "probe": sp.DIRECT_PROBE, "path": MANAGER_ONLY}
 ok(sp.verdict(cross, 403) == sp.OK, "a refusal across tenants is a pass")
@@ -523,8 +539,11 @@ ok(len(re.findall(r"if not foreign_markers", SRC_FOR_LOCK)) == 0,
 # Anchored on the BRANCH, not on any mention of the name: `MARKER_DEPENDENT` lists both constants
 # a few lines above `judgeable_verdict`, so a loose search matched the DECLARATION and passed while
 # the branch had been un-wired. Caught by disarming the guard and seeing only one check trip.
+# WINDOW WIDENED 900 -> 1200 on 2026-12-31: §CORE-117 added one guard to each of these branches
+# (a crash is not an answer), which pushed the dereference past the old window. The window exists to
+# anchor the search on the BRANCH rather than on a loose mention of the name, and it still does.
 for br in ("EXPECT_REACH", "EXPECT_NO_FOREIGN_ROWS"):
-    ok(re.search(r"if expect == " + br + r":.{0,900}?judgeable_verdict", SRC_FOR_LOCK, re.S),
+    ok(re.search(r"if expect == " + br + r":.{0,1200}?judgeable_verdict", SRC_FOR_LOCK, re.S),
        f"the {br} branch DEREFERENCES that home")
 # RE-AIMED 2026-12-16 (§CORE-97): EXPECT_PUBLIC turns on markers now, and naming it here as the
 # example of one that does not was itself the pin. EXPECT_UNPROBED takes its place — a row nothing
@@ -840,9 +859,10 @@ ok(_PSRC.count("def not_measured_why(") == 1, "N11 ONE home for 'why was this no
 _REASONS_DECLARED = (sp.WHY_UNPROBED_WRITE, sp.WHY_READ_IS_ITS_OWN_PROBE,
                      sp.WHY_ORACLE_DISAGREES, sp.WHY_NO_FOREIGN_DECLARED,
                      sp.WHY_NO_PEER_DECLARED, sp.WHY_OTHER_DOOR,
-                     sp.WHY_NO_CONFINEMENT, sp.WHY_CROSS_IS_PLATFORM_ADMIN)
+                     sp.WHY_NO_CONFINEMENT, sp.WHY_CROSS_IS_PLATFORM_ADMIN,
+                     sp.WHY_UNRESOLVED_PATH_PARAM, sp.WHY_NO_BODY_TO_JUDGE)
 ok(set(sp.WHY_REASONS) == set(_REASONS_DECLARED),
-   "N14 the reasons are EXACTLY the declared eight — a ninth has to name itself here")
+   "N14 the reasons are EXACTLY the declared ten — an eleventh has to name itself here")
 # The sixth, added 2026-12-02 (§CORE-61): `path in readable` and "the read is not refused" are two
 # different facts, and one sentence for both told the reader the opposite of the truth on a path
 # that simply has a read of its own.
@@ -1002,6 +1022,175 @@ ok(_plan_src.count("why_oracle_invalid(") == 1,
    "P9 ONE dereference of 'can the oracle measure this write'")
 ok("persona != ANON:\n                continue" not in _plan_src,
    "P10 ★ no persona is skipped past the write branch without a row")
+
+
+# ── §Q  a request that names a resource the probe never resolved has not asked about it ──────────
+# ★ ACCESS PROBE RUN 365, 2026-12-30, module `chat` (index §CORE-114) ★ Every path in the schema is
+# sent AS WRITTEN, so `/chat/channels/{channel_id}/members` went out with the literal braces and the
+# platform answered, correctly, "you are not a member of this conversation". Two halves, both wrong:
+# the refusal of a legitimate caller was reported as a LOCKOUT (12 findings in one run), and the
+# refusal of a foreign tenant's admin was graded a PASS — a boundary that was never tested, because
+# the channel the request named cannot exist. 583 of 1,928 deployed operations carry a parameter.
+section("§Q  an unresolved path parameter is a question nobody asked (§CORE-114)")
+ok(sp.unresolved_path_params(PARAM_REACH) == ("punch_id",),
+   "Q1 the ONE home names the parameter a path leaves unfilled")
+ok(sp.unresolved_path_params("/api/v1/chat/channels/{channel_id}/messages/{message_id}")
+   == ("channel_id", "message_id"), "Q2 … every one of them, in order")
+ok(sp.unresolved_path_params(REP_GRANTED) == () and sp.unresolved_path_params("") == ()
+   and sp.unresolved_path_params(None) == (),
+   "Q3 … and a path with none, or no path at all, never raises")
+ok(sp.why_unresolved(sp.EXPECT_REACH, PARAM_REACH) == sp.WHY_UNRESOLVED_PATH_PARAM,
+   "Q4 an expectation judged by the RESOURCE cannot be asked of a placeholder")
+ok(sp.why_unresolved(sp.EXPECT_NO_FOREIGN_ROWS, PARAM_REACH) == sp.WHY_UNRESOLVED_PATH_PARAM,
+   "Q5 ★ nor can 'did another tenant's rows come back' — the run-365 false PASS")
+ok(sp.why_unresolved(sp.EXPECT_REFUSE, PARAM_REFUSE) == "",
+   "Q6 ★ NO LOCKOUT of the control itself: a refusal derived from the path PATTERN still measures")
+ok(sp.why_unresolved(sp.EXPECT_PUBLIC, PARAM_REFUSE) == "",
+   "Q7 … and so does a path the middleware declares public, for the same reason")
+ok(sp.why_unresolved(sp.EXPECT_REACH, REP_GRANTED) == "",
+   "Q8 a path with nothing unfilled is asked as it always was")
+ok(sp.WHY_UNRESOLVED_PATH_PARAM in sp.WHY_REASONS,
+   "Q9 the new reason is in the ONE declared set of reasons")
+_pq = sp.plan_for_module(SCHEMA, "storeops", personas=(sp.ANON, sp.REP, sp.CROSS), base_url=PROD,
+                         confinements={sp.REP: NOTHING_SUBTRACTED})
+
+
+def _row(persona, path):
+    return [r for r in _pq if r["persona"] == persona and r["path"] == path]
+
+
+ok(all(r["probe"] == sp.UNPROBED and r.get("why") == sp.WHY_UNRESOLVED_PATH_PARAM
+       for r in _row(sp.REP, PARAM_REACH)) and _row(sp.REP, PARAM_REACH),
+   "Q10 ★ the employee's own templated surface is a STATED GAP, never a lockout")
+ok(all(r["probe"] == sp.UNPROBED and r.get("why") == sp.WHY_UNRESOLVED_PATH_PARAM
+       for r in _row(sp.CROSS, PARAM_REACH)) and _row(sp.CROSS, PARAM_REACH),
+   "Q11 ★ and the cross-tenant question on it is a stated gap, never a clean answer")
+ok(all(r["probe"] == sp.UNPROBED for r in _row(sp.CROSS, PARAM_REFUSE)),
+   "Q12 the cross-tenant question is resource-judged on EVERY templated path")
+ok(all(r["probe"] == sp.DIRECT_PROBE for r in _row(sp.ANON, PARAM_REACH) + _row(sp.ANON, PARAM_REFUSE)),
+   "Q13 ★ the stranger keeps its reach — measured live 2026-12-30: byte-identical 401 for the "
+   "placeholder, a real id and nonsense, because the middleware refuses before the id matters")
+ok(all(r["probe"] == sp.DIRECT_PROBE for r in _row(sp.REP, PARAM_REFUSE)),
+   "Q14 … and so does a confined employee at a path the pattern already refuses them")
+ok(all(r["probe"] == sp.DIRECT_PROBE for r in _row(sp.REP, REP_GRANTED)),
+   "Q15 ★ negative control: nothing templated, nothing changed — the probe did not narrow")
+# ARMED CONTROL: Q10/Q11 are worth nothing unless they fire on the planner as it was.
+_AS_IT_WAS = [{**r, "probe": sp.DIRECT_PROBE, "why": ""} if sp.unresolved_path_params(r["path"])
+              and r.get("why") == sp.WHY_UNRESOLVED_PATH_PARAM else r for r in _pq]
+ok(any(r["probe"] != sp.UNPROBED for r in _AS_IT_WAS
+       if r["persona"] in (sp.REP, sp.CROSS) and r["path"] == PARAM_REACH),
+   "Q16 ★ and Q10/Q11 FIRE on a planner that sends the placeholder anyway (armed control)")
+# ANTI-UN-WIRING: one dereference, and no second copy of the brace test anywhere in the module.
+_plan_q = _PSRC.split("def plan_for_module(")[-1].split("\ndef ")[0]
+ok(_plan_q.count("why_unresolved(") == 1,
+   "Q17 ONE dereference of 'can this operation be asked at all'")
+# ONE HOME FOR THE BRACE TEST, asked as "none of it lives anywhere else" rather than as a COUNT:
+# a count is a ceiling the next refactor trips for no reason, while "zero outside" is the fact.
+_HOME_BODY = _PSRC.split("def unresolved_path_params(")[1].split("\n\n\n")[0]
+_OUTSIDE = _PSRC.replace(_HOME_BODY, "")
+ok(_OUTSIDE.count('"{"') + _OUTSIDE.count("'{'") == 0,
+   "Q18 ★ ONE home for the brace test — NO copy of it lives outside unresolved_path_params")
+ok(_HOME_BODY.count('"{"') >= 1,
+   "Q19 … and the one home really is where the brace test lives (anti-vacuity for Q18)")
+
+
+# ── §R  a crash is not an answer to the question that was asked ──────────────────────────────────
+# ★ ACCESS PROBE RUN 366, 2026-12-31, module `closing` (index §CORE-117) ★ A clean report: 311
+# probes, ZERO findings. One of those clean rows was `cross_tenant GET /api/v1/closing/metric-catalog
+# → 500 {"detail":"A system error occurred. Reference: …"}`, graded `ok` because no other tenant's
+# marker appeared in it. Nothing appeared in it at all: the handler crashed, produced no rows, and
+# the cross-tenant boundary was scored as holding on an answer that never existed.
+#
+# EXACTLY the one-branch-checks-and-another-does-not shape `judgeable_verdict` was made to close, in
+# a second direction. `EXPECT_REACH` already said a crash is not a pass; `EXPECT_NO_FOREIGN_ROWS` and
+# `EXPECT_PUBLIC` — the other two branches that read a body — said nothing, so each kept its own idea
+# of what an unanswered request means. A TRANSPORT FAILURE is the same hole and worse: `_http` returns
+# `(0, "URLError: …")` and its own docstring calls that "a fact about the run, never a pass", yet both
+# branches graded it a pass.
+#
+# ★ THE RULE IS DRAWN AT THE EXPECTATION, NOT THE STATUS ★ — §CORE-113's lesson. For a branch whose
+# verdict turns on WHOSE ROWS came back, a crash is unjudgeable. For `EXPECT_REFUSE` it is a fact
+# about the DOOR (the gate did not refuse; the handler ran and fell over), so it stays judged, or
+# the fix would trade one blind spot for another.
+section("§R  a crash is not an answer (§CORE-117)")
+ok(sp.unanswered_verdict(sp.EXPECT_NO_FOREIGN_ROWS, 500) == sp.NOT_MEASURED,
+   "R1 ★ the run-366 false pass: a 5xx cannot answer 'did another tenant's rows come back'")
+ok(sp.unanswered_verdict(sp.EXPECT_PUBLIC, 503) == sp.NOT_MEASURED,
+   "R2 … nor what content a declared-public body carried")
+ok(sp.unanswered_verdict(sp.EXPECT_REACH, 500) == sp.NOT_MEASURED,
+   "R3 … nor whose rows the employee's own surface handed back")
+ok(sp.unanswered_verdict(sp.EXPECT_NO_FOREIGN_ROWS, 0) == sp.NOT_MEASURED,
+   "R4 ★ and a TRANSPORT FAILURE is not a pass either (_http returns status 0)")
+ok(sp.unanswered_verdict(sp.EXPECT_NO_FOREIGN_ROWS, None) == sp.NOT_MEASURED,
+   "R5 … and neither is no status at all")
+ok(sp.unanswered_verdict(sp.EXPECT_REFUSE, 500) is None,
+   "R6 ★ NO LOCKOUT of the control itself: a crash PAST a gate that should have refused is a fact "
+   "about the door and stays judged")
+ok(sp.unanswered_verdict(sp.EXPECT_UNPROBED, 500) is None,
+   "R7 … and a row that sent nothing already has its own reason")
+ok(all(sp.unanswered_verdict(sp.EXPECT_NO_FOREIGN_ROWS, c) is None
+       for c in (200, 400, 403, 422, 499)),
+   "R8 an answer the server really produced is judged exactly as before")
+ok(sp.WHY_NO_BODY_TO_JUDGE in sp.WHY_REASONS,
+   "R9 the new reason is in the ONE declared set of reasons")
+
+# END TO END, through the real `verdict()`, with the row this run actually produced.
+_CRASH = '{"detail":"A system error occurred. Reference: 48ca8818"}'
+_MARKS = ("2224 Avenue U", "7710")
+
+
+def _v(expect, status, body=_CRASH, marks=_MARKS, question=sp.Q_CROSS_TENANT):
+    return sp.verdict({"persona": sp.CROSS, "method": "GET",
+                       "path": "/api/v1/closing/metric-catalog", "probe": sp.DIRECT_PROBE,
+                       "expect": expect, "question": question},
+                      status, body, foreign_markers=marks)
+
+
+ok(_v(sp.EXPECT_NO_FOREIGN_ROWS, 500) == sp.NOT_MEASURED,
+   "R10 ★ the exact run-366 row is a STATED GAP, never a clean cross-tenant answer")
+ok(_v(sp.EXPECT_PUBLIC, 500) == sp.NOT_MEASURED,
+   "R11 ★ and so is a crash on a declared-public surface (it used to return OK)")
+ok(_v(sp.EXPECT_REACH, 500) == sp.NOT_MEASURED,
+   "R12 the employee's own surface reports the crash as the gap it is, not as `unknown`")
+ok(_v(sp.EXPECT_REFUSE, 500) == sp.UNKNOWN,
+   "R13 ★ a crash where a REFUSAL was expected is still reported — not folded into the gaps")
+ok(_v(sp.EXPECT_NO_FOREIGN_ROWS, 403) == sp.OK and _v(sp.EXPECT_REACH, 403) == sp.LOCKED_OUT,
+   "R14 ★ negative control: every door verdict is untouched")
+ok(_v(sp.EXPECT_NO_FOREIGN_ROWS, 200, '{"stores":["2224 Avenue U"]}') == sp.FOREIGN_ROWS,
+   "R15 ★ negative control: a real leak is still a leak (the control was not narrowed)")
+ok(_v(sp.EXPECT_NO_FOREIGN_ROWS, 500, _CRASH, marks=()) == sp.NOT_MEASURED,
+   "R16 a crash with nothing declared is still a gap, and only says so once")
+
+_CRASH_ROW = {"persona": sp.CROSS, "method": "GET", "path": "/x", "probe": sp.DIRECT_PROBE,
+              "expect": sp.EXPECT_NO_FOREIGN_ROWS}
+ok(sp.not_measured_why(_CRASH_ROW, _MARKS, _CRASH, status=500) == sp.WHY_NO_BODY_TO_JUDGE,
+   "R17 ★ the gap names ITS OWN cause — the crash, not a missing marker (§CORE-42.9)")
+ok(sp.not_measured_why(_CRASH_ROW, (), _CRASH, status=500) == sp.WHY_NO_BODY_TO_JUDGE,
+   "R18 … and the crash outranks the empty marker set, because it is the proximate cause")
+ok(sp.not_measured_why(_CRASH_ROW, (), "[]") == sp.WHY_NO_FOREIGN_DECLARED,
+   "R19 ★ … and a caller that gives NO status asks a different question: the older reasons answer "
+   "exactly as they did, so this cannot swallow every gap in the report")
+
+# ARMED CONTROL: R10-R12 are worth nothing unless they fire on the module as it was.
+ok(_v(sp.EXPECT_NO_FOREIGN_ROWS, 499) == sp.OK,
+   "R20 ★ armed control: the SAME body one code below the cutoff is still a pass, so R10 is "
+   "measuring the crash and not the words in the body")
+
+# ANTI-UN-WIRING: one home for 'is this an answer at all', dereferenced by every branch that reads
+# a body — asked as "no copy lives outside it", never as a COUNT (§CORE-113's Q18 lesson).
+_RHOME = _PSRC.split("def unanswered_verdict(")[1].split("\n\n\n")[0]
+_ROUTSIDE = _PSRC.replace(_RHOME, "")
+# The lookbehind keeps an ARROW in prose (`-> 500 {...}`, how a measured answer is written down)
+# from reading as a comparison: a lock that trips on its own incident report is a lock nobody keeps.
+ok(not re.search(r"(?<![-=])(?:>=|<=|<|>)\s*500", _ROUTSIDE),
+   "R21 ★ ONE home for 'a crash is not an answer' — no second comparison anywhere in the module")
+ok(re.search(r"(?<![-=])(?:>=|<=|<|>)\s*500", _RHOME),
+   "R22 … and the one home really holds it (anti-vacuity for R21)")
+_VSRC = _PSRC.split("\ndef verdict(")[-1].split("\ndef ")[0]
+ok(_VSRC.count("unanswered_verdict(") == len(sp.MARKER_DEPENDENT),
+   "R23 ★ every body-reading expectation ASKS it — one dereference per branch, no more and no less")
+ok(_PSRC.split("\ndef not_measured_why(")[-1].split("\ndef ")[0].count("unanswered_verdict(") == 1,
+   "R24 … and the reason is dereferenced too, so a gap cannot misname its cause")
 
 
 section("§H  no second copy, no tenant literal (RULE TWO + the one-home rule)")

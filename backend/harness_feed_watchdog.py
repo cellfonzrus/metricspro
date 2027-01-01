@@ -41,6 +41,7 @@ Run:  cd backend && python3 harness_feed_watchdog.py
 import ast
 import os
 import sys
+from app.core.source_segment import source_segment  # noqa: E402
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _HERE)
@@ -77,7 +78,7 @@ def _func_src(rel, name):
     text = _src(rel)
     for node in ast.parse(text).body:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == name:
-            return ast.get_source_segment(text, node)
+            return source_segment(text, node)
     raise AssertionError(f"function {name!r} not found in {rel}")
 
 

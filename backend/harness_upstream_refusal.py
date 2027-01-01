@@ -22,6 +22,7 @@ file whose code had been thrown away and a planted second copy did not red). Eve
 import ast
 import os
 import sys
+from app.core.source_segment import source_segment  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -37,7 +38,7 @@ HOME = os.path.join(APP, HOME_REL)
 # exception it could not place into an HTTP answer". Both were wired in the same change, because one
 # of two fixed is the same defect wearing a hat.
 WIRED = {
-    "main.py": ("dispatch", "_log_system_error"),
+    "main.py": ("dispatch", "_log_system_error", "_refusal_before_our_own_5xx"),
     os.path.join("modules", "core", "router.py"): ("_masked_500",),
 }
 
@@ -221,6 +222,102 @@ for rel in WIRED:
     for literal in ("blocked_upstream", "rate_limited_upstream", "data_store_unreachable"):
         ok(f"F1 {rel} does not hard-code the category {literal}", literal not in body,
            "the category is READ from the verdict, never typed beside it")
+
+# ── §R ★ §CORE-111 ★ THE HOME IS ASKED OF THE CAUSE CHAIN, AND OF A HANDLER'S OWN 5xx ─────────────
+# §CORE-110's home was reached from the outermost frame only, so a route doing
+# `except Exception as e: raise HTTPException(500, str(e))` answered for itself and the home was
+# never asked — measured on production `e539afe`, 24 filtered reads over 6 modules, 11 echoing the
+# upstream page. Two things must not un-wire: the chain walk, and the app-level handler that asks.
+_home_tree = ast.parse(home_src) if home_src else ast.parse("")
+_home_funcs = functions(_home_tree)
+
+ok("R1 the home walks the cause chain", "_chain" in _home_funcs,
+   "classify answered of ONE exception object again — a catching handler then hides the refusal")
+_chain_node = _home_funcs.get("_chain")
+_chain_src = source_segment(home_src, _chain_node) if _chain_node is not None else ""
+# ★ READ THE CODE, NOT THE PROSE ★ The first draft of R2 searched the whole source segment, so
+# dropping the `__context__` hop while the docstring still EXPLAINED it passed the lock — the
+# `a-lock-that-reads-prose-is-not-a-lock` trap, inside the very check written to prevent un-wiring.
+# `code_strings_of` drops docstrings, and both spellings reach `getattr` as code strings.
+_chain_code_strings = code_strings_of(_chain_node) if _chain_node is not None else []
+for spelling in ("__cause__", "__context__"):
+    ok(f"R2 the chain walk reads {spelling}", spelling in _chain_code_strings,
+       "`raise X from e` sets __cause__ and a bare `raise X` sets __context__; one spelling is half "
+       "the question (the `_fields` lesson, one level out). Asked of CODE strings, never the docstring")
+ok("R3 the chain walk is bounded", "_CHAIN_DEPTH" in _chain_src and "range(" in _chain_src,
+   "an unbounded walk makes the classifier the fault it exists to prevent")
+ok("R4 the chain walk cannot loop on a cycle", "seen" in _chain_src and "id(" in _chain_src,
+   "__context__ can point back; without identity-tracking this hangs on the error path")
+ok("R5 `classify` asks the chain, not the object", "_chain(" in (
+    source_segment(home_src, _home_funcs["classify"]) if "classify" in _home_funcs else ""),
+   "classify stopped dereferencing _chain — the §CORE-111 defect restored verbatim")
+
+_main_src = src(os.path.join(APP, "main.py")) if os.path.isfile(os.path.join(APP, "main.py")) else ""
+_main_funcs = functions(ast.parse(_main_src)) if _main_src else {}
+ok("R6 the app asks the home about a handler's OWN 5xx", "_refusal_before_our_own_5xx" in _main_funcs,
+   "without it, every handler that catches its own exception opts out of the one home")
+_h = source_segment(_main_src, _main_funcs["_refusal_before_our_own_5xx"]) if \
+    "_refusal_before_our_own_5xx" in _main_funcs else ""
+ok("R7 that handler asks the one home", any(a in _h for a in ASKS),
+   "it must ASK `upstream_refusal.classify`, never re-derive whose refusal it was")
+ok("R8 that handler is registered as an exception handler",
+   "@app.exception_handler(StarletteHTTPException)" in _main_src,
+   "an unregistered handler is a function nobody calls — the un-wiring that reds nothing else")
+ok("R9 ★ NO LOCKOUT ★ it may only reach a 5xx", "status >= 500" in _h,
+   "a 4xx the platform chose must read exactly as before; widening this takes screens away")
+ok("R10 that handler never echoes the handler's own detail",
+   "exc.detail" not in _h and "str(exc)" not in _h,
+   "`detail` is SENTENCES[...] by construction — copying the handler's message restores the leak")
+
+# ── §S ★ §CORE-112 ★ A 5xx WE CHOSE MAY NOT QUOTE THE EXCEPTION THAT CAUSED IT ───────────────────
+# §CORE-111 pinned this as the next class: `HTTPException(500, f"… {type(e).__name__}: {e}")` hands
+# the caller the exception's own text whether or not anybody upstream refused anything. MEASURED on
+# production `ff8ce37`, 2026-12-29 (access probe run 364): `/commcalc/payout-schedule/preview` and
+# `/account/liabilities-due` answered `ValueError: invalid literal for int() with base 10: 'or'` and
+# `ValueError: Invalid isoformat string: …` while 15 sibling reads answered the masked sentence.
+# What must not un-wire: the one home that compares a detail with its cause chain, and the same
+# handler asking it when nobody refused anything.
+ok("S1 the home answers whether a detail quotes its cause", "quotes_its_cause" in _home_funcs,
+   "without it the 5xx answer path can only recognise sentence SHAPES somebody enumerated")
+_q_node = _home_funcs.get("quotes_its_cause")
+_q_strings = code_strings_of(_q_node) if _q_node is not None else []
+_q_src = source_segment(home_src, _q_node) if _q_node is not None else ""
+ok("S2 it is derived from the exception, not from a list of words",
+   "_chain(" in _q_src and "detail" in _q_strings,
+   "a needle list of exception names goes stale the day somebody raises a new one (RULE TWO)")
+ok("S3 it compares the class name as well as the text",
+   "__name__" in _q_src,
+   "the two measured leaks interpolate `{type(e).__name__}: {e}`; the text alone misses the half "
+   "where the class name is the only internal fact that travelled")
+ok("S4 a coincidence is not a quotation", "_QUOTE_MIN" in _q_src,
+   "str(e) of '' or 'x' appears in almost any sentence; without a floor every 5xx is masked")
+# ★ ASKED OF THE CALL, NOT OF THE SEGMENT ★ The first draft of S5 searched `_h` (the handler's raw
+# source), and the comment block above the call NAMES `quotes_its_cause` — so replacing the call with
+# a literal `False` left this check green. The `a-lock-that-reads-prose-is-not-a-lock` trap, in the
+# check written to prevent un-wiring, for the second consecutive section (§CORE-111's own R2 met it).
+_h_node = _main_funcs.get("_refusal_before_our_own_5xx")
+_h_calls = {ast.unparse(n.func) for n in ast.walk(_h_node) if isinstance(n, ast.Call)} if _h_node else set()
+_h_tests = {ast.unparse(n) for n in ast.walk(_h_node) if isinstance(n, ast.Compare)} if _h_node else set()
+ok("S5 the 5xx answer path asks that home", "upstream_refusal.quotes_its_cause" in _h_calls,
+   "the handler stopped dereferencing it — the §CORE-112 defect restored verbatim. Asked of the CALL "
+   "node: the comment above it names the function, so a source search passes with the call removed")
+# The guard has to be on THAT branch. `status >= 500` also appears on the `classify` line, so asking
+# the function for the phrase anywhere passes with this branch left ungated.
+_guarded = any("upstream_refusal.quotes_its_cause" in ast.unparse(n.test)
+               and "status >= 500" in ast.unparse(n.test)
+               for n in ast.walk(_h_node) if isinstance(n, ast.If)) if _h_node else False
+ok("S6 ★ NO LOCKOUT ★ that branch itself is reached only for a 5xx", _guarded,
+   "a 4xx the platform chose, and a 5xx sentence the platform WROTE, must read exactly as before")
+# Counted over STRING VALUES in the tree, never raw source — line 88's comment explains the sentence
+# and a raw count would read that as a second copy (`a-lock-that-reads-prose-is-not-a-lock`).
+_main_strings = [t for n in ast.walk(ast.parse(_main_src)) if isinstance(n, ast.Constant)
+                 and isinstance(n.value, str) for t in [n.value]] if _main_src else []
+ok("S7 the masked sentence has one home in main.py", "_masked_detail" in _main_funcs
+   and sum("A system error occurred." in t for t in _main_strings) == 1,
+   "the unhandled path and the handled path must answer the SAME words, or a caller can tell which "
+   "frame answered; two copies is how they drift")
+ok("S8 both answer paths use it", _main_src.count("_masked_detail(") >= 2,
+   "one path left on its own literal is the duplicate this check exists to prevent")
 
 print(f"\nupstream refusal lock: {checks - len(fails)} passed, {len(fails)} failed")
 for f in fails:

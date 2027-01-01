@@ -36,6 +36,7 @@ import ast
 import os
 import re
 import sys
+from app.core.source_segment import source_segment  # noqa: E402
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, ROOT)
@@ -71,7 +72,7 @@ def func_src(rel, name):
     text = src(rel)
     for node in ast.parse(text).body:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == name:
-            return ast.get_source_segment(text, node)
+            return source_segment(text, node)
     return None
 
 
@@ -310,7 +311,7 @@ for fn in ("save_journal", "put_journal", "set_journal"):
 if writer is None:   # the writer is whichever function holds the delete+insert pair
     for node in ast.parse(acc_rt).body:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            seg = ast.get_source_segment(acc_rt, node) or ""
+            seg = source_segment(acc_rt, node) or ""
             if 'table("journal_entries").delete()' in seg:
                 writer = seg
                 break

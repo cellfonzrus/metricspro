@@ -33,6 +33,7 @@ import ast
 import os
 import re
 import sys
+from app.core.source_segment import source_segment  # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -73,7 +74,7 @@ def body_of(src, fn):
     tree = ast.parse(src)
     for node in ast.walk(tree):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == fn:
-            return ast.get_source_segment(src, node) or ""
+            return source_segment(src, node) or ""
     return ""
 
 

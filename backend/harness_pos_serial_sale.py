@@ -42,6 +42,7 @@ import ast
 import os
 import re
 import sys
+from app.core.source_segment import source_segment  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, ".."))
@@ -102,7 +103,7 @@ def fn(tree, name):
 
 def body_src(tree, src, name):
     node = fn(tree, name)
-    return ast.get_source_segment(src, node) or "" if node else ""
+    return source_segment(src, node) or "" if node else ""
 
 
 # ── §A the declaration ──────────────────────────────────────────────────────────────────────────────────

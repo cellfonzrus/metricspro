@@ -143,6 +143,84 @@ def _category_for(status: int) -> str:
     return REFUSED
 
 
+def _classify_one(exc):
+    """The condition itself, asked of ONE exception object. `None` when that object is ours."""
+    code, message, details, hint = _fields(exc)
+    upstream = _bare_http_status(code)
+    if upstream is None:
+        return None
+    if not _answered_by_the_hop_in_front(message, details, hint):
+        return None
+    category = _category_for(upstream)
+    return {"status": _STATUS_FOR[category], "category": category,
+            "detail": SENTENCES[category], "severity": SEVERITIES[category],
+            "upstream_status": upstream}
+
+
+# How far up the cause chain to look. A handler wraps once or twice ("could not read X: {…}" inside a
+# retry inside a route); a depth beyond that is a chain nobody built on purpose, and walking it
+# forever is how a classifier becomes the fault it exists to prevent.
+_CHAIN_DEPTH = 8
+
+
+def _chain(exc):
+    """`exc` and the exceptions it was raised FROM, nearest first, bounded and cycle-safe.
+
+    ★ §CORE-111 ★ `raise X` inside an `except` block sets `X.__context__`, and `raise X from e` sets
+    `X.__cause__`. Either way the original refusal is still ATTACHED to whatever a catching handler
+    raised, which is why no handler has to be edited to be wired to this home. Reading both spellings
+    is one reader of one chain's two spellings, not a second copy of the question — the same reason
+    `_fields` reads an attribute and a dict argument.
+    """
+    seen, cur = set(), exc
+    for _ in range(_CHAIN_DEPTH):
+        if cur is None or id(cur) in seen:
+            return
+        seen.add(id(cur))
+        yield cur
+        nxt = getattr(cur, "__cause__", None)
+        cur = nxt if nxt is not None else getattr(cur, "__context__", None)
+
+
+# ── ★ §CORE-112 ★ DOES THIS DETAIL QUOTE THE EXCEPTION THAT CAUSED IT ───────────────────────────
+# The question `classify` asks is "WHOSE refusal was this". This is the next one along, and only the
+# frame holding the exception object can answer it: "is the sentence this handler chose actually the
+# exception's own text?" It cannot be asked of the sentence alone, which is why
+# `core/setup_notice` — the one home for "does this sentence name an internal fact" — can only
+# recognise the SHAPES it has enumerated, and why `ValueError: invalid literal for int()` walked out
+# of two production reads on 2026-12-29 while `{'code': '23505', …}` was caught.
+#
+#     MEASURED, production commit `ff8ce37`, as the tenant admin (access probe run 364):
+#       GET /api/v1/commcalc/payout-schedule/preview?period=' or 1=1--
+#         -> 500 {"detail":"payout preview failed: ValueError: invalid literal for int() with base 10: 'or'"}
+#       GET /api/v1/account/liabilities-due?date=' or 1=1--
+#         -> 500 {"detail":"liabilities-due failed: ValueError: Invalid isoformat string: \"' or 1=1--\""}
+#     while 15 sibling reads sent the same value answered the masked house sentence.
+#
+# DERIVED FROM THE EXCEPTION, NEVER FROM A LIST OF WORDS (RULE TWO, and the reason this is not a
+# second detector): the answer is a comparison between the detail and the cause chain this request
+# actually built, so a shape nobody has thought of yet is covered the day it is written.
+_QUOTE_MIN = 6      # below this a match is a coincidence ("1", "", "x"), not a quotation
+
+
+def quotes_its_cause(exc) -> bool:
+    """True when `exc`'s own `detail` carries the text — or the class name — of an exception in its
+    cause chain, i.e. the handler composed its message out of `{e}`. Never raises, for any input."""
+    detail = getattr(exc, "detail", None)
+    if not isinstance(detail, str) or not detail:
+        return False
+    try:
+        for cause in _chain(exc):
+            if cause is exc:
+                continue
+            for text in (str(cause), repr(cause), type(cause).__name__):
+                if isinstance(text, str) and len(text) >= _QUOTE_MIN and text in detail:
+                    return True
+    except Exception:
+        return False
+    return False
+
+
 def classify(exc):
     """`None` when this exception is OURS — a genuine crash, or the data API answering about data.
 
@@ -151,17 +229,20 @@ def classify(exc):
 
     `detail` is the whole sentence a caller may be shown; `category` and `severity` are what the
     Failure Logs row is filed under. Never raises, for any input, including None.
+
+    ★ ASKED OF THE WHOLE CAUSE CHAIN (§CORE-111). ★ Asked only of the outermost object, this home was
+    reachable from the global middleware alone: a handler doing `except Exception as e: raise
+    HTTPException(500, str(e))` answered for itself, kept the one home unasked, and — because the
+    detail was `str(e)` — handed the upstream control's own error page back to the caller. Measured
+    on production commit `e539afe`, 2026-12-28: 24 filtered reads across 6 modules, 11 of them
+    echoing the markup. `detail` here is still only ever `SENTENCES[...]`, so an answer built from
+    this verdict cannot carry an upstream body whatever the handler put in its own message.
     """
     try:
-        code, message, details, hint = _fields(exc)
-        upstream = _bare_http_status(code)
-        if upstream is None:
-            return None
-        if not _answered_by_the_hop_in_front(message, details, hint):
-            return None
-        category = _category_for(upstream)
-        return {"status": _STATUS_FOR[category], "category": category,
-                "detail": SENTENCES[category], "severity": SEVERITIES[category],
-                "upstream_status": upstream}
+        for link in _chain(exc):
+            verdict = _classify_one(link)
+            if verdict is not None:
+                return verdict
+        return None
     except Exception:
         return None                      # a classifier fault must never replace the real error

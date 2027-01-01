@@ -30,6 +30,8 @@ from __future__ import annotations
 import ast
 import os
 import re
+from app.core.source_segment import line_span_from_lines  # noqa: E402
+
 
 _WRITE_DECORATORS = (".post(", ".put(", ".patch(", ".delete(")
 
@@ -37,15 +39,15 @@ _WRITE_DECORATORS = (".post(", ".put(", ".patch(", ".delete(")
 def _seg(lines: list[str], node: ast.AST) -> str:
     """One node's source text, sliced from the file's lines by line number.
 
-    NOT `ast.get_source_segment`, deliberately: that re-splits the WHOLE file on every call, which
-    made this sweep take 7m39s over commcalc's 644 routes in a 45,000-line router — too slow to be a
-    CI gate, and a gate nobody can afford to run is a gate that gets taken out. Slicing a
-    pre-split line list is the same answer in constant time. Column offsets are ignored because every
-    reader here does a NAME search over the text, never a re-parse.
+    ★ DEREFERENCED, not copied (index §CORE-116). The arithmetic this used to do by hand now lives in
+    `app.core.source_segment.line_span_from_lines`, because 68 callers were each doing their own —
+    and this file was the only one that knew WHY. The reason is unchanged and still the measurement:
+    `ast.get_source_segment` re-splits the WHOLE file on every call, which made this sweep take
+    7m39s over commcalc's 644 routes in a 45,000-line router — too slow to be a CI gate, and a gate
+    nobody can afford to run is a gate that gets taken out. Column offsets are ignored because every
+    reader here does a NAME search over the text, never a re-parse. ★
     """
-    start = max(int(getattr(node, "lineno", 1)) - 1, 0)
-    end = int(getattr(node, "end_lineno", None) or getattr(node, "lineno", 1))
-    return "\n".join(lines[start:end])
+    return line_span_from_lines(lines, node)
 
 
 def _route_decorators(lines: list[str], node: ast.AST) -> list[str]:

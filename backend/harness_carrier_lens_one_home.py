@@ -33,6 +33,7 @@ WHAT THIS HARNESS ENFORCES
 import ast
 import os
 import sys
+from app.core.source_segment import source_segment  # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -138,7 +139,7 @@ def _private_copies():
             for node in ast.walk(tree):
                 if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                     continue
-                seg = ast.get_source_segment(src, node) or ""
+                seg = source_segment(src, node) or ""
                 reads = "table('carrier')" in seg or 'table("carrier")' in seg \
                     or ('"carrier"' in seg and "_rows(" in seg)
                 picks = ".get('is_default')" in seg or '.get("is_default")' in seg

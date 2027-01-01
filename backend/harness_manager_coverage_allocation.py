@@ -35,6 +35,7 @@ DB-free, pure-stdlib. Run: python3 backend/harness_manager_coverage_allocation.p
 import ast
 import os
 import sys
+from app.core.source_segment import source_segment  # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -294,7 +295,7 @@ check("the rung is OFF by default — every §A/§B answer is byte-identical wit
       == ps.allocate_across_stores(HRS, 3832.42, "Diversey", covered=TEN, company_wide=False))
 # ONE HOME, DEREFERENCED: the override must ASK the roster row, never take the answer from a
 # caller — a fact a caller can forget to pass is a fact that will be forgotten (§19.18, three times).
-_APPLY = ast.get_source_segment(PS_SRC, next(
+_APPLY = source_segment(PS_SRC, next(
     n for n in ast.walk(ast.parse(PS_SRC))
     if isinstance(n, ast.FunctionDef) and n.name == "apply_to_by_store")) or ""
 check("`apply_to_by_store` reads the declaration from the employee row itself",

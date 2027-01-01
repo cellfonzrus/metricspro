@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """PROOF + BUILD LOCK — THE MR BRACKET IS A DECLARATION, NOT ARITHMETIC IN A FUNCTION BODY
-(index §COMMCALC-143, migrations 1181/1182/1183).
+(index §COMMCALC-144, migrations 1184/1185/1186).
 
 OWNER DIRECTIVE 2027-01-01: *"build this into the platform in a generic way so all the tenants can
 use some form of it, keep the months for payout predefined it changeable from the dashboard ... use

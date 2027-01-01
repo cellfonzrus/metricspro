@@ -1,4 +1,4 @@
--- 1181  MR BRACKET POLICY — the window arithmetic as DATA, never as code.
+-- 1184  MR BRACKET POLICY — the window arithmetic as DATA, never as code.
 --
 -- OWNER DIRECTIVE 2027-01-01: "keep the months for payout predefined it changeable from the
 -- dashboard ... use everything from thr manual to build a proper workflow nothing should be random".

@@ -1,4 +1,4 @@
--- 1182  MR BRACKET GRID — the thresholds and the ladder each bracket pays, as DATA.
+-- 1185  MR BRACKET GRID — the thresholds and the ladder each bracket pays, as DATA.
 --
 -- OWNER DIRECTIVE 2027-01-01: "the bracket grid be shown on top of the page for thr user to
 -- understand, the grid could be customizable with admin rights, but prefill now with current data".
@@ -38,7 +38,7 @@ comment on column commcalc.mr_bracket_grid.min_rate is
 comment on column commcalc.mr_bracket_grid.rung_pct is
   'What this bracket pays per rung, e.g. {"1": 0.50, "2": 0.75}. Presentation and planning only —
    the rate a payment is PRICED at stays on commcalc.carrier_expected_comp, which gains the bracket
-   dimension in migration 1183. Two homes for one rate is the defect the house rules forbid.';
+   dimension in migration 1186. Two homes for one rate is the defect the house rules forbid.';
 
 create unique index if not exists mr_bracket_grid_key
   on commcalc.mr_bracket_grid (org_id, carrier_id, store_size_key, bracket, effective_date)

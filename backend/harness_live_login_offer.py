@@ -47,6 +47,7 @@ import datetime as _dt
 import os
 import re
 import sys
+from app.core.source_segment import line_span  # noqa: E402
 
 sys.path.insert(0, os.path.abspath(os.path.dirname(__file__)))
 from app.modules.commcalc import connector_registry as CR
@@ -153,10 +154,9 @@ def fn_source(py_src, name):
         tree = ast.parse(py_src)
     except Exception:
         return ""
-    lines = py_src.splitlines(True)
     for node in ast.walk(tree):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == name:
-            return "".join(lines[node.lineno - 1:node.end_lineno])
+            return line_span(py_src, node, keepends=True)  # index §CORE-116: one home for the slicing
     return ""
 
 

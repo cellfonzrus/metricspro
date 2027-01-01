@@ -1,4 +1,4 @@
--- 1183  THE RATE HOME GAINS ONE DIMENSION: which bracket a rate prices.
+-- 1186  THE RATE HOME GAINS ONE DIMENSION: which bracket a rate prices.
 --
 -- The bracket decides WHICH rate card applies. That makes it a dimension of the existing rate home,
 -- exactly as migration 1180 made the rung one — not a second table of rates.

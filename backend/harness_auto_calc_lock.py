@@ -30,6 +30,7 @@ import ast
 import os
 import re
 import sys
+from app.core.source_segment import function_source  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
@@ -163,11 +164,10 @@ def fn_node(src, name):
 
 
 def fn_src(src, name):
-    node = fn_node(src, name)
-    if node is None:
+    """★ DEREFERENCED (index §CORE-116): one home for "slice a function out of its source". ★"""
+    if fn_node(src, name) is None:
         return None
-    lines = src.splitlines(True)
-    return "".join(lines[node.lineno - 1:node.end_lineno])
+    return function_source(src, name, top_level_only=False, keepends=True)
 
 
 # ── A. DISCOVERY — every function that lands rows into a watched table ────────────────────────────────────────

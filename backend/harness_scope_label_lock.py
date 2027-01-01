@@ -37,6 +37,7 @@ import ast
 import os
 import re
 import sys
+from app.core.source_segment import source_segment  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, ".."))
@@ -162,7 +163,7 @@ home_tree = ast.parse(HOME_SRC)
 fns = {n.name: n for n in home_tree.body if isinstance(n, ast.FunctionDef)}
 for want in ("scope_display_label", "label_scopes", "companies_by_id"):
     check(f"coa.{want} is defined", want in fns)
-resolver_src = ast.get_source_segment(HOME_SRC, fns["scope_display_label"]) if "scope_display_label" in fns else ""
+resolver_src = source_segment(HOME_SRC, fns["scope_display_label"]) if "scope_display_label" in fns else ""
 check("the resolver READS the company registry (companies_by_id)",
       "companies_by_id(" in resolver_src, [resolver_src[:200]])
 check("the resolver takes the registry as a parameter (no hidden global / no DB call)",
@@ -171,7 +172,7 @@ check("the resolver takes the registry as a parameter (no hidden global / no DB 
 check("the family tables are declared at module level",
       all(k in HOME_SRC for k in ("SCOPE_FAMILIES", "SCOPE_SINGLETONS")))
 check("label_scopes stamps the field the API ships", '"scope_display"' in HOME_SRC
-      or "scope_display" in ast.get_source_segment(HOME_SRC, fns["label_scopes"]))
+      or "scope_display" in source_segment(HOME_SRC, fns["label_scopes"]))
 
 print("\nL2 — the one home cannot return the raw scope key")
 returns_key = []
@@ -225,7 +226,7 @@ for rel, funcs in WIRED_PY.items():
     byname = {n.name: n for n in ast.walk(tree)
               if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
     for fn in funcs:
-        seg = ast.get_source_segment(src, byname[fn]) if fn in byname else ""
+        seg = source_segment(src, byname[fn]) if fn in byname else ""
         check(f"{os.path.basename(rel)}:{fn} stamps/derives scope_display",
               bool(seg) and "scope_display" in seg, [f"{fn} not wired"])
 check("router's _scope_display dereferences the one home over org_companies",

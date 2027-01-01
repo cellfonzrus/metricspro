@@ -16,8 +16,25 @@ name: tests
 
 on:
   pull_request:
-  push:
-    branches: [main]
+  # NO `push:` TRIGGER, ON PURPOSE (index §CORE-115, owner directive 2027-01-01 "Let us limit the
+  # action"). This workflow used to re-run on every merge to main. A `pull_request` run tests
+  # `refs/pull/N/merge` — the PULL REQUEST ALREADY MERGED INTO ITS BASE — so the merge run was
+  # re-proving the same tree an hour later. Measured over December 2026: 197 merges re-ran these
+  # workflows for about 33,300 job-minutes, a fifth of the repository's entire Actions usage.
+  #
+  # WHAT STILL RUNS ON MAIN, and why it is the one that matters: `module-graph-guard` keeps its
+  # `push:` trigger. It carries `harness_index_section_register` (gapless index ids),
+  # `harness_unique_numbers_lock` (one migration number, one migration) and
+  # `harness_module_graph_guard` — the checks that can only fail once TWO branches have landed,
+  # each green on its own base. That is the collision this trigger existed to catch, and it is
+  # still caught on every single merge.
+  #
+  # WHAT IS GIVEN UP, stated plainly: a LOGIC collision between two pull requests — each changing
+  # the same code in ways that look fine apart and do not hold together — is no longer caught at
+  # the moment of merge. It surfaces on the next pull request, whose own run tests against main as
+  # it then stands. Detection moves by one pull request; it is not removed. If that ever bites,
+  # the remedy is a nightly run of this workflow on main (about 5,600 minutes a month), not the
+  # per-merge one.
   workflow_dispatch:
 
 permissions:
@@ -144,6 +161,22 @@ jobs:
       - name: harness_action_plan_tiles
         working-directory: backend
         run: python harness_action_plan_tiles.py
+
+  unscheduled-tap-held-lock:
+    # The design-fix lock for the owner's 2026-12-30 ruling (index §STOREOPS-23): one answer to "may
+    # this person open a punch here today", read from the tenant's own declared policy, with the
+    # kiosk's warning and the server's gate coming from that same answer — and no lockout when a read
+    # cannot be made. Wired here on the day the harness was written: a harness no workflow runs is a
+    # file, not a gate (backend/harness_unrun_pending.txt's own reason for existing).
+    name: One answer to whether a tap opens a punch (lock)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.11" }
+      - name: harness_clock_in_policy
+        working-directory: backend
+        run: python harness_clock_in_policy.py
 
   punch-geofence-lock:
     # The design-fix lock for the punch geofence (index §STOREOPS-14): one distance calculation, one

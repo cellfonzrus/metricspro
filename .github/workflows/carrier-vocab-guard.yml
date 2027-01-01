@@ -2184,43 +2184,25 @@ on:
       - "backend/harness_frontend_typecheck_lock.py"
       - "backend/harness_frontend_lint_lock.py"
       - "frontend/eslint_pending.txt"
-  push:
-    branches: [main]
-    paths:
-      - "frontend/src/**"
-      # §POS-14 — the working store and the sales-tax precedence: the two one homes, the router
-      # that dereferences them, the four POS pages and the client half, and the lock itself.
-      - "backend/app/modules/pos/working_store.py"
-      - "backend/app/modules/pos/tax_precedence.py"
-      - "backend/app/modules/pos/router.py"
-      - "frontend/src/lib/pos-working-store.ts"
-      - "frontend/src/app/(platform)/pos/**"
-      - "backend/harness_pos_working_store.py"
-      # §POS-21 — the store bound on a RECORD read: the one home and its lock. A job behind an
-      # allowlist that does not name its own subject skips silently (§13e).
-      - "backend/app/modules/pos/store_bound.py"
-      - "backend/harness_pos_store_bound.py"
-      # §POS-23 — the register's day-end tender count. The PROOF runs in `pos-receipt-render-proof`
-      # (it needs the backend's dependencies); what THIS job needs named is the one home and the
-      # router that dereferences it, because its store-bound lock reads that router. A job behind an
-      # allowlist that does not name its own subject skips silently (§13e).
-      - "backend/app/modules/pos/register_count.py"
-      - "backend/app/modules/pos/tender_vocabulary.py"
-      - "backend/app/core/rep_surface.py"
-      - "backend/harness_rep_surface_lock.py"
-      # index §75 — the frontend type check; same reason as the pull_request filter above.
-      - "frontend/**"
-      - "backend/harness_frontend_typecheck_lock.py"
-      - "backend/harness_frontend_lint_lock.py"
-      - "frontend/eslint_pending.txt"
-      - "backend/app/**/*.py"   # index §19.36 — the setup-internals lock scans every backend string + the boundary
-      - "database/migrations/**"   # index §19.39 — the infra-names lock derives its table / schema registry from them
-      - "backend/app/modules/commcalc/report_kinds.py"
-      # index §CORE-29 — the RUNNING-BUNDLE lock, which also owns §R9: a permission sentence has one
-      # home and the plugin option that WINS over ios.infoPlist dereferences it. In the push filter
-      # as well as the pull_request one, so main cannot drift on a direct push.
-      - "backend/harness_running_bundle_lock.py"
-      - "mobile/app.config.ts"
+  # NO `push:` TRIGGER, ON PURPOSE (index §CORE-115, owner directive 2027-01-01 "Let us limit the
+  # action"). This workflow used to re-run on every merge to main. A `pull_request` run tests
+  # `refs/pull/N/merge` — the PULL REQUEST ALREADY MERGED INTO ITS BASE — so the merge run was
+  # re-proving the same tree an hour later. Measured over December 2026: 197 merges re-ran these
+  # workflows for about 33,300 job-minutes, a fifth of the repository's entire Actions usage.
+  #
+  # WHAT STILL RUNS ON MAIN, and why it is the one that matters: `module-graph-guard` keeps its
+  # `push:` trigger. It carries `harness_index_section_register` (gapless index ids),
+  # `harness_unique_numbers_lock` (one migration number, one migration) and
+  # `harness_module_graph_guard` — the checks that can only fail once TWO branches have landed,
+  # each green on its own base. That is the collision this trigger existed to catch, and it is
+  # still caught on every single merge.
+  #
+  # WHAT IS GIVEN UP, stated plainly: a LOGIC collision between two pull requests — each changing
+  # the same code in ways that look fine apart and do not hold together — is no longer caught at
+  # the moment of merge. It surfaces on the next pull request, whose own run tests against main as
+  # it then stands. Detection moves by one pull request; it is not removed. If that ever bites,
+  # the remedy is a nightly run of this workflow on main (about 5,600 minutes a month), not the
+  # per-merge one.
   workflow_dispatch:
 
 permissions:
@@ -3117,7 +3099,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       # THIS HARNESS IMPORTS THE REAL `report_gates` AND `gp_report` and EXECUTES the fold, because
       # §M2 and §M19 are claims about what the decision ANSWERS, which no source-text check can make.
       # `report_gates` imports fastapi, so the job installs the backend's dependencies —
@@ -3136,7 +3118,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       # THE HARNESS IMPORTS EVERY REAL GATE AND EXECUTES IT, because §N5/§N6 are claims about what
       # each decision ANSWERS, which no source-text check can make. Those modules import fastapi, so
       # the job installs the backend's dependencies — `harness_ci_pipefail_lock` fails the build on a
@@ -3153,7 +3135,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v4
-        with: { node-version: "22" }
+        with: { node-version: "22", cache: npm, cache-dependency-path: frontend/package-lock.json }
       - name: Install the frontend's dependencies
         working-directory: frontend
         run: npm ci --ignore-scripts --no-audit --no-fund
@@ -3441,7 +3423,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v4
-        with: { node-version: "22" }
+        with: { node-version: "22", cache: npm, cache-dependency-path: frontend/package-lock.json }
       - name: Install the frontend's dependencies
         working-directory: frontend
         run: npm ci --ignore-scripts --no-audit --no-fund
@@ -3475,81 +3457,16 @@ jobs:
       - name: "Prove a document with no upload control on this page becomes a LINK, never a dropped row (index §COMMCALC-98): the route keys come from the REAL route tables, the order is the backend's, and an empty payload is honest"
         working-directory: frontend
         run: node prove_upload_catalog.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+  # THE FRONTEND TYPE-CHECK GATE MOVED TO `module-graph-guard` (index §CORE-115), for the same reason
+  # and in the same change as the lint gate below it: `harness_frontend_typecheck_lock` rule (d)
+  # requires the workflow that runs it to fire on a PUSH as well as on a pull request, and it went RED
+  # when this workflow's `push:` trigger was removed. The gate itself is unchanged.
 
-  # THE FRONTEND TYPE CHECK (index §75, owner directive 2026-10-10: "fix the frontend type error").
-  # Nothing in this repo ran `tsc` as a gate. A `SCREENS` key outside the closed `ScreenKey` union in
-  # components/ScreenLink.tsx made the compiler red, all 49 checks on PR #432 stayed green on every
-  # head, the Vercel deploy was RED on every one of them — and Vercel is not a required check, so its
-  # red told nobody. The error was found by hand. This job is the gate; the instance is already fixed.
-  #
-  # It lives HERE, in carrier-vocab-guard, rather than in a new workflow, because this workflow already
-  # fires on `frontend/src/**` for BOTH pull_request and push, already declares the top-level
-  # `defaults: run: shell: bash` that the pipefail lock requires, and already carries the
-  # setup-node@v4 / `npm ci --ignore-scripts` recipe (see pl-drill-path-proof below). A new workflow
-  # would duplicate all three. It is its OWN job rather than a step inside pl-drill-path-proof so that
-  # a whole-frontend type failure does not report as "P&L drill-path proof" failing, and so the two
-  # gates do not share a runtime.
-  #
-  # ONE HOME for the command: frontend/package.json's `typecheck` script. CI dereferences it rather
-  # than spelling `tsc --noEmit` a second time, so what CI checks is exactly what a developer runs.
-  # `next typegen` inside that script generates next-env.d.ts (gitignored) and .next/types, both of
-  # which tsconfig.json `include`s — without it CI would check LESS than the Vercel build does.
-  # Locked by backend/harness_frontend_typecheck_lock.py (run in the guard job above).
-  frontend-typecheck:
-    name: Frontend type check (tsc --noEmit over the whole frontend)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v4
-        with: { node-version: "22" }
-      - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
-      # The lock lives in THIS job, beside the gate it guards, rather than in the dependency-free
-      # carrier-vocab-guard job above: a lock belongs with the thing it guards, and in a 94-step job
-      # it would sit behind 90 unrelated steps, any one of whose failure would stop it from running
-      # at all (§19.25 — a gate that does not run is not a gate). It is stdlib-only and needs no
-      # node_modules, so it runs BEFORE the install: its verdict is reported even when tsc itself is
-      # what goes red.
-      - name: "Run the frontend type-check gate lock (index §75): the gate has ONE home, a workflow runs it with node_modules installed, its path filter covers frontend/**, and strictness / ignoreBuildErrors / blanket @ts-ignore cannot be used to reach green"
-        working-directory: backend
-        run: python3 harness_frontend_typecheck_lock.py | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Install the frontend's dependencies
-        working-directory: frontend
-        run: npm ci --ignore-scripts --no-audit --no-fund
-      - name: Type-check the whole frontend (the ONE home — package.json `typecheck`)
-        working-directory: frontend
-        run: npm run typecheck 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
-
-  # THE FRONTEND LINT GATE (index §CORE-02, owner 2026-10-11: *"Run the code style checker and fix the
-  # problems"*). `frontend/package.json` declared a `lint` script all along and NOTHING ran it —
-  # measured on main: 5953 findings over 422 files, reported by nobody. The same §19.25 class as the
-  # type-check hole #438 closed one layer over, and it ships the same way: the lock first (stdlib,
-  # pre-install, so its verdict survives a red lint step), then `npm ci`, then the gate.
-  #
-  # The gate is a RATCHET, not a clean check: 4903 of those findings are `no-explicit-any` and 666
-  # are React-Compiler/hook rules whose fixes change RUNTIME BEHAVIOUR in commission, payroll,
-  # closing and P&L pages — 5569 money-touching behaviour changes are not a decision a lint job makes
-  # on the owner's behalf. So frontend/eslint_pending.txt pins today's debt, anything NEW fails, and
-  # the register may only shrink. Unlike #438 (which refused to create a zero-entry ratchet), this
-  # register holds real entries.
-  frontend-lint:
-    name: Frontend lint (eslint over the whole frontend, ratcheted)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v4
-        with: { node-version: "22" }
-      - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
-      - name: "Run the frontend lint gate lock (index §CORE-02): the linter has ONE home, a workflow runs it with node_modules installed, its path filter covers frontend/**, and the config's rule sets, the ignores, the suppression ceiling and the pinned register cannot be relaxed to reach green"
-        working-directory: backend
-        run: python3 harness_frontend_lint_lock.py | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Install the frontend's dependencies
-        working-directory: frontend
-        run: npm ci --ignore-scripts --no-audit --no-fund
-      - name: Lint the whole frontend against the pinned register (the ONE home — package.json `lint`, dereferenced by `lint:gate`)
-        working-directory: frontend
-        run: npm run lint:gate 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+  # THE FRONTEND LINT GATE MOVED TO `module-graph-guard` (index §CORE-115). It has to fire on a PUSH
+  # to main as well as on a pull request — `harness_frontend_lint_lock` rule (d) says so, and it went
+  # RED the moment this workflow's `push:` trigger was removed. The answer is not to relax rule (d)
+  # and not to give this 85-minute workflow its trigger back: the gate went to the ONE workflow that
+  # still watches the merged tree. Nothing about the gate itself changed.
 
   # THE CUSTOMER-MASTER PROOF (index §30.16) drives the REAL matcher, rebuild, line writer and /pos endpoints over the
   # in-memory client (harness_intake_fakes) — it imports the app, so it runs in its own job with the backend's
@@ -3560,7 +3477,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
       - name: Run the customer-master proof (one matcher; a line per phone number with its device and plan; what the customer paid; reversible merges; safe before mig 1017)
@@ -3702,7 +3619,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
       - name: Run the closing filter contract (three standard filters, three resolvers; an accepted filter is an applied filter — owner 2026-09-26, index §29.10)
@@ -3770,7 +3687,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
       - name: Run the Boost payout terms proof (the retired inline expressions replayed byte-for-byte over the live configs and every fallback branch; then end-to-end through the real engine; then the employee document asserted against what that engine pays, and rendered — index §6p)
@@ -3880,7 +3797,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
       - name: Run the Month Review pack proof (window + part-month default; absolute AND relative comparability floors on the live NY ratios; three absences, never collapsed; the bar series keeps its GAP through the real renderer — index §COMMCALC-103)
@@ -3894,7 +3811,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
       - name: Run the receipt-render proof (ONE renderer for the till copy, the reprint, the preview and the emailed copy; the browser/server POS-setting defaults pinned key by key; the layout declared with its fallback spoken aloud; the From name is the tenant's own and has one reader; the declared format has ONE shape and the print crash is reproduced — index §POS-02, §POS-03, §POS-04, §POS-05)
@@ -3923,7 +3840,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
       - name: Run the working-store proof (a guess is never a confirmed store and `stores[0]` is nobody's answer; the money path refuses before the write, on the sale AND the activation; sales tax is ONE rule with THREE rungs and the market rung cannot be skipped; the keyset match RUN against core.scope; the refusal worded once across Python and TypeScript — index §POS-14)
@@ -3937,7 +3854,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
       - name: Run the store-identity proof (the live split reproduced; the runbook's three rows collapse every spelling to one key; undo any one repair and the finding returns — index §13d)
@@ -3951,7 +3868,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
       - name: Run the store-option fold proof (the duplicate union reproduced; one option per physical store; an unbindable spelling is never dropped; both callers must keep dereferencing code_groups — index §13e)
@@ -3965,7 +3882,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
       - name: Run the distributor-invoice filter proof (the tiles and the table read ONE selector; the date window's fail-closed regression reproduced; the market half must keep dereferencing statement_filter.resolve_store_matcher; unresolved spellings are reported, never folded into a total — index §19.26)
@@ -4059,7 +3976,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
       - name: Run the closing-refusal lock (every refusal recorded with its reason; a refusal is not a try; one dedup-key formula — index §29.11)
@@ -4086,7 +4003,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
       - name: Run the store-day grain lock (a second rep is refused and told; the key, the guard and the sheet upload all dereference one registry — index §29.13)
@@ -4105,7 +4022,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
       - name: Run the re-file lock (every store-day-keyed table is classified; the move refuses a duplicate, settled money and a half-move — index §29.14)
@@ -4126,7 +4043,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
       - name: Run the unfinished-day lock (started-and-not-finished is its own state; an un-corrected entry reaches no money report — index §29.12)
@@ -4147,7 +4064,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
       - name: Run the workflow-index lock (the index reads each flow's own declaration; every step link names its step; the bar is mounted once; an unindexed flow is red — index §CORE-54)
@@ -4166,7 +4083,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
       - name: Run the item-setup-flow lock (the registry is consistent; a flow-backed kind holds no second copy of the steps; every screen that adds a kind renders the panel — index §CORE-100)
@@ -4187,7 +4104,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
       - name: Run the workflow-tile placement lock (each workflow is its own tile, in the group its NAV row declares; the payroll run is out of Workforce — index §CORE-58)
@@ -4201,7 +4118,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v4
-        with: { node-version: "22" }
+        with: { node-version: "22", cache: npm, cache-dependency-path: frontend/package-lock.json }
       - name: Install the frontend's dependencies
         working-directory: frontend
         run: npm ci --ignore-scripts --no-audit --no-fund
@@ -4216,7 +4133,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v4
-        with: { node-version: "22" }
+        with: { node-version: "22", cache: npm, cache-dependency-path: frontend/package-lock.json }
       - name: Install the frontend's dependencies
         working-directory: frontend
         run: npm ci --ignore-scripts --no-audit --no-fund
@@ -4233,7 +4150,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v4
-        with: { node-version: "22" }
+        with: { node-version: "22", cache: npm, cache-dependency-path: frontend/package-lock.json }
       - name: Install the frontend's dependencies
         working-directory: frontend
         run: npm ci --ignore-scripts --no-audit --no-fund
@@ -4251,7 +4168,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
       - name: Run the guided-workflow lock (the rail, the resume and the lamps have ONE home; no fourth copy of the status vocabulary; the tenant's roles are a required argument — index §CORE-51 / §STOREOPS-14)
@@ -4270,7 +4187,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
       - name: Run the scheduling-workflow lock (five steps over one store-week; no second copy of the step keys; no house Monday; an uncovered day is reported, not judged — index §STOREOPS-15)
@@ -4291,7 +4208,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
       - name: Run the payroll-run-workflow lock (seven steps over one store's pay period; no third copy of the step keys or the basis words; the run gate is asked, never re-decided; the money figures are withheld and said so, failing closed — index §STOREOPS-16)
@@ -4312,7 +4229,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
       - name: Run the payroll-ledger-shape lock (every declared role maps to a column the real writer writes; no hand-written ledger select outside the home; an unknown role is refused, never quietly dropped; a blocker carries words, not only an exception's type — index §STOREOPS-16.2)
@@ -4332,7 +4249,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
       - name: Run the work-week lock (market then tenant then the house Monday; no sixth copy of the column; a typo is not Monday; nothing declared is never seven days — index §STOREOPS-17)
@@ -4349,7 +4266,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
       - name: Run the setup-documents lock (per-carrier required uploads from the registry; automation offered only on a proven track record; the wizard gate; one reminder per cycle through the alert pipeline — index §39)
@@ -4373,7 +4290,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
       - name: Run the base-URL lock (an address pasted without https:// still works; one reader of BROWSER_SERVICE_URL; every *_URL setting normalised)
@@ -4394,7 +4311,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
       - name: Run the multi-handset lock (a plan is not a handset; one case across eight receipts; the threshold is config; evidence, never a verdict)
@@ -4435,7 +4352,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
       - name: The detector (one line is not a pair; the event is the unit; a device-keyed sale is not measured; evidence, never a verdict)
@@ -4461,7 +4378,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
       - name: Run the store-takeover evaluation proof (a prospect books through the company's own homes and writes none of them; the average survives a month that omits a line and a month with a wider roster; a line nothing can answer is never a measured zero - index COMMCALC-03)
@@ -4518,7 +4435,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
       - name: Run the stored-credential lock (a portal password, authenticator secret, session blob or vendor API key is ENCRYPTED AT REST; no caller decides for itself which columns are secret; a new credential column in the schema must be registered or excused in writing - index CORE-03)
@@ -4535,7 +4452,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
       - name: Run the encryption-backfill coverage lock (every module that encrypts a STORED value has a sweep that seals the rows written before it; run_all is derived from the registry, never a list that falls behind; a column claimed born-encrypted is proved to have no plaintext writer - index CORE-04)
@@ -4550,7 +4467,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
       - name: Run the inventory-integrity proof (sales lines + commission report; flags, one-click assign, verify; the 409 guard on every landing path; the ledger on every status change)
@@ -4568,7 +4485,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
       - name: Run the multi-month ledger upload proof (batch == N single imports; refusals; replace rule; per-file isolation)
@@ -4588,7 +4505,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
       - name: Run the sweep-failure visibility proof (a dead parse is reaped, reaping releases the retry, a partial delivery is a failure — index §43)
@@ -4606,7 +4523,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
       - name: Run the franchise royalty P&L proof (house byte-identity; booking; suppression; scopes; filter; router; the multi-month upload = N single imports — index §37.10)
@@ -4639,7 +4556,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
       - name: Run the bill-pay fee / activation-candidate proof (the 690 stay silent; the real gap is still reported; the other tenant byte-identical — index §19.42)
@@ -4659,7 +4576,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
       - name: Run the accessory-vocabulary live-month proof (the gap reproduces and closes; the detector reads the one union, not the dead archive — index §19.49)
@@ -4763,7 +4680,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
       - name: Run the database-resilience proof (a dropped idle connection is retried, never a 500; writes are never replayed; A1 = version canary, I0 = route-count tripwire)
@@ -4788,7 +4705,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
       - name: The acting tenant is a choice, never a guess (the gate's own predicate)
@@ -4810,7 +4727,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
       - name: Run the rebuild write-preflight lock (a REBUILD NEVER DELETES WHAT IT CANNOT REPLACE - the payable ledger rebuild deleted a carrier's rows and then inserted the rebuilt ones, so a relation that refused the row shape left the carrier with nothing; run for real on 2026-10-27 it deleted all eleven thousand rows of one carrier and inserted none, and because the build catches per carrier so one bad config cannot abort the rest it RETURNED NORMALLY, which through the endpoint was an HTTP 200 describing the table it had just emptied; the instance was two migrations applied by hand out of order so the code wrote a column the relation did not have, but the CLASS is that this backend reaches the database only through PostgREST and therefore cannot wrap a delete and an insert in one transaction, so ANY write the relation refuses - a dropped column, a renamed one, a revoked grant - turns the pair into a delete; the order is now refuse, delete, insert, with the live column set read from a sample row of the relation itself because the catalogue is not reachable over PostgREST and a row's KEYS are its columns, NULL ones included; an EMPTY relation answers unknown rather than no columns, deliberately, so a build with nothing to lose proceeds exactly as before and a fresh environment is never blocked by the guard meant to protect a full one; the delete was lifted into ONE home that is not reached before the check, and the other half of the defect is the status code - a refusal is reported apart from an ordinary error with the rows declared intact, counts in neither the carrier nor the written tally, and becomes a 409 BEFORE the discrepancy flags refresh so a rebuild that did not happen cannot go on to restate the flags off a ledger it did not write; the lock drives the REAL build against a recording client and asserts that on a refusal not one delete is issued - index PAYABLES-01)
@@ -4836,7 +4753,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
       - name: Run the one-read-per-tenant lock (88 round trips to render one page, growing with the tenant's report types - index COMMCALC-43)
@@ -4867,7 +4784,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
       - name: Run the goal roll-forward proof (a MET goal stretches off what was ACHIEVED not off the plan, the rate and basis are DECLARED per tenant with a house default, an undeclared tenant never reads another's, no prior goal is blank rather than zero, the declared categories roll too, and neither the router nor the screen keeps a copy of the rate - index COMMCALC-84)
@@ -4891,7 +4808,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
       - name: Run the goal-measure proof (the class vocabulary is READ from the one device classifier and never relisted, an unserved measure is refused rather than measured against nothing, a named measure DROPS the rep's typed figure instead of adding to it, the measure counts SALES not lines, every tenant answers from its own declarations with no house list behind them, the migration CHECK cannot drift from the code, the router has ONE achievement site and reads the feed once, and the four built-in categories are byte-for-byte unmoved - index COMMCALC-93)
@@ -5028,7 +4945,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - uses: actions/setup-node@v4
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt

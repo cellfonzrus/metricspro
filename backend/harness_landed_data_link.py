@@ -37,6 +37,7 @@ from __future__ import annotations
 import ast
 import pathlib
 import sys
+from app.core.source_segment import source_segment  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
@@ -110,7 +111,7 @@ h = next((n for n in ast.walk(ast.parse(rsrc))
           if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == "upload_pos_report"), None)
 ck(h is not None, "§C the POS-report upload handler is gone — re-point this proof")
 if h:
-    body = ast.get_source_segment(rsrc, h) or ""
+    body = source_segment(rsrc, h) or ""
     ck("shows_in_for_table" in body,
        "§C POST /commcalc/pos-report/upload does not answer where the data went, so the panel has nothing "
        "to link to (the owner's ask)")

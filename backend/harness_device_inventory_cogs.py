@@ -75,6 +75,7 @@ real constructor; every read goes through the in-memory FakeClient below. stdlib
 import os
 import re
 import sys
+from app.core.source_segment import source_segment  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -742,7 +743,7 @@ def _fn_source(source, name):
     tree = _ast.parse(source)
     for node in tree.body:
         if isinstance(node, (_ast.FunctionDef, _ast.AsyncFunctionDef)) and node.name == name:
-            return _ast.get_source_segment(source, node) or ""
+            return source_segment(source, node) or ""
     return ""
 
 

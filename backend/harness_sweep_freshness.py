@@ -30,6 +30,7 @@ import ast
 import os
 import sys
 from datetime import datetime, timedelta, timezone
+from app.core.source_segment import source_segment  # noqa: E402
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _HERE)
@@ -64,7 +65,7 @@ def _func_src(rel, name):
     tree = ast.parse(_src(rel))
     for node in tree.body:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == name:
-            return ast.get_source_segment(_src(rel), node)
+            return source_segment(_src(rel), node)
     raise AssertionError(f"function {name!r} not found in {rel}")
 
 
