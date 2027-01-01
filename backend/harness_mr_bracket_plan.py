@@ -230,7 +230,15 @@ ck("G4 and NO page builds a grid table of its own — two tables rendering one d
    "and only one of them grows the day a column is added",
    not [p.parent.name for p in _pages if "min_rate" in p.read_text()
         and "BracketGrid" not in p.read_text()])
-ck("G5 at least two screens show it, so G3 is not passing over an empty set", len(_shows) >= 2)
+# A BARE LOWER BOUND ON A SET THIS FILE DERIVED FROM THE CODE IS A GUARD THAT CAN GO BLIND, and
+# harness_derived_subject_sets fails the build for one (§B1): `>= 2` stays green when a page stops
+# rendering the grid, as long as two others still do. So the set is PINNED by name. A screen added
+# to it is a one-line edit in the same change that adds the screen, which is the point: the edit is
+# where somebody reads what the grid is now on.
+_GRID_SCREENS = {"mr-bracket", "mr-bracket-plan"}
+ck("G5 exactly the screens declared to show the grid show it, so G3 is never passing over a set "
+   "that quietly shrank: %r" % (sorted(p.parent.name for p in _shows),),
+   {p.parent.name for p in _shows} == _GRID_SCREENS)
 
 
 # ===================================================================== §H RULE TWO
