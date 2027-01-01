@@ -159,10 +159,10 @@ def roster_span_exempt(role_perms) -> bool:
 # fell through to was the REPORTING span (`storeops.caller_scope`), and that span is resolved from
 # `storeops.app_users` ALONE. Four active reps have no store pinned on their LOGIN:
 #
-#     ennio.rodas@gmail.com     E253   store_code=NULL  store_codes=NULL   employees.home_store=B-117
-#     l2127martinez@gmail.com   E170   store_code=NULL  store_codes=[]     employees.home_store=B-1800
-#     "akberawais@icloud.com"   E252   store_code=NULL  store_codes=NULL   employees.home_store=B-418
-#     junooshaik1@gmail.com     E242   store_code=NULL  store_codes=NULL   employees.home_store=B-4712
+#     person17@example.test     E253   store_code=NULL  store_codes=NULL   employees.home_store=B-117
+#     person24@example.test   E170   store_code=NULL  store_codes=[]     employees.home_store=B-1800
+#     "person01@example.test"   E252   store_code=NULL  store_codes=NULL   employees.home_store=B-418
+#     person22@example.test     E242   store_code=NULL  store_codes=NULL   employees.home_store=B-4712
 #
 # Every one of them HAS a real home store on the roster. The reporting span never reads it, so their
 # span resolved EMPTY, and an empty span is a deny-all: the closing sheet's employee dropdown came

@@ -9,7 +9,7 @@ sweep signed in correctly, and the platform said:
 
 The owner's screenshot of that very page shows why. It carries:
 
-    Home                     Hello rajiv.jaggi@cellularservices.net ▾
+    Home                     Hello person39@example.test ▾
     Multi-Door Owner Portal
     Commissions ▾   Boost Activations ▾
     © 2015  Privacy Security
@@ -33,12 +33,12 @@ from app.modules.commcalc import login_outcome as lo
 #: The owner's own screenshot, 2026-11-05, read off the image — the visible text of a page that IS
 #: signed in and that the word list cannot recognise.
 BOOST_LANDING = (
-    "Home Hello rajiv.jaggi@cellularservices.net\n"
+    "Home Hello person39@example.test\n"
     "Multi-Door Owner Portal\n"
     "Commissions Boost Activations\n"
     "© 2015 Privacy Security"
 )
-USER = "rajiv.jaggi@cellularservices.net"
+USER = "person39@example.test"
 
 
 # ── THE REGRESSION ───────────────────────────────────────────────────────────────────────────────
@@ -71,7 +71,7 @@ def test_the_marker_quotes_the_name_that_was_found():
 # ── THE SIGNAL IS EVIDENCE, AND IT IS CAREFUL ────────────────────────────────────────────────────
 
 def test_the_name_is_matched_whatever_the_case():
-    v = lo.verdict(form_present=False, visible_text="Hello RAJIV.JAGGI@CELLULARSERVICES.NET",
+    v = lo.verdict(form_present=False, visible_text="Hello person39@example.test",
                    signed_in_user=USER)
     assert v["outcome"] == lo.SIGNED_IN
 

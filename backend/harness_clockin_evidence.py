@@ -139,7 +139,7 @@ section("D. Janet Garibay — the real rows (measured 2026-08-11)")
 
 JANET_PUNCH = {"work_date": "2026-07-23", "store_code": "3352 26TH", "device": "kiosk-override",
                "hours": "122.19", "face_match_pct": None,
-               "notes": "manager override: janet.garibay@luxelinkwireless.com | stale punch "
+               "notes": "manager override: person19@example.test | stale punch "
                         "(opened 2026-07-23) closed from kiosk — review hours"}
 JANET_SHIFT = {"shift_date": "2026-07-23", "store_code": "3352 26TH", "scheduled_hours": "0",
                "start_time": None, "end_time": None}

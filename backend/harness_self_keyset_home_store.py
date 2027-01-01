@@ -402,12 +402,12 @@ print("=" * 100)
 print("B · THE SIX LIVE LOGINS — stores visible on GET /commcalc/targets/{period}/summary")
 print("=" * 100)
 
-SIX = [(HOUSE, "imkhaled1993", "Ali", "E006", "B-3PL"),
-       (HOUSE, "anthonycastellanos1030", "Anthony Castellanos", "E227", "B-5135"),
-       (HOUSE, "l2127martinez", "Leslie Martinez", "E170", "B-1800"),
-       (HOUSE, "suannyhidalgo", "Suanny Hidalgo", "E224", "B-151"),
-       (LUX, "lcricocareer37", "Laura Rico", "E230", "Diversey"),
-       (LUX, "maria.gutierrez", "(no employee record)", None, None)]
+SIX = [(HOUSE, "login18", "Ali", "E006", "B-3PL"),
+       (HOUSE, "login05", "Employee 39", "E227", "B-5135"),
+       (HOUSE, "login22", "Employee 36", "E170", "B-1800"),
+       (HOUSE, "login33", "Employee 38", "E224", "B-151"),
+       (LUX, "login63", "Employee 92", "E230", "Diversey"),
+       (LUX, "login66", "(no employee record)", None, None)]
 
 print(f"{'tenant':9} {'who':22} {'eid':6} {'roster home_store':18} "
       f"{'before(as-written)':>18} {'before(if schema ok)':>21} {'AFTER':>7}")
@@ -438,8 +438,8 @@ for org, label, who, eid, home, bw, bs, a, n_uni in rows_six:
         check(f"{who}: AFTER sees ZERO stores (no store anywhere -> sees nothing, not everything)",
               a == 0, f"{a} stores")
 
-u_maria = by_label(LUX, "maria.gutierrez")
-check("maria.gutierrez carries market='Chicago' in the fixture (the over-grant trap)",
+u_maria = by_label(LUX, "login66")
+check("login66 carries market='Chicago' in the fixture (the over-grant trap)",
       (u_maria.get("market") or "").strip() == "Chicago")
 chicago_codes = CSCOPE.market_store_codes(FAKE, LUX, "Chicago")
 check("that market really does resolve to many stores", len(chicago_codes) >= 20,
@@ -528,8 +528,8 @@ check("every mover went 0 -> exactly 1 store, and that store is one their own pi
           for _l, _p, b, a in restored),
       f"{len(restored)} movers")
 
-u_pin_over_roster = by_label(HOUSE, "avramos2005")
-check("pin BEATS roster: avramos2005 is pinned B-5135 while the roster says B-1750",
+u_pin_over_roster = by_label(HOUSE, "login07")
+check("pin BEATS roster: login07 is pinned B-5135 while the roster says B-1750",
       (u_pin_over_roster.get("store_code") == "B-5135" and home_of(u_pin_over_roster) == "B-1750"))
 ks_pr = eff_after(u_pin_over_roster)
 vis_pr = [s["store_code"] for s in universe(HOUSE)
@@ -537,9 +537,9 @@ vis_pr = [s["store_code"] for s in universe(HOUSE)
 check("  → they see B-5135 (the pin), NOT B-1750 (the roster) — the roster is a FALLBACK only",
       [str(v).upper() for v in vis_pr] == ["B-5135"], f"saw {vis_pr}")
 
-for org, label in [(HOUSE, "sanjot"), (HOUSE, "pw2022llc"), (HOUSE, "abid.akhter"),
-                   (HOUSE, "ismaeelkhan2229"), (LUX, "rj"), (LUX, "brenda.romero"),
-                   (LUX, "silvia.nava"), (LUX, "jose.utrera")]:
+for org, label in [(HOUSE, "sanjot"), (HOUSE, "login26"), (HOUSE, "login02"),
+                   (HOUSE, "login19"), (LUX, "login82"), (LUX, "login47"),
+                   (LUX, "login85"), (LUX, "login61")]:
     u = by_label(org, label)
     b = visible(eff_before(u, before_if_schema_ok), org)
     b2 = visible(eff_before(u, before_as_written), org)
@@ -552,7 +552,7 @@ print("=" * 100)
 print("D · VOCABULARY — a roster home_store may be a CODE, an ADDRESS, a SYNONYM or nothing")
 print("=" * 100)
 
-ks_laura = eff_after(by_label(LUX, "lcricocareer37"))
+ks_laura = eff_after(by_label(LUX, "login63"))
 check("Diversey (code) widens to its storeops address spelling",
       "4640 DIVERSEY CHICAGO" in ks_laura, sorted(ks_laura))
 check("Diversey (code) widens to its DIVERGENT commcalc.store_mapping spelling",
@@ -560,19 +560,19 @@ check("Diversey (code) widens to its DIVERGENT commcalc.store_mapping spelling",
 check("Diversey does NOT reach any other Luxelink store's address",
       "3966 W GRAND AVE" not in ks_laura and "5601 W BELMONT AVE" not in ks_laura)
 
-ks_ali = eff_after(by_label(HOUSE, "imkhaled1993"))
+ks_ali = eff_after(by_label(HOUSE, "login18"))
 check("B-3PL widens to its store_mapping address '3 Palisade Ave'",
       "3 PALISADE AVE" in ks_ali, sorted(ks_ali))
 check("B-3PL ALSO picks up its commcalc.store_aliases synonym '3 Palisade Ave Yonkers' "
       "(the POS spelling every attribution path already honours)",
       "3 PALISADE AVE YONKERS" in ks_ali, sorted(ks_ali))
 
-ks_leslie = eff_after(by_label(HOUSE, "l2127martinez"))
+ks_leslie = eff_after(by_label(HOUSE, "login22"))
 check("B-1800 picks up its alias '1800 Great Neck rd'", "1800 GREAT NECK RD" in ks_leslie,
       sorted(ks_leslie))
 check("…and still cannot reach B-3PL's synonym", "3 PALISADE AVE YONKERS" not in ks_leslie)
 
-u_addr = by_label(LUX, "ramosbonilla19")
+u_addr = by_label(LUX, "login28")
 check("live login pinned to an ADDRESS, not a code: '7812 bergenline ave'",
       str(u_addr.get("store_code") or "").strip().lower() == "7812 bergenline ave")
 ks_addr = eff_after(u_addr)
@@ -581,7 +581,7 @@ vis_addr = [s["store_code"] for s in universe(LUX)
 check("  → resolves through store_mapping back to store_code 7812 and shows exactly that store",
       [str(v).strip().upper() for v in vis_addr] == ["7812"], f"saw {vis_addr}")
 
-u_unknown = by_label(LUX, "vanessa.jacobo")
+u_unknown = by_label(LUX, "login89")
 check("live login pinned to a string that is in NO vocabulary: 'Floating'",
       str(u_unknown.get("store_code") or "").strip() == "Floating")
 ks_unknown = eff_after(u_unknown)
@@ -642,7 +642,7 @@ SO.get_supabase = lambda: FAKE
 refresh_index()
 
 check("a self login the roster cannot place is EMPTY, and empty means zero stores — not all",
-      eff_after(by_label(LUX, "maria.gutierrez")) == set()
+      eff_after(by_label(LUX, "login66")) == set()
       and visible(set(), LUX) == 0 and visible(None, LUX) == len(universe(LUX)),
       f"empty->{visible(set(), LUX)}  None->{visible(None, LUX)}")
 
@@ -680,12 +680,12 @@ real = [u for u in placed if visible(eff_after(u), u["org_id"]) >= 1]
 check("AFTER: reps who can be placed in a real store now actually see it (My Targets stops being "
       "blank) — the only exception is the one login pinned to 'Floating', which is not a store",
       len(real) == len(placed) - 1
-      and {u["label"] for u in placed if u not in real} == {"vanessa.jacobo"},
+      and {u["label"] for u in placed if u not in real} == {"login89"},
       f"{len(real)} see >=1 store; {len(placed)} placed; {len(self_logins)} self logins")
 
 orphans = [u["label"] for u in self_logins if not eff_after(u)]
 check("AFTER: exactly the logins with no store anywhere end up seeing nothing",
-      set(orphans) == {"maria.gutierrez"}, f"orphans={sorted(orphans)}")
+      set(orphans) == {"login66"}, f"orphans={sorted(orphans)}")
 
 
 print()
@@ -733,8 +733,8 @@ DATA["commcalc.targets"] = [{"org_id": LUX, "period": "August 2026", "store_code
 # 2026-08-08, before those tables were part of the question, so the two rows below are SYNTHETIC and
 # say so: they place Laura exactly where her roster already says she works, which is what makes
 # "exactly her OWN store" measurable at all rather than a statement about a missing table.
-# maria.gutierrez deliberately gets NONE — she is the store-less case, and the pin must not place her.
-_laura_eid = by_label(LUX, "lcricocareer37").get("employee_id")
+# login66 deliberately gets NONE — she is the store-less case, and the pin must not place her.
+_laura_eid = by_label(LUX, "login63").get("employee_id")
 DATA["storeops.shifts"] = [{"org_id": LUX, "employee_id": _laura_eid, "store_code": "Diversey",
                             "shift_date": "2026-08-04", "scheduled_hours": 8.0,
                             "is_deleted": False}]
@@ -751,12 +751,12 @@ def call(label, org):
                                stores=None, markets=None, reps=None, include_untargeted=True))
 
 
-r_orphan = call("maria.gutierrez", LUX)
-r_laura = call("lcricocareer37", LUX)
-r_admin = call("rj", LUX)
+r_orphan = call("login66", LUX)
+r_laura = call("login63", LUX)
+r_admin = call("login82", LUX)
 
-print(f"      maria.gutierrez  stores={len(r_orphan['stores']):2}  scope={r_orphan['scope']}")
-print(f"      Laura Rico       stores={len(r_laura['stores']):2}   scope={r_laura['scope']}")
+print(f"      login66  stores={len(r_orphan['stores']):2}  scope={r_orphan['scope']}")
+print(f"      Employee 92       stores={len(r_laura['stores']):2}   scope={r_laura['scope']}")
 print(f"      rj (admin)       stores={len(r_admin['stores']):2}   restricted={r_admin['scope']['restricted']}")
 
 check("endpoint · the store-less rep gets ZERO stores", len(r_orphan["stores"]) == 0)

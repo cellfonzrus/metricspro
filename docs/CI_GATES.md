@@ -497,7 +497,7 @@ the Runs on column is how you can tell.
 | `harness_ota_config_parity.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_overhead_allocation.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `workflow_dispatch` |
 | `harness_overhead_level_lines.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `workflow_dispatch` |
-| `harness_owner_name_not_in_declarations.py` | `carrier-vocab-guard.yml` | A declaration is not attributed to the owner by name (index §CORE-73) (`owner-name-not-in-declarations`) | `pull_request`, `workflow_dispatch` |
+| `harness_owner_name_not_in_declarations.py` | `carrier-vocab-guard.yml` | A person literal is not published (index §CORE-73) (`owner-name-not-in-declarations`) | `pull_request`, `workflow_dispatch` |
 | `harness_pa_roster_names.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `workflow_dispatch` |
 | `harness_paramount_kpi_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_path_redact.py` | `tests.yml` | Proof harnesses, group 4 of 4 (`harness-suite-4`) | `pull_request`, `workflow_dispatch` |
