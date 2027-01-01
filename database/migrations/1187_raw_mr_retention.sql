@@ -73,7 +73,13 @@ create table if not exists commcalc.raw_mr_retention (
   source_sheet       text,
   source_row         integer,
   statement_date     date,
-  uploaded_by        uuid,
+  -- TEXT, not uuid, and the §CORE-79 lock is what caught it: the shared upload writer records the
+  -- ROUTE a file arrived by -- 'manual', the FTP sweep, the email sweep -- and not a person. Declared
+  -- uuid, this column forced that writer to put a word into a uuid column on every upload of this
+  -- feed, which is exactly the class that lock exists to fail. Every sibling landing table declares
+  -- it TEXT for the same reason, and the one table that really stores a person uses a separate
+  -- `uploaded_by_auth_id uuid` (migration 1077) rather than overloading this one.
+  uploaded_by        text,
   created_at         timestamptz not null default now(),
   updated_at         timestamptz not null default now()
 );
