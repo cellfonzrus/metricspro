@@ -35,7 +35,7 @@ neither and which holds 49 jobs. Workflow filenames are not a map. This is. (§C
 | `vision-health-guard.yml` | 1 | `pull_request`, `workflow_dispatch` |
 | `watchdog-guard.yml` | 1 | `pull_request`, `workflow_dispatch` |
 
-## Gated — 794 gates
+## Gated — 797 gates
 
 A gate whose workflow does not run on `pull_request` is **not** gating your PR, and
 the Runs on column is how you can tell.
@@ -58,6 +58,7 @@ the Runs on column is how you can tell.
 | `harness_activation_event_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_actor_uid_lock.py` | `org-scope-guard.yml` | Actor columns get a UUID or NULL, never a sentinel (`actor-uid-lock`) | `pull_request`, `workflow_dispatch` |
 | `harness_agency_ocr_async.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
+| `harness_ai_answer_bought_once.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_ai_assist_async.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `workflow_dispatch` |
 | `harness_ai_gate_one_reader.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_ai_guard_purposes.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
@@ -208,6 +209,7 @@ the Runs on column is how you can tell.
 | `harness_connector_instance_identity.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_connector_registry.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_connector_route_policy.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
+| `harness_connector_runnable.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_connector_scope_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_contra_needs_a_cost.py` | `tests.yml` | A contra credit needs a cost, or the statement says so (proof + lock) (`contra-needs-a-cost-lock`) | `pull_request`, `workflow_dispatch` |
 | `harness_contra_needs_a_cost_lock.py` | `tests.yml` | A contra credit needs a cost, or the statement says so (proof + lock) (`contra-needs-a-cost-lock`) | `pull_request`, `workflow_dispatch` |
@@ -475,6 +477,7 @@ the Runs on column is how you can tell.
 | `harness_notify_failure_leads.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_notify_send_identity.py` | `carrier-vocab-guard.yml` | Notify history names the report sent (DB-free, the real module) (`notify-send-identity-proof`) | `pull_request`, `workflow_dispatch` |
 | `harness_notify_send_outcome.py` | `carrier-vocab-guard.yml` | A failed send names who, why and the fix (DB-free, the real module) (`notify-send-outcome-proof`) | `pull_request`, `workflow_dispatch` |
+| `harness_number_claims_one_home.py` | `module-graph-guard.yml` | The graph is complete, current and interlinked (`module-graph-guard`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_ny_plan_activation_accessory.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_offerable_options.py` | `carrier-vocab-guard.yml` | Manager filter lock (the assignment, never the placement; the bound, never its truthiness) (`manager-filter-lock`) | `pull_request`, `workflow_dispatch` |
 | `harness_onboarding_intake_b.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `workflow_dispatch` |
@@ -853,7 +856,7 @@ the Runs on column is how you can tell.
 | `pytest:integration` | `tests.yml` | Backend integration tests (`backend-integration`) | `pull_request`, `workflow_dispatch` |
 | `pytest:unit` | `tests.yml` | Backend unit tests (`backend-unit`) | `pull_request`, `workflow_dispatch` |
 
-## Declared unrun — 40 harnesses no workflow runs
+## Declared unrun — 39 harnesses no workflow runs
 
 Declared debt (`backend/harness_unrun_pending.txt`), which may only SHRINK. These
 files assert things, and nothing executes them, so they assert nothing today.
@@ -870,7 +873,6 @@ files assert things, and nothing executes them, so they assert nothing today.
 - `harness_closing_reports_span_scope.py`
 - `harness_closing_submissions.py`
 - `harness_commission_ledger_sign.py`
-- `harness_connector_runnable.py`
 - `harness_control_box_board.py`
 - `harness_core_bootstrap.py`
 - `harness_device_cost_recon.py`

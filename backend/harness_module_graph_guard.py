@@ -64,6 +64,11 @@ HOME_DECL_EXCUSED = {
         "its HOME is a DIRECTORY (app/modules/supply), used to scope a file walk",
     "harness_operator_entry_enforcement.py":
         "its HOME is a test ORG UUID, not a path",
+    "harness_number_claims_one_home.py":
+        "its HOME is backend/number_claims.py — REPO TOOLING, not application code, so it sits "
+        "outside app/ like harnesslib.py and ci_gates.py and the graph (which maps app modules) has "
+        "no edge to derive; the fact it owns is which numbers an unmerged branch reserved, and its "
+        "callers are two harnesses rather than any module (index §CORE-120)",
 }
 FRONTEND_HOME_RE = re.compile(r"\.(ts|tsx|js|jsx|mjs|cjs)\b")
 
