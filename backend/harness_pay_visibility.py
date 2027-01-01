@@ -45,6 +45,7 @@ Run: python3 harness_pay_visibility.py     (stdlib-only — fastapi/core/db are 
 import sys
 import os
 import types
+from app.core.source_segment import source_segment  # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -664,7 +665,7 @@ def _load(parts, name, ns):
     node = _fn_node(src, name)
     if node is None:
         return None
-    node = ast.parse(ast.get_source_segment(src, node)).body[0]
+    node = ast.parse(source_segment(src, node)).body[0]
     node.decorator_list = []                 # the @router.get registration is proven separately
     exec(compile(ast.Module(body=[node], type_ignores=[]), path, "exec"), ns)
     return ns[name]
@@ -1083,16 +1084,16 @@ check("K7g: /hr/employees threads the caller's header into the delegate (without
       "would see no token and blank pay for an ADMIN too)",
       ("authorization" in [a.arg for a in _fn_node(_hr_src, "hr_list_employees").args.args]
        and "authorization=authorization" in
-       ast.get_source_segment(_hr_src, _fn_node(_hr_src, "hr_list_employees"))), True)
+       source_segment(_hr_src, _fn_node(_hr_src, "hr_list_employees"))), True)
 
 # ── K8. GET /core/employee-dashboard — a manager may open ANYONE in their span ───────────────────
 # The bundle is too entangled to exec whole (commcalc/payables/targets reads); the PAY GUARD itself
 # is exec'd from the shipped source, statement for statement, against the real payload shape.
 _dash_node = _fn_node(_core_src, "employee_dashboard")
-_dash_src = ast.get_source_segment(_core_src, _dash_node)
+_dash_src = source_segment(_core_src, _dash_node)
 _guard_stmts = [st for st in ast.parse(_dash_src).body[0].body
-                if "own_eid" in (ast.get_source_segment(_dash_src, st) or "")
-                or "_pay_visible" in (ast.get_source_segment(_dash_src, st) or "")]
+                if "own_eid" in (source_segment(_dash_src, st) or "")
+                or "_pay_visible" in (source_segment(_dash_src, st) or "")]
 check("K8-0: the shipped dashboard carries a pay guard (own_eid resolution + the gated strip)",
       len(_guard_stmts) >= 2, True)
 _fake_so_router = types.ModuleType("app.modules.storeops.router")
@@ -1149,9 +1150,9 @@ check("K8e: the org opens it to the DM",
 import app.modules.marketing.event_sales as _ES                      # stdlib-only, imports clean
 _mk_src, _mk_path = _module_src("marketing", "router.py")
 _roi_node = _fn_node(_mk_src, "event_sales_roi")
-_roi_src = ast.get_source_segment(_mk_src, _roi_node)
+_roi_src = source_segment(_mk_src, _roi_node)
 _roi_guard = [st for st in ast.walk(ast.parse(_roi_src))
-              if isinstance(st, ast.If) and "_pay_allowed" in (ast.get_source_segment(_roi_src, st.test) or "")]
+              if isinstance(st, ast.If) and "_pay_allowed" in (source_segment(_roi_src, st.test) or "")]
 check("K9-0: the shipped ROI route carries exactly one pay guard over the event payroll",
       len(_roi_guard), 1)
 check("K9-1: the route takes an `authorization` header (it took none before — nothing to gate on)",
@@ -1197,13 +1198,13 @@ check("K9e: allowed — the per-person figures ride exactly as before",
 
 # ── K10. POST /hr/employees — the dedupe path reads an EXISTING row with select("*") ─────────────
 _hr_create = _fn_node(_hr_src, "hr_create_employee")
-_hr_create_src = ast.get_source_segment(_hr_src, _hr_create)
+_hr_create_src = source_segment(_hr_src, _hr_create)
 check("K10: the shipped hr_create_employee gates its echoed `emp` on can_see_pay before returning",
       ("_payvis.can_see_pay(" in _hr_create_src and "_payvis.strip_pay(emp)" in _hr_create_src), True)
 check("K10b: PATCH /hr/employees/{id} needs no gate of its own — it RETURNS storeops.update_employee's "
       "already-gated result (K6), which is the one implementation, not a second one",
       "update_employee(emp_id, body, authorization=authorization" in
-      ast.get_source_segment(_hr_src, _fn_node(_hr_src, "hr_update_employee")), True)
+      source_segment(_hr_src, _fn_node(_hr_src, "hr_update_employee")), True)
 
 # ── K11. ONE GATE, NOT SEVEN — no surface bound today grew its own role list ─────────────────────
 _BOUND = [(("storeops", "router.py"), "get_employees"), (("storeops", "router.py"), "payroll_change_log"),
@@ -1214,7 +1215,7 @@ _BOUND = [(("storeops", "router.py"), "get_employees"), (("storeops", "router.py
           (("marketing", "router.py"), "event_sales_roi"), (("hr", "router.py"), "hr_create_employee")]
 for _parts, _name in _BOUND:
     _s, _ = _module_src(*_parts)
-    _body = ast.get_source_segment(_s, _fn_node(_s, _name)) or ""
+    _body = source_segment(_s, _fn_node(_s, _name)) or ""
     check(f"K11: {_parts[0]}.{_name} routes through the ONE module (can_see_pay/_pay_visible + "
           f"strip_pay) — no second gate",
           ("can_see_pay" in _body or "_pay_visible" in _body) and "strip_pay" in _body, True)
@@ -1230,7 +1231,7 @@ for _parts, _name in _BOUND:
 # have caught. Same route, gate intact, one line later: gone.
 def _ungated(parts, name, ns):
     src, path = _module_src(*parts)
-    node = ast.parse(ast.get_source_segment(src, _fn_node(src, name))).body[0]
+    node = ast.parse(source_segment(src, _fn_node(src, name))).body[0]
     node.decorator_list = []
 
     def _is_gate(st):

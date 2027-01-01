@@ -42,6 +42,7 @@ import ast
 import os
 import re
 import sys
+from app.core.source_segment import source_segment  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -236,7 +237,7 @@ def functions(src):
 
 
 def seg(src, node):
-    return ast.get_source_segment(src, node) or ""
+    return source_segment(src, node) or ""
 
 
 def _schema_literal_of(call):

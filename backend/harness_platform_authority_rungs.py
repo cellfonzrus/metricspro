@@ -31,6 +31,7 @@ import ast
 import os
 import re
 import sys
+from app.core.source_segment import source_segment  # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -68,7 +69,7 @@ def fn_source(code, name):
     tree = ast.parse(code)
     for node in ast.walk(tree):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == name:
-            return ast.get_source_segment(code, node) or ""
+            return source_segment(code, node) or ""
     return ""
 
 
@@ -162,7 +163,7 @@ for root, _dirs, files in os.walk(os.path.join(HERE, "app")):
         for node in ast.walk(tree):
             if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 continue
-            seg = ast.get_source_segment(code, node) or ""
+            seg = source_segment(code, node) or ""
             # the shape is "this row's org IS the house org" AND "this row's role is admin"
             if re.search(r"==\s*ORG_ID", seg) and re.search(r'role["\']?\s*\)?\s*(or\s+""\s*\)?)?'
                                                             r'\s*(\.lower\(\))?\s*==\s*["\']admin',

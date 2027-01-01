@@ -45,6 +45,7 @@ import os
 import re
 import sys
 from pathlib import Path
+from app.core.source_segment import source_segment  # noqa: E402
 
 sys.path.insert(0, ".")
 
@@ -244,7 +245,7 @@ for p in PY_FILES:
         mod = node.func.value
         if not (isinstance(mod, ast.Name) and mod.id == "requests"):
             continue
-        url_src = ast.get_source_segment(src, node.args[0]) if node.args else ""
+        url_src = source_segment(src, node.args[0]) if node.args else ""
         # the url may be a local assembled from the base var — resolve one hop by name
         if not BASE_VAR.search(url_src or ""):
             if not (url_src and re.fullmatch(r"url", url_src.strip())):
@@ -253,7 +254,7 @@ for p in PY_FILES:
             fn = next((f for f in ast.walk(tree)
                        if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef))
                        and f.lineno <= node.lineno <= (f.end_lineno or node.lineno)), None)
-            assigns = [ast.get_source_segment(src, a) or "" for a in ast.walk(fn or tree)
+            assigns = [source_segment(src, a) or "" for a in ast.walk(fn or tree)
                        if isinstance(a, ast.Assign)
                        and any(isinstance(t, ast.Name) and t.id == "url" for t in a.targets)]
             if not any(BASE_VAR.search(a) for a in assigns):
@@ -263,7 +264,7 @@ for p in PY_FILES:
                       and f.lineno <= node.lineno <= (f.end_lineno or node.lineno)), "<module>")
         site = f"{p.relative_to(ROOT)}::{owner}"
         selfcall_sites.append(site)
-        kw = {k.arg: (ast.get_source_segment(src, k.value) or "") for k in node.keywords}
+        kw = {k.arg: (source_segment(src, k.value) or "") for k in node.keywords}
         if "self_call_headers(" not in (kw.get("headers") or ""):
             unwired.append(f"{site}  headers={kw.get('headers')!r}")
 

@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import os
 import sys
+from app.core.source_segment import source_segment  # noqa: E402
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, ROOT)
@@ -340,7 +341,7 @@ GATED_HANDLERS = {
     for _src, _tree in _MODULE_SOURCES.values()
     for n in _ast.walk(_tree)
     if isinstance(n, (_ast.FunctionDef, _ast.AsyncFunctionDef)) and n.name != "_require_import_admin"
-    and "_require_import_admin(" in (_ast.get_source_segment(_src, n) or "")
+    and "_require_import_admin(" in (source_segment(_src, n) or "")
 }
 
 

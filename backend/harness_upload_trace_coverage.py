@@ -62,6 +62,7 @@ DB-free. Run: `python3.11 backend/harness_upload_trace_coverage.py`
 import ast
 import os
 import sys
+from app.core.source_segment import source_segment  # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from harnesslib import py_code_only                                    # noqa: E402
@@ -284,7 +285,7 @@ def _hook_sites(tree):
 _hooks = _hook_sites(_sweep_tree)
 ok("(j1) the post-landing hook is reached from ONE place in the sweep", _hooks == {"landed"},
    f"call sites: {sorted(_hooks)}")
-_landed_src = ast.get_source_segment(open(SWEEP).read(), _sweep_fns["landed"]) or "" \
+_landed_src = source_segment(open(SWEEP).read(), _sweep_fns["landed"]) or "" \
     if "landed" in _sweep_fns else ""
 ok("(j2) and that place records the landing in the same call",
    "sweep_landed(" in _landed_src, "landed() must call ingest_record.sweep_landed")

@@ -45,6 +45,7 @@ import re
 import sys
 import types
 import uuid
+from app.core.source_segment import source_segment  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 APP = os.path.join(HERE, "app")
@@ -99,7 +100,7 @@ def fn_source(src, name):
         return None
     for n in ast.walk(tree):
         if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == name:
-            return ast.get_source_segment(src, n)
+            return source_segment(src, n)
     return None
 
 

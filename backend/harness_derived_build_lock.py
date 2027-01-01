@@ -29,6 +29,7 @@ import ast
 import os
 import re
 import sys
+from app.core.source_segment import source_segment  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
@@ -132,7 +133,7 @@ def seg(src, node):
     k = (id(node), len(src))
     v = _SEG.get(k)
     if v is None:
-        v = _SEG[k] = ast.get_source_segment(src, node) or ""
+        v = _SEG[k] = source_segment(src, node) or ""
     return v
 
 

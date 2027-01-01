@@ -37,6 +37,7 @@ import ast
 import os
 import re
 import sys
+from app.core.source_segment import source_segment  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -536,7 +537,7 @@ def _expected_truthiness(code):
             t = node.test
             if isinstance(t, ast.Subscript) and isinstance(t.slice, ast.Constant) \
                     and t.slice.value == "expected":
-                seg = ast.get_source_segment(code, node) or ""
+                seg = source_segment(code, node) or ""
                 found.append((node.lineno, "realisation" in seg or "* 100" in seg))
     return found
 

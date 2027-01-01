@@ -28,6 +28,7 @@ import ast
 import os
 import re
 import sys
+from app.core.source_segment import source_segment  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -185,7 +186,7 @@ sr_src = read(SR)
 sr_code = re.sub(r"(?m)^\s*#.*$", "", sr_src)
 for node in ast.walk(ast.parse(sr_src)):
     if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-        body = ast.get_source_segment(sr_src, node) or ""
+        body = source_segment(sr_src, node) or ""
         body = re.sub(r"(?m)^\s*#.*$", "", body)
         body = re.sub(r'"""(.|\n)*?"""', "", body)
         if '"district"' in body or "'district'" in body:
@@ -200,7 +201,7 @@ check("_managers_above_dm dereferences it too", sr_src.count("org_chain.dm_by_st
 # is not "nothing else reads it". It is that the DM-RESOLUTION path reads its four tables in one
 # place — `org_chain_inputs` — and that neither resolver touches a table itself, which is what makes
 # one set of reads serve a whole-span report.
-_fns = {n.name: (ast.get_source_segment(sr_src, n) or "")
+_fns = {n.name: (source_segment(sr_src, n) or "")
         for n in ast.walk(ast.parse(sr_src))
         if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
 check("org_chain_inputs is the DM path's one reader, and reads all four tables",
