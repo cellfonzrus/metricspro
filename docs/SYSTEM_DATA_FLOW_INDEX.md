@@ -28566,8 +28566,7 @@ status word rather than a blank that reads as nil.
 | ACCOUNT-05 | storeops, account |
 | ACCOUNT-06 | account, commcalc |
 | STOREOPS-11 | storeops, account |
-| STOREOPS-12 | storeops, core |
-| STOREOPS-12.6 | storeops, pos, billing |
+| STOREOPS-12 | storeops, core, pos, billing |
 | STOREOPS-13 | storeops, core |
 | CORE-51 | core |
 | CORE-52 | core |
