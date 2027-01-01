@@ -16,6 +16,7 @@ those numbers appears in code instead.
 DB-FREE. No client, no network, no clock. Everything is rows in and answers out.
 """
 import ast
+import re
 import inspect
 import pathlib
 import sys
@@ -172,6 +173,24 @@ ck("G4 the grid and the store size are REQUIRED arguments with no house value be
 ck("G5 this module holds no rate: nothing here is named like one",
    not any(w in SRC.lower() for w in ("pct_mrc", "rate_value", "list_mrc", "mrc_gross_up")))
 
+# A NUMBER SPELLED AS A WORD IS STILL A NUMBER, and §G1's ast sweep cannot see it: it walks numeric
+# literals, so "fifteen" sat beside the declared {minimum} in the floor message for one commit,
+# contradicting any tenant that declares another floor. The owner's 2026-10-30 directive is exactly
+# this class — one tenant's figure wearing house prose. So the words are swept too.
+_NUMBER_WORDS = ("one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+                 "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen",
+                 "eighteen", "nineteen", "twenty", "thirty", "forty", "fifty", "sixty",
+                 "seventy", "eighty", "ninety", "hundred")
+# "one" and "two" are allowed ONLY as English ("one home", "RULE TWO", "one of"), never next to a
+# brace: the defect is a word asserting a FIGURE the declaration also supplies.
+_spelled = [(n, w) for n, line in enumerate(SRC.splitlines(), 1)
+            for w in _NUMBER_WORDS
+            if re.search(r"\b" + w + r"\b", line, re.I) and "{" in line]
+if _spelled:
+    print(f"       G6 found: {_spelled[:3]}")
+ck("G6 no number is spelled as a word beside a declared figure — the ast sweep cannot see those",
+   not _spelled)
+
 # ===================================================================== §I the writer degrades
 print("\n§I  A KEY COLUMN THE SCHEMA LACKS DEGRADES IN WORDS, NEVER AS A RAW STORE ERROR")
 
@@ -217,6 +236,9 @@ ck("H7 the fixture's own brackets differ, so §C and §H4 cannot pass by coincid
    len({g["bracket"] for g in GRID}) == len(GRID))
 ck("H8 the narrower list really is narrower, so §I3 is not comparing a list with itself",
    set(cec.RUNG_KIND_COLUMNS) < set(cec.SCHEMA_MAY_LAG_COLUMNS))
+ck("H9 (control) §G6 really can go red — the needle it hunts is found in a line that has one",
+   bool([w for w in _NUMBER_WORDS
+         if re.search(r"\b" + w + r"\b", 'the minimum of fifteen ({minimum})', re.I)]))
 
 print("\n%d passed, %d failed" % (P, F))
 sys.exit(1 if F else 0)

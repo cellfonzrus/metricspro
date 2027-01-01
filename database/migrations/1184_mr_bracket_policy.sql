@@ -51,10 +51,24 @@ create unique index if not exists mr_bracket_policy_key
 create index if not exists mr_bracket_policy_lookup
   on commcalc.mr_bracket_policy (org_id, carrier_id, sort_order, effective_date desc);
 
-alter table commcalc.mr_bracket_policy
-  add constraint mr_bracket_policy_window_ck check (window_months >= 1) not valid;
-alter table commcalc.mr_bracket_policy
-  add constraint mr_bracket_policy_measured_at_ck
-  check (measured_at in ('location', 'subagent_id')) not valid;
+-- Postgres has no `add constraint if not exists` for a check constraint, and the house rule is that
+-- a migration is idempotent: re-running this file must not error. So each one is guarded on
+-- pg_constraint by name.
+do $$
+begin
+  if not exists (select 1 from pg_constraint
+                 where conname = 'mr_bracket_policy_window_ck'
+                   and conrelid = 'commcalc.mr_bracket_policy'::regclass) then
+    alter table commcalc.mr_bracket_policy
+      add constraint mr_bracket_policy_window_ck check (window_months >= 1) not valid;
+  end if;
+  if not exists (select 1 from pg_constraint
+                 where conname = 'mr_bracket_policy_measured_at_ck'
+                   and conrelid = 'commcalc.mr_bracket_policy'::regclass) then
+    alter table commcalc.mr_bracket_policy
+      add constraint mr_bracket_policy_measured_at_ck
+      check (measured_at in ('location', 'subagent_id')) not valid;
+  end if;
+end $$;
 
 grant select, insert, update, delete on commcalc.mr_bracket_policy to service_role;

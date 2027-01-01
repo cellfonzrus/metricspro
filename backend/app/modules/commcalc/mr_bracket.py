@@ -2,7 +2,7 @@
 
 PURE. Rows in, answers out. No DB handle, no clock, no network. Every number the carrier's manual
 states arrives as an ARGUMENT: the look-back, the window length, the minimum activation count, the
-number of replenishments, the fifteen-day application offset and every threshold in the grid. There
+number of replenishments, the application offset and every threshold in the grid. There
 is not one of them in this file's body, and the proof harness fails the build if one appears.
 
 OWNER ASK 2027-01-01: *"We need to now build this into the platform in a generic way so all the
@@ -167,7 +167,7 @@ def measure(rows, *, policy, year, quarter):
     if total < minimum:
         return MetricReading(metric_key, False, total, numerator, denominator, None, months,
                              f"{total} activations in the window, against the minimum of "
-                             f"fifteen ({minimum}) the declaration requires")
+                             f"{minimum} the declaration requires")
     if denominator <= 0:
         return MetricReading(metric_key, False, total, numerator, denominator, None, months,
                              "every activation in the window is excluded from the ratio")
