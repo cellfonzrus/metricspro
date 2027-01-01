@@ -95,7 +95,7 @@ def _code_only(path):
 def _func_src(path, name):
     """★ DEREFERENCED (index §CORE-115). ★"""
     src = open(path, encoding="utf-8").read()
-    return function_source(src, name, top_level_only=False, default="")
+    return function_source(src, name, top_level_only=False, default="", keepends=True)
 
 
 DECL_SRC = open(DECL, encoding="utf-8").read()

@@ -35,7 +35,7 @@ neither and which holds 49 jobs. Workflow filenames are not a map. This is. (§C
 | `vision-health-guard.yml` | 1 | `pull_request`, `workflow_dispatch` |
 | `watchdog-guard.yml` | 1 | `pull_request`, `workflow_dispatch` |
 
-## Gated — 792 gates
+## Gated — 793 gates
 
 A gate whose workflow does not run on `pull_request` is **not** gating your PR, and
 the Runs on column is how you can tell.
@@ -707,6 +707,7 @@ the Runs on column is how you can tell.
 | `harness_shipment_recon.py` | `tests.yml` | An invoice we cannot read is not an empty invoice (lock) (`supplier-invoice-ingest-lock`) | `pull_request`, `workflow_dispatch` |
 | `harness_signed_in_evidence.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_sim_accessory_multimonth.py` | `tests.yml` | Proof harnesses, group 4 of 4 (`harness-suite-4`) | `pull_request`, `workflow_dispatch` |
+| `harness_source_segment_one_home.py` | `module-graph-guard.yml` | The graph is complete, current and interlinked (`module-graph-guard`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_spiff_impact.py` | `carrier-vocab-guard.yml` | Customer master proof (DB-free, the real functions) (`customer-master-proof`) | `pull_request`, `workflow_dispatch` |
 | `harness_spiff_units.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_stack_ranker_placement.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |

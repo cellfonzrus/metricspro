@@ -156,7 +156,7 @@ def fn_source(py_src, name):
         return ""
     for node in ast.walk(tree):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == name:
-            return line_span(py_src, node)  # index §CORE-115: one home for the slicing
+            return line_span(py_src, node, keepends=True)  # index §CORE-115: one home for the slicing
     return ""
 
 

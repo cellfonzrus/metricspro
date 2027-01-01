@@ -76686,11 +76686,16 @@ and a reader searching the body must not be able to have the decorator answer fo
 
 116 call sites across 66 files, `route_authority._seg`, and **twelve private re-derivations the lock
 found by SHAPE**. None of the twelve mentioned `ast.get_source_segment` anywhere, so no search for
-that name would have reached them. Three of them joined with line endings kept and three without, so
-their answers already differed by a trailing newline; every reader does a substring search, so it had
-never mattered and nothing would have said so if it began to. Three returned `""` for a miss and
-three returned `None`, which is why `default` is a parameter: each caller keeps its own answer rather
-than being quietly changed.
+that name would have reached them. Six of them joined with line endings kept and six without, and six
+returned `""` for a miss where six returned `None` — which is why `keepends` and `default` are both
+parameters: each caller keeps the answer it had rather than being quietly changed.
+
+★ **The trailing-newline difference is not cosmetic.** `harness_commcalc_recompute_guard` searches
+for `"    return _run_calculation(period, org_id)\n"`, **trailing newline included**, so an
+endings-stripped answer does not contain it and a check green for months goes red. A reader that
+searches for a LINE searches for its ending too. Nothing static catches this: it was caught by
+running all 77 rewired harnesses against their own output on `origin/main` and reading every
+disagreement, which is the only proof that a rewire of this size changed no answers. ★
 
 ### §CORE-115.5 The two traps, both hit while writing this
 

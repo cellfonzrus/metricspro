@@ -113,14 +113,26 @@ def span_bounds(node: ast.AST, with_decorators: bool = False) -> tuple[int, int]
     return start, max(end, start)
 
 
-def line_span(source: str, node: ast.AST, with_decorators: bool = False) -> str:
-    """`node`'s WHOLE lines, joined with newlines — for a reader that searches the text for a name.
+def line_span(source: str, node: ast.AST, with_decorators: bool = False,
+              keepends: bool = False) -> str:
+    """`node`'s WHOLE lines — for a reader that searches the text for a name.
 
     Line-granular on purpose: columns are ignored, so the first and last lines come back entire. Use
     it only where the reader does a name search and never a re-parse or an exact comparison.
+
+    ★ `keepends` IS NOT COSMETIC, and assuming it was is the one mistake this change actually made.
+    The twelve private copies split two ways — six joined with line endings kept and six without —
+    and the difference looks harmless while every reader does a substring search. It is not:
+    `harness_commcalc_recompute_guard` searches for `"    return _run_calculation(period, org_id)\n"`,
+    **trailing newline included**, so the endings-stripped answer does not contain it and a check
+    green for months went red. A reader that searches for a LINE searches for its ending too, so each
+    caller keeps the form it had. Nothing static catches this class; running all 77 rewired harnesses
+    against their own output on `origin/main` is what caught it. ★
     """
     lines = lines_of(source)
     start, end = span_bounds(node, with_decorators)
+    if keepends:
+        return "".join(lines[start:end])
     return "\n".join(line.rstrip("\r\n") for line in lines[start:end])
 
 
@@ -160,19 +172,18 @@ def _function_nodes(source: str, top_level_only: bool):
 
 
 def function_source(source: str, name: str, with_decorators: bool = False,
-                    top_level_only: bool = True, default=None):
+                    top_level_only: bool = True, default=None, keepends: bool = False):
     """One named function's source lines, or `default` when there is no such function.
 
     ★ Six harnesses each wrote this, found by the lock's SHAPE sweep rather than by searching for
-    `ast.get_source_segment` — none of them mentioned it. Three joined with endings kept and three
-    without, so their answers already differed by a trailing newline; every reader does a substring
-    search, so the difference had never mattered and nothing would have told anyone if it began to.
-    `default` is a parameter because the six disagreed about a miss too: three returned `""`, three
-    returned `None`. Each caller keeps its own answer rather than being quietly changed. ★
+    `ast.get_source_segment` — none of them mentioned it. `default` and `keepends` are both parameters
+    because the six disagreed on both: three returned `""` for a miss and three `None`, and three kept
+    line endings where three did not. Each caller keeps the answer it had rather than being quietly
+    changed — see `line_span`'s note for what happened when one of them did not. ★
     """
     for node in _function_nodes(source, top_level_only):
         if node.name == name:
-            return line_span(source, node, with_decorators)
+            return line_span(source, node, with_decorators, keepends)
     return default
 
 

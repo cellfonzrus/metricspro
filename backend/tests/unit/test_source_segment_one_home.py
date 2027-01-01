@@ -166,3 +166,26 @@ def test_functions_by_name_covers_nested_functions_by_default():
 def test_the_lock_is_green_on_this_tree():
     import harness_source_segment_one_home as L
     assert L.main() == 0
+
+
+# ── keepends ─────────────────────────────────────────────────────────────────────────────────────
+def test_keepends_reproduces_the_endings_kept_form_exactly():
+    """Six of the twelve private copies joined `splitlines(True)`; this must equal that byte for byte."""
+    n = _node(SRC, "alpha")
+    want = "".join(SRC.splitlines(keepends=True)[n.lineno - 1:n.end_lineno])
+    assert line_span(SRC, n, keepends=True) == want
+
+
+def test_a_needle_that_includes_its_newline_is_found_only_with_keepends():
+    """A reader that searches for a LINE searches for its ending too."""
+    src = "def f(period, org_id):\n    return _run(period, org_id)\n"
+    n = _node(src, "f")
+    needle = "    return _run(period, org_id)\n"
+    assert needle in line_span(src, n, keepends=True)
+    assert needle not in line_span(src, n)
+
+
+def test_function_source_passes_keepends_through():
+    n = _node(SRC, "beta")
+    want = "".join(SRC.splitlines(keepends=True)[n.lineno - 1:n.end_lineno])
+    assert function_source(SRC, "beta", keepends=True) == want

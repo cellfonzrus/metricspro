@@ -100,6 +100,16 @@ jobs:
       # number. Its push paths had named the index and NOT `database/migrations/`, so a merge touching
       # only migrations started no run at all — a trigger that names the wrong paths is an absent
       # guard, not a weaker one. Index §CORE-114 has the measurement and what is given up.
+      # "What source text produced this AST node" was asked 116 times in 66 harnesses plus the
+      # runtime's own route_authority, and `ast.get_source_segment` re-splits the WHOLE file on every
+      # call: 83 of one harness's 87 seconds, 95% of its runtime. One home answers it byte-identically
+      # and 133x faster. This step fails the build if a caller reaches past that home, if a second
+      # private copy of the slicing appears, if the home gains a non-stdlib import, or if its answers
+      # stop matching the stdlib's. Index §CORE-115.
+      - name: A node's source text has one home (index §CORE-115)
+        working-directory: backend
+        run: python3 harness_source_segment_one_home.py | tee -a "$GITHUB_STEP_SUMMARY"
+
       - name: The merged tree is still watched (index §CORE-114)
         working-directory: backend
         run: python3 harness_ci_merge_watch.py | tee -a "$GITHUB_STEP_SUMMARY"

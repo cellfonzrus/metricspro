@@ -98,7 +98,7 @@ def fn_source(src, name):
 
     ★ DEREFERENCED (index §CORE-115). ★
     """
-    return function_source(src, name)
+    return function_source(src, name, keepends=True)
 
 
 # ════════════════════════════════════════════════════════════════════════════════════════════════

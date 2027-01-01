@@ -167,7 +167,7 @@ def fn_src(src, name):
     """★ DEREFERENCED (index §CORE-115): one home for "slice a function out of its source". ★"""
     if fn_node(src, name) is None:
         return None
-    return function_source(src, name, top_level_only=False)
+    return function_source(src, name, top_level_only=False, keepends=True)
 
 
 # ── A. DISCOVERY — every function that lands rows into a watched table ────────────────────────────────────────

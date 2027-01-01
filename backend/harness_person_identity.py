@@ -349,7 +349,7 @@ def raw_fn(source, name):
     t = ast.parse(source)
     for n in t.body:
         if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == name:
-            return line_span(source, n)  # index §CORE-115: one home for the slicing
+            return line_span(source, n, keepends=True)  # index §CORE-115: one home for the slicing
     return ""
 
 
