@@ -81,7 +81,6 @@ harness_payout_accrual.py
 harness_pl_rebate_presentation.py
 harness_plan_custom_report_vocab.py
 harness_pos_syscat_price.py
-harness_self_keyset_home_store.py
 harness_ssrf_import_gate.py
 harness_store_code_twins.py
 harness_table_header_contrast.py

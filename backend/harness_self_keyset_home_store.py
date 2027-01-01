@@ -59,8 +59,10 @@ auth ids are synthetic, so the arithmetic below is production arithmetic without
 
 Run: `cd backend && python3 harness_self_keyset_home_store.py`
 """
+import ast
 import json
 import os
+import re
 import sys
 from types import SimpleNamespace
 
@@ -217,7 +219,7 @@ def refresh_index():
 def _caller_self_keyset_BEFORE(authorization: str, org_id: str, sb=None):
     sb = sb or cc.sb
     try:
-        from app.modules.storeops.router import _rbac_enabled, _role_scope
+        from app.modules.storeops.router import _rbac_enabled, role_is_self_scoped
         from app.modules.core.router import _uid_from_token
     except Exception:
         return (False, None)
@@ -233,7 +235,13 @@ def _caller_self_keyset_BEFORE(authorization: str, org_id: str, sb=None):
         if not rows:
             return (False, None)
         u = rows[0]
-        if _role_scope(org_id, (u.get("role") or "").strip()) != "self":
+        # ★ The THIRD private copy of "is this caller an individual contributor" used to live here as
+        # `_role_scope(...) != "self"`, the literal 2026-08-08 text. Mixing that reading with TODAY's
+        # role declarations is not a counterfactual at all: the house `sales_rep` carries
+        # `scope = 'store'`, so the old reading answers False for every house rep and the
+        # reproduction stops reproducing anything. What the fix CHANGED was store resolution, never
+        # who is a rep — so the reproduction asks the one home too, and isolates the real difference.
+        if not role_is_self_scoped(org_id, (u.get("role") or "").strip(), rbac_on=True):
             return (False, None)
         codes = set()
         if u.get("store_code"):
@@ -355,11 +363,24 @@ def by_label(org_id, label):
     raise KeyError(label)
 
 
-def scope_of(u):
+def declared_scope(u):
+    """The raw `scope` word on the role row. FOR DISPLAY ONLY — it is NOT who is a rep.
+
+    ★ THIS FUNCTION USED TO ANSWER "is this caller an individual contributor", and that is the defect
+    this harness carried from 2026-10-05 to 2027-01-01. `scope` stopped being that answer on
+    2026-10-05 (owner directive §14w): a role is an individual contributor if `scope == 'self'` OR it
+    declares `people_visibility = 'self'`, because the house `sales_rep` carries `scope = 'store'`.
+    One fact, one home — ask `role_is_self_scoped`, never a second reading of the blob. ★
+    """
     for r in FX["roles"]:
         if r["org_id"] == u["org_id"] and r["name"] == (u.get("role") or ""):
             return (r.get("permissions") or {}).get("scope") or "all"
     return "all"
+
+
+def is_individual_contributor(u):
+    """THE platform's own answer, dereferenced — never re-derived here."""
+    return SO.role_is_self_scoped(u["org_id"], u.get("role"), rbac_on=True)
 
 
 def home_of(u):
@@ -373,7 +394,7 @@ print("=" * 100)
 print("A · CONTRACT — a SELF caller can never be handed the UNRESTRICTED sentinel")
 print("=" * 100)
 
-self_logins = [u for u in FX["app_users"] if scope_of(u) == "self"]
+self_logins = [u for u in FX["app_users"] if is_individual_contributor(u)]
 check("fixture carries the real self-scoped logins", len(self_logins) >= 40, f"{len(self_logins)} logins")
 
 nones_before, nones_after = [], []
@@ -392,7 +413,7 @@ check("AFTER: every self login gets a set() instance, never None",
 check("AFTER: is_self is True for every one of them (identity read now hits the right schema)",
       all(after(u)[0] is True for u in self_logins))
 
-non_self = [u for u in FX["app_users"] if scope_of(u) != "self"]
+non_self = [u for u in FX["app_users"] if not is_individual_contributor(u)]
 check("AFTER: a non-self login is still (False, None) — scope_keyset keeps governing",
       all(after(u) == (False, None) for u in non_self), f"{len(non_self)} admin/manager logins")
 
@@ -544,7 +565,7 @@ for org, label in [(HOUSE, "sanjot"), (HOUSE, "login26"), (HOUSE, "login02"),
     b = visible(eff_before(u, before_if_schema_ok), org)
     b2 = visible(eff_before(u, before_as_written), org)
     a = visible(eff_after(u), org)
-    check(f"{scope_of(u):6} {label:18} unchanged ({b} stores)", a == b == b2, f"{b2}/{b} -> {a}")
+    check(f"{declared_scope(u):6} {label:18} unchanged ({b} stores)", a == b == b2, f"{b2}/{b} -> {a}")
 
 
 print()
@@ -788,6 +809,74 @@ check("endpoint · the admin is unrestricted and unchanged",
 check("endpoint · no money key is present on this payload — visibility only",
       not any(k in json.dumps(r_laura) for k in
               ('"total_payout"', '"final_payout"', '"commission"', '"paid_amount"', '"earned"')))
+
+
+print()
+print("=" * 100)
+print("I · THE LOCK — who is a rep has ONE home, and this fixture is not allowed to go stale")
+print("=" * 100)
+# ★ WHY THIS SECTION EXISTS. From 2026-10-05 to 2027-01-01 this harness read 72/2 and nobody saw it,
+# because it is not in CI. Both failures had ONE cause: it kept its own copy of "is this caller an
+# individual contributor", reading `permissions.scope` off the role row, while the platform's answer
+# moved on (owner directive §14w: a role also qualifies by declaring `people_visibility = 'self'`,
+# and the house `sales_rep` carries `scope = 'store'`). The fixture made it worse by predating
+# migration 1058, so NO role carried the declaration and `people_visibility` fell NARROW, turning
+# all 13 store managers into reps inside this file alone. Production was correct throughout — read
+# live 2027-01-01, every `store_manager` row carries `people_visibility = 'span'`.
+
+_SRC = open(os.path.abspath(__file__), encoding="utf-8").read()
+
+check("I1 the partition dereferences the platform's one home",
+      "SO.role_is_self_scoped(" in _SRC)
+# ★ READ THE CODE, NEVER THE TEXT (§CORE-53: a mention is not a call). The first draft of I2 and I3
+# matched source text and both went red on THEMSELVES — I2 on its own needle and I3 on the armed
+# control below, which must read the blob to prove the two answers differ. A text sweep over a file
+# that has to NAME what it forbids cannot tell a call from a mention. These walk the AST instead.
+_TREE = ast.parse(_SRC)
+_FUNCS = {n.name: n for n in ast.walk(_TREE) if isinstance(n, ast.FunctionDef)}
+
+
+def _calls_in(fn_name):
+    """Every function name actually CALLED inside `fn_name` — attribute calls by their attribute."""
+    out = set()
+    for n in ast.walk(_FUNCS[fn_name]):
+        if isinstance(n, ast.Call):
+            f = n.func
+            out.add(f.attr if isinstance(f, ast.Attribute) else getattr(f, "id", ""))
+    return out
+
+
+check("I2 the reproduction of the pre-fix code asks the SAME home, not a third copy",
+      "role_is_self_scoped" in _calls_in("_caller_self_keyset_BEFORE")
+      and "_role_scope" not in _calls_in("_caller_self_keyset_BEFORE"),
+      f"calls: {sorted(_calls_in('_caller_self_keyset_BEFORE'))}")
+check("I3 the partition's own answer is a dereference and reads no role blob",
+      "role_is_self_scoped" in _calls_in("is_individual_contributor")
+      and not any(w in ast.dump(_FUNCS["is_individual_contributor"])
+                  for w in ("permissions", "people_visibility", "roles")),
+      f"calls: {sorted(_calls_in('is_individual_contributor'))}")
+
+_undeclared = [(r["org_id"], r["name"]) for r in FX["roles"]
+               if not str((r.get("permissions") or {}).get("people_visibility") or "").strip()]
+check("I4 every role row in the fixture declares people_visibility (migration 1058 carries it)",
+      not _undeclared, f"{len(_undeclared)} undeclared: {_undeclared[:4]}")
+
+# ── ARMED CONTROL · the dereference is LOAD-BEARING, not decoration ──────────────────────────────
+# The two answers must really disagree for somebody in this fixture, or I1-I3 prove nothing: a
+# dereference of a home that happens to agree with the blob is a check that cannot go red.
+_blob_self = {u["label"] for u in FX["app_users"] if declared_scope(u) == "self"}
+_home_self = {u["label"] for u in self_logins}
+check("I5 ARMED CONTROL — the blob reading and the one home really give DIFFERENT answers here",
+      len(_blob_self ^ _home_self) > 0,
+      f"blob-only={sorted(_blob_self - _home_self)[:4]}, home-only={sorted(_home_self - _blob_self)[:4]}")
+_store_scoped_reps = [u["label"] for u in self_logins if declared_scope(u) == "store"]
+check("I6 ...and the disagreement is the store-scoped rep the owner's §14w directive is about",
+      bool(_store_scoped_reps),
+      f"{len(_store_scoped_reps)} store-scoped individual contributors; none would mean §14w is untested")
+_mgr_as_rep = [u["label"] for u in FX["app_users"]
+               if (u.get("role") or "") == "store_manager" and is_individual_contributor(u)]
+check("I7 a store MANAGER is not an individual contributor, whatever `scope` says",
+      not _mgr_as_rep, f"{len(_mgr_as_rep)} read as reps: {_mgr_as_rep[:4]}")
 
 
 print()

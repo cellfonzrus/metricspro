@@ -1,5 +1,5 @@
 {
- "_pulled": "2026-08-08 read-only via tools/sbsql.py; emails reduced to their local part; auth ids omitted; pseudonymised 2027-01-01 (index §CORE-73.7): every login label, auth id and employee name replaced with a stable placeholder, so the arithmetic is unchanged and no person is named. Store codes, addresses and targets are business facts and were left.",
+ "_pulled": "2026-08-08 read-only via tools/sbsql.py; emails reduced to their local part; auth ids omitted; pseudonymised 2027-01-01 (index §CORE-73.7): every login label, auth id and employee name replaced with a stable placeholder, so the arithmetic is unchanged and no person is named. Store codes, addresses and targets are business facts and were left. Role rows refreshed 2027-01-01 from storeops.roles: the snapshot predated migration 1058, so no role carried people_visibility and the derivation fell NARROW, turning every store_manager into an individual contributor inside this harness alone.",
  "app_users": [
   {
    "auth_id": "authid01",
@@ -2075,7 +2075,8 @@
      "/helpdesk/settings": true,
      "/hr": true
     },
-    "scope": "all"
+    "scope": "all",
+    "people_visibility": "all"
    }
   },
   {
@@ -2092,7 +2093,8 @@
      "targets": true,
      "vip": true
     },
-    "scope": "all"
+    "scope": "all",
+    "people_visibility": "all"
    }
   },
   {
@@ -2133,7 +2135,8 @@
      "/storeops/admin": false,
      "/storeops/employees": false
     },
-    "scope": "market"
+    "scope": "market",
+    "people_visibility": "span"
    }
   },
   {
@@ -2152,7 +2155,8 @@
      "targets": true,
      "vip": true
     },
-    "scope": "all"
+    "scope": "all",
+    "people_visibility": "all"
    }
   },
   {
@@ -2206,7 +2210,8 @@
      "storeops": false,
      "vip": false
     },
-    "scope": "market"
+    "scope": "market",
+    "people_visibility": "span"
    }
   },
   {
@@ -2237,7 +2242,8 @@
      "/helpdesk/settings": true,
      "/storeops/admin": false
     },
-    "scope": "market"
+    "scope": "market",
+    "people_visibility": "span"
    }
   },
   {
@@ -2254,7 +2260,8 @@
      "targets": true,
      "vip": false
     },
-    "scope": "self"
+    "scope": "self",
+    "people_visibility": "self"
    }
   },
   {
@@ -2296,7 +2303,8 @@
      "/helpdesk/new": true,
      "/storeops/admin": false
     },
-    "scope": "self"
+    "scope": "store",
+    "people_visibility": "self"
    }
   },
   {
@@ -2336,7 +2344,8 @@
      "/helpdesk/settings": false,
      "/storeops/admin": false
     },
-    "scope": "store"
+    "scope": "store",
+    "people_visibility": "span"
    }
   },
   {
@@ -2349,7 +2358,8 @@
      "notify": true,
      "support": true
     },
-    "scope": "all"
+    "scope": "all",
+    "people_visibility": "all"
    }
   },
   {
@@ -2411,7 +2421,8 @@
      "menu": false,
      "pay_period": false,
      "targets": false
-    }
+    },
+    "people_visibility": "all"
    }
   },
   {
@@ -2436,7 +2447,8 @@
      "/hr/people": true,
      "/reports": true
     },
-    "scope": "all"
+    "scope": "all",
+    "people_visibility": "all"
    }
   },
   {
@@ -2462,7 +2474,8 @@
      "storeops": true,
      "vip": true
     },
-    "scope": "all"
+    "scope": "all",
+    "people_visibility": "all"
    }
   },
   {
@@ -2488,7 +2501,8 @@
      "storeops": true,
      "vip": true
     },
-    "scope": "all"
+    "scope": "all",
+    "people_visibility": "all"
    }
   },
   {
@@ -2582,7 +2596,8 @@
      "labels": false,
      "menu": false,
      "notify_policy": false
-    }
+    },
+    "people_visibility": "all"
    }
   },
   {
@@ -2605,7 +2620,8 @@
      "/commcalc/targets/settings": false,
      "/commcalc/whatif": true
     },
-    "scope": "self"
+    "scope": "self",
+    "people_visibility": "self"
    }
   },
   {
@@ -2639,7 +2655,8 @@
      "/storeops/visits": false,
      "/storeops/visits/settings": false
     },
-    "scope": "store"
+    "scope": "store",
+    "people_visibility": "span"
    }
   }
  ],

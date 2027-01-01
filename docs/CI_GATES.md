@@ -35,7 +35,7 @@ neither and which holds 49 jobs. Workflow filenames are not a map. This is. (§C
 | `vision-health-guard.yml` | 1 | `pull_request`, `workflow_dispatch` |
 | `watchdog-guard.yml` | 1 | `pull_request`, `workflow_dispatch` |
 
-## Gated — 796 gates
+## Gated — 797 gates
 
 A gate whose workflow does not run on `pull_request` is **not** gating your PR, and
 the Runs on column is how you can tell.
@@ -699,6 +699,7 @@ the Runs on column is how you can tell.
 | `harness_screen_link_guard.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_security_probe.py` | `access-probe-rotation.yml` | One module, as a stranger (`probe`) | `schedule`, `workflow_dispatch` |
 | `harness_security_probe.py` | `security.yml` | The attacker's pass is trustworthy (access probe) (`access-probe`) | `pull_request`, `workflow_dispatch`, `schedule` |
+| `harness_self_keyset_home_store.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_self_lockout.py` | `org-scope-guard.yml` | A write may not lock out its own author (`self-lockout`) | `pull_request`, `workflow_dispatch` |
 | `harness_service_role.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_serving_capacity.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
@@ -855,7 +856,7 @@ the Runs on column is how you can tell.
 | `pytest:integration` | `tests.yml` | Backend integration tests (`backend-integration`) | `pull_request`, `workflow_dispatch` |
 | `pytest:unit` | `tests.yml` | Backend unit tests (`backend-unit`) | `pull_request`, `workflow_dispatch` |
 
-## Declared unrun — 39 harnesses no workflow runs
+## Declared unrun — 38 harnesses no workflow runs
 
 Declared debt (`backend/harness_unrun_pending.txt`), which may only SHRINK. These
 files assert things, and nothing executes them, so they assert nothing today.
@@ -889,7 +890,6 @@ files assert things, and nothing executes them, so they assert nothing today.
 - `harness_pl_rebate_presentation.py`
 - `harness_plan_custom_report_vocab.py`
 - `harness_pos_syscat_price.py`
-- `harness_self_keyset_home_store.py`
 - `harness_ssrf_import_gate.py`
 - `harness_store_code_twins.py`
 - `harness_table_header_contrast.py`
