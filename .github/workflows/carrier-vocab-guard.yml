@@ -2184,43 +2184,25 @@ on:
       - "backend/harness_frontend_typecheck_lock.py"
       - "backend/harness_frontend_lint_lock.py"
       - "frontend/eslint_pending.txt"
-  push:
-    branches: [main]
-    paths:
-      - "frontend/src/**"
-      # §POS-14 — the working store and the sales-tax precedence: the two one homes, the router
-      # that dereferences them, the four POS pages and the client half, and the lock itself.
-      - "backend/app/modules/pos/working_store.py"
-      - "backend/app/modules/pos/tax_precedence.py"
-      - "backend/app/modules/pos/router.py"
-      - "frontend/src/lib/pos-working-store.ts"
-      - "frontend/src/app/(platform)/pos/**"
-      - "backend/harness_pos_working_store.py"
-      # §POS-21 — the store bound on a RECORD read: the one home and its lock. A job behind an
-      # allowlist that does not name its own subject skips silently (§13e).
-      - "backend/app/modules/pos/store_bound.py"
-      - "backend/harness_pos_store_bound.py"
-      # §POS-23 — the register's day-end tender count. The PROOF runs in `pos-receipt-render-proof`
-      # (it needs the backend's dependencies); what THIS job needs named is the one home and the
-      # router that dereferences it, because its store-bound lock reads that router. A job behind an
-      # allowlist that does not name its own subject skips silently (§13e).
-      - "backend/app/modules/pos/register_count.py"
-      - "backend/app/modules/pos/tender_vocabulary.py"
-      - "backend/app/core/rep_surface.py"
-      - "backend/harness_rep_surface_lock.py"
-      # index §75 — the frontend type check; same reason as the pull_request filter above.
-      - "frontend/**"
-      - "backend/harness_frontend_typecheck_lock.py"
-      - "backend/harness_frontend_lint_lock.py"
-      - "frontend/eslint_pending.txt"
-      - "backend/app/**/*.py"   # index §19.36 — the setup-internals lock scans every backend string + the boundary
-      - "database/migrations/**"   # index §19.39 — the infra-names lock derives its table / schema registry from them
-      - "backend/app/modules/commcalc/report_kinds.py"
-      # index §CORE-29 — the RUNNING-BUNDLE lock, which also owns §R9: a permission sentence has one
-      # home and the plugin option that WINS over ios.infoPlist dereferences it. In the push filter
-      # as well as the pull_request one, so main cannot drift on a direct push.
-      - "backend/harness_running_bundle_lock.py"
-      - "mobile/app.config.ts"
+  # NO `push:` TRIGGER, ON PURPOSE (index §CORE-114, owner directive 2027-01-01 "Let us limit the
+  # action"). This workflow used to re-run on every merge to main. A `pull_request` run tests
+  # `refs/pull/N/merge` — the PULL REQUEST ALREADY MERGED INTO ITS BASE — so the merge run was
+  # re-proving the same tree an hour later. Measured over December 2026: 197 merges re-ran these
+  # workflows for about 33,300 job-minutes, a fifth of the repository's entire Actions usage.
+  #
+  # WHAT STILL RUNS ON MAIN, and why it is the one that matters: `module-graph-guard` keeps its
+  # `push:` trigger. It carries `harness_index_section_register` (gapless index ids),
+  # `harness_unique_numbers_lock` (one migration number, one migration) and
+  # `harness_module_graph_guard` — the checks that can only fail once TWO branches have landed,
+  # each green on its own base. That is the collision this trigger existed to catch, and it is
+  # still caught on every single merge.
+  #
+  # WHAT IS GIVEN UP, stated plainly: a LOGIC collision between two pull requests — each changing
+  # the same code in ways that look fine apart and do not hold together — is no longer caught at
+  # the moment of merge. It surfaces on the next pull request, whose own run tests against main as
+  # it then stands. Detection moves by one pull request; it is not removed. If that ever bites,
+  # the remedy is a nightly run of this workflow on main (about 5,600 minutes a month), not the
+  # per-merge one.
   workflow_dispatch:
 
 permissions:

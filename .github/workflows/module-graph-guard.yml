@@ -46,6 +46,13 @@ on:
       # On main as well: two branches can each be green on a stale base and still collide once both
       # are merged, so the merged tree is the only place both claims are visible together.
       - "docs/SYSTEM_DATA_FLOW_INDEX.md"
+      # A MIGRATION NUMBER IS THE OTHER HALF OF THAT COLLISION, and this path was missing.
+      # `harness_unique_numbers_lock` is what catches two `1070_*.sql` files carrying two different
+      # schema changes under one name, and it cannot fire until both are on main — but a merge that
+      # touched only `database/migrations/` did not match any path above, so the one run that could
+      # see the collision never started. Index §CORE-114; found while removing the other workflows'
+      # `push:` triggers, which is what made this job the only one left watching main.
+      - "database/migrations/**"
   workflow_dispatch:
 
 permissions:
@@ -79,6 +86,18 @@ jobs:
       - name: A length cap does not decide which part of a status survives (the real 2026-10-26 DLAR line, whose finding was at the end; a growing middle cannot push the conclusion out; every length and every cap fuzzed for an over-cap result; the writer never raises — found 2026-10-27, index §CORE-18)
         working-directory: backend
         run: python3 harness_status_detail.py | tee -a "$GITHUB_STEP_SUMMARY"
+      # Nine workflows stopped re-running on every merge to main: a `pull_request` run already tests
+      # `refs/pull/N/merge`, so the merge run was re-proving the same tree an hour later — 197 merges
+      # and about 33,300 job-minutes in December 2026, a fifth of the repository's whole Actions usage.
+      # THIS workflow keeps its `push:` trigger, because it carries the two harnesses that can only
+      # fail once TWO branches have landed: a duplicate index section id, and a duplicate migration
+      # number. Its push paths had named the index and NOT `database/migrations/`, so a merge touching
+      # only migrations started no run at all — a trigger that names the wrong paths is an absent
+      # guard, not a weaker one. Index §CORE-114 has the measurement and what is given up.
+      - name: The merged tree is still watched (index §CORE-114)
+        working-directory: backend
+        run: python3 harness_ci_merge_watch.py | tee -a "$GITHUB_STEP_SUMMARY"
+
       - name: A CI job that installs dependencies declares the cache that makes the install cheap (December 2026 ran 169,444 Actions minutes and carrier-vocab-guard alone installed backend/requirements.txt in 43 separate jobs of one run at 24.9s each — 17.8 minutes per run re-downloading wheels the previous job had already fetched. The cache is required only of a job that really installs, and its cache-dependency-path must NAME the file that job installs from, because a cache keyed on the wrong file is present and useless. Owner directive 2027-01-01, index §CORE-113)
         working-directory: backend
         run: python3 harness_ci_dependency_cache.py | tee -a "$GITHUB_STEP_SUMMARY"
