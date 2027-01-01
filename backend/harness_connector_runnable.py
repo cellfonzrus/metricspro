@@ -66,6 +66,20 @@ def eq(name, got, want):
     ok(name, got == want, f"got={got!r} want={want!r}")
 
 
+def at(src, needle, label=None):
+    """Where `needle` starts in `src`, or None when it is not there.
+
+    WHY THIS EXISTS (index §CORE-118). E1 below asked an ORDERING question with
+    `SCAN.index(a) < SCAN.index(b)`, and `str.index` RAISES when its needle is gone. The scanned
+    line legitimately grew two more failure conditions, so the needle stopped matching and this
+    harness stopped at E1 with a traceback -- taking E2 through E8 with it, unreported. A check
+    whose anchor has moved must go RED and say which anchor; it must never end the run. Returning
+    None makes the absence a value the check can report, which is the whole difference.
+    """
+    i = src.find(needle)
+    return None if i < 0 else i
+
+
 def _src(rel):
     return open(os.path.join(_HERE, rel), encoding="utf-8").read()
 
@@ -156,8 +170,13 @@ ok("D5 RULE TWO — the slug map names COLUMNS, and carries no tenant in it",
 
 print("\n§E  reported, never mailed — and the real ones still are")
 SCAN = _func_src(ROUTER, "_scan_connector_health")
+# The health verdict is a `failed = (` assignment whose CONDITIONS are free to grow -- and they did,
+# which is what broke the old literal. The anchor is the assignment, not the conditions in it.
+_A_RUNNABLE = at(SCAN, "_connector_unrunnable(")
+_A_VERDICT = at(SCAN, "failed = (")
 ok("E1 the scan asks runnability BEFORE judging health",
-   SCAN.index("_connector_unrunnable(") < SCAN.index('failed = ("error" in status)'))
+   _A_RUNNABLE is not None and _A_VERDICT is not None and _A_RUNNABLE < _A_VERDICT,
+   "anchor missing: runnability=%s verdict=%s" % (_A_RUNNABLE, _A_VERDICT))
 ok("E2 an unrunnable connector is emitted as `unmonitored`, not errored/stalled",
    '"kind": "unmonitored"' in SCAN)
 ok("E3 …and flagged not-alertable, while a real failure is flagged alertable",

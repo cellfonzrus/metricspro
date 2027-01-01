@@ -59,6 +59,7 @@ from harness_unique_numbers_lock import (  # noqa: E402  (the ONE home for id un
     _HEADING,
     _PARA,
 )
+import number_claims  # noqa: E402  (the ONE home for a number an unmerged branch reserved)
 from app.modules.core import module_graph as G  # noqa: E402  (the ONE home for the module graph)
 
 REGISTER = ("<!-- SECTION-REGISTER:BEGIN -->", "<!-- SECTION-REGISTER:END -->")
@@ -273,10 +274,17 @@ def check_scheme_closed(rows) -> list:
                 probs.append(f"{sid} carries prefix {prefix} but is declared {mods}")
             seq[prefix].add(num)
     for prefix, nums in sorted(seq.items()):
-        want = set(range(1, max(nums) + 1))
-        if nums != want:
+        # A CLAIMED HOLE IS LEGAL WHILE IT IS CLAIMED (index §CORE-119). The gapless rule was
+        # itself manufacturing the collision it could not see: with main at NN the only legal id
+        # was NN+1, so two concurrent branches were FORCED onto one number. A number an unmerged
+        # branch has reserved counts as present here; abandoning the claim makes the hole illegal
+        # again, and a stale claim is reported by check_claims below.
+        held = number_claims.claimed_numbers(prefix)
+        want = set(range(1, max(nums | held or {0}) + 1))
+        missing = want - nums - held
+        if missing:
             probs.append(f"{prefix} numbers {sorted(nums)} leave a gap — take the next one, "
-                         f"{sorted(want - nums)}")
+                         f"{sorted(missing)}")
     return probs
 
 
@@ -296,6 +304,10 @@ def check_graph_interlink(rows, graph) -> list:
 def next_id(rows, module: str) -> str:
     prefix = module.upper()
     taken = {int(m.group(2)) for s, _ in rows for m in [PREFIXED.match(s)] if m and m.group(1) == prefix}
+    # A number another branch has CLAIMED is taken, even though no section carries it yet. This is
+    # the half that reading the index cannot supply: an unmerged branch is invisible in main
+    # (index §CORE-119).
+    taken |= number_claims.claimed_numbers(prefix)
     n = 1
     while n in taken:
         n += 1
@@ -446,6 +458,15 @@ def main() -> int:
     probs = check_scheme_closed(rows)
     check("no new bare number, and every prefixed id is well formed and gapless", not probs,
           "\n        " + "\n        ".join(probs))
+
+    print("I. a reserved number is traceable, and a claim that has done its job is cleared")
+    landed = {sid for sid, _m in rows}
+    probs = [why for _sub, why in number_claims.stale("section", landed)]
+    check("every live section claim is traceable, fresh, and its section has not landed",
+          not probs, "\n        " + "\n        ".join(probs))
+    held = [sub for sub, _f, _fn in number_claims.claims("section")]
+    check("a claimed number is reported, so nobody wonders where the hole came from", True,
+          ", ".join(sorted(held)) or "no number is currently reserved")
 
     print("H. the module graph's index references resolve to REGISTERED sections")
     probs = check_graph_interlink(rows, G)
