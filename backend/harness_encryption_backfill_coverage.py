@@ -36,6 +36,7 @@ import os
 import re
 import sys
 import json as _json
+from app.core.source_segment import source_segment  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 APP = os.path.join(HERE, "app")
@@ -90,7 +91,7 @@ def _func_src(src, name):
     tree = ast.parse(src)
     for node in ast.walk(tree):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == name:
-            return ast.get_source_segment(src, node) or ""
+            return source_segment(src, node) or ""
     return ""
 
 
@@ -107,7 +108,7 @@ def _func_code(src, name):
             body = node.body[1:] if (node.body and isinstance(node.body[0], ast.Expr)
                                      and isinstance(node.body[0].value, ast.Constant)
                                      and isinstance(node.body[0].value.value, str)) else node.body
-            return "\n".join(ast.get_source_segment(src, n) or "" for n in body)
+            return "\n".join(source_segment(src, n) or "" for n in body)
     return ""
 
 

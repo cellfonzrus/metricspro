@@ -20,6 +20,7 @@ import re
 import sys
 from datetime import datetime, timezone, timedelta
 from types import SimpleNamespace
+from app.core.source_segment import source_segment  # noqa: E402
 
 # Anchored to THIS FILE's directory, not the shell's cwd, so the harness runs identically from
 # `backend/` and from the repo root (commit 564c171f). Every source read below goes through
@@ -68,7 +69,7 @@ def _func_src(rel, name):
     tree = ast.parse(_src(rel))
     for node in ast.walk(tree):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == name:
-            return ast.get_source_segment(_src(rel), node) or ""
+            return source_segment(_src(rel), node) or ""
     # LOUD, but NOT fatal. Raising here would abort the file and take ~95 unrelated assertions with
     # it — which is the exact "reads as not-run rather than failed" failure this repair exists to
     # end. Record a real FAIL, then return "" so the assertions fed by this anchor also go red

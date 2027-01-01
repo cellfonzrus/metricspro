@@ -760,7 +760,7 @@ MARKER_DEPENDENT = frozenset({EXPECT_REACH, EXPECT_NO_FOREIGN_ROWS, EXPECT_PUBLI
 
 
 # ── ★ AND THE THIRD WAY AN ANSWER CAN BE UNJUDGEABLE: THERE WAS NO ANSWER ★ ──────────────────────
-# Found on access probe RUN 366, 2026-12-31, module `closing` (index §CORE-115), auditing a report
+# Found on access probe RUN 366, 2026-12-31, module `closing` (index §CORE-117), auditing a report
 # that carried 311 probes and ZERO findings. One of the clean rows was
 #     cross_tenant GET /api/v1/closing/metric-catalog
 #       → 500 {"detail":"A system error occurred. Reference: …"}
@@ -957,7 +957,7 @@ def verdict(probe, status, body="", foreign_markers=()):
             return LOCKED_OUT
         # The door questions above are answerable from the status alone. This one is not: a declared
         # -public surface that CRASHED told a stranger nothing, so there is no body to ask whose
-        # content it carried, and calling that OK is the run-366 false pass (§CORE-115).
+        # content it carried, and calling that OK is the run-366 false pass (§CORE-117).
         crashed = unanswered_verdict(expect, status)
         if crashed:
             return crashed
@@ -982,7 +982,7 @@ def verdict(probe, status, body="", foreign_markers=()):
     if expect == EXPECT_REACH:
         if code == 403:
             return LOCKED_OUT
-        # A crash is not reach and not refusal (§CORE-115), asked of the ONE home.
+        # A crash is not reach and not refusal (§CORE-117), asked of the ONE home.
         crashed = unanswered_verdict(expect, status)
         if crashed:
             return crashed

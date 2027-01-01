@@ -381,7 +381,7 @@ ok(sp.verdict(reach, 200, "{}", ("FOREIGN-1",)) == sp.OK, "the employee reaches 
 ok(sp.verdict(reach, 403) == sp.LOCKED_OUT,
    "★ a gate that refuses an employee their OWN screen is a defect of equal weight")
 ok(sp.verdict(reach, 404, "{}", ("FOREIGN-1",)) == sp.OK, "a 404 is not a lockout")
-# RE-AIMED 2026-12-31 (§CORE-115): still reported, and now as the GAP it is rather than as
+# RE-AIMED 2026-12-31 (§CORE-117): still reported, and now as the GAP it is rather than as
 # `unknown` — a crash tells us nothing about reach, so the row names its own cause. See §R.
 ok(sp.verdict(reach, 500, "{}", ("FOREIGN-1",)) == sp.NOT_MEASURED,
    "a 500 at their own screen is reported, as a stated gap")
@@ -539,7 +539,7 @@ ok(len(re.findall(r"if not foreign_markers", SRC_FOR_LOCK)) == 0,
 # Anchored on the BRANCH, not on any mention of the name: `MARKER_DEPENDENT` lists both constants
 # a few lines above `judgeable_verdict`, so a loose search matched the DECLARATION and passed while
 # the branch had been un-wired. Caught by disarming the guard and seeing only one check trip.
-# WINDOW WIDENED 900 -> 1200 on 2026-12-31: §CORE-115 added one guard to each of these branches
+# WINDOW WIDENED 900 -> 1200 on 2026-12-31: §CORE-117 added one guard to each of these branches
 # (a crash is not an answer), which pushed the dereference past the old window. The window exists to
 # anchor the search on the BRANCH rather than on a loose mention of the name, and it still does.
 for br in ("EXPECT_REACH", "EXPECT_NO_FOREIGN_ROWS"):
@@ -1095,7 +1095,7 @@ ok(_HOME_BODY.count('"{"') >= 1,
 
 
 # ── §R  a crash is not an answer to the question that was asked ──────────────────────────────────
-# ★ ACCESS PROBE RUN 366, 2026-12-31, module `closing` (index §CORE-115) ★ A clean report: 311
+# ★ ACCESS PROBE RUN 366, 2026-12-31, module `closing` (index §CORE-117) ★ A clean report: 311
 # probes, ZERO findings. One of those clean rows was `cross_tenant GET /api/v1/closing/metric-catalog
 # → 500 {"detail":"A system error occurred. Reference: …"}`, graded `ok` because no other tenant's
 # marker appeared in it. Nothing appeared in it at all: the handler crashed, produced no rows, and
@@ -1112,7 +1112,7 @@ ok(_HOME_BODY.count('"{"') >= 1,
 # verdict turns on WHOSE ROWS came back, a crash is unjudgeable. For `EXPECT_REFUSE` it is a fact
 # about the DOOR (the gate did not refuse; the handler ran and fell over), so it stays judged, or
 # the fix would trade one blind spot for another.
-section("§R  a crash is not an answer (§CORE-115)")
+section("§R  a crash is not an answer (§CORE-117)")
 ok(sp.unanswered_verdict(sp.EXPECT_NO_FOREIGN_ROWS, 500) == sp.NOT_MEASURED,
    "R1 ★ the run-366 false pass: a 5xx cannot answer 'did another tenant's rows come back'")
 ok(sp.unanswered_verdict(sp.EXPECT_PUBLIC, 503) == sp.NOT_MEASURED,

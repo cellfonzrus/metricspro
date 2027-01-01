@@ -52,6 +52,7 @@ from app.modules.payables import billing_period as bp
 from app.modules.payables import cash_calendar as cc
 from app.modules.payables import expected_receipts as er
 from app.modules.payables import receipt_schedule as rs
+from app.core.source_segment import source_segment  # noqa: E402
 
 PASS, FAIL = [], []
 ROOT = ".."
@@ -639,7 +640,7 @@ cal_fn = next((n for n in ast.walk(tree)
                if isinstance(n, ast.FunctionDef) and n.name == "cash_calendar"), None)
 check("H1 the endpoint exists",
       cal_fn is not None and "/cash-calendar" in ROUTER)
-cal_src = ast.get_source_segment(ROUTER, cal_fn) if cal_fn else ""
+cal_src = source_segment(ROUTER, cal_fn) if cal_fn else ""
 check("H2 ONE OUT READ: the calendar endpoint calls the SHARED owed home and holds no ledger or "
       "vendor-feed query of its own — two paths answering 'what do I owe' is the duplicate defect",
       "dated_owed" in cal_src

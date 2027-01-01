@@ -23,6 +23,7 @@ no payout, no store ATTRIBUTION decision (that stays `account_store_index`'s, ga
 import pytest
 
 from app.modules.account import ma_store_pnl as msp
+from app.core.source_segment import source_segment  # noqa: E402
 
 
 class TestTheLabelFold:
@@ -143,7 +144,7 @@ def _function_source(rel_path, func_name):
     tree = ast.parse(src)
     for node in ast.walk(tree):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == func_name:
-            return ast.get_source_segment(src, node) or ""
+            return source_segment(src, node) or ""
     raise AssertionError(f"{rel_path} no longer defines {func_name}() — the lock cannot check it")
 
 

@@ -40,6 +40,7 @@ import ast
 import os
 import re
 import sys
+from app.core.source_segment import source_segment  # noqa: E402
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _HERE)
@@ -246,7 +247,7 @@ hist_calls = _calls_in(hist) if hist else set()
 ok("e2 the history endpoint builds NO document",
    not any("build_boost_doc" in c or "render_pdf" in c for c in hist_calls),
    "rate history must never become a page of the employee handout")
-doc_src = ast.get_source_segment(_src(DOC), bd) if bd else ""
+doc_src = source_segment(_src(DOC), bd) if bd else ""
 ok("e3 the document reads no history",
    "payout-terms/history" not in (doc_src or "") and "history" not in (doc_src or "").lower(),
    "build_boost_doc must describe the terms in force, nothing about how they moved")

@@ -56,6 +56,7 @@ import ast
 import os
 import re
 import sys
+from app.core.source_segment import source_segment  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -125,7 +126,7 @@ def fn_src(text, name):
     tree = ast.parse(text)
     for n in tree.body:
         if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == name:
-            return ast.get_source_segment(text, n) or ""
+            return source_segment(text, n) or ""
     return ""
 
 

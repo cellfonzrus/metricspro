@@ -27,6 +27,7 @@ import ast
 import os
 import re
 import sys
+from app.core.source_segment import source_segment  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -151,7 +152,7 @@ def gate_is_wired(src):
     fn = next((f for f in _functions(ast.parse(src)) if f.name == "gate_pay_write"), None)
     if fn is None:
         return False, "gate_pay_write not found"
-    seg = ast.get_source_segment(src, fn) or ""
+    seg = source_segment(src, fn) or ""
     need = {"_require_manager(": "_require_manager", "can_see_pay(": "_payvis.can_see_pay",
             "PAY_WRITE_REFUSED": "the 403 refusal", "_PAY_GATED_FIELDS": "the gated set"}
     missing = [v for k, v in need.items() if k not in seg]

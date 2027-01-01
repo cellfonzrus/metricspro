@@ -50,6 +50,7 @@ import ast
 import os
 import re
 import sys
+from app.core.source_segment import source_segment  # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -205,7 +206,7 @@ for fn in ("get_target_calendar", "get_targets_summary", "get_action_plan"):
     ok(node is not None, "%s found" % fn)
     if not node:
         continue
-    seg = py_code_only(ast.get_source_segment(_src, node) or "")
+    seg = py_code_only(source_segment(_src, node) or "")
     # Either name of the SAME home: `_caller_rep_keys` is the thin wrapper over
     # `_caller_rep_identity`, which a handler that must also SELECT under the caller's own name asks
     # for directly. What is forbidden is answering the question without asking either.
@@ -229,15 +230,15 @@ for fn in ("get_target_calendar", "get_targets_summary", "get_action_plan"):
        "%s does not let an empty keyset skip the store guard" % fn)
 
 # THE TWO SHAPES THE SECURITY PASS ADDED.
-_cal_seg = py_code_only(ast.get_source_segment(_src, _fns["get_target_calendar"]) or "")
+_cal_seg = py_code_only(source_segment(_src, _fns["get_target_calendar"]) or "")
 ok("_caller_rep_identity" in _cal_seg and "rep = _own_name" in _cal_seg,
    "the calendar selects a restricted caller's rows under the ROSTER's spelling, never under the "
    "text of the request — so nothing a caller can type changes whose rows come back")
-_ident = py_code_only(ast.get_source_segment(_src, _fns["_caller_rep_identity"]) or "")
+_ident = py_code_only(source_segment(_src, _fns["_caller_rep_identity"]) or "")
 ok("_admissible_fold_keys" in _ident and "_fold_is_one_identity" in _src,
    "the caller's own key set admits the order-free fold only when exactly one declared identity "
    "carries it — otherwise \"Mark Kellie\" and \"Kellie Mark\" are one identity")
-_amb = py_code_only(ast.get_source_segment(_src, _fns["_fold_is_one_identity"]) or "")
+_amb = py_code_only(source_segment(_src, _fns["_fold_is_one_identity"]) or "")
 ok("return False" in _amb and "read_all" in _amb,
    "…and that gate fails CLOSED on an unreadable roster, reading through the shared paged home "
    "(which RAISES) so a truncation can never turn two colliding people into one")
@@ -304,16 +305,16 @@ for _n in ast.walk(_fns["_caller_rep_identity"]):
     if (isinstance(_n, ast.Call) and isinstance(_n.func, ast.Attribute)
             and _n.func.attr in ("add", "update")
             and isinstance(_n.func.value, ast.Name) and _n.func.value.id == "keys"):
-        _contributors += [ast.get_source_segment(_src, a) or "?" for a in _n.args]
+        _contributors += [source_segment(_src, a) or "?" for a in _n.args]
     # `keys |= X`, `keys = keys | X`
     if (isinstance(_n, ast.AugAssign) and isinstance(_n.target, ast.Name)
             and _n.target.id == "keys"):
-        _contributors.append(ast.get_source_segment(_src, _n.value) or "?")
+        _contributors.append(source_segment(_src, _n.value) or "?")
     if (isinstance(_n, ast.Assign) and any(
             isinstance(t, ast.Name) and t.id == "keys" for t in _n.targets)
             and not isinstance(_n.value, (ast.Call, ast.Set, ast.Dict))
-            and (ast.get_source_segment(_src, _n.value) or "") not in ("set()",)):
-        _contributors.append(ast.get_source_segment(_src, _n.value) or "?")
+            and (source_segment(_src, _n.value) or "") not in ("set()",)):
+        _contributors.append(source_segment(_src, _n.value) or "?")
 _unexpected = [c for c in _contributors if c.strip() not in _ALLOWED_KEY_SOURCES]
 ok(_contributors, "the identity builder does assemble a key set that can be audited")
 ok(not _unexpected,
@@ -327,7 +328,7 @@ ok(len(re.findall(r"name_fold", _ident)) == 0,
 ok("_pa_fold_key" not in _code,
    "no named indirection to `name_fold` survives in the router — the thing that made the previous "
    "spelling of this lock passable")
-_prod = py_code_only(ast.get_source_segment(_src, _fns["_admissible_fold_keys"]) or "")
+_prod = py_code_only(source_segment(_src, _fns["_admissible_fold_keys"]) or "")
 ok("_fold_is_one_identity" in _prod and "name_fold" in _prod,
    "every fold the producer returns passed the gate — and the producer is the one place in the "
    "router where a caller's fold is computed at all")
@@ -422,7 +423,7 @@ print("\n§I  the LOCK — WHICH STORES is one home, and the login pin is only i
 # had punched in at a store their own plan did not show.
 #
 # Pinned here as a SHAPE, not as three line numbers: one home, one caller of the pin, and a window.
-_store_home = py_code_only(ast.get_source_segment(_src, _fns["_caller_store_keyset"]) or "")
+_store_home = py_code_only(source_segment(_src, _fns["_caller_store_keyset"]) or "")
 ok(bool(_store_home), "_caller_store_keyset — the one home for WHICH stores — exists")
 ok("scope_keyset(" in _store_home,
    "it DEREFERENCES the span home (`storeops.scope_keyset` → `caller_scope` → "
@@ -446,7 +447,7 @@ ok("app_users" not in _store_home and "home_store" not in _store_home,
 _pin_callers = sorted({fn for fn, node in _fns.items()
                        if fn != "_caller_self_keyset"
                        and "_caller_self_keyset(" in py_code_only(
-                           ast.get_source_segment(_src, node) or "")})
+                           source_segment(_src, node) or "")})
 ok(_pin_callers == ["_caller_store_keyset"],
    "`_caller_self_keyset` (the PIN) has exactly ONE caller, the one home: %s" % _pin_callers)
 # ARMED — the negative control. The pre-change body, verbatim, must make this sweep RED; a lock that
@@ -460,7 +461,7 @@ ok("_caller_store_keyset" not in _BEFORE and "_caller_self_keyset(" in _BEFORE,
    "the pin directly and do not ask the one home")
 ok(len([1 for fn in ("get_target_calendar", "get_targets_summary", "get_action_plan")
         if "_caller_store_keyset" in py_code_only(
-            ast.get_source_segment(_src, _fns[fn]) or "")]) == 3,
+            source_segment(_src, _fns[fn]) or "")]) == 3,
    "ARMED: all THREE surfaces that carried the overwrite now ask the one home — fixing the one that "
    "was reported and leaving its siblings is the patchwork the house forbids")
 

@@ -41,6 +41,7 @@ import ast
 import os
 import re
 import sys
+from app.core.source_segment import source_segment  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, ".."))
@@ -120,7 +121,7 @@ def fn(tree, name):
 
 def body_src(tree, src, name):
     node = fn(tree, name)
-    return (ast.get_source_segment(src, node) or "") if node else ""
+    return (source_segment(src, node) or "") if node else ""
 
 
 # ── §A the fourth basis ─────────────────────────────────────────────────────────────────────────────
@@ -178,7 +179,7 @@ check("C4 the org's offered tenders are a REQUIRED argument of the store-day leg
       and "ask the org, never assume" in day)
 _legs = fn(report_tree, "register_legs")
 check("C5 `register_legs` refuses a caller that has not asked the org",
-      "_require(offered)" in (ast.get_source_segment(report, _legs) or ""))
+      "_require(offered)" in (source_segment(report, _legs) or ""))
 for name in ("x_report", "z_report"):
     node = fn(report_tree, name)
     args = [a.arg for a in (node.args.args if node else [])]

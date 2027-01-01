@@ -40,6 +40,7 @@ import ast
 import os
 import re
 import sys
+from app.core.source_segment import source_segment  # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -72,7 +73,7 @@ def body_of(src, func):
     tree = ast.parse(src)
     for node in ast.walk(tree):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == func:
-            return ast.get_source_segment(src, node) or ""
+            return source_segment(src, node) or ""
     return ""
 
 
@@ -100,7 +101,7 @@ def call_sites(src, name):
 
         def visit_Call(self, n):
             if getattr(n.func, "id", None) == name and stack:
-                out.append((stack[0], ", ".join((ast.get_source_segment(src, a) or "")
+                out.append((stack[0], ", ".join((source_segment(src, a) or "")
                                                 for a in n.args)))
             self.generic_visit(n)
 
@@ -145,8 +146,8 @@ _offenders = [rel for rel in py_files()
 ok("a4 no other module reads the registry's start date", not _offenders, _offenders)
 _fns = [n.name for n in ast.walk(ast.parse(ROUTER))
         if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
-        and TABLE in (ast.get_source_segment(ROUTER, n) or "")
-        and re.search(r"(?<![a-z_])%s" % COL, ast.get_source_segment(ROUTER, n) or "")]
+        and TABLE in (source_segment(ROUTER, n) or "")
+        and re.search(r"(?<![a-z_])%s" % COL, source_segment(ROUTER, n) or "")]
 ok("a5 exactly the reader, the saver and the screen's probe name it in the router",
    sorted(_fns) == sorted(["_kpi_defs_split", "_kpi_definition_sets", "list_carrier_kpi_metrics",
                            "save_carrier_kpi_metric"]), _fns)

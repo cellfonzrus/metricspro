@@ -22,6 +22,7 @@ import subprocess
 import sys
 import time
 import types
+from app.core.source_segment import source_segment  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
@@ -50,7 +51,7 @@ def fn(tree, name):
 
 
 def seg(src, node):
-    return ast.get_source_segment(src, node) or ""
+    return source_segment(src, node) or ""
 
 
 BASE_SRC = subprocess.run(["git", "show", "origin/main:backend/app/modules/commcalc/agency.py"],

@@ -41,6 +41,7 @@ import ast
 import os
 import re
 import sys
+from app.core.source_segment import source_segment  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BE = os.path.join(ROOT, "backend")
@@ -123,7 +124,7 @@ def notes_assignments(src):
         for t in node.targets:
             if (isinstance(t, ast.Subscript) and isinstance(t.slice, ast.Constant)
                     and t.slice.value == "notes" and isinstance(t.value, ast.Name)):
-                out.append((t.value.id, ast.get_source_segment(src, node.value) or ""))
+                out.append((t.value.id, source_segment(src, node.value) or ""))
     return out
 
 
