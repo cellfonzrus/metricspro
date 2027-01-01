@@ -2357,6 +2357,13 @@ FACTS: dict[str, dict] = {
             # Hand-added, not blessed: `--bless` regenerates these dicts without the comments the
             # siblings carry, and those comments are the knowledge the graph exists to hold.
             'app/modules/commcalc/mr_bracket_store.py': ('data_lineage_registry',),
+            # §COMMCALC-145.5: `evidence_shape` moved here from a private helper in the
+            # residual watchdog, so the read that picks which feed family a company holds now sits
+            # beside the shapes it returns — and it asks this registry for those feeds' table names
+            # rather than spelling them, so a feed renamed there is renamed here.
+            # Hand-added, not blessed: `--bless` regenerates these dicts and drops every comment
+            # other sessions wrote into this file.
+            'app/modules/commcalc/residual_gap.py': ('_lineage',),
             'app/modules/account/memo_recon_drilldown.py': ('_lineage',),
             'app/modules/account/statement_drilldown.py': ('_lineage',),
             'app/modules/asset/device_asset_drilldown.py': ('_lineage',),

@@ -232,6 +232,7 @@ const REPORT_TREES: [string, string][] = [
   ['/commcalc/mr-bracket-standing', 'commissions'],
   ['/commcalc/mr-bracket-projection', 'commissions'],
   ['/commcalc/mr-bracket-plan', 'commissions'],
+  ['/commcalc/mr-bracket-contacts', 'commissions'],
   ['/commcalc/discrepancy', 'commissions'], ['/commcalc/sales-recon', 'commissions'],
   ['/commcalc/epay-fee-recon', 'commissions'],
   ['/commcalc/processor-ledger', 'asset'],

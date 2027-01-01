@@ -29206,7 +29206,10 @@ def get_mr_bracket_plan(year: int = 0, quarter: int = 0, store_size_key: str = "
 
     depths = sorted({int(p.get("replenishments_required")) for p in policies
                      if p.get("replenishments_required") is not None})
-    resolver_rows = mrf.resolver_rows(feed_rows, replenishments=depths, org_id=org_id)
+    # THE FUNNEL NEEDS THE SHALLOWER COLUMNS TOO, or every pool is absent and every gap reads as
+    # unreachable. `funnel_depths` is the one home for that list (index §COMMCALC-146).
+    resolver_rows = mrf.resolver_rows(feed_rows, replenishments=mrf.funnel_depths(depths),
+                                      org_id=org_id)
     labels = {r.get("account_id"): r.get("location_label") for r in feed_rows}
 
     out, tot_payments, tot_cost, tot_lines = [], None, None, None
@@ -29339,7 +29342,9 @@ def get_mr_bracket_contacts(year: int = 0, quarter: int = 0, store_size_key: str
 
     depths = sorted({int(p.get("replenishments_required")) for p in policies
                      if p.get("replenishments_required") is not None})
-    resolver_rows = mrf.resolver_rows(feed_rows, replenishments=depths, org_id=org_id)
+    # Same funnel, same list of depths, read from the same home — see the plan endpoint above.
+    resolver_rows = mrf.resolver_rows(feed_rows, replenishments=mrf.funnel_depths(depths),
+                                      org_id=org_id)
     labels = {r.get("account_id"): r.get("location_label") for r in feed_rows}
 
     got = mrcl.contact_list(resolver_rows, policies=policies, grid=grid, year=y, quarter=q,
