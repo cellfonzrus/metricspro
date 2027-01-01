@@ -149,8 +149,9 @@ sys.path.insert(0, HERE)
 from app.modules.commcalc import agency as A                     # noqa: E402
 
 A.settings = types.SimpleNamespace(ANTHROPIC_API_KEY="sk-test")
-# index CORE-122: agency_ocr is declared ROUTINE, so it resolves to the house Sonnet pin.
-A._ai_model = types.SimpleNamespace(resolve=lambda purpose, **kw: "claude-sonnet-5-6")
+# index CORE-122: agency_ocr is declared TRANSCRIPTION -- a reader of figures off a document --
+# so it resolves to the house transcription pin, which is deliberately the stronger model.
+A._ai_model = types.SimpleNamespace(resolve=lambda purpose, **kw: "claude-opus-5-6")
 STALL = 0.60
 GOOD_JSON = ('prose before {"lines":[{"equip_class_value":"device","product_desc":"A15","qty":2,'
              '"unit_cost":110.5},{"equip_class_value":"accessory","product_desc":"Case","qty":3,'
@@ -227,7 +228,7 @@ check("D2 rows parsed out of the JSON envelope",
                  {"equip_class_value": "accessory", "product_desc": "Case", "qty": 3, "unit_cost": 4.25}],
       str(out[0]))
 check("D3 model comes from the purpose, confidence unchanged (index CORE-122)",
-      out[1] == "claude-sonnet-5-6" and out[2] == 0.9, str(out[1:]))
+      out[1] == "claude-opus-5-6" and out[2] == 0.9, str(out[1:]))
 check("D4 client built with timeout=60.0", Cli.last.get("timeout") == 60.0, str(Cli.last))
 check("D5 client built with max_retries=1", Cli.last.get("max_retries") == 1, str(Cli.last))
 check("D6 api_key forwarded, never logged", Cli.last.get("api_key") == "sk-test")
@@ -238,7 +239,7 @@ check("D7 PDF sent as a base64 `document` block",
       str(Cli.seen["messages"][0]["content"][0])[:160])
 check("D8 max_tokens still 1500", Cli.seen.get("max_tokens") == 1500, str(Cli.seen.get("max_tokens")))
 check("D9 model resolved from the PURPOSE, not a literal (index CORE-122)",
-      Cli.seen.get("model") == "claude-sonnet-5-6")
+      Cli.seen.get("model") == "claude-opus-5-6")
 
 ImgCli = _install_fake_anthropic("ok", 0.01)
 # A REAL PNG SIGNATURE, not a plausible-looking one. This fixture was `b"\x89PNG fake"`, which is

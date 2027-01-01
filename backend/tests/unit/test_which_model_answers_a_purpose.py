@@ -21,6 +21,7 @@ class _Settings:
 
     def __init__(self, **kw):
         self.AI_MODEL_JUDGMENT = "house-judgment-model"
+        self.AI_MODEL_TRANSCRIPTION = "house-transcription-model"
         self.AI_MODEL_ROUTINE = "house-routine-model"
         for k, v in kw.items():
             setattr(self, k, v)
@@ -54,19 +55,33 @@ class TestTheRoutineWorkLeftOpus:
     def test_the_narrative_that_is_98_percent_of_the_bill_is_routine(self):
         assert ai_usage.tier_for("account_narrative") == ai_model.ROUTINE
 
-    def test_every_photo_and_document_reader_is_routine(self):
+    def test_every_photo_and_document_reader_is_transcription_not_routine(self):
+        """0.7% of the bill (measured). They keep the stronger model until somebody MEASURES the
+        swap on real slips, labels and invoices — a misread bank amount costs more than a dollar."""
         for purpose in ("agency_ocr", "closing_deposit_slip_ocr", "closing_deposit_amount_ocr",
                         "pos_receipt_ocr", "dropoff_label_transcribe", "doc_intel_extraction"):
-            assert ai_usage.tier_for(purpose) == ai_model.ROUTINE, purpose
+            assert ai_usage.tier_for(purpose) == ai_model.TRANSCRIPTION, purpose
+
+    def test_the_transcription_pin_is_its_own_pin_even_though_it_points_where_judgment_does(self):
+        """Two tiers, one model today. The separate pin is what makes the future move one line."""
+        from app.core.config import settings
+        assert ai_model.TIERS[ai_model.TRANSCRIPTION] != ai_model.TIERS[ai_model.JUDGMENT]
+        assert settings.AI_MODEL_TRANSCRIPTION == settings.AI_MODEL_JUDGMENT
+
+    def test_a_transcription_purpose_resolves_to_its_own_pin(self):
+        s = _Settings(AI_MODEL_TRANSCRIPTION="reader-model")
+        assert ai_model.resolve("dropoff_label_transcribe", settings=s) == "reader-model"
+        assert ai_model.resolve("control_box_triage", settings=s) == "house-judgment-model"
 
     def test_only_the_judgment_purposes_stayed(self):
         stayed = {s["purpose"] for s in ai_usage.AI_CALL_SITES if s["tier"] == ai_model.JUDGMENT}
         assert stayed == self.JUDGMENT
 
-    def test_the_house_routine_pin_is_a_sonnet_and_the_judgment_pin_is_not(self):
+    def test_the_house_routine_pin_is_a_sonnet_and_the_other_two_are_not(self):
         from app.core.config import settings
         assert "sonnet" in settings.AI_MODEL_ROUTINE
         assert "sonnet" not in settings.AI_MODEL_JUDGMENT
+        assert "sonnet" not in settings.AI_MODEL_TRANSCRIPTION
 
 
 class TestResolve:
@@ -94,6 +109,7 @@ class TestResolve:
     def test_a_missing_tier_pin_is_refused_rather_than_silently_empty(self):
         class _Blank:
             AI_MODEL_JUDGMENT = ""
+            AI_MODEL_TRANSCRIPTION = ""
             AI_MODEL_ROUTINE = ""
         with pytest.raises(ValueError):
             ai_model.resolve("account_narrative", settings=_Blank())

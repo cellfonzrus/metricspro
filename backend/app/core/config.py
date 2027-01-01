@@ -140,10 +140,17 @@ class Settings(BaseSettings):
     # literal named ACCOUNT_ENGINE_MODEL was read by nine unrelated call sites — a P&L write-up,
     # six photo/document readers, a helpdesk reply and a production triage — and two more call
     # sites carried their own Opus pin. Three copies of one fact.
-    #   JUDGMENT — open-ended reasoning whose wrong answer costs a decision.
-    #   ROUTINE  — transcription, extraction, short summaries of ALREADY-FINAL figures.
+    #   JUDGMENT      — open-ended reasoning whose wrong answer costs a decision.
+    #   TRANSCRIPTION — reading a figure or an identifier off a photo or document. Same model as
+    #                   judgment TODAY, deliberately: the six readers are 0.7% of the AI bill
+    #                   (measured §CORE-121), so moving them saves ~$1/month and cannot justify an
+    #                   unmeasured change to how a bank amount is read. The pin exists so that the
+    #                   day somebody compares both models on real slips, labels and invoices, the
+    #                   move is one line here.
+    #   ROUTINE       — short summaries and prose about ALREADY-FINAL figures.
     # Per-purpose override: AI_MODEL_<PURPOSE>, e.g. AI_MODEL_DATA_QA. A blank is NOT an override.
     AI_MODEL_JUDGMENT: str = "claude-opus-5-6"
+    AI_MODEL_TRANSCRIPTION: str = "claude-opus-5-6"
     AI_MODEL_ROUTINE: str = "claude-sonnet-5-6"
 
     # The tool-using data assistant keeps its own pin (index §52): it runs a multi-turn tool loop

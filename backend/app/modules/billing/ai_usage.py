@@ -98,9 +98,12 @@ _MTOK = Decimal(1_000_000)
 # forbid, and it is why a photo reader ran on a model chosen for accounting prose.
 #   judgment -- open-ended reasoning whose wrong answer costs a decision (a tool-using assistant that
 #               chooses which report to read; a triage that says what broke in production).
-#   routine  -- transcription, extraction and short summaries of figures that are ALREADY FINAL. The
-#               model writes down what it sees and decides nothing. Every photo and document reader,
-#               and the P&L write-up that was 98% of the bill (§CORE-121).
+#   transcription -- reading a FIGURE OR AN IDENTIFIER off a photo or a document, where a misread is
+#               a wrong bank amount or a lost package. The six readers are 0.7% of the bill
+#               (measured, §CORE-121), so they keep the stronger model until somebody compares the
+#               two on real slips, labels and invoices -- and then it is one pin, not six edits.
+#   routine  -- short summaries and prose ABOUT figures that are already final: the write-up that
+#               was 98% of the bill (§CORE-121), the credit-memo note, the helpdesk reply.
 # A purpose with no tier CANNOT SPEND: resolve() raises rather than guess.
 AI_CALL_SITES = (
     {"key": "control_box_triage", "purpose": "control_box_triage", "metered": True, "tier": "judgment",
@@ -114,31 +117,31 @@ AI_CALL_SITES = (
     {"key": "account_recon_missed_days", "purpose": "account_recon_missed_days", "metered": True, "tier": "routine",
      "module": "account", "label": "VIP credit-memo missed-days note",
      "file": "app/modules/account/recon.py (_missed_days)"},
-    {"key": "agency_ocr", "purpose": "agency_ocr", "metered": True, "tier": "routine",
+    {"key": "agency_ocr", "purpose": "agency_ocr", "metered": True, "tier": "transcription",
      "module": "commcalc", "label": "Agency transfer OCR",
      "file": "app/modules/commcalc/agency.py (_ocr_parse_transfer_async)"},
     {"key": "remediation_diagnose", "purpose": "remediation_diagnose", "metered": True, "tier": "judgment",
      "module": "remediation", "label": "Auto-remediation triage",
      "file": "app/modules/remediation/router.py (_ai_diagnose)"},
-    {"key": "closing_deposit_slip_ocr", "purpose": "closing_deposit_slip_ocr", "metered": True, "tier": "routine",
+    {"key": "closing_deposit_slip_ocr", "purpose": "closing_deposit_slip_ocr", "metered": True, "tier": "transcription",
      "module": "closing", "label": "Bank deposit-slip OCR",
      "file": "app/modules/closing/router.py (_ocr_bank_deposit_slip)"},
-    {"key": "closing_deposit_amount_ocr", "purpose": "closing_deposit_amount_ocr", "metered": True, "tier": "routine",
+    {"key": "closing_deposit_amount_ocr", "purpose": "closing_deposit_amount_ocr", "metered": True, "tier": "transcription",
      "module": "closing", "label": "Deposit amount OCR",
      "file": "app/modules/closing/router.py (_ocr_deposit_amount)"},
     {"key": "helpdesk_ai_assist", "purpose": "helpdesk_ai_assist", "metered": True, "tier": "routine",
      "module": "helpdesk", "label": "Helpdesk AI assistant",
      "file": "app/modules/helpdesk/router.py"},
-    {"key": "pos_receipt_ocr", "purpose": "pos_receipt_ocr", "metered": True, "tier": "routine",
+    {"key": "pos_receipt_ocr", "purpose": "pos_receipt_ocr", "metered": True, "tier": "transcription",
      "module": "pos", "label": "POS receipt OCR",
      "file": "app/modules/pos/receipt_import.py (ocr_receipt)"},
-    {"key": "dropoff_label_transcribe", "purpose": "dropoff_label_transcribe", "metered": True, "tier": "routine",
+    {"key": "dropoff_label_transcribe", "purpose": "dropoff_label_transcribe", "metered": True, "tier": "transcription",
      "module": "storeops", "label": "Drop-off return label transcription",
      "file": "app/modules/storeops/dropoff_label_api.py (_transcribe)",
      "note": "The FALLBACK only: the bars are decoded offline first (storeops/dropoff_photo.py) and "
              "the model is asked nothing when they decode, nor when the org has declared no label "
              "types -- there would be nothing to match a transcription against."},
-    {"key": "doc_intel_extraction", "purpose": "doc_intel_extraction", "metered": True, "tier": "routine",
+    {"key": "doc_intel_extraction", "purpose": "doc_intel_extraction", "metered": True, "tier": "transcription",
      "module": "storeops", "label": "Lease / insurance document extraction",
      "file": "app/modules/storeops/doc_intel_ai.py",
      "note": "Metered here, and AUTHORIZED (since mig 983) by the shared guard on purpose "
