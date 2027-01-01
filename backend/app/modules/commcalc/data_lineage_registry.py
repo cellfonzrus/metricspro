@@ -54,6 +54,13 @@ DAILY_CLOSING = "daily_closing"           # employee cash + tender declaration (
 # this registry exists to prevent (§CORE-17.3k).
 PAYMENT_DETAIL = "raw_payment_detail"     # ePay Commission Payment Detail (#50273)
 MI_RESIDUAL = "raw_mi"                    # ePay MI / ATU residual report
+#: THE CARRIER'S OWN RETENTION STATEMENT (mig 1187, index §COMMCALC-145.2). Named here before it has
+#: a second reader, because it is the ONLY record of how many of a month's activations kept paying:
+#: the residual feed mints a fresh reference every month and names no subscriber, and the cash feed
+#: has no subscriber column at all, both measured against production. A figure resolved from it has
+#: to be able to say so on a drill-down, and a literal at that call site is the copied fact this
+#: registry exists to prevent.
+MR_RETENTION = "raw_mr_retention"         # the carrier's per-location replenishment retention file
 COMP_REPORT = "raw_comp_report"           # ePay Comprehensive Compensation report (#100614)
 MA_COMMISSION = "raw_ma_commission"       # VidaPay / master-agent MA Commission Details
 CARRIER_STATEMENT = "carrier_commission"  # the direct-carrier statement landing (mig 065)
@@ -978,6 +985,9 @@ DATA_DATE_COLUMN_BY_TABLE = {
     "raw_ma_fulfillment": "date_ordered",
     # period-keyed snapshots: one snapshot per month, replaced not appended, so no row names a day
     MI_RESIDUAL: None,
+    # Keyed by the ACTIVATION month a row is about, not by the day the file arrived: a row's subject
+    # is a cohort, and `statement_date` says when the carrier drew it, which is a different fact.
+    MR_RETENTION: None,
     COMMISSION_PER_DEVICE_FEED: None,
     # day-grain operational feeds
     # The B2B clock in / clock out report (mig 1073, §14z): one row per punch, and `business_date` is
@@ -1436,6 +1446,10 @@ def is_snapshot(table: str) -> bool:
 # at all. A slower feed says so here.
 FEED_CADENCE_BY_TABLE = {
     MI_RESIDUAL: CADENCE_MONTHLY,             # one monthly subscriber snapshot
+    # The carrier publishes it per QUARTER in practice, but it is declared monthly because a
+    # re-issued file mid-quarter is normal and a staleness alarm on a quarter would cry wolf for
+    # two months out of three.
+    MR_RETENTION: CADENCE_MONTHLY,
     COMMISSION_PER_DEVICE_FEED: CADENCE_MONTHLY,
     "royalty_report": CADENCE_MONTHLY,        # the franchisor's monthly statement
     "ma_overview_upload": CADENCE_MONTHLY,
@@ -1542,6 +1556,7 @@ FEED_LABEL_BY_TABLE = {
     PAYMENT_DETAIL: "Payment detail",
     COMP_REPORT: "Compensation report (commission basis)",
     MI_RESIDUAL: "Subscriber base snapshot",
+    MR_RETENTION: "Replenishment retention by location",
     DLAR_REP: "Daily activity by rep",
     DLAR_STORE: "Daily activity by store",
     MA_COMMISSION: "Master-agent commission",

@@ -112,6 +112,35 @@ TARGET_FIELDS = {
         ("hours", "Hours", "number", False, "Hours",
          ["Total Hours", "Hours Worked", "Worked Hours", "Duration"]),
     ],
+    "mr_retention": [
+        # THE ACCOUNT IS REQUIRED, AND THAT IS A FINDING, NOT A PREFERENCE. The carrier sends this
+        # file as one TAB PER SELLING LOCATION, and in one of the two live workbooks every tab's
+        # first cell reads "Sheet 1" rather than the account number — so the TAB NAME is the only
+        # link from a figure to a store, and a tab name is not something an upload can be trusted to
+        # read. The tenant flattens the workbook and names the account in a column. Required, so a
+        # file without one is REFUSED rather than landing as retention belonging to nobody.
+        ("account_id", "Account / location ID", "text", True, "Account ID", ["AccountID", "Account", "Sub Agent ID", "SubAgentID"]),
+        ("location_label", "Location name", "text", False, "Location", ["Store", "Store Name"]),
+        ("activation_year", "Activation year", "number", True, "Year", ["Activation Year"]),
+        ("activation_month", "Activation month", "number", True, "Month", ["Activation Month"]),
+        ("total_activations", "Total activations", "number", True, "Total Activations", ["Activations", "Total Activation"]),
+        # THE SHARES ARE FRACTIONS. A file that states 70.83 instead of 0.7083 is REFUSED by
+        # `mr_retention_feed.count_at` rather than multiplied, because a location reported at
+        # seventy times its size reads as a triumph and not as an error.
+        ("mr_02", "2 replenishments", "number", False, "2MR", ["2 MR"]),
+        ("mr_03", "3 replenishments", "number", False, "3MR", ["3 MR"]),
+        ("mr_04", "4 replenishments", "number", False, "4MR", ["4 MR"]),
+        ("mr_05", "5 replenishments", "number", False, "5MR", ["5 MR"]),
+        ("mr_06", "6 replenishments", "number", False, "6MR", ["6 MR"]),
+        ("mr_07", "7 replenishments", "number", False, "7MR", ["7 MR"]),
+        ("mr_08", "8 replenishments", "number", False, "8MR", ["8 MR"]),
+        ("mr_09", "9 replenishments", "number", False, "9MR", ["9 MR"]),
+        ("mr_10", "10 replenishments", "number", False, "10MR", ["10 MR"]),
+        ("mr_11", "11 replenishments", "number", False, "11MR", ["11 MR"]),
+        ("mr_12", "12 replenishments", "number", False, "12MR", ["12 MR"]),
+        ("port_in_share", "Port-in share", "number", False, "Port In Mix", ["Port-In Mix"]),
+        ("statement_date", "Statement date", "date10", False, "Statement Date", []),
+    ],
     "mi_report": [
         ("salesforce_id", "Salesforce ID", "text", True, "SalesForceID", ["Salesforce ID"]),
         ("subscriber_id", "Subscriber ID", "text", False, "SubscriberID", ["Subscriber ID"]),
@@ -458,6 +487,7 @@ CARRIER_COMMISSION_AMOUNTS = ("device_margin", "consumer_margin", "rebate", "mrc
 TABLE_MAP = {
     "comp_report": "raw_comp_report",
     "mi_report": "raw_mi",
+    "mr_retention": "raw_mr_retention",
     "payment_detail": "raw_payment_detail",
     "sales": "raw_sales",
     "carrier_commission": "carrier_commission",

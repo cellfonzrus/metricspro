@@ -1156,6 +1156,9 @@ on:
       - "backend/harness_mr_bracket.py"
       - "backend/app/modules/commcalc/mr_bracket.py"
       - "backend/app/modules/commcalc/mr_bracket_store.py"
+      - "backend/app/modules/commcalc/mr_retention_feed.py"
+      - "backend/harness_mr_retention_feed.py"
+      - "database/migrations/1187_raw_mr_retention.sql"
       - "database/migrations/1184_mr_bracket_policy.sql"
       - "database/migrations/1185_mr_bracket_grid.sql"
       - "database/migrations/1186_carrier_expected_comp_bracket.sql"
@@ -2966,6 +2969,9 @@ jobs:
       - name: Run the MR-bracket lock (a carrier can condition our whole ladder on how long our customers keep paying, measured over a window IT defines, and nothing could express that — the look-back, the window length, the activation floor, the replenishment count, the application offset and every threshold are DECLARATIONS read from the policy and grid tables, and an `ast` sweep fails the build the day one of them is written as a literal, its allowlist holding only facts about a Gregorian quarter; the fallback between windows is an ORDER so a location cannot be measured on whichever one pays it best; the ratio is pooled across the window and never averaged, which moves a live location across a band; nothing declared raises in WORDS rather than returning the plausible zero this question gives when asked wrong; the bracket is a dimension of the EXISTING rate home rather than a second one; and no carrier, tenant or product name may enter the module in code or in prose — owner directive 2027-01-01, index §COMMCALC-144)
         working-directory: backend
         run: python3 harness_mr_bracket.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run the retention-share lock (the carrier states retention as a SHARE of each month, rounded to four decimals, and the contract counts customer ACCOUNTS — 48 x 0.7083 is 33.9984 where the count is 34, and during this work one sheet rounded while another truncated, which reported a live location as "cannot be reached in time" against a gap of four lines it actually held; so one conversion, whose source lock fails the build if a second rounding appears or a caller stops IMPORTING it — a mention in a comment once satisfied that check and no longer does — and a depth the file does not carry is ABSENT rather than a measured zero, because a month that has not reached its seventh replenishment has not churned at it — index §COMMCALC-146)
+        working-directory: backend
+        run: python3 harness_mr_retention_feed.py | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Run the master-agent daily-tx account roll-up proof + lock (migration 1177 returns the money the paged read returns, cell for cell — the aggregated fold and the row-by-row fold agree on every per-(month, store) cell including the account nobody declared, the tenant's sign and residual order type are applied identically on both paths and neither is spelled in the SQL, two accounts of one store land in ONE cell, and `read_tx` asks the RPC FIRST while keeping the paged read as a TESTED fallback so an un-applied 1177 breaks nothing; the migration is idempotent, grants what it needs, matches the period variants rather than `= period` and spells the account column the data-lineage registry names — owner directive 2026-12-20, index §COMMCALC-138c)
         working-directory: backend
         run: python3 harness_ma_tx_account_rollup.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"

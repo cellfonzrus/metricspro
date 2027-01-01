@@ -2351,6 +2351,12 @@ FACTS: dict[str, dict] = {
             'app/modules/account/inventory_value_drilldown.py': ('_lineage',),
             'app/modules/account/liabilities_drilldown.py': ('_lineage',),
             'app/modules/account/ma_store_pnl.py': ('_MA_DAILY_TX_TABLE', '_store_col'),
+            # §COMMCALC-145.2: the bracket declarations' loader asks this registry which table the
+            # retention feed is, rather than spelling it at the select — the feed's table name has
+            # one home and a copy at a call site is the divergence this registry exists to stop.
+            # Hand-added, not blessed: `--bless` regenerates these dicts without the comments the
+            # siblings carry, and those comments are the knowledge the graph exists to hold.
+            'app/modules/commcalc/mr_bracket_store.py': ('data_lineage_registry',),
             'app/modules/account/memo_recon_drilldown.py': ('_lineage',),
             'app/modules/account/statement_drilldown.py': ('_lineage',),
             'app/modules/asset/device_asset_drilldown.py': ('_lineage',),
@@ -3149,6 +3155,9 @@ FACTS: dict[str, dict] = {
             # either relation moves, the five screens that read it move with it. Hand-added, not
             # blessed: `--bless` regenerates this dict without the comments its siblings carry.
             'app/modules/commcalc/mr_bracket_store.py': ('schema_of',),
+            # §COMMCALC-145.2: the retention feed's own relation is asked of this home too, and its
+            # TABLE NAME comes from the lineage registry rather than being spelled at the select —
+            # two homes, each answering the one thing it owns. Hand-added, not blessed.
             'app/modules/commcalc/router.py': ('_relation_home',),
             'app/modules/core/geo_retention.py': ('_rel',),
             'app/modules/storeops/clockin_evidence.py': ('_relation_home',),
