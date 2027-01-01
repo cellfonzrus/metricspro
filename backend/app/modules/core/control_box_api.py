@@ -41,6 +41,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException, Header
 
 from app.core.config import settings
+from app.modules.billing import ai_model as _ai_model
 from app.core.database import get_supabase_admin
 from app.core.run_secret import verify_notify_secret
 from app.core.schemas import LaxModel
@@ -547,7 +548,7 @@ async def ai_triage(body: TriageIn, org_id: str = "", authorization: str = Heade
     prompt = cbx.build_fix_task(row, org_id=org)[:int(cfg.get("max_input_chars") or 12000)]
     text, usage_out, err = await _call_model(prompt)
     _audit(client, cbx.ai_audit_row(org, caller, decision["check_key"], decision, usage=usage_out,
-                                    model=settings.ACCOUNT_ENGINE_MODEL, error=err))
+                                    model=_ai_model.resolve("control_box_triage"), error=err))
     return {"ok": True, "check_key": decision["check_key"], "lamp": row.get("lamp"),
             "commentary": cbx.redact(text) if text else None,
             "note": "Commentary only. The lamp was decided deterministically before this ran.",
@@ -573,7 +574,7 @@ async def _call_model(prompt):
                              timeout=CONTROL_BOX_AI_TIMEOUT_S,
                              max_retries=CONTROL_BOX_AI_MAX_RETRIES)
         resp = await cli.messages.create(
-            model=settings.ACCOUNT_ENGINE_MODEL, max_tokens=400, system=_TRIAGE_SYSTEM,
+            model=_ai_model.resolve("control_box_triage"), max_tokens=400, system=_TRIAGE_SYSTEM,
             messages=[{"role": "user", "content": prompt}])
         text = "".join(getattr(b, "text", "") for b in resp.content
                        if getattr(b, "type", None) == "text").strip()

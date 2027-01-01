@@ -21,6 +21,7 @@ from fastapi import APIRouter, HTTPException, UploadFile, File, Header
 
 from app.core import acting_actor as _acting   # §CORE-79 one home
 from app.core.config import settings
+from app.modules.billing import ai_model as _ai_model
 from app.core.database import get_supabase
 from app.core import stored_id
 from app.core.schemas import LaxModel
@@ -826,7 +827,7 @@ def ai_assist_status(org_id: str = ORG_ID):
     """Whether the AI assistant is usable for this tenant (module enabled + API key configured)."""
     return {"module_enabled": _module_enabled(org_id, "ai_assistant"),
             "configured": bool(settings.ANTHROPIC_API_KEY),
-            "model": settings.ACCOUNT_ENGINE_MODEL}
+            "model": _ai_model.resolve("helpdesk_ai_assist")}
 
 
 class AiAssistIn(LaxModel):
@@ -869,11 +870,11 @@ async def ai_assist(body: AiAssistIn, org_id: str = ORG_ID):
         cli = AsyncAnthropic(api_key=settings.ANTHROPIC_API_KEY,
                              timeout=AI_ASSIST_TIMEOUT_S, max_retries=AI_ASSIST_MAX_RETRIES)
         resp = await cli.messages.create(
-            model=settings.ACCOUNT_ENGINE_MODEL, max_tokens=1024,
+            model=_ai_model.resolve("helpdesk_ai_assist"), max_tokens=1024,
             system=system, messages=msgs,
         )
         from app.modules.billing import ai_meter as _ai_meter
-        _ai_meter.record("helpdesk_ai_assist", settings.ACCOUNT_ENGINE_MODEL, resp)  # usage metering only (mig 972/973) — no auth implication
+        _ai_meter.record("helpdesk_ai_assist", _ai_model.resolve("helpdesk_ai_assist"), resp)  # usage metering only (mig 972/973) — no auth implication
         reply = "".join(getattr(b, "text", "") for b in resp.content
                         if getattr(b, "type", None) == "text").strip()
         return {"reply": reply or "I couldn't produce an answer — try rephrasing, or raise a ticket.",

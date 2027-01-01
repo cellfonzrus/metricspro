@@ -15,6 +15,7 @@ import re
 from datetime import datetime, timezone
 
 from app.core.config import settings
+from app.modules.billing import ai_model as _ai_model
 from app.modules.commcalc.calculator import safe_float
 from app.modules.account import coa
 from app.modules.account import _period
@@ -95,11 +96,11 @@ def _missed_days(flagged):
             "per store. Return ONLY a JSON object mapping store -> finding, no preamble.\n\n"
             + json.dumps(payload, indent=2))
         msg = cli.messages.create(
-            model=settings.ACCOUNT_ENGINE_MODEL, max_tokens=2000,
+            model=_ai_model.resolve("account_recon_missed_days"), max_tokens=2000,
             thinking={"type": "adaptive"}, output_config={"effort": "medium"},
             messages=[{"role": "user", "content": prompt}])
         from app.modules.billing import ai_meter as _ai_meter
-        _ai_meter.record("account_recon_missed_days", settings.ACCOUNT_ENGINE_MODEL, msg)  # usage metering only (mig 972/973) — no auth implication
+        _ai_meter.record("account_recon_missed_days", _ai_model.resolve("account_recon_missed_days"), msg)  # usage metering only (mig 972/973) — no auth implication
         text = "".join(b.text for b in msg.content if getattr(b, "type", "") == "text")
         a, b = text.find("{"), text.rfind("}")
         return json.loads(text[a:b + 1]) if a >= 0 and b > a else {}

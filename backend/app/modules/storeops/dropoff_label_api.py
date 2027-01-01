@@ -30,6 +30,7 @@ the feature switches itself on the moment the SQL runs, with no second step.
 from fastapi import APIRouter, Body, Header, HTTPException, Response
 
 from app.core.config import settings
+from app.modules.billing import ai_model as _ai_model
 from app.core.database import get_supabase
 from app.modules.core import ai_gate as _ai_gate
 from app.modules.core import control_box as _cbx  # the ONE reader of a gate verdict
@@ -368,11 +369,11 @@ def _transcribe(raw: bytes, ext: str, *, authorization: str, org_id: str, declar
         return "", {"skipped": f"ai_gate_unavailable:{type(e).__name__}"}
 
     text, meta = _label.transcribe_label(
-        raw, ext, model=settings.ACCOUNT_ENGINE_MODEL, timeout_s=TRANSCRIBE_TIMEOUT_S,
+        raw, ext, model=_ai_model.resolve("dropoff_label_transcribe"), timeout_s=TRANSCRIBE_TIMEOUT_S,
         max_retries=TRANSCRIBE_MAX_RETRIES, api_key=settings.ANTHROPIC_API_KEY)
     try:
         from app.modules.billing import ai_meter as _ai_meter
-        _ai_meter.record(AI_PURPOSE, settings.ACCOUNT_ENGINE_MODEL, meta.get("response"),
+        _ai_meter.record(AI_PURPOSE, _ai_model.resolve("dropoff_label_transcribe"), meta.get("response"),
                          org_id=org_id, error=meta.get("error"))
     except Exception:
         pass

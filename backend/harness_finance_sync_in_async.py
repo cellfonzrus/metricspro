@@ -333,7 +333,15 @@ EXPECTED_DELTA = {
               # NO store still answers for the whole company, byte-identical to before, which is
               # what keeps the consolidated P&L's own drill unchanged;
               # `tests/integration/test_a_salary_figure_drills_to_its_people.py` holds both halves.
-              "labour_breakdown"},
+              "labour_breakdown",
+              # §CORE-123 2027-01-01 — OWNER DIRECTIVE *"Move what is not required from opus to
+              # sonnet to save on the cost"*. `health` is a status surface and books nothing: it
+              # reported `settings.ACCOUNT_ENGINE_MODEL`, the one literal nine unrelated call sites
+              # read, and now reports `_ai_model.resolve("account_narrative")` — the same question
+              # asked of the one home that answers it, so the field keeps saying which model will
+              # actually answer this purpose instead of which setting used to be read. No figure,
+              # no write, no permission. Locked by harness_ai_model_one_home.py.
+              "health"},
     PCOSTS: {"_anthropic_cost", "fetch_cost"},
     BROUTER: {"refresh_platform_costs"},
 }
@@ -766,13 +774,36 @@ for label, base_src, now_src, parse in (
          '''text = "".join(b.text for b in msg.content if getattr(b, "type", "") == "text")''')):
     check(f"{label}: response parsing unchanged", parse in base_src and parse in now_src)
 
-for frag in ('model=settings.ACCOUNT_ENGINE_MODEL,\n            max_tokens=1200,',
-             'thinking={"type": "adaptive"},'):
-    check(f"engine: model/tokens/thinking unchanged ({frag.splitlines()[0][:38]}…)",
-          frag in b_eng and frag in eng)
-for frag in ('model=settings.ACCOUNT_ENGINE_MODEL, max_tokens=2000,',
-             'thinking={"type": "adaptive"}, output_config={"effort": "medium"},'):
-    check(f"recon: model/tokens/thinking unchanged ({frag[:38]}…)", frag in b_rec and frag in rec)
+# WHICH MODEL answers these two calls (index CORE-123, owner directive 2027-01-01 "move what is not
+# required from opus to sonnet"). Both call sites named `settings.ACCOUNT_ENGINE_MODEL` -- one
+# literal that nine unrelated call sites read, so it could not be changed for one of them. They now
+# name their PURPOSE and `billing/ai_model.resolve` answers.
+#
+# ★ THE CLASS, stated so nobody re-adds it: this began life as a SANCTIONED PAIR -- `was in
+# src_base and now in src_now` -- and BASE IS `origin/main`, so the check asserted a TRANSITION
+# between two revisions. A transition assertion is true for exactly as long as the change is
+# unmerged: the moment it lands, base IS head, the old spelling is in neither, and the check goes
+# red on a clean main, reddening every open PR (it did, 2027-01-01). A permanent lock asserts an END
+# STATE, never "this differs from main".
+#
+# So it asserts the state both halves of the pair were really protecting: the purpose is
+# dereferenced AND the retired literal is gone. A silent revert fails it (the literal comes back and
+# the resolve call goes), and so does a third spelling (`resolve(...)` for that purpose is absent).
+# The token count still rides in the same fragment, so a model change that also moved max_tokens
+# cannot slip through.
+for label, src_now, retired, now in (
+        ("engine", eng,
+         'model=settings.ACCOUNT_ENGINE_MODEL,\n            max_tokens=1200,',
+         'model=_ai_model.resolve("account_narrative"),\n            max_tokens=1200,'),
+        ("recon", rec,
+         'model=settings.ACCOUNT_ENGINE_MODEL, max_tokens=2000,',
+         'model=_ai_model.resolve("account_recon_missed_days"), max_tokens=2000,')):
+    check(f"{label}: model DEREFERENCED from the purpose, tokens unchanged",
+          now in src_now and retired not in src_now)
+for frag, src_base, src_now, label in (
+        ('thinking={"type": "adaptive"},', b_eng, eng, "engine"),
+        ('thinking={"type": "adaptive"}, output_config={"effort": "medium"},', b_rec, rec, "recon")):
+    check(f"{label}: thinking/effort unchanged ({frag[:38]}…)", frag in src_base and frag in src_now)
 
 # Deterministic no-API-key fallback text must be identical (that is what ships today).
 fallback = '(Set ANTHROPIC_API_KEY for the full narrative.)'

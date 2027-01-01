@@ -11,6 +11,7 @@ import json
 from datetime import datetime, timezone
 
 from app.core.config import settings
+from app.modules.billing import ai_model as _ai_model
 from app.modules.commcalc.calculator import safe_float
 from app.modules.account import coa, _period
 # A CREDIT IN A COST SECTION MUST HAVE A COST TO OFFSET (owner report 2026-12-03, index
@@ -330,16 +331,16 @@ def _narrate(pl, bs, scope_label, period, previous=None):
             return (already[0], already[1], prompt_digest)
 
         msg = client.messages.create(
-            model=settings.ACCOUNT_ENGINE_MODEL,
+            model=_ai_model.resolve("account_narrative"),
             max_tokens=1200,
             thinking={"type": "adaptive"},
             output_config={"effort": "medium"},
             messages=[{"role": "user", "content": prompt}],
         )
         from app.modules.billing import ai_meter as _ai_meter
-        _ai_meter.record("account_narrative", settings.ACCOUNT_ENGINE_MODEL, msg)  # usage metering only (mig 972/973) — no auth implication
+        _ai_meter.record("account_narrative", _ai_model.resolve("account_narrative"), msg)  # usage metering only (mig 972/973) — no auth implication
         text = "".join(b.text for b in msg.content if getattr(b, "type", "") == "text").strip()
-        return (text or "(no narrative)", settings.ACCOUNT_ENGINE_MODEL, prompt_digest)
+        return (text or "(no narrative)", _ai_model.resolve("account_narrative"), prompt_digest)
     except Exception as e:
         # A FAILED ATTEMPT IS NOT AN ABSENCE (index §STOREOPS-12.6, one layer down). `record()` used
         # to be reached only on the success path, so when the platform's monthly spend cap refused
@@ -349,7 +350,7 @@ def _narrate(pl, bs, scope_label, period, previous=None):
         # `error=` for exactly this; nobody had passed it from here.
         try:
             from app.modules.billing import ai_meter as _m
-            _m.record("account_narrative", settings.ACCOUNT_ENGINE_MODEL,
+            _m.record("account_narrative", _ai_model.resolve("account_narrative"),
                       error=f"{type(e).__name__}: {e}")
         except Exception:
             pass                                    # metering never breaks the feature it measures

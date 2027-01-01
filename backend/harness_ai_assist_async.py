@@ -175,7 +175,10 @@ def _install_fake_anthropic(mode):
 # Load the router module WITHOUT importing the app package (no DB / no settings needed):
 # exec just the ai_assist function against stub globals.
 G = {
-    "settings": types.SimpleNamespace(ANTHROPIC_API_KEY="sk-test", ACCOUNT_ENGINE_MODEL="claude-opus-4-8"),
+    "settings": types.SimpleNamespace(ANTHROPIC_API_KEY="sk-test"),
+    # index CORE-123: a call site names its PURPOSE; billing/ai_model.resolve turns the
+    # purpose's declared work-kind into the model id. The stub answers like the real one.
+    "_ai_model": types.SimpleNamespace(resolve=lambda purpose, **kw: "claude-sonnet-5-6"),
     "HTTPException": type("HTTPException", (Exception,), {"__init__": lambda s, c, d="": Exception.__init__(s, d)}),
     "_require_module": lambda org_id, key: None,
     "_tenant_ai_context": lambda org_id: {"tenant_name": "Acme", "modules": "helpdesk"},
@@ -307,8 +310,8 @@ check("E3 org_id is still a query-param default (multi-tenant rule)",
 check("E4 route decorator unchanged (@router.post('/ai-assist'))",
       any(isinstance(d, ast.Call) and getattr(d.func, "attr", "") == "post"
           and d.args and getattr(d.args[0], "value", "") == "/ai-assist" for d in ai.decorator_list))
-check("E5 model id untouched (settings.ACCOUNT_ENGINE_MODEL)",
-      "model=settings.ACCOUNT_ENGINE_MODEL" in body)
+check("E5 model is DEREFERENCED from the purpose, never a literal (index CORE-123)",
+      'model=_ai_model.resolve("helpdesk_ai_assist")' in body)
 check("E6 max_tokens untouched (1024)", "max_tokens=1024" in body)
 check("E7 history window still capped at 10", "[-10:]" in body)
 check("E8 question still truncated to 4000", "question[:4000]" in body)
