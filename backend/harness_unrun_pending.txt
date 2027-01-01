@@ -64,7 +64,6 @@ harness_closing_hardening.py
 harness_closing_reports_span_scope.py
 harness_closing_submissions.py
 harness_commission_ledger_sign.py
-harness_connector_runnable.py
 harness_control_box_board.py
 harness_core_bootstrap.py
 harness_device_cost_recon.py

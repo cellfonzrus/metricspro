@@ -672,6 +672,13 @@ jobs:
         working-directory: backend
         if: always()   # a red harness must not hide the 60 after it
         run: python3 harness_sweep_honesty.py | tee -a "$GITHUB_STEP_SUMMARY"
+      # A harness nobody runs is a harness whose assumptions rot. This one sat on
+      # harness_unrun_pending.txt and had been CRASHING at its first check, taking the seven after it
+      # with it, unreported. Repaired and wired here: 4 seconds, index §CORE-119.
+      - name: harness_connector_runnable
+        working-directory: backend
+        if: always()   # a red harness must not hide the 60 after it
+        run: python3 harness_connector_runnable.py | tee -a "$GITHUB_STEP_SUMMARY"
 
   harness-suite-2:
     name: Proof harnesses, group 2 of 4

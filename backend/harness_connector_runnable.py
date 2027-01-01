@@ -66,6 +66,32 @@ def eq(name, got, want):
     ok(name, got == want, f"got={got!r} want={want!r}")
 
 
+def at(src, needle):
+    """Where `needle` starts in `src`, or None when it is not there.
+
+    WHY THIS EXISTS (index §CORE-119). E1 below asked an ORDERING question with
+    `SCAN.index(a) < SCAN.index(b)`, and `str.index` RAISES when its needle is gone. The scanned
+    line legitimately grew two more failure conditions, so the needle stopped matching and this
+    harness stopped at E1 with a traceback -- taking E2 through E8 with it, unreported. A check
+    whose anchor has moved must go RED and say which anchor; it must never end the run. Returning
+    None makes the absence a value the check can report, which is the whole difference.
+    """
+    i = src.find(needle)
+    return None if i < 0 else i
+
+
+def before(src, first, second):
+    """(ok, detail) — is `first` before `second`, and which anchor is missing if it cannot be said.
+
+    Returns the DETAIL rather than taking a label, so a check cannot silently drop one: an earlier
+    draft carried an unused `label` parameter, which invites exactly that.
+    """
+    a, b = at(src, first), at(src, second)
+    if a is None or b is None:
+        return False, "anchor missing: %s=%s, %s=%s" % (first, a, second, b)
+    return a < b, ""
+
+
 def _src(rel):
     return open(os.path.join(_HERE, rel), encoding="utf-8").read()
 
@@ -156,8 +182,10 @@ ok("D5 RULE TWO — the slug map names COLUMNS, and carries no tenant in it",
 
 print("\n§E  reported, never mailed — and the real ones still are")
 SCAN = _func_src(ROUTER, "_scan_connector_health")
-ok("E1 the scan asks runnability BEFORE judging health",
-   SCAN.index("_connector_unrunnable(") < SCAN.index('failed = ("error" in status)'))
+# The health verdict is a `failed = (` assignment whose CONDITIONS are free to grow -- and they did,
+# which is what broke the old literal. The anchor is the assignment, not the conditions in it.
+_E1_OK, _E1_WHY = before(SCAN, "_connector_unrunnable(", "failed = (")
+ok("E1 the scan asks runnability BEFORE judging health", _E1_OK, _E1_WHY)
 ok("E2 an unrunnable connector is emitted as `unmonitored`, not errored/stalled",
    '"kind": "unmonitored"' in SCAN)
 ok("E3 …and flagged not-alertable, while a real failure is flagged alertable",
