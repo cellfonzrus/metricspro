@@ -152,11 +152,17 @@ def main() -> int:
     # cannot fire until BOTH are on main, by which point one has been handed to the owner to run.
     # The claim moves the detection to the moment of the second claim, which is the only moment
     # at which it is still cheap.
+    # A LETTERED FILE IS ITS OWN NUMBER HERE (268 and 268b are different migrations, as the
+    # runner already orders them) BUT IT STILL OCCUPIES THE DIGITS: a claim for 1030 beside a
+    # landed 1030b_*.sql must be reported, so the set handed to `stale` carries BOTH spellings.
+    # A review found the two readings disagreeing, which is the one-fact-two-answers defect the
+    # rest of this change exists to end.
     landed = {m.group(1) for n in mig_names for m in [_MIG.match(n)] if m}
-    probs = [why for _sub, why in number_claims.stale("migration", landed)]
+    digits = {re.match(r"^(\d+)", x).group(1) for x in landed}
+    probs = [why for _sub, why in number_claims.stale("migration", landed | digits)]
     check("every live migration claim is traceable, fresh, and its migration has not landed",
           not probs, "\n        " + "\n        ".join(probs))
-    taken_twice = sorted(number_claims.claimed_migrations() & {int(x) for x in landed if x.isdigit()})
+    taken_twice = sorted(number_claims.claimed_migrations() & {int(x) for x in digits})
     check("no claim reserves a migration number that already exists on this tree",
           not taken_twice, taken_twice)
     held = sorted(sub for sub, _f, _fn in number_claims.claims("migration"))

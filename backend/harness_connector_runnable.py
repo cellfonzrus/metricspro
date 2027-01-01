@@ -66,7 +66,7 @@ def eq(name, got, want):
     ok(name, got == want, f"got={got!r} want={want!r}")
 
 
-def at(src, needle, label=None):
+def at(src, needle):
     """Where `needle` starts in `src`, or None when it is not there.
 
     WHY THIS EXISTS (index §CORE-118). E1 below asked an ORDERING question with
@@ -78,6 +78,18 @@ def at(src, needle, label=None):
     """
     i = src.find(needle)
     return None if i < 0 else i
+
+
+def before(src, first, second):
+    """(ok, detail) — is `first` before `second`, and which anchor is missing if it cannot be said.
+
+    Returns the DETAIL rather than taking a label, so a check cannot silently drop one: an earlier
+    draft carried an unused `label` parameter, which invites exactly that.
+    """
+    a, b = at(src, first), at(src, second)
+    if a is None or b is None:
+        return False, "anchor missing: %s=%s, %s=%s" % (first, a, second, b)
+    return a < b, ""
 
 
 def _src(rel):
@@ -172,11 +184,8 @@ print("\n§E  reported, never mailed — and the real ones still are")
 SCAN = _func_src(ROUTER, "_scan_connector_health")
 # The health verdict is a `failed = (` assignment whose CONDITIONS are free to grow -- and they did,
 # which is what broke the old literal. The anchor is the assignment, not the conditions in it.
-_A_RUNNABLE = at(SCAN, "_connector_unrunnable(")
-_A_VERDICT = at(SCAN, "failed = (")
-ok("E1 the scan asks runnability BEFORE judging health",
-   _A_RUNNABLE is not None and _A_VERDICT is not None and _A_RUNNABLE < _A_VERDICT,
-   "anchor missing: runnability=%s verdict=%s" % (_A_RUNNABLE, _A_VERDICT))
+_E1_OK, _E1_WHY = before(SCAN, "_connector_unrunnable(", "failed = (")
+ok("E1 the scan asks runnability BEFORE judging health", _E1_OK, _E1_WHY)
 ok("E2 an unrunnable connector is emitted as `unmonitored`, not errored/stalled",
    '"kind": "unmonitored"' in SCAN)
 ok("E3 …and flagged not-alertable, while a real failure is flagged alertable",

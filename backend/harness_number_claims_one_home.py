@@ -60,31 +60,52 @@ def calls_in(text, func_name=None):
     A call inside a comment or a string is not a call, and this is the whole reason the check reads
     `ast` rather than searching the text.
     """
-    tree = ast.parse(text)
-    scope = tree
-    if func_name:
-        scope = None
-        for node in ast.walk(tree):
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == func_name:
-                scope = node
-                break
-        if scope is None:
-            return set()
     out = set()
-    for node in ast.walk(scope):
+    for node in ast.walk(_scope(text, func_name)):
         if isinstance(node, ast.Call):
             out.add(ast.unparse(node.func))
+    return out
+
+
+def _scope(text, func_name=None):
+    """The whole module, or one function of it; an absent name yields an EMPTY module, never a raise."""
+    tree = ast.parse(text)
+    if not func_name:
+        return tree
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == func_name:
+            return node
+    return ast.parse("")
+
+
+def names_in(text, func_name=None):
+    """Every dotted NAME a function really mentions in code — a call or a bare dereference.
+
+    A function that takes the shared answer as an injected argument and defaults it to the home
+    does not CALL `number_claims.claimed_numbers`; it names it. Both are wiring, and a check that
+    only looked for calls would read a correctly-wired gate as un-wired.
+    """
+    out = set()
+    for node in ast.walk(_scope(text, func_name)):
+        if isinstance(node, ast.Attribute):
+            try:
+                out.add(ast.unparse(node))
+            except Exception:
+                pass
     return out
 
 
 def main():
     print("A · the SECTION gate asks the one home")
     sg = src(SECTION_GATE)
+    # Both take the answer as an INJECTED argument so their negative controls stay hermetic, and
+    # DEFAULT it to the home. So the wiring to prove is the dereference, not a direct call: a
+    # function that stopped naming `number_claims.claimed_numbers` at all has un-wired itself.
     check("A1 check_scheme_closed dereferences number_claims.claimed_numbers",
-          "number_claims.claimed_numbers" in calls_in(sg, "check_scheme_closed"))
+          "number_claims.claimed_numbers" in names_in(sg, "check_scheme_closed"))
     check("A2 the allocator (next_id) dereferences it too — a read of the index alone cannot see "
           "another branch",
-          "number_claims.claimed_numbers" in calls_in(sg, "next_id"))
+          "number_claims.claimed_numbers" in names_in(sg, "next_id"))
     check("A3 the gate reports a stale claim rather than ignoring it",
           "number_claims.stale" in calls_in(sg))
 
@@ -96,21 +117,47 @@ def main():
           "number_claims.claimed_migrations" in mc)
 
     print("C · one home — nobody else reads the claim folder")
-    others = []
-    for fn in sorted(os.listdir(HERE)):
-        if not fn.endswith(".py") or fn in (HOME, os.path.basename(__file__)):
-            continue
-        text = src(fn)
-        if CLAIM_DIR_NEEDLE not in text:
-            continue
-        # A MENTION IS NOT A READ (index §CORE-53): only a real string literal naming the folder in
-        # a path expression counts, so a comment explaining the mechanism does not trip this.
-        for node in ast.walk(ast.parse(text)):
-            if isinstance(node, ast.Constant) and isinstance(node.value, str) \
-                    and node.value.strip("/") == CLAIM_DIR_NEEDLE:
-                others.append(fn)
-                break
-    check("C1 only number_claims.py names the claim folder", not others, ", ".join(others))
+    # THE FIRST DRAFT OF THIS CHECK DID NOT CHECK WHAT IT CLAIMED, and a review said so: it read only
+    # backend/*.py and only accepted a literal whose value was EXACTLY "index_claims", so a second
+    # reader spelling `os.path.join(REPO, "docs/index_claims")` -- the more natural form -- or living
+    # one directory down passed it green. It now walks every .py in the repository and matches any
+    # literal CONTAINING the folder name.
+    others, scanned = [], 0
+    for base, dirs, files in os.walk(REPO):
+        dirs[:] = [d for d in dirs if d not in (".git", "node_modules", "__pycache__", ".next",
+                                                "venv", ".venv", "scratchpad")]
+        for fn in sorted(files):
+            if not fn.endswith(".py"):
+                continue
+            rel = os.path.relpath(os.path.join(base, fn), REPO)
+            # The unit test MUST name the folder: it builds a temporary one to prove the reader.
+            if rel in (os.path.join("backend", HOME),
+                       os.path.join("backend", os.path.basename(__file__)),
+                       os.path.join("backend", "tests", "unit", "test_number_claims.py")):
+                continue
+            try:
+                text = open(os.path.join(base, fn), encoding="utf-8").read()
+            except (OSError, UnicodeDecodeError):
+                continue
+            scanned += 1
+            if CLAIM_DIR_NEEDLE not in text:
+                continue
+            # A MENTION IS NOT A READ (index §CORE-53): a comment or docstring explaining the
+            # mechanism must not trip this, so only a real string literal counts.
+            try:
+                tree = ast.parse(text)
+            except SyntaxError:
+                continue
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Constant) and isinstance(node.value, str) \
+                        and CLAIM_DIR_NEEDLE in node.value:
+                    others.append(rel)
+                    break
+    check("C1 only number_claims.py names the claim folder, over the WHOLE repository",
+          not others, ", ".join(others))
+    check("C2 the sweep really read the repository (a walk that found nothing proves nothing)",
+          scanned > 200, "%d python files scanned" % scanned)
+
 
     print("D · the home is importable before pip install")
     third = []

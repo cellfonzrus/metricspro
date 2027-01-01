@@ -76989,6 +76989,17 @@ CONTENT differs per branch — branch, PR, date, title — so two branches claim
 DIFFERENT bytes to one path and git must stop and ask. That difference IS the mechanism; a claim
 carrying identical bytes would merge away exactly like the register line.
 
+★★ **AND THE CLAIM ONLY WORKS ONCE IT IS ON `main`. THE FIRST DRAFT GOT IT WRONG AND A REVIEW CAUGHT
+IT BEFORE IT SHIPPED.** ★★ The draft said "commit the claim in your FIRST commit", which reserves
+**nothing**: a claim sitting on branch A is exactly as invisible to branch B as the register line was,
+so both branches would still have taken the number and no path would ever have conflicted — the
+mechanism would have looked complete and done nothing. **The claim goes to `main` in its own pull
+request, immediately, before the work**: one file, no review, a minute. Only then can the next
+allocator see it. Two branches racing then both open a claim pull request and the second to merge gets
+an add/add conflict on one path. **The cost is one extra trivial pull request per numbered change**,
+stated rather than hidden. This is the §19.18 shape in a new costume — a registry written, and the
+party who needed to read it unable to see it.
+
 ### §CORE-119.2 And it required relaxing a rule, which is why nobody had built it
 
 `harness_index_section_register` §G demanded the per-module sequence be **gapless**. With main at
@@ -77030,10 +77041,41 @@ OUT (§CORE-53 / §CORE-101), and that commented-out form is kept here as a cont
 **Disarm-verified:** replacing `held = number_claims.claimed_numbers(prefix)` with `held = set()`
 turns A1 red.
 
+### §CORE-119.4b What the review caught, kept because each one was a real hole
+
+- ★ **The lifecycle defeated the mechanism** (above). Fatal: the claim never reached `main`, so
+  nothing could ever conflict.
+- **Two negative controls had stopped being hermetic.** `check_scheme_closed` and `next_id` read the
+  live claim folder, so one planted claim turned two controls red **with labels accusing the checks
+  rather than the claim**. Both now take the claimed set as an INJECTED argument defaulting to the
+  home, and two new controls prove a claimed hole really passes and an abandoned one really fails.
+- **The one-home check did not check what it claimed.** It read only `backend/*.py` and matched only a
+  literal whose value was EXACTLY `index_claims`, so a second reader spelling
+  `os.path.join(REPO, "docs/index_claims")` — the more natural form — passed it green. It now walks
+  every `.py` in the repository, matches any literal CONTAINING the name, and asserts it really
+  scanned (a walk that finds nothing proves nothing).
+- ★ **A malformed claim could end two gates with a traceback — §CORE-118's own class, inside
+  §CORE-119.** A claim is HAND-WRITTEN, so a bad one is the expected input: `_parse` now returns
+  `{"unreadable": why}` and the gates report it.
+- **A claim's body was never checked against its filename**, so `section-CORE-120.md` saying
+  `subject: CORE-130` reserved one number and documented another; and **"which migration numbers
+  exist" had two disagreeing readings**, so a claim for `1030` beside a landed `1030b_*.sql` was
+  caught by neither.
+
+Also fixed: the new block printed as `I.` but ran before `H.`, and `at()` carried an unused `label`
+parameter inviting a caller to pass a label silently dropped — replaced by `before()`, which RETURNS
+the detail so a check cannot drop it.
+
 ### §CORE-119.5 What it does NOT do
 
 It does not stop two branches from *choosing* the same number, only from doing so **silently**: the
-second claim conflicts, loudly, in git. It does not cover numbers taken without running the allocator
+second claim conflicts, loudly, in git — **and only once the first claim has merged to `main`**. In
+the seconds between two allocator runs nothing protects anything; the window is a minute rather than
+the days a pull request takes, which is the whole improvement.
+It does not cover numbers taken without running the allocator
 — a number typed by hand is still invisible, and the claim folder is the only thing that makes an
-intention visible before a merge. Tests: 16 unit, red before the code, two of them reproducing the
-real collisions. No migration, no money moved, no permission row, no endpoint, no table.
+intention visible before a merge. Tests: **21 unit**, red before the code, two of them reproducing
+the real collisions and five the review's findings. **Actions cost (§CORE-113):** one 4-second step
+(`harness_connector_runnable`, §CORE-118) plus one ~1-second step (this lock, inside an existing job)
+— about **+45 minutes a month**, against ~3,700 saved by §CORE-117. No migration, no money moved, no
+permission row, no endpoint, no table.

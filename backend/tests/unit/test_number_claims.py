@@ -134,3 +134,36 @@ def test_the_next_migration_skips_both_the_landed_and_the_claimed():
     assert nc._next_migration({1180}, set()) == 1181
     assert nc._next_migration({1180}, {1181}) == 1182
     assert nc._next_migration(set(), set()) == 1
+
+
+# ── what the review caught before this shipped ────────────────────────────────────────────────────
+def test_a_claim_that_cannot_be_read_is_a_finding_not_a_traceback(claim_dir):
+    """§CORE-118's own class, found inside §CORE-119: a hand-written file is the expected input."""
+    (claim_dir / "section-CORE-119.md").write_bytes(b"branch: \xff\xfe not utf 8\n")
+    probs = nc.stale("section", landed=set(), today=TODAY)
+    assert len(probs) == 1 and "cannot be read" in probs[0][1]
+
+
+def test_claims_does_not_raise_on_an_unreadable_file(claim_dir):
+    (claim_dir / "section-CORE-119.md").write_bytes(b"\xff\xfe\x00")
+    (subject, fields, _fn) = nc.claims("section")[0]
+    assert subject == "CORE-119" and "unreadable" in fields
+
+
+def test_a_body_that_names_a_DIFFERENT_subject_is_refused(claim_dir):
+    """The file NAME holds the number; a body naming another documents one and reserves another."""
+    (claim_dir / "section-CORE-120.md").write_text(
+        "branch: claude/x\nclaimed: 2027-01-01\nsubject: CORE-130\n")
+    probs = nc.stale("section", landed=set(), today=TODAY)
+    assert len(probs) == 1 and "body says" in probs[0][1]
+
+
+def test_a_body_that_agrees_with_its_name_passes(claim_dir):
+    nc.write("section", "CORE-120", "claude/x", "t", today=TODAY)
+    assert nc.stale("section", landed=set(), today=TODAY) == []
+
+
+def test_a_lettered_migration_still_occupies_its_digits(claim_dir):
+    """268 and 268b are different migrations, but a claim for 1030 beside 1030b must be reported."""
+    nc.write("migration", "1030", "claude/x", "t", today=TODAY)
+    assert nc.stale("migration", landed={"1030b", "1030"}, today=TODAY) != []

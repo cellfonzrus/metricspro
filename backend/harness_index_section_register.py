@@ -252,7 +252,12 @@ def check_declared_vs_cited(rows, bodies, on_disk) -> list:
     return probs
 
 
-def check_scheme_closed(rows) -> list:
+def check_scheme_closed(rows, claimed_numbers=None) -> list:
+    # `claimed_numbers` IS INJECTED so the negative controls stay hermetic. They pass
+    # fabricated rows, and a function that also read the live docs/index_claims folder would
+    # let a real claim turn a control red with a label accusing the CHECK rather than the
+    # claim -- reproduced in review: one planted claim made two controls fail misleadingly.
+    claimed_numbers = number_claims.claimed_numbers if claimed_numbers is None else claimed_numbers
     """G — the numeric space is frozen; a prefixed id is well formed and gapless per module."""
     probs = []
     ids = [s for s, _ in rows]
@@ -279,7 +284,7 @@ def check_scheme_closed(rows) -> list:
         # was NN+1, so two concurrent branches were FORCED onto one number. A number an unmerged
         # branch has reserved counts as present here; abandoning the claim makes the hole illegal
         # again, and a stale claim is reported by check_claims below.
-        held = number_claims.claimed_numbers(prefix)
+        held = claimed_numbers(prefix)
         want = set(range(1, max(nums | held or {0}) + 1))
         missing = want - nums - held
         if missing:
@@ -301,13 +306,16 @@ def check_graph_interlink(rows, graph) -> list:
 
 
 # ── allocator ────────────────────────────────────────────────────────────────────────────────────
-def next_id(rows, module: str) -> str:
+def next_id(rows, module: str, claimed_numbers=None) -> str:
+    # Injected for the same reason as check_scheme_closed: a control must not depend on what
+    # the working tree happens to hold.
+    claimed_numbers = number_claims.claimed_numbers if claimed_numbers is None else claimed_numbers
     prefix = module.upper()
     taken = {int(m.group(2)) for s, _ in rows for m in [PREFIXED.match(s)] if m and m.group(1) == prefix}
     # A number another branch has CLAIMED is taken, even though no section carries it yet. This is
     # the half that reading the index cannot supply: an unmerged branch is invisible in main
     # (index §CORE-119).
-    taken |= number_claims.claimed_numbers(prefix)
+    taken |= claimed_numbers(prefix)
     n = 1
     while n in taken:
         n += 1
@@ -383,14 +391,26 @@ def controls(on_disk) -> None:
           not any("numeric space is closed" in p
                   for p in check_scheme_closed([("COMMCALC-01", ["commcalc"])])))
     check("control: a malformed prefixed id fails G",
-          any("is not <MODULE>-NN" in p for p in check_scheme_closed([("COMMCALC-1", ["commcalc"])])))
+          any("is not <MODULE>-NN" in p for p in check_scheme_closed([("COMMCALC-1", ["commcalc"])],
+                                                                    lambda _p: set())))
     check("control: a prefix that disagrees with the declared module fails G",
-          any("carries prefix" in p for p in check_scheme_closed([("CLOSING-01", ["commcalc"])])))
+          any("carries prefix" in p for p in check_scheme_closed([("CLOSING-01", ["commcalc"])],
+                                                                 lambda _p: set())))
+    _none = lambda _prefix: set()
     check("control: a gap in a module's sequence fails G",
           any("leave a gap" in p for p in check_scheme_closed([("CORE-01", ["core"]),
-                                                               ("CORE-03", ["core"])])))
+                                                               ("CORE-03", ["core"])], _none)))
+    # Assert on the GAP finding alone: these fabricated rows carry none of the frozen legacy ids, so
+    # `== []` would be measuring LEGACY_NUMERIC rather than the claim.
+    check("control: ARMED — that same gap PASSES while a claim holds it (§CORE-119)",
+          not any("leave a gap" in p for p in check_scheme_closed(
+              [("CORE-01", ["core"]), ("CORE-03", ["core"])], lambda _p: {2})))
+    check("control: and goes back to failing the moment the claim is abandoned",
+          any("leave a gap" in p for p in check_scheme_closed(
+              [("CORE-01", ["core"]), ("CORE-03", ["core"])], lambda _p: {9})))
     check("control: a dropped frozen legacy id fails G",
-          any("shrink LEGACY_NUMERIC" in p for p in check_scheme_closed([("1", ["core"])])))
+          any("shrink LEGACY_NUMERIC" in p for p in check_scheme_closed([("1", ["core"])],
+                                                                        lambda _p: set())))
 
     class _G:
         FACTS = {"planted": {"index": ("99999.9",)}}
@@ -400,9 +420,11 @@ def controls(on_disk) -> None:
           check_graph_interlink([("19", ["core"])],
                                 type("g", (), {"FACTS": {"k": {"index": ("19.43",)}}})) == [])
     check("control: the allocator skips a taken number",
-          next_id([("CORE-01", ["core"])], "core") == "CORE-02")
+          next_id([("CORE-01", ["core"])], "core", lambda _p: set()) == "CORE-02")
+    check("control: ARMED — the allocator skips a CLAIMED number too",
+          next_id([("CORE-01", ["core"])], "core", lambda _p: {2}) == "CORE-03")
     check("control: the allocator fills a hole rather than running past it",
-          next_id([("CORE-02", ["core"])], "core") == "CORE-01")
+          next_id([("CORE-02", ["core"])], "core", lambda _p: set()) == "CORE-01")
     check("control: parent_of resolves every id shape",
           [parent_of(s) for s in ("19.43", "72.2", "6p", "CORE-01.2", "14w", "23s.8")] ==
           ["19", "72", "6", "CORE-01", "14", "23"])
@@ -459,6 +481,11 @@ def main() -> int:
     check("no new bare number, and every prefixed id is well formed and gapless", not probs,
           "\n        " + "\n        ".join(probs))
 
+    print("H. the module graph's index references resolve to REGISTERED sections")
+    probs = check_graph_interlink(rows, G)
+    check("every fact names a registered section", not probs,
+          "\n        " + "\n        ".join(probs))
+
     print("I. a reserved number is traceable, and a claim that has done its job is cleared")
     landed = {sid for sid, _m in rows}
     probs = [why for _sub, why in number_claims.stale("section", landed)]
@@ -467,11 +494,6 @@ def main() -> int:
     held = [sub for sub, _f, _fn in number_claims.claims("section")]
     check("a claimed number is reported, so nobody wonders where the hole came from", True,
           ", ".join(sorted(held)) or "no number is currently reserved")
-
-    print("H. the module graph's index references resolve to REGISTERED sections")
-    probs = check_graph_interlink(rows, G)
-    check("every fact names a registered section", not probs,
-          "\n        " + "\n        ".join(probs))
 
     controls(on_disk)
 

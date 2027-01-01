@@ -20,6 +20,20 @@ one number produce a real git conflict that a human reads, instead of two identi
 into one. One write, in the same step as the read, is the "only one trip to the index" the owner
 asked for.
 
+★★ AND THE CLAIM ONLY WORKS ONCE IT IS ON `main` — THIS IS THE WHOLE LIFECYCLE, AND THE FIRST
+DRAFT OF THIS MODULE GOT IT WRONG. ★★
+A review caught it before it shipped. The first draft said "commit the claim in your first commit",
+which reserves NOTHING: a claim sitting on branch A is exactly as invisible to branch B as the
+register line was, so both branches would have taken the number and no path would ever have
+conflicted. **The claim goes to `main` in its own pull request, immediately, before the work.** It is
+one file, it needs no review, and it merges in a minute. Only then can the next branch's allocator
+see it. Two branches racing to claim one number then both open a claim pull request, and the second
+to merge gets an add/add conflict on one path — loud, which is the point.
+
+The cost is one extra, trivial pull request per numbered change, and it is stated rather than hidden:
+that is the price of making an intention visible before a merge, and nothing cheaper does it without
+asking a build gate to make a network call.
+
 ★ AND IT REQUIRED RELAXING A RULE, which is why it was not just built. ★
 `harness_index_section_register` §G demands the per-module sequence be GAPLESS. With main at
 CORE-118 the only legal id is 119, so two concurrent branches are *forced* onto one number — the
@@ -59,12 +73,22 @@ _FIELD = re.compile(r"^([a-z_]+):\s*(.*)$")
 
 
 def _parse(path):
+    """The claim's fields, or {"unreadable": why} when the file cannot be read.
+
+    A CLAIM IS HAND-WRITTEN, so a malformed one is the expected input, not the exotic one.
+    Letting `open` raise here would end two collision gates with a traceback and void every
+    check after them -- the exact §CORE-118 class this change repairs elsewhere, and a review
+    caught it here before it shipped.
+    """
     out = {}
-    with open(path, encoding="utf-8") as fh:
-        for line in fh:
-            m = _FIELD.match(line.strip())
-            if m:
-                out[m.group(1)] = m.group(2).strip()
+    try:
+        with open(path, encoding="utf-8") as fh:
+            for line in fh:
+                m = _FIELD.match(line.strip())
+                if m:
+                    out[m.group(1)] = m.group(2).strip()
+    except (OSError, UnicodeDecodeError) as exc:
+        return {"unreadable": "%s: %s" % (type(exc).__name__, exc)}
     return out
 
 
@@ -121,6 +145,18 @@ def stale(kind, landed, today=None):
     """
     out = []
     for subject, fields, fn in claims(kind):
+        if "unreadable" in fields:
+            out.append((subject, "%s cannot be read (%s) -- a claim nobody can read is a "
+                                 "number nobody can release" % (fn, fields["unreadable"])))
+            continue
+        # THE BODY MUST AGREE WITH THE FILENAME. The filename is what reserves the number, so
+        # a body naming a different subject documents one number and holds another.
+        said = fields.get("subject", subject)
+        if said != subject:
+            out.append((subject, "%s reserves %s but its body says `subject: %s` -- the file "
+                                 "name is what holds the number; make them agree"
+                                 % (fn, subject, said)))
+            continue
         if subject in landed:
             out.append((subject, "%s reserves %s, which has LANDED — the pull request that landed "
                                  "it must delete its claim" % (fn, subject)))
@@ -192,9 +228,11 @@ def main(argv):
         subject = str(_next_migration(landed, claimed_migrations()))
     path = write(kind, subject, branch, title)
     print(subject)
-    print("\nRESERVED. %s is yours while %s exists; commit it in your FIRST commit, so another\n"
-          "branch claiming the same number conflicts in git instead of merging silently. Delete it\n"
-          "in the pull request that lands the %s."
+    print("\nRESERVED: %s, in %s.\n\n"
+          "NOW PUSH THIS FILE TO main IN ITS OWN PULL REQUEST, BEFORE YOU START THE WORK. A claim\n"
+          "that sits on your branch reserves nothing -- it is as invisible to the next branch as the\n"
+          "register line was, which is the whole defect. It is one file and needs no review.\n"
+          "Then delete it in the pull request that lands the %s."
           % (subject, os.path.relpath(path, REPO), kind))
     return 0
 
