@@ -172,6 +172,30 @@ def py_files():
                 yield os.path.join(root, name)
 
 
+# ── DECLARED SETS (index §CORE-10, owner directive 2026-10-14) ────────────────────────────────────
+# A guard whose subjects are DERIVED from the code decides for itself what it is guarding, so
+# `len(derived) >= N` cannot tell a clean set from a shrinking one. Every set this harness derives is
+# compared with a declared one BOTH WAYS, so a purpose or a call site that leaves NAMES ITSELF and one
+# that arrives has to be declared by a human here.
+DECLARED_PURPOSES = {
+    "control_box_triage", "account_narrative", "account_recon_missed_days", "agency_ocr",
+    "remediation_diagnose", "closing_deposit_slip_ocr", "closing_deposit_amount_ocr",
+    "helpdesk_ai_assist", "pos_receipt_ocr", "dropoff_label_transcribe", "doc_intel_extraction",
+    "data_qa",
+}
+# Every module that constructs an Anthropic client. `storeops/dropoff_label.py` is here and is
+# excused from dereferencing `resolve` by HANDED_THE_MODEL below -- it takes the id as a parameter.
+DECLARED_CLIENT_MODULES = {
+    "app/modules/account/engine.py", "app/modules/account/recon.py",
+    "app/modules/commcalc/agency.py", "app/modules/remediation/router.py",
+    "app/modules/storeops/doc_intel_ai.py", "app/modules/storeops/dropoff_label.py",
+    "app/modules/closing/router.py", "app/modules/helpdesk/router.py",
+    "app/modules/core/control_box_api.py", "app/modules/core/data_qa_agent.py",
+    "app/modules/pos/receipt_import.py",
+}
+# The model ids config.py is allowed to hold: the three tier pins plus the one per-purpose pin.
+DECLARED_CONFIG_MODEL_IDS = {"claude-opus-5-6", "claude-sonnet-5-6"}
+
 sys.path.insert(0, HERE)
 from app.modules.billing import ai_model                      # noqa: E402
 from app.modules.billing import ai_usage                      # noqa: E402
@@ -181,7 +205,10 @@ print("§A  EVERY PURPOSE DECLARES ITS WORK-KIND, AND THE REGISTRY IS THE ONLY D
 print("=" * 78)
 
 sites = ai_usage.AI_CALL_SITES
-check("A1 at least the twelve known call sites are registered", len(sites) >= 12, str(len(sites)))
+check("A1 the registered purposes are EXACTLY the declared set (§CORE-10: never a lower bound — "
+      "a purpose that left would otherwise stop being checked rather than fail)",
+      {s["purpose"] for s in sites} == DECLARED_PURPOSES,
+      str(sorted({s["purpose"] for s in sites} ^ DECLARED_PURPOSES)))
 check("A2 every registered call site declares a tier",
       all(s.get("tier") for s in sites),
       str([s["purpose"] for s in sites if not s.get("tier")]))
@@ -274,8 +301,10 @@ check("C1 not one model id is written outside app/core/config.py", lits == [], s
 
 # Raw, not stripped: the pin VALUES are string literals, which is the point of C2.
 cfg_lits = MODEL_RE.findall(read(CONFIG))
-check("C2 config holds model ids (so C1 is not passing because the sweep is broken)",
-      len(cfg_lits) >= 2, str(cfg_lits))
+check("C2 config holds EXACTLY the declared model ids (so C1 is not passing because the sweep is "
+      "broken, and a pin cannot change unnoticed)",
+      set(cfg_lits) == DECLARED_CONFIG_MODEL_IDS,
+      str(sorted(set(cfg_lits) ^ DECLARED_CONFIG_MODEL_IDS)))
 check("C3 the house ROUTINE pin is a Sonnet — the owner's instruction, asserted",
       "claude-sonnet" in (read(CONFIG).split("AI_MODEL_ROUTINE: str = ")[1].splitlines()[0]))
 check("C4 the house JUDGMENT pin is NOT a Sonnet (the reasoning work stayed)",
@@ -320,7 +349,10 @@ for path in py_files():
         continue                       # PREFILTER
     if re.search(r"\b(Async)?Anthropic\(", no_comments(raw)):
         callers.append(path)
-check("E1 the sweep finds the call sites at all", len(callers) >= 8, str(len(callers)))
+check("E1 the modules that build an Anthropic client are EXACTLY the declared set — a call site "
+      "that leaves names itself instead of silently leaving §E2's scope",
+      {os.path.relpath(p, HERE) for p in callers} == DECLARED_CLIENT_MODULES,
+      str(sorted({os.path.relpath(p, HERE) for p in callers} ^ DECLARED_CLIENT_MODULES)))
 # A module may legitimately be HANDED the id instead of resolving it -- `storeops/dropoff_label`
 # takes `model` as a parameter and `dropoff_label_api` resolves it before the call. That is still
 # one home, reached one step up. The excuse is NAMED rather than inferred, and E2b proves each
@@ -350,8 +382,9 @@ for path in py_files():
             undeclared.append((os.path.relpath(path, HERE), purpose))
 check("E3 every purpose named at a call site is declared in the registry",
       undeclared == [], str(undeclared))
-check("E4 the call sites between them name at least ten distinct purposes",
-      len(named) >= 10, str(sorted(named)))
+check("E4 the purposes named at call sites are EXACTLY the registered ones — neither a purpose "
+      "nobody calls nor a call nobody registered",
+      named == DECLARED_PURPOSES, str(sorted(named ^ DECLARED_PURPOSES)))
 check("E5 resolve answers every registered purpose",
       all(ai_model.resolve(s["purpose"]) for s in sites))
 
@@ -418,6 +451,9 @@ check("G6b the literal sweep KEEPS a string, so §C cannot pass vacuously — th
 check("G6c ... while no_comments BLANKS it, which is why §E can look for identifiers",
       MODEL_RE.findall(no_comments('m = "claude-opus-4-8"\n')) == []
       and "resolve(" in no_comments('x = _ai_model.resolve("account_narrative")\n'))
+check("G6d the declared sets really are compared BOTH ways, so a shrink is a failure",
+      DECLARED_PURPOSES != (DECLARED_PURPOSES - {"data_qa"})
+      and (DECLARED_PURPOSES ^ (DECLARED_PURPOSES - {"data_qa"})) == {"data_qa"})
 check("G7 tier_for would report an undeclared purpose if one appeared",
       ai_usage.tier_for("control_box_triage") is not None
       and ai_usage.tier_for("control_box_triage_typo") is None)
