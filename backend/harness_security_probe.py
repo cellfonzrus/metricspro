@@ -126,7 +126,7 @@ ok(set(sp.modules_from_schema({"paths": {}})) == {sp.PLATFORM},
    "… and nothing else is invented")
 
 
-# ── §S  a rotation a YEAR CHANGE cannot reset, and a declared risk tier (§CORE-123) ───────────────
+# ── §S  a rotation a YEAR CHANGE cannot reset, and a declared risk tier (§CORE-124) ───────────────
 section("§S  the run number is a monotonic day count, never the day of the year")
 # WHAT THIS STOPS COMING BACK. The scheduled routine picked the run number with `date -u +%j`, so on
 # 1 January the index went back to 1 and the rotation restarted mid-round: FIVE modules already

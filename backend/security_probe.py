@@ -183,7 +183,7 @@ def rotation_pick(schema, run_index):
     return order[int(run_index) % len(order)]
 
 
-# ── 1a. THE RUN NUMBER — a rotation a YEAR CHANGE cannot reset (index §CORE-123) ──────────────────
+# ── 1a. THE RUN NUMBER — a rotation a YEAR CHANGE cannot reset (index §CORE-124) ──────────────────
 # ★ WHY THIS EXISTS. ★ The scheduled routine chose the run number with `date -u +%j`, the DAY OF THE
 # YEAR. `rotation_pick` is `order[n % 24]`, so on 31 December 2026 (day 365) it picked index 5 and on
 # 1 January 2027 (day 1) it would have picked index 1 — **the cycle resets mid-round**. Measured on
@@ -217,7 +217,7 @@ def run_index_for_date(day, cycle):
     return cycle.index(ROTATION_ANCHOR_MODULE) + (asked - anchor).days
 
 
-# ── 1b. WHAT EACH MODULE HOLDS — the declared risk tier (index §CORE-123) ─────────────────────────
+# ── 1b. WHAT EACH MODULE HOLDS — the declared risk tier (index §CORE-124) ─────────────────────────
 # OWNER DIRECTIVE 2027-01-01: *"Can we divide these security checks in critical, non critical and minimum
 # required kind of buckets and run those which are critical sooner than the others to save on the
 # cost to run those"*.
@@ -1421,7 +1421,7 @@ def main(argv):
             out = argv[i + 1]
         elif a == "--rotate-date":
             # The door a SCHEDULED run should come through: a calendar date, not a day-of-year
-            # (§CORE-123). `--rotate-date today` asks for today in UTC.
+            # (§CORE-124). `--rotate-date today` asks for today in UTC.
             from datetime import datetime as _dt, timezone as _tz
             day = argv[i + 1]
             if day == "today":

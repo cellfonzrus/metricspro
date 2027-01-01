@@ -1,4 +1,4 @@
-"""The security probe's rotation is a monotonic day count, never the day of the year (§CORE-123).
+"""The security probe's rotation is a monotonic day count, never the day of the year (§CORE-124).
 
 The scheduled routine picked the run number with `date -u +%j`. `rotation_pick` is
 `order[n % 24]`, so 31 December 2026 (day 365) picked index 5 and 1 January 2027 (day 1) would have
