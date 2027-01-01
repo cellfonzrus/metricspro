@@ -28,6 +28,7 @@ import io
 import os
 import re
 import sys
+from app.core.source_segment import line_span  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PI = os.path.join(HERE, "app", "modules", "core", "person_identity.py")
@@ -345,11 +346,10 @@ check("...nor a raw sales name", 'b["sold"].add(sp)' in nocomment(RSRC), False)
 # WHO WORKED vs WHO WAS EXPECTED: two facts, two fields, on every caller.
 def raw_fn(source, name):
     """The function's source as WRITTEN (not unparsed), so an assertion can quote its real text."""
-    lines = source.splitlines(True)
     t = ast.parse(source)
     for n in t.body:
         if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == name:
-            return "".join(lines[n.lineno - 1:n.end_lineno])
+            return line_span(source, n)  # index §CORE-115: one home for the slicing
     return ""
 
 

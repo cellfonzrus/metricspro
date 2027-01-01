@@ -21,6 +21,7 @@ import ast
 import os
 import re
 import sys
+from app.core.source_segment import source_segment  # noqa: E402
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, ROOT)
@@ -123,9 +124,9 @@ tree = ast.parse(src_router)
 fns = {n.name: n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)}
 ck("(e) the one writer exists", "_save_source_reports" in fns)
 ck("(e) the fan-out endpoint exists", "declare_reports_across_logins" in fns)
-one = ast.get_source_segment(src_router, fns["_save_source_reports"]) or ""
-editor = ast.get_source_segment(src_router, fns.get("save_data_source_reports")) or ""
-fan = ast.get_source_segment(src_router, fns.get("declare_reports_across_logins")) or ""
+one = source_segment(src_router, fns["_save_source_reports"]) or ""
+editor = source_segment(src_router, fns.get("save_data_source_reports")) or ""
+fan = source_segment(src_router, fns.get("declare_reports_across_logins")) or ""
 ck("(e) the editor's save goes through it", "_save_source_reports(" in editor)
 ck("(e) the fan-out goes through it too", "_save_source_reports(" in fan)
 ck("(e) and neither writes the column itself",

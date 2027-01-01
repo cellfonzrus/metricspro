@@ -48,6 +48,7 @@ DB-free. Run: `python3.11 backend/harness_mapping_diagnosis.py`
 import ast
 import os
 import sys
+from app.core.source_segment import source_segment  # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from harnesslib import py_code_only                                    # noqa: E402
@@ -125,13 +126,13 @@ ok("a4 the ledger mapper is a separate path, stated not covered",
 _HEADER_MATCHERS = ("apply_mapping", "header_fit", DIAGNOSIS, "suggest", "candidate_rules")
 _second_copies = []
 for _fn in _HEADER_MATCHERS:
-    _seg = py_code_only(ast.get_source_segment(_cm_src, _cm_funcs[_fn]) or "")
+    _seg = py_code_only(source_segment(_cm_src, _cm_funcs[_fn]) or "")
     if ".strip().lower()" in _seg:
         _second_copies.append(_fn)
 ok("b1 no header matcher spells the mapper's key itself — all dereference match_key",
    not _second_copies, f"a second copy of the header key in: {_second_copies}")
 ok("b1b the literal lives in match_key and nowhere else that matches a header",
-   ".strip().lower()" in (ast.get_source_segment(_cm_src, _cm_funcs[MATCH_KEY]) or ""))
+   ".strip().lower()" in (source_segment(_cm_src, _cm_funcs[MATCH_KEY]) or ""))
 ok("b2 apply_mapping dereferences match_key rather than normalising inline",
    MATCH_KEY in _calls_in(_cm_funcs["apply_mapping"]))
 ok("b3 header_fit dereferences the SAME key the mapper matches by",
@@ -150,7 +151,7 @@ ok("d3 candidate_rules reads the configured rows through the bulk read",
 
 
 # ── (e) RULE TWO: no feed, carrier or tenant named in the mechanism ──────────────────────────────
-_diag_code = py_code_only(ast.get_source_segment(_cm_src, _cm_funcs[DIAGNOSIS]) or "")
+_diag_code = py_code_only(source_segment(_cm_src, _cm_funcs[DIAGNOSIS]) or "")
 _banned = [w for w in ("boost", "total wireless", "luxelink", "cellfonz", "ma_commission",
                        "ma_daily_tx", "ma_marketplace") if w in _diag_code.lower()]
 ok("e1 the diagnosis names no feed, carrier or tenant", not _banned, str(_banned))

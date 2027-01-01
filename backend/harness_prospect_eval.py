@@ -53,6 +53,7 @@ import inspect
 import ast
 import os
 import sys
+from app.core.source_segment import source_segment  # noqa: E402
 
 sys.path.insert(0, ".")
 
@@ -1199,7 +1200,7 @@ print("=" * 98)
 # own 65,491 daily-transaction rows: $435,121.34 of income under the org's rules, $112,740.46 under
 # the house defaults.
 _homes_fn = [n for n in _nodes if n.name == "_prospect_homes"][0]
-_homes_src = ast.get_source_segment(_rtext, _homes_fn) or ""
+_homes_src = source_segment(_rtext, _homes_fn) or ""
 
 
 def _calls_named(node, names):

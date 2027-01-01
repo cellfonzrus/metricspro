@@ -23,6 +23,7 @@ Run: `python3 harness_helpdesk_ticket_identity.py` from backend/.
 import ast
 import os
 import sys
+from app.core.source_segment import source_segment  # noqa: E402
 
 sys.path.insert(0, ".")
 
@@ -68,7 +69,7 @@ def _body_src(path, node):
     if body and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant) \
             and isinstance(body[0].value.value, str):
         body = body[1:]
-    return "\n".join(ast.get_source_segment(src, st) or "" for st in body)
+    return "\n".join(source_segment(src, st) or "" for st in body)
 
 
 # ══════════════════════════════════════════════════════════════════════════════════════════════
@@ -216,7 +217,7 @@ for label, src in PLANTS.items():
     tree2 = ast.parse(src)
     fn = tree2.body[0]
     args = [a.arg for a in fn.args.args] + [a.arg for a in fn.args.kwonlyargs]
-    body = "\n".join(ast.get_source_segment(src, st) or "" for st in fn.body)
+    body = "\n".join(source_segment(src, st) or "" for st in fn.body)
     saw_header = "authorization" in args
     asked = "_who.identity(" in body
     clean = ("if not agent" not in body and "if agent" not in body)

@@ -58,6 +58,7 @@ import os
 import functools
 import re
 import sys
+from app.core.source_segment import line_span  # noqa: E402
 
 # The ruling for which file is the one home lives in the module graph (index 50), not in a
 # literal here — owner directive 2026-10-04 "the tree should be interlinked properly".
@@ -261,7 +262,7 @@ def _router_facts(src):
         if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)):
             if any(a.arg == "authorization" for a in n.args.args + n.args.kwonlyargs):
                 takes_auth.add(n.name)
-            if "_require_carrier_view(" in py_code("\n".join(lines[n.lineno - 1:n.end_lineno])):
+            if "_require_carrier_view(" in py_code(line_span(src, n)):  # index §CORE-115: one home for slicing a node out of its source
                 refusing.add(n.name)
     refusing.discard("_require_carrier_view")
     return frozenset(takes_auth), frozenset(refusing)

@@ -16,6 +16,7 @@ import ast
 import os
 import re
 import sys
+from app.core.source_segment import line_span  # noqa: E402
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 APP = os.path.join(ROOT, "app")
@@ -88,7 +89,7 @@ def offending_subtractions(path):
     for node in ast.walk(tree):
         if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             continue
-        seg = "\n".join(lines[node.lineno - 1:getattr(node, "end_lineno", node.lineno)])
+        seg = line_span(src, node)  # index §CORE-115: one home for slicing a node out of its source
         if "days_in_stock" not in seg:
             continue
         if "as_of_date" not in seg:

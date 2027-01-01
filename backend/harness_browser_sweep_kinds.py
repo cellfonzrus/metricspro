@@ -32,6 +32,9 @@ import ast
 import os
 import re
 import sys
+from app.core.source_segment import functions_by_name  # noqa: E402
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 PASS = FAIL = 0
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -79,21 +82,15 @@ def _tree(src):
 
 
 def _functions(src):
-    """name -> source text, for every function in the module. Built once.
+    """name -> source text, for every function in the module.
 
-    Sliced from pre-split lines rather than via `ast.get_source_segment`, which re-splits the whole
-    source on every call — O(n) each, and router.py is ~35k lines, so the obvious version takes
-    minutes instead of the second this does."""
-    key = id(src)
-    if key not in _FNS_CACHE:
-        lines = src.splitlines()
-        out = {}
-        for n in ast.walk(_tree(src)):
-            if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                end = getattr(n, "end_lineno", None) or n.lineno
-                out[n.name] = "\n".join(lines[n.lineno - 1:end])
-        _FNS_CACHE[key] = out
-    return _FNS_CACHE[key]
+    ★ DEREFERENCED (index §CORE-115). This used to slice the lines itself and cache the result under
+    `id(src)` — a CPython object address, which is REUSED once the first string is collected, so a
+    second file could have been handed the first file's functions. The shared home caches on the
+    text itself and cannot do that. The reason for not calling `ast.get_source_segment` is unchanged
+    and still measured: it re-splits the whole source on every call, and router.py is ~35k lines. ★
+    """
+    return functions_by_name(src)
 
 
 def _literal_set(name, src):

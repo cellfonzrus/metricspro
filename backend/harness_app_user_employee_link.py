@@ -35,6 +35,7 @@ import io
 import os
 import re
 import sys
+from app.core.source_segment import decorated_function_source, function_source  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -69,27 +70,19 @@ HOME_SRC = read(HOME)
 
 
 def func_src(src, name):
-    """The source of one top-level def, by AST so a nested def or a string cannot be mistaken for it."""
-    tree = ast.parse(src)
-    lines = src.split("\n")
-    for node in tree.body:
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == name:
-            return "\n".join(lines[node.lineno - 1:node.end_lineno])
-    return ""
+    """The source of one top-level def, by AST so a nested def or a string cannot be mistaken for it.
+
+    ★ DEREFERENCED (index §CORE-115): the slicing lives in `app.core.source_segment`. ★
+    """
+    return function_source(src, name, default="")
 
 
 def endpoint_src(src, route):
-    """The source of the handler decorated with @router.post("<route>")."""
-    tree = ast.parse(src)
-    lines = src.split("\n")
-    for node in tree.body:
-        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            continue
-        for dec in node.decorator_list:
-            txt = ast.unparse(dec) if hasattr(ast, "unparse") else ""
-            if route in txt:
-                return "\n".join(lines[node.lineno - 1:node.end_lineno])
-    return ""
+    """The source of the handler decorated with @router.post("<route>").
+
+    ★ DEREFERENCED (index §CORE-115). ★
+    """
+    return decorated_function_source(src, route, default="")
 
 
 # ── §A the consequence, against the SHIPPED resolver ─────────────────────────────────────────────

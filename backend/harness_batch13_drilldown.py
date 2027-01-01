@@ -40,6 +40,7 @@ import re
 import sys
 import tokenize
 from datetime import date
+from app.core.source_segment import function_source  # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -92,14 +93,9 @@ def _code_only(path):
 
 
 def _func_src(path, name):
-    import ast
+    """★ DEREFERENCED (index §CORE-115). ★"""
     src = open(path, encoding="utf-8").read()
-    tree = ast.parse(src)
-    lines = src.splitlines(True)
-    for node in ast.walk(tree):
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == name:
-            return "".join(lines[node.lineno - 1:node.end_lineno])
-    return ""
+    return function_source(src, name, top_level_only=False, default="")
 
 
 DECL_SRC = open(DECL, encoding="utf-8").read()

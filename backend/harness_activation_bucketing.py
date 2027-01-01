@@ -26,6 +26,7 @@ import ast
 import importlib.util
 import os
 import sys
+from app.core.source_segment import source_segment  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PASS, FAIL = [], []
@@ -149,7 +150,7 @@ _tree = ast.parse(_router_src)
 def _fn_src(name):
     for n in ast.walk(_tree):
         if isinstance(n, ast.FunctionDef) and n.name == name:
-            return ast.get_source_segment(_router_src, n)
+            return source_segment(_router_src, n)
     return None
 
 

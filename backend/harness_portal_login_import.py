@@ -18,6 +18,7 @@ import ast
 import os
 import re
 import sys
+from app.core.source_segment import source_segment  # noqa: E402
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, ROOT)
@@ -105,12 +106,12 @@ fns = {n.name: n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)}
 ck("(c) the one writer exists", "_save_source_row" in fns)
 imp = fns.get("import_data_sources")
 ck("(c) the import endpoint exists", imp is not None)
-imp_src = ast.get_source_segment(router_src, imp) if imp else ""
+imp_src = source_segment(router_src, imp) if imp else ""
 ck("(c) the import stores through that one writer", "_save_source_row(" in imp_src)
 ck("(c) the import does NOT write the table itself",
    'table("data_source").insert' not in imp_src and 'table("data_source").update' not in imp_src)
 ck("(c) the single-login form goes through the same writer",
-   "_save_source_row(" in (ast.get_source_segment(router_src, fns["save_data_source"]) or ""))
+   "_save_source_row(" in (source_segment(router_src, fns["save_data_source"]) or ""))
 ck("(c) the writer is the only place the login row is sealed",
    router_src.count('_psec.seal_row("data_source"') == 2
    and all(m.start() > router_src.index("def _save_source_row")

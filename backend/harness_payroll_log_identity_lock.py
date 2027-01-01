@@ -30,6 +30,7 @@ import ast
 import os
 import re
 import sys
+from app.core.source_segment import source_segment  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -178,7 +179,7 @@ def helper_org_scoped(src):
     fn = next((f for f in _functions(ast.parse(src)) if f.name == "_one"), None)
     if fn is None:
         return False
-    seg = ast.get_source_segment(src, fn) or ""
+    seg = source_segment(src, fn) or ""
     return '.eq("org_id", org_id)' in seg and 'table("employees")' in seg
 
 

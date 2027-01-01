@@ -25,6 +25,7 @@ import os
 import re
 import sys
 import types
+from app.core.source_segment import source_segment  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DA = os.path.join(HERE, "app", "modules", "closing", "deposit_accountability.py")
@@ -474,10 +475,10 @@ check("...and nothing else", ENV.is_collectable({}, 0.0), False)
 _pk_fn = next((f for f in ast.walk(ast.parse(RSRC))
                if isinstance(f, ast.FunctionDef) and f.name == "closing_pickups"), None)
 check("the cash-pickup screen dereferences it instead of spelling the rule",
-      "_envelope.is_collectable" in (ast.get_source_segment(RSRC, _pk_fn) or ""), True)
+      "_envelope.is_collectable" in (source_segment(RSRC, _pk_fn) or ""), True)
 _ch_fn = next((f for f in ast.walk(ast.parse(RSRC))
                if isinstance(f, ast.FunctionDef) and f.name == "accountability_chain"), None)
-_CH = ast.get_source_segment(RSRC, _ch_fn) or ""
+_CH = source_segment(RSRC, _ch_fn) or ""
 check("the chain dereferences the same predicate for its cash columns",
       "_envelope.is_collectable" in _CH, True)
 check("...and the drawer figure comes from envelope_report, not a column read",

@@ -35,6 +35,7 @@ import os
 import re
 import sys
 import tokenize
+from app.core.source_segment import function_source  # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -101,13 +102,9 @@ def _module_constant(path, name):
 
 
 def _func_src(path, name):
+    """★ DEREFERENCED (index §CORE-115). ★"""
     src = open(path, encoding="utf-8").read()
-    tree = ast.parse(src)
-    lines = src.splitlines(True)
-    for node in ast.walk(tree):
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == name:
-            return "".join(lines[node.lineno - 1:node.end_lineno])
-    return ""
+    return function_source(src, name, top_level_only=False, default="")
 
 
 def _row(panel, label):

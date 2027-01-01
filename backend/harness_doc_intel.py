@@ -42,6 +42,7 @@ Run: python3 harness_doc_intel.py     (stdlib-only)
 import os
 import sys
 import types
+from app.core.source_segment import source_segment  # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -474,7 +475,7 @@ _rt = _ast.parse(_router_src)
 _route = next((n for n in _ast.walk(_rt)
                if isinstance(n, (_ast.FunctionDef, _ast.AsyncFunctionDef))
                and n.name == "post_document_extract"), None)
-_route_src = _ast.get_source_segment(_router_src, _route) or ""
+_route_src = source_segment(_router_src, _route) or ""
 check("K1 the extract route exists and is still an `async def`",
       isinstance(_route, _ast.AsyncFunctionDef))
 # `_ai_gate.decide_async(...)` since 2026-09-06 — the same decision, awaited on a worker thread so
@@ -508,7 +509,7 @@ check("K12 SEV-1 2026-07-30: the slow synchronous work still hops to a worker th
       _route_src.count("await run_in_threadpool("), 2)
 check("K13 the guard's tokens come from the model response, and no COST is stored (mig 718 owns $)",
       "usage=meta.get(\"usage\")" in _route_src
-      and "cost" not in _ast.get_source_segment(_router_src, _route).lower().replace("cost of", ""),
+      and "cost" not in source_segment(_router_src, _route).lower().replace("cost of", ""),
       True)
 _dia_src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
                              "app", "modules", "storeops", "doc_intel_ai.py")).read()

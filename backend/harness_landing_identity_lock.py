@@ -41,6 +41,7 @@ import ast
 import os
 import re
 import sys
+from app.core.source_segment import functions_by_name  # noqa: E402
 
 # The ruling for which file is the one home lives in the module graph (index 50), not in a
 # literal here — owner directive 2026-10-04 "the tree should be interlinked properly".
@@ -183,16 +184,14 @@ def unstamped_multi(table_map, stamp, excused):
 
 # ── (c) writers stamp and scope ──────────────────────────────────────────────────────────────────
 def router_functions(src):
-    """{function name: its source} for every top-level function — sliced by line number once (the
-    router is ~40k lines; ast.get_source_segment re-splits the file per call and takes minutes)."""
-    tree = ast.parse(src)
-    lines = src.split("\n")
-    out = {}
-    for node in tree.body:
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            start = (node.decorator_list[0].lineno if node.decorator_list else node.lineno) - 1
-            out[node.name] = "\n".join(lines[start:node.end_lineno])
-    return out
+    """{function name: its source} for every TOP-LEVEL function, decorators included.
+
+    ★ DEREFERENCED (index §CORE-115). The decorators are kept on purpose — this reader asks whether a
+    writer is a route and how it is stamped, which the `@router.post(...)` line answers. The reason
+    for not calling `ast.get_source_segment` is unchanged: the router is ~40k lines and it re-splits
+    the file on every call. ★
+    """
+    return functions_by_name(src, with_decorators=True, top_level_only=True)
 
 
 def unstamped_writers(funcs, stamped_tables):

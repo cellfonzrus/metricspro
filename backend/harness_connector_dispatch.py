@@ -35,6 +35,7 @@ Run:  cd backend && python3 harness_connector_dispatch.py
 import ast
 import os
 import sys
+from app.core.source_segment import source_segment  # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import harnesslib as _hl   # the ONE comment/docstring stripper (§24) — a lock reads CODE, not prose
@@ -68,7 +69,7 @@ def _func_src(rel, name):
     text = _src(rel)
     for node in ast.parse(text).body:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == name:
-            return ast.get_source_segment(text, node)
+            return source_segment(text, node)
     raise AssertionError(f"function {name!r} not found in {rel}")
 
 

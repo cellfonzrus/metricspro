@@ -32,6 +32,7 @@ import ast
 import os
 import re
 import sys
+from app.core.source_segment import line_span, source_segment  # noqa: E402
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 APP = os.path.join(ROOT, "app")
@@ -75,7 +76,7 @@ def fn_src(src, name):
     tree = ast.parse(src)
     for n in tree.body:
         if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == name:
-            return ast.get_source_segment(src, n) or ""
+            return source_segment(src, n) or ""
     return ""
 
 
@@ -184,11 +185,10 @@ def l5_global(files):
             tree = ast.parse(src)
         except SyntaxError:
             continue
-        lines = src.splitlines()
         home = [(n.lineno, n.end_lineno) for n in tree.body if rel.endswith("account/router.py")
                 and isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == "get_pl_range"]
         for fn in [n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]:
-            seg = "\n".join(lines[fn.lineno - 1:getattr(fn, "end_lineno", fn.lineno)])
+            seg = line_span(src, fn)  # index §CORE-115: one home for slicing a node out of its source
             name = f"{rel}:{fn.name}"
             # the one range endpoint, and the worker function nested inside it
             is_range_home = any(lo <= fn.lineno <= hi for lo, hi in home)

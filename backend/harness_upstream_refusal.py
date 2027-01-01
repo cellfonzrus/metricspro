@@ -22,6 +22,7 @@ file whose code had been thrown away and a planted second copy did not red). Eve
 import ast
 import os
 import sys
+from app.core.source_segment import source_segment  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -233,7 +234,7 @@ _home_funcs = functions(_home_tree)
 ok("R1 the home walks the cause chain", "_chain" in _home_funcs,
    "classify answered of ONE exception object again — a catching handler then hides the refusal")
 _chain_node = _home_funcs.get("_chain")
-_chain_src = ast.get_source_segment(home_src, _chain_node) if _chain_node is not None else ""
+_chain_src = source_segment(home_src, _chain_node) if _chain_node is not None else ""
 # ★ READ THE CODE, NOT THE PROSE ★ The first draft of R2 searched the whole source segment, so
 # dropping the `__context__` hop while the docstring still EXPLAINED it passed the lock — the
 # `a-lock-that-reads-prose-is-not-a-lock` trap, inside the very check written to prevent un-wiring.
@@ -248,14 +249,14 @@ ok("R3 the chain walk is bounded", "_CHAIN_DEPTH" in _chain_src and "range(" in 
 ok("R4 the chain walk cannot loop on a cycle", "seen" in _chain_src and "id(" in _chain_src,
    "__context__ can point back; without identity-tracking this hangs on the error path")
 ok("R5 `classify` asks the chain, not the object", "_chain(" in (
-    ast.get_source_segment(home_src, _home_funcs["classify"]) if "classify" in _home_funcs else ""),
+    source_segment(home_src, _home_funcs["classify"]) if "classify" in _home_funcs else ""),
    "classify stopped dereferencing _chain — the §CORE-111 defect restored verbatim")
 
 _main_src = src(os.path.join(APP, "main.py")) if os.path.isfile(os.path.join(APP, "main.py")) else ""
 _main_funcs = functions(ast.parse(_main_src)) if _main_src else {}
 ok("R6 the app asks the home about a handler's OWN 5xx", "_refusal_before_our_own_5xx" in _main_funcs,
    "without it, every handler that catches its own exception opts out of the one home")
-_h = ast.get_source_segment(_main_src, _main_funcs["_refusal_before_our_own_5xx"]) if \
+_h = source_segment(_main_src, _main_funcs["_refusal_before_our_own_5xx"]) if \
     "_refusal_before_our_own_5xx" in _main_funcs else ""
 ok("R7 that handler asks the one home", any(a in _h for a in ASKS),
    "it must ASK `upstream_refusal.classify`, never re-derive whose refusal it was")
@@ -280,7 +281,7 @@ ok("S1 the home answers whether a detail quotes its cause", "quotes_its_cause" i
    "without it the 5xx answer path can only recognise sentence SHAPES somebody enumerated")
 _q_node = _home_funcs.get("quotes_its_cause")
 _q_strings = code_strings_of(_q_node) if _q_node is not None else []
-_q_src = ast.get_source_segment(home_src, _q_node) if _q_node is not None else ""
+_q_src = source_segment(home_src, _q_node) if _q_node is not None else ""
 ok("S2 it is derived from the exception, not from a list of words",
    "_chain(" in _q_src and "detail" in _q_strings,
    "a needle list of exception names goes stale the day somebody raises a new one (RULE TWO)")

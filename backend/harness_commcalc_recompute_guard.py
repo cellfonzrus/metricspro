@@ -44,6 +44,7 @@ import subprocess
 import sys
 import threading
 import time
+from app.core.source_segment import function_source  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
@@ -93,13 +94,11 @@ import app.modules.commcalc.router as R  # noqa: E402
 
 
 def fn_source(src, name):
-    """Exact source text of a top-level def/async def, from the `def` line through its last line."""
-    tree = ast.parse(src)
-    lines = src.splitlines(keepends=True)
-    for node in tree.body:
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == name:
-            return "".join(lines[node.lineno - 1:node.end_lineno])
-    return None
+    """Exact source text of a top-level def/async def, from the `def` line through its last line.
+
+    ★ DEREFERENCED (index §CORE-115). ★
+    """
+    return function_source(src, name)
 
 
 # ════════════════════════════════════════════════════════════════════════════════════════════════

@@ -32,6 +32,7 @@ import os
 import subprocess
 import sys
 import types
+from app.core.source_segment import source_segment  # noqa: E402
 
 ROUTER = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                       "app", "modules", "closing", "router.py")
@@ -59,7 +60,7 @@ def fn(name):
 
 
 def seg(node):
-    return ast.get_source_segment(SRC, node) or ""
+    return source_segment(SRC, node) or ""
 
 
 print("=" * 78)
@@ -365,7 +366,7 @@ def base_fn(name):
 
 
 def base_seg(node):
-    return ast.get_source_segment(base_src, node) or ""
+    return source_segment(base_src, node) or ""
 
 
 now, base = _routes(TREE), _routes(BASE_TREE)
