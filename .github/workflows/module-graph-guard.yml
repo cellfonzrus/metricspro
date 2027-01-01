@@ -54,7 +54,7 @@ on:
       # `harness_unique_numbers_lock` is what catches two `1070_*.sql` files carrying two different
       # schema changes under one name, and it cannot fire until both are on main — but a merge that
       # touched only `database/migrations/` did not match any path above, so the one run that could
-      # see the collision never started. Index §CORE-114; found while removing the other workflows'
+      # see the collision never started. Index §CORE-115; found while removing the other workflows'
       # `push:` triggers, which is what made this job the only one left watching main.
       - "database/migrations/**"
       # And on main for the same reason: the lint gate must fire on a push, not only on a PR.
@@ -99,8 +99,8 @@ jobs:
       # fail once TWO branches have landed: a duplicate index section id, and a duplicate migration
       # number. Its push paths had named the index and NOT `database/migrations/`, so a merge touching
       # only migrations started no run at all — a trigger that names the wrong paths is an absent
-      # guard, not a weaker one. Index §CORE-114 has the measurement and what is given up.
-      - name: The merged tree is still watched (index §CORE-114)
+      # guard, not a weaker one. Index §CORE-115 has the measurement and what is given up.
+      - name: The merged tree is still watched (index §CORE-115)
         working-directory: backend
         run: python3 harness_ci_merge_watch.py | tee -a "$GITHUB_STEP_SUMMARY"
 

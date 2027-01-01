@@ -1,6 +1,6 @@
 """LOCK — the merged tree is still watched, after the per-merge suite was switched off.
 
-WHY THIS EXISTS (index §CORE-114, owner directive 2027-01-01 *"Let us limit the action"*). Nine
+WHY THIS EXISTS (index §CORE-115, owner directive 2027-01-01 *"Let us limit the action"*). Nine
 workflows used to re-run on every merge to main. A `pull_request` run already tests
 `refs/pull/N/merge` — the pull request merged into its base — so the merge run was re-proving the
 same tree an hour later. Measured over December 2026: **197 merges, about 33,300 job-minutes, a
@@ -8,7 +8,7 @@ fifth of the repository's entire Actions usage**, for one question that only ONE
 answers.
 
 That question is the COLLISION: two branches cut from the same main, each green on its own base,
-each claiming index section §CORE-114 or migration number 1181. Git merges those cleanly — two
+each claiming index section §CORE-115 or migration number 1181. Git merges those cleanly — two
 byte-identical added lines collapse into one — so neither pull request ever sees it. It exists only
 in a tree nobody tested, and `harness_index_section_register` / `harness_unique_numbers_lock` are
 what catch it. Both run in `module-graph-guard`, which keeps its `push:` trigger.
@@ -81,7 +81,7 @@ def main():
     block = push_block(text)
     check("C1 module-graph-guard still declares a `push:` trigger", block is not None)
     if block is None:
-        print("\nRED — nothing is watching the merged tree. See index §CORE-114 before changing this.")
+        print("\nRED — nothing is watching the merged tree. See index §CORE-115 before changing this.")
         return 1
 
     check("C1b it watches main", "branches: [main]" in block, block.strip().split("\n")[0])

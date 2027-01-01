@@ -1,4 +1,4 @@
-"""Unit tests for the merge-watch lock (index §CORE-114).
+"""Unit tests for the merge-watch lock (index §CORE-115).
 
 Switching a trigger off is exactly the kind of saving that quietly takes a control with it, so these
 tests are about the two ways this one could rot: the trigger being removed, and the trigger naming
