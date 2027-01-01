@@ -71,6 +71,7 @@ import json
 import os
 
 from app.modules.storeops import doc_intel as _di
+from app.modules.billing import ai_model as _ai_model
 
 try:
     DOC_INTEL_TIMEOUT_S = max(1.0, float(os.getenv("DOC_INTEL_TIMEOUT_S") or 120))
@@ -85,7 +86,11 @@ except Exception:
 # Model is CONFIG, not code (RULE TWO) — env-tunable with no deploy, like every other model choice
 # on the platform. Read from the env here rather than app/core/config.py so this module stays a leaf
 # and no shared file changes.
-DOC_INTEL_MODEL = (os.getenv("DOC_INTEL_MODEL") or "claude-opus-5").strip()
+# RETIRED (index CORE-123): this module-level pin was the THIRD private answer to "which model
+# answers a purpose". The purpose declares its work-kind in billing/ai_usage and ai_model.resolve
+# reads it; AI_MODEL_DOC_INTEL_EXTRACTION still overrides per deployment, with no code change.
+def _doc_intel_model():
+    return _ai_model.resolve("doc_intel_extraction")
 
 MAX_OUTPUT_TOKENS = 16000
 _IMAGE_TYPES = ("image/png", "image/jpeg", "image/webp")
@@ -300,7 +305,7 @@ def extract_document(raw_bytes, content_type, subject_kind, coverage_types=None)
         client = Anthropic(api_key=api_key, timeout=DOC_INTEL_TIMEOUT_S,
                            max_retries=DOC_INTEL_MAX_RETRIES)
         msg = client.messages.create(
-            model=DOC_INTEL_MODEL,
+            model=_doc_intel_model(),
             max_tokens=MAX_OUTPUT_TOKENS,
             thinking={"type": "adaptive"},
             output_config={"effort": "high", "format": {"type": "json_schema", "schema": _schema()}},
@@ -309,7 +314,7 @@ def extract_document(raw_bytes, content_type, subject_kind, coverage_types=None)
                                                     "text": build_prompt(kind, coverage_types)}]}],
         )
         from app.modules.billing import ai_meter as _ai_meter
-        _ai_meter.record("doc_intel_extraction", DOC_INTEL_MODEL, msg)  # usage metering only (mig 973/974) — no auth implication
+        _ai_meter.record("doc_intel_extraction", _doc_intel_model(), msg)  # usage metering only (mig 973/974) — no auth implication
         # Tokens for the GUARD's audit row (mig 972/983) — tokens only, never a cost: mig 718's
         # `core.token_rates` is the single $/MTok source. Metering and authorization stay separate
         # mechanisms that happen to read the same response object.
@@ -317,15 +322,15 @@ def extract_document(raw_bytes, content_type, subject_kind, coverage_types=None)
         used = {"input_tokens": int(getattr(_u, "input_tokens", 0) or 0),
                 "output_tokens": int(getattr(_u, "output_tokens", 0) or 0)}
         if getattr(msg, "stop_reason", None) == "refusal":
-            return dict(empty, status="failed", model=DOC_INTEL_MODEL, usage=used,
+            return dict(empty, status="failed", model=_doc_intel_model(), usage=used,
                         error="The reader declined this document. Enter the fields by hand.")
         text = "".join(b.text for b in msg.content if getattr(b, "type", "") == "text").strip()
         raw = json.loads(text) if text else {}
     except Exception as e:
         # Type only — never echo a payload or a key into a stored row (or into the audit row: the
         # route passes this same type-only string to `ai_audit_row`, which redacts it again).
-        return dict(empty, status="failed", model=DOC_INTEL_MODEL, usage={},
+        return dict(empty, status="failed", model=_doc_intel_model(), usage={},
                     error=f"The document couldn't be read automatically ({type(e).__name__}). "
                           f"It is saved — enter the fields by hand or try again.")
     out = _di.normalize_extraction(raw, kind, coverage_types)
-    return dict(out, status="draft", model=DOC_INTEL_MODEL, error=None, usage=used)
+    return dict(out, status="draft", model=_doc_intel_model(), error=None, usage=used)

@@ -30,6 +30,7 @@ from app.core.database import get_supabase
 from app.core import upload_format as _upload_format
 from app.modules.core import tenant_identity as _tenant_identity
 from app.core.config import settings
+from app.modules.billing import ai_model as _ai_model
 from app.modules.commcalc import agency_billing as AB
 
 AGENCY_BUCKET = "agency-docs"                       # N1: dedicated bucket, core-provisioned (NEEDS CORE)
@@ -686,16 +687,16 @@ async def _ocr_parse_transfer_async(data, filename, mimetype):
         prompt = ("Extract the equipment line items from this transfer/purchase invoice as STRICT JSON: "
                   '{"lines":[{"equip_class_value":"device|accessory","product_desc":"","qty":0,"unit_cost":0}]}. '
                   "equip_class_value must be 'device' for phones/handsets and 'accessory' otherwise. Return ONLY the JSON.")
-        msg = await cli.messages.create(model=getattr(settings, "ACCOUNT_ENGINE_MODEL", "claude-3-5-sonnet-latest"),
+        msg = await cli.messages.create(model=_ai_model.resolve("agency_ocr"),
                                         max_tokens=1500,
                                         messages=[{"role": "user", "content": [block, {"type": "text", "text": prompt}]}])
         from app.modules.billing import ai_meter as _ai_meter
-        _ai_meter.record("agency_ocr", getattr(settings, "ACCOUNT_ENGINE_MODEL", None), msg)  # usage metering only (mig 972/973) — no auth implication
+        _ai_meter.record("agency_ocr", _ai_model.resolve("agency_ocr"), msg)  # usage metering only (mig 972/973) — no auth implication
         text = "".join(b.text for b in msg.content if getattr(b, "type", "") == "text").strip()
         import json as _json
         text = text[text.find("{"): text.rfind("}") + 1]
         rows = (_json.loads(text) or {}).get("lines") or []
-        return (rows, getattr(settings, "ACCOUNT_ENGINE_MODEL", "claude"), 0.9)
+        return (rows, _ai_model.resolve("agency_ocr"), 0.9)
     except Exception:
         return ([], "error", None)
 
