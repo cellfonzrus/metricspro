@@ -499,7 +499,7 @@ def unresolved_path_params(path):
     """The parameters this path leaves UNFILLED, in order — the ONE home for the question, so no
     branch can keep a brace test of its own. PURE.
 
-    ★ ACCESS PROBE RUN 365, 2026-12-30, module `chat` (index §CORE-113) ★ Every path is sent exactly
+    ★ ACCESS PROBE RUN 365, 2026-12-30, module `chat` (index §CORE-114) ★ Every path is sent exactly
     as the route table writes it, so `GET /api/v1/chat/channels/{channel_id}/members` went out with
     the literal braces and the platform answered, correctly, *"you are not a member of this
     conversation"*. A request that names a resource nobody resolved has not asked about that
@@ -632,7 +632,7 @@ def plan_for_module(schema, module, personas=(ANON, REP, CROSS), base_url="", co
                              "expect": EXPECT_UNPROBED, "why": blocked})
                 continue
             expect = expectation(persona, method, path, confinement=mine)
-            # ★ A REQUEST THAT NAMES A RESOURCE NOBODY RESOLVED HAS NOT ASKED ABOUT IT (§CORE-113) ★
+            # ★ A REQUEST THAT NAMES A RESOURCE NOBODY RESOLVED HAS NOT ASKED ABOUT IT (§CORE-114) ★
             # Asked ONCE, of the one home, before any branch decides how to send — because the
             # answer is the same whether the operation is a read, a write or the 405 oracle: the
             # placeholder names nothing, so the gate's refusal is about nothing.

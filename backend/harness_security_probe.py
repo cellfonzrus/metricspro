@@ -69,7 +69,7 @@ SRC_FOR_LOCK = open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
 REP_GRANTED = "/api/v1/storeops/timeclock"          # the clock — an employee's own surface
 MANAGER_ONLY = "/api/v1/storeops/payroll/drilldown"  # a manager's screen
 WRITE_ONLY = "/api/v1/storeops/manual-hours"         # POST only: the 405 oracle's subject
-# ★ A PATH THAT NAMES A RESOURCE THE PROBE NEVER RESOLVED (§CORE-113) ★ One the employee's own
+# ★ A PATH THAT NAMES A RESOURCE THE PROBE NEVER RESOLVED (§CORE-114) ★ One the employee's own
 # surface GRANTS (so its expectation is judged by WHICH resource the id names) and one it refuses
 # (so the expectation comes from the path PATTERN and the placeholder asks the same question).
 PARAM_REACH = "/api/v1/storeops/timeclock/{punch_id}"
@@ -1017,13 +1017,13 @@ ok("persona != ANON:\n                continue" not in _plan_src,
 
 
 # ── §Q  a request that names a resource the probe never resolved has not asked about it ──────────
-# ★ ACCESS PROBE RUN 365, 2026-12-30, module `chat` (index §CORE-113) ★ Every path in the schema is
+# ★ ACCESS PROBE RUN 365, 2026-12-30, module `chat` (index §CORE-114) ★ Every path in the schema is
 # sent AS WRITTEN, so `/chat/channels/{channel_id}/members` went out with the literal braces and the
 # platform answered, correctly, "you are not a member of this conversation". Two halves, both wrong:
 # the refusal of a legitimate caller was reported as a LOCKOUT (12 findings in one run), and the
 # refusal of a foreign tenant's admin was graded a PASS — a boundary that was never tested, because
 # the channel the request named cannot exist. 583 of 1,928 deployed operations carry a parameter.
-section("§Q  an unresolved path parameter is a question nobody asked (§CORE-113)")
+section("§Q  an unresolved path parameter is a question nobody asked (§CORE-114)")
 ok(sp.unresolved_path_params(PARAM_REACH) == ("punch_id",),
    "Q1 the ONE home names the parameter a path leaves unfilled")
 ok(sp.unresolved_path_params("/api/v1/chat/channels/{channel_id}/messages/{message_id}")
