@@ -433,6 +433,10 @@ API_EXCUSED = {
                                             "and the page renders no list for a confined viewer",
     "/api/v1/storeops/dropoff-label": "the collection itself is never called; every call is a "
                                       "member of it (`${BASE}/read`, `${BASE}/barcodes`)",
+    "/api/v1/core/training/scripts": "the recording scripts, fetched only inside `if (… canEdit)` "
+                                     "on the scripts tab — production notes for whoever records "
+                                     "the walk-throughs, never a thing an employee is shown "
+                                     "(§CORE-122)",
 }
 _CALL = re.compile(r"/api/v1/[A-Za-z0-9/_.-]+")
 
@@ -690,6 +694,83 @@ check("6j8 …and nothing else re-derives the neighbourhood: universal_neighbour
       RS.count("def universal_neighbourhood") == 1
       and _PROOF.count("universal_neighbourhood(") == 1)
 ctl("6j can go red", "def universal_for" in RS)
+
+print("\n6k a grant never reaches a screen only an administrator opens (§CORE-122)")
+# WHAT THIS STOPS COMING BACK (access probe run 367, 2027-01-01, module `core`). `training` granted
+# the bare router root `/api/v1/core/training` for EVERY method, so `POST /api/v1/core/training/seed`
+# — the super-admin reseed of the PLATFORM DEFAULT walk-throughs — was granted to every confined
+# employee on every tenant. Its handler refuses on its own, which is why nothing saw it.
+#
+# THE RULE, and it is derivable rather than listed: an operation whose ONLY caller in the whole
+# frontend is a page under `/admin` is an administrator's operation. The confined employee cannot
+# open that page (`/admin/**` is granted to no surface), so a grant that nonetheless reaches its
+# calls is a grant that has outrun its own screens. The universal shell and a `never_off` surface are
+# exempt by construction: those calls are the shell every signed-in person makes, and an admin page
+# making one too says nothing about who else may (★ NO LOCKOUT ★ — refusing one strands the person).
+FRONT_SRC = os.path.join(ROOT, "frontend", "src")
+ADMIN_DIR = os.path.join("app", "(platform)", "admin") + os.sep
+_CALLERS = {}
+for _base in (os.path.join(FRONT_SRC, "app"), os.path.join(FRONT_SRC, "lib"),
+              os.path.join(FRONT_SRC, "components")):
+    for _root, _dirs, _files in os.walk(_base):
+        for _f in _files:
+            if not _f.endswith((".ts", ".tsx")):
+                continue
+            _fp = os.path.join(_root, _f)
+            with open(_fp, encoding="utf-8", errors="replace") as _fh:
+                for _p in _calls(_fh.read()):
+                    _CALLERS.setdefault(_p, set()).add(os.path.relpath(_fp, FRONT_SRC))
+_EXEMPT_SURFACES = {"universal"} | {s["key"] for s in _rs.SURFACES if s.get("never_off")}
+_METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE")
+
+
+def _admin_only_but_granted():
+    out = []
+    for path, files in sorted(_CALLERS.items()):
+        if not files or not all(f.startswith(ADMIN_DIR) for f in files):
+            continue
+        ms = [m for m in _METHODS if _rs.api_allowed(path, m)]
+        if not ms:
+            continue
+        who = {_rs.surface_for_api(path, m) for m in ms}
+        if who <= _EXEMPT_SURFACES:
+            continue
+        out.append(f"{path} ({','.join(sorted(k for k in who if k))}) ← {sorted(files)[0]}")
+    return out
+
+
+check("6k1 the frontend could be read at all — a rule with no callers to read passes vacuously, "
+      "which is how a source-text lock goes quietly dead",
+      len(_CALLERS) > 200, len(_CALLERS))
+check("6k2 ★ no surface grants an operation whose only caller is an /admin page",
+      not _admin_only_but_granted(), _admin_only_but_granted())
+# The control proves the sweep can SEE such a thing: `POST /api/v1/core/training/seed` is the exact
+# operation the probe found, and it is called from `admin/training/page.tsx` and nowhere else.
+ctl("6k2 can go red", "/api/v1/core/training/seed" in _CALLERS
+    and all(f.startswith(ADMIN_DIR) for f in _CALLERS["/api/v1/core/training/seed"]),
+    sorted(_CALLERS.get("/api/v1/core/training/seed") or []))
+# The census itself lives in the PROOF (§H of harness_rep_surface.py), for the same reason §6j7 gives
+# for the universal one: it must read the REAL route table, which needs the app, and this file is
+# stdlib-only so its CI step can run before any dependency is installed. These two keep it from
+# quietly going missing from there, or from CI.
+check("6k3 the surface neighbourhood has ONE home, it is asked of the real route table, and CI runs "
+      "the proof that holds it",
+      RS.count("def surface_neighbourhood") == 1 and "surface_neighbourhood(" in _PROOF
+      and "from app.main import app" in _PROOF and "harness_rep_surface.py" in _WF)
+# Not a COUNT of calls — the proof asks it three times on purpose (the real table and two
+# fabricated ones) and a ceiling like that is tripped by the next honest test for nothing. What must
+# stay true is that no SHIPPED code path re-derives the census: the gate asks `api_allowed`, and the
+# neighbourhood is a measuring instrument that only a harness has any business calling.
+_APP_DIR = os.path.join(ROOT, "backend", "app")
+_CENSUS_CALLERS = sorted(
+    os.path.relpath(os.path.join(r, f), ROOT)
+    for r, _d, fs in os.walk(_APP_DIR) for f in fs
+    if f.endswith(".py") and "surface_neighbourhood(" in code_only(read(os.path.relpath(
+        os.path.join(r, f), ROOT).replace(os.sep, "/")))
+    and os.path.join(r, f) != os.path.join(_APP_DIR, "core", "rep_surface.py"))
+check("6k4 …and nothing a request runs re-derives it — the census is a measuring instrument, never "
+      "a gate, so no shipped module outside its own home calls it",
+      not _CENSUS_CALLERS, _CENSUS_CALLERS)
 
 print("\n7. house policy, not a tenant's words")
 check("7a the declaration's executing lines name no tenant, carrier or product",

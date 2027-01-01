@@ -372,8 +372,20 @@ SURFACES = (
         "key": "training", "tile": True, "label": "Training", "icon": "🎓",
         "tile_page": "/training",
         "pages": ("/training/**",),
-        "api": ("/api/v1/core/training",),
-        "api_read": (),
+        # ★ THE ROUTER IS NOT THE SURFACE (access probe run 367, 2027-01-01, index §CORE-122). ★
+        # This read `api: ("/api/v1/core/training",)` — a bare router root for EVERY method, so all
+        # SEVEN operations the training router mounts were granted to every confined employee on
+        # every tenant: the recording scripts (`/scripts`, `/script/{slug}`), the authoring writes
+        # (`POST /tours`, `DELETE /tours/{tour_id}`) and `POST /seed`, which reseeds the PLATFORM
+        # DEFAULT tour set and is super-admin-only. Each handler refuses on its own, so the only
+        # thing standing between a confined employee and the platform's own tour seed was a gate
+        # inside the handler — the declaration said yes. The POS surface below states this rule in
+        # its own comment ("`/api/v1/pos` as a prefix would have admitted the bulk importer"); this
+        # surface is the one that did not follow it.
+        # A walk-through is something an employee READS. `api_read` on `/tours` is the two reads the
+        # page makes — GET /tours and GET /tours/{slug} — and nothing beside them.
+        "api": (),
+        "api_read": ("/api/v1/core/training/tours",),
         "what": "the training assignments the platform gives them",
     },
     {
@@ -561,6 +573,63 @@ def universal_neighbourhood(op_paths):
             if n == base or n.startswith(base + "/"):
                 out[f"{(m or '').upper()} {n}"] = universal_for(n, m) is not None
                 break
+    return out
+
+
+def surface_grant_bases(surface):
+    """The API path bases one SURFACE grants from, as (base, reads_only). `api` admits every
+    method; `api_read` admits GET/HEAD/OPTIONS only, and that difference IS a declared refusal of
+    the writes underneath, so the neighbourhood has to carry it."""
+    out = [(_norm(b), False) for b in (surface.get("api") or ())]
+    out += [(_norm(b), True) for b in (surface.get("api_read") or ())]
+    return tuple(out)
+
+
+def surface_reach_perms(surface):
+    """The role row that measures a surface's OWN reach. A surface that declares a module is
+    default-deny (`module_off`), so asking the ceiling with no row at all answers "refused" for
+    every operation it mounts and a census taken that way can never see an over-grant. This turns
+    on that surface's module and nothing else — it is a measuring instrument, never a grant."""
+    module = surface.get("module")
+    return {ROLE_MODULE_KEY: {module: True}} if module else None
+
+
+def surface_neighbourhood(op_paths):
+    """Every operation the given route table serves inside a SURFACE grant's base, per surface, as
+    {key: {"METHOD /path": reason}}. `op_paths` is an iterable of (method, path) from
+    `core.route_table`. The reasons are the THREE ways the declaration can answer:
+
+        "granted"    the gate admits it for a confined employee
+        "carved"     an `api_except` carve-out refuses it — a refusal the surface DECLARES
+        "read_only"  a write under an `api_read` base — the method restriction doing its job
+
+    ★ WHY THIS EXISTS (access probe run 367, 2027-01-01, index §CORE-122). ★ A grant is a PATH
+    BASE, so what it reaches is whatever the application mounts under it — which the declaration
+    cannot know and only the route table can answer. §CORE-75 measured exactly this for the
+    UNIVERSAL grants after the probe found the Failure Logs' six admin operations inside one; the
+    per-surface grants were left as bare prefixes, and `training` was granting its whole router,
+    `POST /seed` included. The census is pinned in `harness_rep_surface.py` §H so that a route
+    mounted under a grant tomorrow fails the build until somebody rules on it."""
+    out = {}
+    for s in SURFACES:
+        perms = surface_reach_perms(s)
+        bases = surface_grant_bases(s)
+        if not bases:
+            continue
+        for m, p in op_paths:
+            n, meth = _norm(p), (m or "").upper()
+            hit = [ro for base, ro in bases if n == base or n.startswith(base + "/")]
+            if not hit:
+                continue
+            if api_allowed(n, meth, role_perms=perms):
+                reason = "granted"
+            elif any(_api_except_matches(n, e) for e in api_exceptions()):
+                reason = "carved"
+            elif all(hit) and meth not in _READ_METHODS:
+                reason = "read_only"
+            else:
+                reason = "unruled"
+            out.setdefault(s["key"], {})[f"{meth} {n}"] = reason
     return out
 
 
