@@ -75,6 +75,8 @@ from app.modules.commcalc import month_focus as _mfocus   # 2026-10-09 — the m
 from app.modules.commcalc import kpi_failing as _kpi_failing
 from app.modules.commcalc import kpi_gate as _kpi_gate   # 2026-12-11 — THE KPI qualification gate: does this rep qualify to be paid at all (index §COMMCALC-120; pure)
 from app.modules.commcalc import spiff_units as _spiff_units  # 2026-12-14 — WHICH RECORD counts a per-unit spiff (index §COMMCALC-125; pure)
+from app.modules.commcalc import mr_bracket as mrb  # 2027-01-01 — THE one home for WHICH RETENTION BRACKET a location is in (index §COMMCALC-144; PURE, holds no rate)
+from app.modules.commcalc import mr_bracket_store as mrbs  # 2027-01-01 — THE one place the bracket declarations are LOADED (index §COMMCALC-145; org-scoped, degrades in words)
 from app.modules.commcalc import carrier_expected_comp as cec  # 2026-12-15 — THE one home for WHAT THE CARRIER SHOULD PAY US, per org x carrier x product x component x effective date (index §COMMCALC-130, mig 1165; pure)
 from app.modules.commcalc import achievement_bonus as _ab   # 2026-12-11 — flat awards for reaching a level on a metric (index §COMMCALC-122; pure)  # THE built-in KPI set + the feed maps (one home; pure, stdlib)
 from app.modules.commcalc import boost_terms as _bt   # 2026-10-05 — THE Boost engine's resolved terms + KPI bars (one home; pure)
@@ -28733,6 +28735,86 @@ def upsert_carrier_expected_comp(payload: dict, authorization: str = Header(defa
             raise HTTPException(400, cec.SCHEMA_BEHIND_NOTE)
         raise
     return {"status": "ok"}
+
+
+@router.get("/mr-bracket-grid")
+def get_mr_bracket_grid(year: int = 0, quarter: int = 0, store_size_key: str = "",
+                        quarters: int = 4, authorization: str = Header(default=""),
+                        org_id: str = ORG_ID):
+    """SCREEN 1 — THE BRACKET GRID AND THE RULE (index §COMMCALC-145).
+
+    OWNER ASK 2027-01-01: *"the bracket grid be shown on top of the page for thr user to understand
+    ... showing the exact workflow with an example ... nothing should be random and lead to the other
+    screen one by one"*.
+
+    THREE DATE RANGES, WHICH IS WHY THIS SCREEN EXISTS. A bracket is EARNED in one quarter, over a
+    window that ended months BEFORE that quarter began, and it prices activations in a band that
+    starts AFTER the quarter closes. Every reader assumes the wrong one of the three at least once,
+    so the calendar draws all three from the declaration rather than describing them.
+
+    IT HOLDS NO NUMBER. The thresholds, the look-back, the window length, the activation floor and
+    the offset are all rows, read by `mrbs.fetch_declarations` and resolved by the PURE
+    `mrb.calendar`. Nothing on this screen is typed here, and the module's AST lock fails the build
+    if it ever is.
+
+    NOTHING DECLARED MEANS NOTHING ANSWERED, IN WORDS (owner directive 2026-10-30). A tenant with no
+    grid is told so and shown nothing — never the house org's bands, and never an empty grid, which
+    reads identically to "we are in no bracket".
+
+    THE EXAMPLE IS WORKED ON MEASURED ROWS OR IT IS NOT SHOWN. No feed in this platform yet carries
+    per-location per-month replenishment counts for the MA-fed tenants — measured and REPORTED, not
+    coded around (index §COMMCALC-144, the subscriber-link finding). So when nothing can answer, this
+    returns the grid, the rule and the calendar, which need no measurement, and says plainly that the
+    example is waiting on the feed. Inventing activations to illustrate the arithmetic would put
+    simulated data on a page whose every other number is real.
+
+    READ-ONLY. Books nothing, pays nobody, moves no money.
+    """
+    require_org(org_id)
+    client = sb()
+    policies, grid, notice = mrbs.fetch_declarations(client, org_id=org_id)
+
+    today = _date.today()
+    y = int(year) or today.year
+    q = int(quarter) or ((today.month - 1) // 3 + 1)
+    count = max(1, min(int(quarters or 4), 12))
+
+    sizes = mrbs.store_sizes(grid)
+    size = store_size_key or (sizes[0] if sizes else "")
+
+    plan = []
+    calendar_notice = ""
+    if policies:
+        try:
+            for p in mrb.calendar(policies=policies, year=y, quarter=q, count=count, today=today):
+                plan.append({
+                    "year": p.year, "quarter": p.quarter,
+                    "starts": p.starts.isoformat(), "ends": p.ends.isoformat(),
+                    "applies_from": p.applies_from.isoformat(),
+                    "applies_to": p.applies_to.isoformat(),
+                    "decided": p.decided,
+                    "windows": [{"metric_key": w.metric_key,
+                                 "months": [{"year": a, "month": b} for a, b in w.months],
+                                 "replenishments_required": w.replenishments_required,
+                                 "minimum_required": w.minimum_required} for w in p.windows],
+                })
+        except mrb.NotDeclared as exc:
+            calendar_notice = str(exc)
+
+    return {
+        "org_id": org_id, "as_of": today.isoformat(),
+        "year": y, "quarter": q, "quarters": count,
+        "store_size_key": size, "store_sizes": sizes,
+        "policies": policies, "grid": grid, "calendar": plan,
+        "notice": notice, "calendar_notice": calendar_notice,
+        # The example is a measurement or it is absent. Screen 2 is where the feed that could answer
+        # is wired; until it exists this sentence is the honest answer and the page prints it.
+        "example": None,
+        "example_notice": (
+            "The worked example needs per-location, per-month replenishment counts, and no feed "
+            "loaded here carries them yet: the carrier states the ratio in its own quarterly file "
+            "and the residual feed names no subscriber. Nothing is estimated in its place."),
+    }
 
 
 @router.delete("/carrier-expected-comp/{row_id}")

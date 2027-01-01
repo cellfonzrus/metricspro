@@ -16,6 +16,7 @@ those numbers appears in code instead.
 DB-FREE. No client, no network, no clock. Everything is rows in and answers out.
 """
 import ast
+import datetime
 import re
 import inspect
 import pathlib
@@ -132,6 +133,18 @@ def raises(fn):
     return False
 
 
+def raises_type_error(fn):
+    """A REQUIRED argument is refused by Python itself, which is the strongest refusal there is:
+    a caller that has not asked the org cannot call the function at all."""
+    try:
+        fn()
+    except TypeError:
+        return True
+    except Exception:
+        return False
+    return False
+
+
 ck("F1 no policy refuses rather than assuming a house card",
    raises(lambda: mb.resolve([r(2026, 2, 50)], policies=[], grid=GRID, year=2026, quarter=4,
                              store_size_key="s3")))
@@ -210,6 +223,48 @@ ck("I3 the writer reads THAT list, not a narrower one — the un-wiring §19.18 
 ck("I4 and the sentence it shows names the migration to apply",
    "1186" in cec.SCHEMA_BEHIND_NOTE and "1180" in cec.SCHEMA_BEHIND_NOTE)
 
+# ===================================================================== §J screen 1's arithmetic
+print("\n§J  THE CALENDAR AND THE WORKED EXAMPLE ARE DERIVED, AND THE EXAMPLE INVENTS NOTHING")
+
+SIZE = "s3"
+J_ROWS = [r(2026, 2, 100, {7: 60}), r(2026, 3, 80, {7: 40}), r(2026, 4, 58, {7: 36})]
+_plans = mb.calendar(policies=POLICIES, year=2026, quarter=4, count=4,
+                     today=datetime.date(2027, 1, 1))
+ck("J1 the calendar walks forward and rolls the year",
+   [(p.year, p.quarter) for p in _plans] == [(2026, 4), (2027, 1), (2027, 2), (2027, 3)])
+ck("J2 a closed quarter is marked decided and an open one is not — an open ratio can still rise",
+   _plans[0].decided is True and _plans[1].decided is False)
+ck("J3 the calendar carries one window per declared policy, in the declared order",
+   [w.metric_key for w in _plans[0].windows] == [p["metric_key"] for p in POLICIES])
+ck("J4 every window on the calendar is the one window_months gives — no second derivation",
+   all(w.months == mb.window_months(p, year=2026, quarter=4)
+       for w, p in zip(_plans[0].windows, POLICIES)))
+ck("J5 the band a quarter prices is the one application_window gives",
+   (_plans[0].applies_from, _plans[0].applies_to)
+   == mb.application_window(POLICIES[0], year=2026, quarter=4))
+ck("J6 a calendar nobody declared a window for is REFUSED, not drawn empty",
+   raises(lambda: mb.calendar(policies=[], year=2026, quarter=4, count=1)))
+
+_wex = mb.worked_example(J_ROWS, policy=POLICIES[0], grid=GRID, year=2026, quarter=4,
+                         store_size_key=SIZE)
+_reading = mb.measure(J_ROWS, policy=POLICIES[0], year=2026, quarter=4)
+ck("J7 THE EXAMPLE AGREES WITH THE MEASUREMENT BECAUSE IT IS THE MEASUREMENT — one path, not two",
+   (_wex.numerator, _wex.denominator, _wex.rate)
+   == (_reading.numerator, _reading.denominator, _reading.rate))
+ck("J8 its per-month breakdown SUMS to that measurement, so the steps cannot drift from the total",
+   sum(s.counted for s in _wex.steps) == _reading.denominator
+   and sum(s.reached for s in _wex.steps) == _reading.numerator)
+_empty = mb.worked_example([], policy=POLICIES[0], grid=GRID, year=2026, quarter=4,
+                           store_size_key=SIZE)
+ck("J9 WITH NOTHING MEASURED IT SHOWS NOTHING AND SAYS SO — a made-up example reads as a real one",
+   _empty.steps == [] and _empty.rate is None and _empty.bracket is None and _empty.why)
+ck("J10 the store size is a REQUIRED argument, so a caller that has not asked the org cannot answer",
+   raises_type_error(lambda: mb.worked_example(J_ROWS, policy=POLICIES[0], grid=GRID,
+                                               year=2026, quarter=4)))
+ck("J11 a size band nobody declared is refused BEFORE any figure is shown",
+   raises(lambda: mb.worked_example(J_ROWS, policy=POLICIES[0], grid=GRID, year=2026, quarter=4,
+                                    store_size_key="never declared by this tenant")))
+
 # ===================================================================== §H negative controls
 print("\n§H  NEGATIVE CONTROLS — each proves a check above can go red")
 
@@ -236,6 +291,15 @@ ck("H7 the fixture's own brackets differ, so §C and §H4 cannot pass by coincid
    len({g["bracket"] for g in GRID}) == len(GRID))
 ck("H8 the narrower list really is narrower, so §I3 is not comparing a list with itself",
    set(cec.RUNG_KIND_COLUMNS) < set(cec.SCHEMA_MAY_LAG_COLUMNS))
+ck("H10 (control) a different offset really moves the calendar's application band, so §J5 is live",
+   mb.calendar(policies=[dict(POLICIES[0], apply_offset_days=1)], year=2026, quarter=4,
+               count=1)[0].applies_from
+   != mb.calendar(policies=POLICIES, year=2026, quarter=4, count=1)[0].applies_from)
+ck("H11 (control) fewer reached really moves the example's bracket, so §J7 is not a constant",
+   mb.worked_example([dict(row, reached={POLICIES[0]["replenishments_required"]: 0})
+                      for row in J_ROWS],
+                     policy=POLICIES[0], grid=GRID, year=2026, quarter=4,
+                     store_size_key=SIZE).bracket != _wex.bracket)
 ck("H9 (control) §G6 really can go red — the needle it hunts is found in a line that has one",
    bool([w for w in _NUMBER_WORDS
          if re.search(r"\b" + w + r"\b", 'the minimum of fifteen ({minimum})', re.I)]))

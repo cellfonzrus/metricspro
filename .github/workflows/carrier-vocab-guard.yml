@@ -1155,6 +1155,7 @@ on:
       - "backend/harness_rung_rate_and_kind.py"
       - "backend/harness_mr_bracket.py"
       - "backend/app/modules/commcalc/mr_bracket.py"
+      - "backend/app/modules/commcalc/mr_bracket_store.py"
       - "database/migrations/1184_mr_bracket_policy.sql"
       - "database/migrations/1185_mr_bracket_grid.sql"
       - "database/migrations/1186_carrier_expected_comp_bracket.sql"
