@@ -236,7 +236,19 @@ EXPECTED_DELTA = {
     # `compute_and_store` upserts one row per month and scope today. It is the guard for the
     # duplicate-spelling shape PR #395 fixed in the writer and nothing had ever guarded in this
     # reader. Locked by harness_one_net_income.py §K.
-    ENGINE: {"_narrate", "_assemble", "compute_and_store", "_prior_accum_ni"},
+    # +`previous_narrative` 2027-01-01 (§CORE-121), NOT computational and on no money path: it is a
+    # READ of the narrative text this org already stored for this period's consolidated P&L, so
+    # `_narrate` can tell whether the prompt it is about to send is byte-identical to the one
+    # already paid for. It reads `narrative`, `model` and the payload's display-only
+    # `narrative_digest` — no `sections`, no `amount`, no `net_income` — sums nothing and writes
+    # nothing. Its only effect on a compute is whether an outbound Claude call is made; every
+    # figure in every snapshot is byte-identical either way (proved by
+    # tests/integration/test_a_narrative_is_bought_once.py, which asserts the reused paragraph and
+    # the unchanged statements together). It exists because `account_narrative` was 1,190 calls and
+    # 98% of the platform's December AI bill, re-buying the same three paragraphs every hour.
+    # Locked by backend/harness_ai_answer_bought_once.py.
+    ENGINE: {"_narrate", "_assemble", "compute_and_store", "_prior_accum_ni",
+             "previous_narrative"},
     RECON: {"_missed_days"},
     # get_pl (2026-09-26, index §4c): its body MOVED, unchanged, into the new `pl_single_month` (THE
     # single-month P&L read the month-range export loops); get_pl now returns it. JSON-identical for every
@@ -433,6 +445,24 @@ ALLOWED_NEW = {
     #   harness_round_once_at_the_total.py §M (35 checks), proven red against main at 26 of 35.
     f"{MOD}/account/coa.py": {"chargeback_expense_by_store", "opex_off_the_sheet",
                               "opex_off_the_sheet._bump", "_wages_authoritative_keys"},
+    #   account/engine.py +{previous_narrative} 2027-01-01 (§CORE-121, OWNER DIRECTIVE *"need to see
+    #   where are the 70 summaries and other usages are coming from so we can limit them"*). IT
+    #   MOVES NO MONEY and derives nothing: it READS back the narrative text this org already stored
+    #   for this period's consolidated P&L — `narrative`, `model`, and the payload's display-only
+    #   `narrative_digest` — so `_narrate` can see that the prompt it is about to send is
+    #   byte-identical to the one already paid for, and return the stored paragraph instead of
+    #   buying it again. It touches no `sections`, no `amount`, no `net_income`, sums nothing and
+    #   writes nothing, and it is ORG- and PERIOD-scoped by its own query, which is the whole
+    #   cross-tenant guarantee. MEASURED on `core.ai_call_audit`: `account_narrative` was 1,190
+    #   calls / 6,266,932 input tokens since 1 December — 98% of the platform's AI bill — at three
+    #   repeating prompts an hour, because the 15-minute `account-run-due` sweep re-narrated
+    #   unchanged figures 24 times a day; that spend exhausted the monthly cap on 28 December and
+    #   broke the drop-off label reader (§STOREOPS-12.6). Every stored figure is byte-identical
+    #   either way. Locked by backend/harness_ai_answer_bought_once.py (34 checks, 7 negative
+    #   controls, proved red three ways); regression
+    #   tests/integration/test_a_narrative_is_bought_once.py (9) +
+    #   tests/unit/test_an_answer_is_bought_once.py (11).
+    ENGINE: {"previous_narrative"},
 }
 
 ALLOWED_REMOVED = {
