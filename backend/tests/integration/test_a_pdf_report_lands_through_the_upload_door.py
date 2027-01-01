@@ -1,7 +1,7 @@
 """Integration: a report that arrives as a PDF lands through the hand-upload door, for every tenant.
 
 Index §COMMCALC-07.9. Owner, 2026-12-03, of a KPI report forwarded as a PDF and uploaded by hand
-under his declared report `kpi_details`: *"email forwarded to vzwaveu@gmail.com but in pdf form …
+under his declared report `kpi_details`: *"email forwarded to person49@example.test but in pdf form …
 pointed to kpi details"*. Measured in production, that upload failed with the WORKBOOK reader's
 sentence — *"named like an Excel workbook but its content is text … open it in Excel and save it as
 .xlsx"* — about a file plainly named `.pdf`.

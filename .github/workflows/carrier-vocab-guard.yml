@@ -3712,13 +3712,16 @@ jobs:
   # no authorization path holds a person literal; remove the needle and the lock passes VACUOUSLY.
   # A5 is the negative control that proves this sweep itself can go red.
   owner-name-not-in-declarations:
-    name: A declaration is not attributed to the owner by name (index §CORE-73)
+    name: A person literal is not published (index §CORE-73)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
-      - name: The owner's personal name is not how a declaration is attributed (allowlist is explicit and non-stale; four occurrence kinds are exempt; negative control proves the sweep can go red)
+      # §A the owner's name is not how a declaration is attributed; §B a roster email address
+      # is a person literal too (index §CORE-73). Both allowlists explicit and non-stale;
+      # armed controls prove each half can go red. Shapes only - no address is listed here.
+      - name: A person literal is not published (index §CORE-73)
         working-directory: backend
         shell: bash
         run: python3 harness_owner_name_not_in_declarations.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"

@@ -1,7 +1,7 @@
 """An uploaded sheet's CONTAINER is one question, and the custom-report door asked it again.
 
 Owner, 2026-12-03, of a KPI report forwarded as a PDF and then uploaded by hand:
-*"email forwarded to vzwaveu@gmail.com but in pdf form … pointed to kpi details"*.
+*"email forwarded to person49@example.test but in pdf form … pointed to kpi details"*.
 
 WHAT HAPPENED, measured in production. The upload of `WZ Employee Analysis (1).pdf` under the
 declared report `kpi_details` failed at 23:49 UTC with:

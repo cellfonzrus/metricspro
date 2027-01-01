@@ -313,7 +313,7 @@ Primary code homes:
 | CORE-70 | **A gate cannot protect what is already world-readable — and the one that tried closed every public door on our own employee** | Found from OUTSIDE by the daily adversarial access probe (run 340, 2026-12-05, module `billing`), signed in as a real NY LOGISTICS sales rep. `GET /api/v1/billing/public-pricing` answered a stranger **200** and the employee **403 `not_your_access`**; so did `/health`, `/core/signup-status`, `/core/password-policy/public`, and the emailed one-use links an employee opens while signed in — their own HR onboarding, their own Form W-9, any notification download. **85 declared-public operations, 17 of them GETs.** `RepSurfaceMiddleware` is a THIRD, always-on gate over the same requests and it asked only `rep_surface.api_allowed`, the confined employee's own surface, never whether the platform had DECLARED the path public. The class is §CORE-48's exactly — "is this path public" has one home, `tenant_middleware.public_surface_allows`, and a second independent gate did not dereference it — and the refusal bought no protection at all, because every one of those paths is reachable with no credential whatsoever. Why the controls could not see it (every stand-down sweep on the platform asked the STRANGER's question and none asked the employee's), why the stand-down is exactly as wide as the declaration and no wider, and what fails the build if the gate stops asking. ★ NO LOCKOUT ★ |
 | CORE-71 | **A gate that cannot answer is not a gate** | Found from OUTSIDE by the daily adversarial access probe (run 341, 2026-12-06, module `chat`) on a run its own verdict called clean, by sweeping all **186 id-keyed GET operations** as a confined NY LOGISTICS rep with a value no id column can hold. 172 answered an honest `403`; **six answered a masked 500** — three chat paths, two helpdesk, one hr. The discriminator was Postgres' own cast: a uuid-shaped value reached the gate, anything else made PostgREST refuse the filter before `_require_channel_member` could put its question. Nothing leaked and nobody was let in — it fails closed — but a gate whose refusal depends on the store being reachable is NOT the gate the in-process harnesses prove, because every one of them passes a well-formed id. One home `core/stored_id.can_name_a_stored_row`, refusing the identifier's SHAPE before the store is asked, with the SAME refusal an unknown id gets so the status code is never an existence oracle. Seven chokepoints wired, four raw helpdesk filters and two raw hr reads folded into shared reads, and the lock found three siblings the production sweep could not reach. ★ NO LOCKOUT ★ |
 | CORE-72 | **A person-keyed read must learn WHOSE person from the token, never from the request** | Found from OUTSIDE by the daily adversarial access probe (run 342, 2026-12-07, module `closing`) on a run its own verdict called clean — 255 probes, 0 findings — by asking the BLAST-RADIUS question after it. Measured as a real confined sales rep in NY LOGISTICS (the Manan shape), signed in with their own token: `GET /closing/resume` with a COLLEAGUE's name typed into the query string answered `200 {"state": "finished"}` for eleven colleague-days and `turned_away` for a twelfth, and `GET /closing/entry-quality/me` answered about all eleven names the chat directory hands a rep. Both filtered on the typed name; neither asked who held the token, and `/entry-quality/me` was the ONE of the platform's 31 `me / my / mine` routes that did not even take `authorization`. The rule already had ONE HOME and the SUBMIT on the same screen already dereferenced it (`closing/closer_pick.verdict`, §29.7): one mechanism, two reads, and neither asking. One answer now — `_closer_verdict`, asked by `_closer_gate` (write) and `_require_own_person` (reads) — plus the sibling defect it exposed: `may_pick_any({})` is True, so a caller nobody could identify was read as "may act under anybody's name". ★ NO LOCKOUT ★ — a rep still reads their own, a DM still reads the employee they picked. |
-| CORE-73 | **The owner's personal name is not how a declaration is attributed** | OWNER INSTRUCTION 2026-12-09, verbatim: *"don't use my name anywhere while declaring anything"*. Found in the LuxeLink incentive payout structure, whose `commission_plan.notes` opened "...plus <name>'s four rulings of 2026-11-30" and therefore printed a private individual's name into an EMPLOYEE-FACING document (the generated payout-structure PDF renders `plan.notes` verbatim). The same row was also STALE — 15/25 thresholds, "INACTIVE ON PURPOSE", and "does NOT implement the 50/0/50 split" — all three untrue by then, which is the second lesson: prose seeded into a data row is never revisited when the config it describes changes. Row rewritten and the plan renamed (it said "2027" while being effective 1 December 2026). 133 source and document files had the name attributing a directive, ask, ruling or report; all rewritten to "the owner". ★ FOUR KINDS OF OCCURRENCE ARE NOT ATTRIBUTIONS and are allowlisted WITH REASONS, because blanking them breaks something real: a SECURITY LOCK'S FORBIDDEN NEEDLE (three harnesses SEARCH for the name to prove no authorization path or money home holds a person literal — removing the needle removes the control and the lock passes vacuously), a LOGIN / auth_id (fixtures look the account up by it), FIXTURE DATA ABOUT A PERSON (a handover's `counted_by`), PII/XSS TEST INPUT (fed in to prove it comes out redacted or escaped), and the real contact mailbox on the legal terms page. Locked by `harness_owner_name_not_in_declarations.py`, whose allowlist must be non-stale (A3/A4) and whose negative control (A5) proves the sweep can go red. |
+| CORE-73 | **A person literal is not published — not the owner's name (§A), not a roster address (§B)** | OWNER INSTRUCTION 2026-12-09, verbatim: *"don't use my name anywhere while declaring anything"*. Found in the LuxeLink incentive payout structure, whose `commission_plan.notes` opened "...plus <name>'s four rulings of 2026-11-30" and therefore printed a private individual's name into an EMPLOYEE-FACING document (the generated payout-structure PDF renders `plan.notes` verbatim). The same row was also STALE — 15/25 thresholds, "INACTIVE ON PURPOSE", and "does NOT implement the 50/0/50 split" — all three untrue by then, which is the second lesson: prose seeded into a data row is never revisited when the config it describes changes. Row rewritten and the plan renamed (it said "2027" while being effective 1 December 2026). 133 source and document files had the name attributing a directive, ask, ruling or report; all rewritten to "the owner". ★ FOUR KINDS OF OCCURRENCE ARE NOT ATTRIBUTIONS and are allowlisted WITH REASONS, because blanking them breaks something real: a SECURITY LOCK'S FORBIDDEN NEEDLE (three harnesses SEARCH for the name to prove no authorization path or money home holds a person literal — removing the needle removes the control and the lock passes vacuously), a LOGIN / auth_id (fixtures look the account up by it), FIXTURE DATA ABOUT A PERSON (a handover's `counted_by`), PII/XSS TEST INPUT (fed in to prove it comes out redacted or escaped), and the real contact mailbox on the legal terms page. Locked by `harness_owner_name_not_in_declarations.py`, whose allowlist must be non-stale (A3/A4) and whose negative control (A5) proves the sweep can go red. ★ EXTENDED 2027-01-01 (§CORE-73.7, owner directive): a whole-history scan — 742 branches, 4,704 commits, 18,436 file versions — found ZERO exposed credentials but **57 real employee email addresses in current `main`**, 35 in one migration's comments beside the store each person is granted. Same class one step out: §A forbade ONE person's name and nothing extended the reasoning to everybody else's login, so §B joins the SAME home rather than a sibling harness. §B forbids BY SHAPE and never by a list of addresses (a list would publish what it protects, and the scan's own domain list missed a `.us` variant and a MISSPELLED domain): any address at a consumer-mail domain, and a `first.last` local part at a non-placeholder domain. 9 checks, 2 armed and 3 over-catch controls, disarm-verified; no new CI job. Honest limit, in the harness: an initials-only mailbox is not person-shaped and was redacted by hand. |
 | CORE-74 | **How many requests this platform may serve at once is ONE declared fact — and the reason it could not** | Owner 2026-12-08 19:25 ET, every screen on its loading state: *"Seems the system is down"*, then *"Does it slow down when people do the closing"*, then *"it should be optimized to 1000 stores atleast"*. It was NOT the closing load: the access log shows a clean 21-minute gap and 5-8 people either side, a tenth of the measured capacity, and Postgres never restarted (65 days uptime). `pg_stat_statements` showed 16 HOURS of query time in full-table scans, because `core/feed_read` pages EVERY feed with `ORDER BY id` and ZERO of the 17 tables it pages had an index ending in `id`; the worst, a lookup by IMEI with only `(org_id, period)` to work with, scans all 297,086 rows in 1,452 ms TO RETURN ZERO ROWS on three cores, 15,986 times. PostgREST serves the app through 31 connections, so FIVE people can occupy the pool, pin the CPU and make the edge return 522. And the ceiling that would have been raised in October was the literal `2` in a shell expansion in the Dockerfile, where no code could read it and no build could fail over it. What is the platform's capacity, where does that number live, which of its three terms has the headroom — and what fails the build the day a new feed lands without the index its reader asks for? |
 | CORE-75 | **A universal API grant is an OPERATION, never a path** | Found by the daily adversarial access probe (§CORE-42) on 2026-12-09, module `core`, signed in as two real confined sales reps of a live tenant. `rep_surface.UNIVERSAL_API` — what ANY signed-in person's browser must reach whatever their role — was a tuple of PATHS fed to `_matches`, which is a SUBTREE match, and it was matched for EVERY METHOD. Two facts rode on one: WHICH path, and WHICH operation on it. Of the 39 operations the deployed route table serves inside these grants, 26 are the shell and EIGHT of the other 13 were granted anyway to every confined employee of every tenant: `PUT /api/v1/core/auth-config` (the PLATFORM-WIDE master login-enforcement switch, a global singleton), all six admin operations of the Failure Logs, and `GET /api/v1/core/export-event` (the super-admin register of who exported what). ★ NOTHING LEAKED, and that is the point: every one of those handlers holds its own gate, so the layer built to CONFINE was not the thing confining, and the next route mounted under one of those paths without a gate of its own would have been reachable with no control noticing. All four reachable 403s were reproduced by hand against production before anything was changed. Each grant now names its path, its METHODS and whether it reaches CHILDREN, and enumerates both the children it covers and the neighbours it deliberately refuses — so the day a route lands inside a grant, the build goes red until somebody rules on it. |
 | CORE-76 | **The key that ships in the browser bundle is granted nothing — and a one-shot repair is not a fix** | Found by the 19-item app-security pass of 2026-12-10, and MEASURED rather than reasoned about: with the publishable Supabase key that ships inside the frontend bundle and **no login at all**, PostgREST answered `storeops.salary_expense_config`, `commcalc.mtd_commission_payout` (rows carrying more than one tenant's `org_id`) and `commcalc.envelope_count` with real rows — **30 application tables**, readable AND writable by anyone on the internet, around the tenant middleware, the RBAC scope, the 2FA gate and the access log. Each carried `grant … to anon, authenticated` plus the Supabase-quickstart policy `open_all … USING (true) WITH CHECK (true)`. **THE CLASS:** migration 722 (2026-08-05) had already revoked both roles across the app schemas and set ALTER DEFAULT PRIVILEGES against future tables. It repaired LIVE STATE once, and **nothing failed the build when the next migration wrote the grant again** — 108 migration files do, the youngest numbered 998, and an explicit grant overrides the default-privilege defence. So the repair is two halves and only the second one is a fix: migration **1156** revokes what is live, snapshots every grant and policy it removes with the statement that restores it, and **RAISES rather than commit** if one privilege survives; `harness_data_api_grant_guard.py` **§F** fails the build the day a migration names `anon` or `authenticated` again, with the 108 historical files pinned by NAME in a ratchet that is reported stale if one stops granting. Safe because nothing authenticates as those roles: the backend is `service_role`, there is no `.from(` / `.rpc(` / `postgres_changes` in `frontend/src` or `mobile/src`, and the publishable key is used for sign-in alone. Regression: `backend/tests/unit/test_public_web_role_lock.py` (17). Also landed with this pass: `.github/dependabot.yml` (item 15 — the scanners REPORTED and nothing proposed the upgrade) and `docs/SECURITY_CHECKLIST.md`, the 19-item status page. |
@@ -6785,8 +6785,8 @@ binds. `scope = 'self'` is untouched — it stays the empty, deny-all keyset the
 sites already rely on.
 - **STRICTLY NARROWING, measured read-only 2026-10-05** by running the real `self_store_codes` /
   `login_grant_codes` over production: of **90** logins holding a store/self-scoped role, **32
-  narrow** — worst cases `alondra.navarro@luxelinkwireless.com` (store_manager) and two Luxelink reps
-  at **27 → 1** store, `ramosbonilla19@gmail.com` **22 → 1**, nine more Cellfonz reps **16 → 1-2**.
+  narrow** — worst cases `person03@example.test` (store_manager) and two Luxelink reps
+  at **27 → 1** store, `person40@example.test` **22 → 1**, nine more Cellfonz reps **16 → 1-2**.
   The other 58 are unchanged. Nobody gains a store: `employees.home_store` is deliberately NOT read
   here (it would GRANT a store to the **8** logins that resolve none today — those are reported as a
   setup gap, "pin the store on the login", not papered over in a reporting span).
@@ -16381,8 +16381,8 @@ house org whenever the active org had not resolved:
   first-membership fallback → 37/4; restored → 41/0.
 - **NOT a code defect, REPORTED as live data (CLAUDE.md):** `storeops.app_users.is_default_org` is set
   on **0 of 112 rows** platform-wide, so no login has a declared home company; and four logins
-  (`ss@1313global.us`, `dc@luxelinkwireless.com`, `rajiv.jaggi@cellularservices.net`,
-  `ramosbonilla19@gmail.com`) hold a membership in the house org alongside a tenant. The owner
+  (`ss@1313global.us`, `person12@example.test`, `person39@example.test`,
+  `person40@example.test`) hold a membership in the house org alongside a tenant. The owner
   confirmed 2026-09-13 that the three memberships on `ss@1313global.us` are intended.
 
 ---
@@ -16423,10 +16423,10 @@ resolved from `storeops.app_users` **alone**. Two consequences, opposite directi
 
    | login | `app_users.store_code` / `store_codes` | `employees.home_store` | span was |
    |---|---|---|---|
-   | `ennio.rodas@gmail.com` (E253) | NULL / NULL | **B-117** | ∅ |
-   | `l2127martinez@gmail.com` (E170) | NULL / `[]` | **B-1800** | ∅ |
-   | `"akberawais@icloud.com" <…>` (E252) | NULL / NULL | **B-418** | ∅ |
-   | `junooshaik1@gmail.com` (E242) | NULL / NULL | **B-4712** | ∅ |
+   | `person17@example.test` (E253) | NULL / NULL | **B-117** | ∅ |
+   | `person24@example.test` (E170) | NULL / `[]` | **B-1800** | ∅ |
+   | `"person01@example.test" <…>` (E252) | NULL / NULL | **B-418** | ∅ |
+   | `person22@example.test` (E242) | NULL / NULL | **B-4712** | ∅ |
 
 2. **THE OVER-WIDE HALF.** `caller_scope` unions MARKET grants into a scope-`store` span, and 53 of
    65 active reps carry a market on their login. A rep at one Chicago store was being offered **25
@@ -16485,8 +16485,8 @@ roster. Neither LuxeLink nor Vzone moves: their roles have no explicit `scheduli
    a DATA fix on Employee Setup, deliberately not written around in code.
 2. **Four logins carry no store pin at all** (the table in §29.2). They now resolve through their
    employee record, but pinning the store on the login is the durable fix.
-3. **One `app_users.email` is a malformed header string** — `"akberawais@icloud.com" <akberawais@icloud.com>`
-   — a duplicate login for E252 alongside the clean `akberawais@icloud.com`. Reported, not deleted.
+3. **One `app_users.email` is a malformed header string** — `"person01@example.test" <person01@example.test>`
+   — a duplicate login for E252 alongside the clean `person01@example.test`. Reported, not deleted.
 
 
 ### 29.7 WHOSE NAME the closing is submitted under — the signed-in person; DM and above may pick (owner 2026-09-26)
@@ -16552,7 +16552,7 @@ address, which is the house norm there).
 | `commcalc.closing_attempt` (the submit audit trail) | **nothing from that submitter at ANY store since 09-28** |
 | `commcalc.daily_closing_verification` | no `B-117` row — it did not land on the DM-verify screen either |
 
-The submitter is `abid.akhter@cellfonzrus.us` = app_user `full_name` **"Rana"**, employee **E012** (`storeops.employees.name`
+The submitter is `person53@example.test` = app_user `full_name` **"Rana"**, employee **E012** (`storeops.employees.name`
 "Rana", home store B-509, role Market Manager), login role `district_manager`. Every closing he has ever filed is
 under "Rana", so a search for "Abid" finds none of them — worth knowing, and NOT the bug.
 
@@ -45139,8 +45139,8 @@ answered DIFFERENTLY, and neither answer was available anywhere in MetricsPro:
 
 | Address | Provider says | What the app said | What it means |
 |---|---|---|---|
-| `toobarafique75@gmail.com` | **Delivered** | `invited` | it arrived; look in the spam folder |
-| `demindkin.elan@gmail.com` | **suppressed** | `invited` | **the provider never sent it** |
+| `person48@example.test` | **Delivered** | `invited` | it arrived; look in the spam folder |
+| `person13@example.test` | **suppressed** | `invited` | **the provider never sent it** |
 
 **`suppressed` is this defect's purest form.** An address joins a Resend account's suppression list
 after an earlier hard bounce or spam complaint. Every later send to it is dropped AT THE PROVIDER —
@@ -64108,7 +64108,7 @@ arithmetic).
 ### §COMMCALC-07.9 WHICH CONTAINER IS THIS UPLOAD IN — one question, asked of the bytes (owner 2026-12-03)
 
 Owner, of a KPI report forwarded as a PDF and then uploaded by hand under his declared report
-`kpi_details`: *"email forwarded to vzwaveu@gmail.com but in pdf form … pointed to kpi details"*.
+`kpi_details`: *"email forwarded to person49@example.test but in pdf form … pointed to kpi details"*.
 
 **What was measured in production.** The upload of `WZ Employee Analysis (1).pdf` failed at
 23:49 UTC with the WORKBOOK reader's sentence:
@@ -65236,14 +65236,66 @@ than a fabricated `owner@` mailbox: **never invent an address that does not exis
 
 ### §CORE-73.6 Where the lock runs
 
-`carrier-vocab-guard.yml`, job **`owner-name-not-in-declarations`** ("A declaration is not attributed
-to the owner by name (index §CORE-73)"), on `pull_request`, `push` and `workflow_dispatch`. It is
+`carrier-vocab-guard.yml`, job **`owner-name-not-in-declarations`** ("A person literal is not published
+(index §CORE-73)"), on `pull_request` and `workflow_dispatch` (the `push` trigger left with §CORE-115). It is
 stdlib-only and installs nothing, but it has its OWN job rather than a step inside the
 `carrier-vocab-guard` job, for two reasons: that job's ~300 harnesses share one step whose `tail` can
 hide a verdict (§19.25b), and what this lock guards reaches an EMPLOYEE-FACING document, so a red
 must be readable as itself in the checks list without opening a log. Registered in the derived gate
 index `docs/CI_GATES.md` (§CORE-35), which fails the build if this job is removed or renamed and the
 index is not regenerated.
+
+### §CORE-73.7 §B — a roster email address is a person literal too (owner directive 2027-01-01)
+
+**The measurement.** The WHOLE published history was scanned 2027-01-01, read-only, after a challenge
+that the earlier "nothing sensitive is published" claim rested on the §CORE-101 measurement of
+`/openapi.json` ALONE: **742 branches, 4,704 commits, 18,436 distinct file versions**, gitleaks plus a
+custom sweep for addresses, SSNs, Luhn-checked PANs, phones, private keys and cloud keys.
+
+**CREDENTIALS: CLEAN, nothing to rotate.** All 69 scanner hits triaged: the two mobile-config JWTs
+decode to `role: anon` (the publishable browser key, and that role was revoked in mig 1156); the one
+other JWT is the jwt.io textbook token inside a redaction test's list of deliberate fakes; the rest
+are CAPTCHA SITE keys, config key NAMES and org uuids. Zero private keys, zero cloud keys, zero real
+PANs, and the one SSN shape is `123-45-6789`.
+
+**PERSONAL DATA: 57 real employee email addresses, in CURRENT `main` and not only in history.** 35 in
+one migration's comments, each beside the store that person is granted; 4 more named with employee id
+and home store in an incident write-up in `app/core/scope.py` and its harness; the rest across the
+index, two scratchpad JSONs and several tests. Plus `fixtures_self_keyset_live.json`, an August pull
+of 100 employee rows (63 full names), 100 login labels and 46 store addresses with revenue targets.
+
+★★ **THE CLASS IS §A ONE STEP OUT.** These are INCIDENT WRITE-UPS: somebody diagnosed a real outage
+and recorded exactly who it hit so the next reader could verify the diagnosis. That is good practice
+in a private repository and a disclosure in a public one. §A forbade ONE person's name and nothing
+extended the reasoning to everybody else's login — so the repair is the SAME home with a second
+needle, never a sibling harness. ★★
+
+**What was changed.** 54 addresses replaced with `personNN@example.test`, applied consistently so
+every lookup still matches; the fixture's 92 labels, 99 auth ids and 95 employee names pseudonymised
+in place (the `the owner` PLACEHOLDER row restored after the sweep renamed it — a placeholder is not
+a person). In merged migration 740 **only comments changed**: 24 lines, every one a `--` line, and no
+statement that runs. Store street addresses and revenue targets were LEFT, because the proof harness
+resolves stores through them; that is the owner's call and is stated rather than silently taken.
+
+★ **THE RULE IS A SHAPE, NEVER A LIST OF ADDRESSES** — a list would publish what it protects, and the
+scan's own domain list MISSED TWO REAL ADDRESSES: one at a `.us` variant of a domain listed as
+`.com`, and one whose domain was MISSPELLED with a tripled letter. §B forbids any address at a
+consumer-mail domain, and a `first.last` local part at any non-placeholder domain. No tenant
+vocabulary enters the file, so RULE TWO holds. ★
+
+★ **HONEST LIMIT, stated in the harness itself:** an initials-only mailbox (`dc@`, `rj@`) is not
+person-shaped and §B cannot see it. Two were redacted BY HAND in the same change. Shape catches the
+class, not every instance.
+
+**Nine checks** (B1 the sweep, B2 a vacuity tripwire on >500 files read, B3/B4 ARMED controls for each
+half, B5/B6/B7 OVER-CATCH controls for placeholder domains, role mailboxes and a `user:pass@host` URL,
+B8/B9 the allowlist non-stale and present). **Disarm-verified**: a planted `first.last@` address in a
+non-allowlisted harness reds B1. **No new CI job and no new minutes** — §CORE-73's step already runs.
+
+**NOT DONE, reported rather than quietly widened:** 102 real employee NAMES (not addresses) remain in
+88 files, including application code where alias and fold logic keys on the feed's own spelling
+(§CORE-33.5b), so renaming them can silently stop re-crediting commission. That is a larger decision
+and is with the owner. Git history is NOT rewritten: what was public stays public.
 
 
 ## §COMMCALC-99. A WARNING THAT NAMES A SETTING MUST REACH THAT SETTING (owner 2026-12-04)

@@ -97,8 +97,8 @@ acct_tok = S.mint_2fa_token("auth-1", "", "dev-1", exp)
 ck("account-scoped marker (org '') valid for any org", S.twofa_token_valid_for(acct_tok, "auth-1", "org-Z", S.now_ts()))
 
 print("F. masking")
-ck("mask_email hides local", S.mask_email("rajiv.jaggi@celllularservices.net").endswith("@celllularservices.net")
-   and S.mask_email("rajiv.jaggi@celllularservices.net")[0] == "r" and "*" in S.mask_email("rajiv.jaggi@celllularservices.net"))
+ck("mask_email hides local", S.mask_email("person20@example.test").endswith("@celllularservices.net")
+   and S.mask_email("person20@example.test")[0] == "r" and "*" in S.mask_email("person20@example.test"))
 ck("mask_phone shows last 4 only", S.mask_phone("+15551234567").endswith("4567") and "1234567" not in S.mask_phone("+15551234567"))
 
 print("G. ANTI-ENUMERATION — /auth/forgot-password identical body for existing vs non-existing email")

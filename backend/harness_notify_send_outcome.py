@@ -139,9 +139,9 @@ check("C4 the common word 'to' cannot match an email address ruling",
       so.classify("email", "Resend 500: failed to deliver to upstream")["code"] != "email_address")
 
 # ── D. THE REGRESSION: the owner's 16 production rows ─────────────────────────────────────────────
-EMAILS = ["rj@luxelinkwireless.com", "luis.martinez@luxelinkwireless.com",
-          "brenda.romero@luxelinkwireless.com", "janet.garibay@luxelinkwireless.com",
-          "dc@luxelinkwireless.com", "jose.utrera@luxelinkwireless.com"]
+EMAILS = ["person41@example.test", "person26@example.test",
+          "person07@example.test", "person19@example.test",
+          "person12@example.test", "person21@example.test"]
 PHONES = ["+17734417567", "+15167655559", "+17086906276", "+13128249142", "+17737241282"]
 rows = [{"channel": "email", "target": a, "status": "sent", "error": None} for a in EMAILS]
 for ph in PHONES:                      # two files per recipient — the .xlsx and the .pdf

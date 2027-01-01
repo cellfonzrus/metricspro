@@ -151,10 +151,10 @@ ok("span + scope 'all' -> ALL (market manager and above see everybody)",
 ok("None perms never raises", S.roster_reach(None) == S.ROSTER_ALL)
 
 print("\nB. REGRESSION — the four live logins that could not close on 2026-09-12")
-LIVE = [("ennio.rodas@gmail.com", "E253", None, None, "B-117"),
-        ("l2127martinez@gmail.com", "E170", None, [], "B-1800"),
-        ('"akberawais@icloud.com" <akberawais@icloud.com>', "E252", None, None, "B-418"),
-        ("junooshaik1@gmail.com", "E242", None, None, "B-4712")]
+LIVE = [("person17@example.test", "E253", None, None, "B-117"),
+        ("person24@example.test", "E170", None, [], "B-1800"),
+        ('"person01@example.test" <person01@example.test>', "E252", None, None, "B-418"),
+        ("person22@example.test", "E242", None, None, "B-4712")]
 for email, eid, sc, scs, home in LIVE:
     au = {"role": "sales_rep", "employee_id": eid, "market": None,
           "store_code": sc, "store_codes": scs}

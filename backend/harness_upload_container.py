@@ -3,7 +3,7 @@
 
 DB-FREE. Pure AST over the shipped source: no import of the app package, no network, no database.
 
-THE DEFECT THIS REPRODUCES (owner 2026-12-03, verbatim: *"email forwarded to vzwaveu@gmail.com but
+THE DEFECT THIS REPRODUCES (owner 2026-12-03, verbatim: *"email forwarded to person49@example.test but
 in pdf form … pointed to kpi details"*). The KPI report was forwarded as a PDF and then uploaded by
 hand under the declared report `kpi_details`. Measured in production, the upload of
 `WZ Employee Analysis (1).pdf` failed at 23:49 UTC with:
