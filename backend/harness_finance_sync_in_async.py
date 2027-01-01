@@ -334,7 +334,7 @@ EXPECTED_DELTA = {
               # what keeps the consolidated P&L's own drill unchanged;
               # `tests/integration/test_a_salary_figure_drills_to_its_people.py` holds both halves.
               "labour_breakdown",
-              # §CORE-122 2027-01-01 — OWNER DIRECTIVE *"Move what is not required from opus to
+              # §CORE-123 2027-01-01 — OWNER DIRECTIVE *"Move what is not required from opus to
               # sonnet to save on the cost"*. `health` is a status surface and books nothing: it
               # reported `settings.ACCOUNT_ENGINE_MODEL`, the one literal nine unrelated call sites
               # read, and now reports `_ai_model.resolve("account_narrative")` — the same question
@@ -774,7 +774,7 @@ for label, base_src, now_src, parse in (
          '''text = "".join(b.text for b in msg.content if getattr(b, "type", "") == "text")''')):
     check(f"{label}: response parsing unchanged", parse in base_src and parse in now_src)
 
-# WHICH MODEL moved, and ONLY which model (index CORE-122, owner directive 2027-01-01 "move what is
+# WHICH MODEL moved, and ONLY which model (index CORE-123, owner directive 2027-01-01 "move what is
 # not required from opus to sonnet"). Both call sites named `settings.ACCOUNT_ENGINE_MODEL` -- one
 # literal that nine unrelated call sites read, so it could not be changed for one of them. They now
 # name their PURPOSE and `billing/ai_model.resolve` answers. Asserted as a SANCTIONED PAIR rather

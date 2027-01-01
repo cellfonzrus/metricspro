@@ -149,7 +149,7 @@ sys.path.insert(0, HERE)
 from app.modules.commcalc import agency as A                     # noqa: E402
 
 A.settings = types.SimpleNamespace(ANTHROPIC_API_KEY="sk-test")
-# index CORE-122: agency_ocr is declared TRANSCRIPTION -- a reader of figures off a document --
+# index CORE-123: agency_ocr is declared TRANSCRIPTION -- a reader of figures off a document --
 # so it resolves to the house transcription pin, which is deliberately the stronger model.
 A._ai_model = types.SimpleNamespace(resolve=lambda purpose, **kw: "claude-opus-5-6")
 STALL = 0.60
@@ -227,7 +227,7 @@ check("D2 rows parsed out of the JSON envelope",
       out[0] == [{"equip_class_value": "device", "product_desc": "A15", "qty": 2, "unit_cost": 110.5},
                  {"equip_class_value": "accessory", "product_desc": "Case", "qty": 3, "unit_cost": 4.25}],
       str(out[0]))
-check("D3 model comes from the purpose, confidence unchanged (index CORE-122)",
+check("D3 model comes from the purpose, confidence unchanged (index CORE-123)",
       out[1] == "claude-opus-5-6" and out[2] == 0.9, str(out[1:]))
 check("D4 client built with timeout=60.0", Cli.last.get("timeout") == 60.0, str(Cli.last))
 check("D5 client built with max_retries=1", Cli.last.get("max_retries") == 1, str(Cli.last))
@@ -238,7 +238,7 @@ check("D7 PDF sent as a base64 `document` block",
       and Cli.seen["messages"][0]["content"][0]["source"]["type"] == "base64",
       str(Cli.seen["messages"][0]["content"][0])[:160])
 check("D8 max_tokens still 1500", Cli.seen.get("max_tokens") == 1500, str(Cli.seen.get("max_tokens")))
-check("D9 model resolved from the PURPOSE, not a literal (index CORE-122)",
+check("D9 model resolved from the PURPOSE, not a literal (index CORE-123)",
       Cli.seen.get("model") == "claude-opus-5-6")
 
 ImgCli = _install_fake_anthropic("ok", 0.01)
@@ -395,7 +395,7 @@ class _Norm(ast.NodeTransformer):
             node.names = [ast.alias(name="Anthropic", asname=None)]
         return node
 
-    # WHICH MODEL is no longer written in this function (index CORE-122, owner directive
+    # WHICH MODEL is no longer written in this function (index CORE-123, owner directive
     # 2027-01-01 "move what is not required from opus to sonnet"): the call site names its PURPOSE
     # and `billing/ai_model.resolve` answers with the id, in all THREE places this function used to
     # spell it out (the request, the meter row and the returned tuple). That is a change to where a
@@ -641,7 +641,7 @@ imported = _imports(TREE)
 want = (_imports(BASE_TREE) - {"anthropic.Anthropic"}
         | {"anthropic.AsyncAnthropic", "os", "asyncio", "concurrent.futures"}
         | {"app.modules.billing", "app.modules.billing.ai_meter"}
-        # index CORE-122: the ONE home for "which model answers this purpose". Required --
+        # index CORE-123: the ONE home for "which model answers this purpose". Required --
         # §D9 fails the build if the provider stops receiving the resolved id, and
         # harness_ai_model_one_home.py fails it if this module writes a model literal
         # again. It is pure (the registry plus a settings read, no IO, no await), so it

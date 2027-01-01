@@ -176,7 +176,7 @@ def _install_fake_anthropic(mode):
 # exec just the ai_assist function against stub globals.
 G = {
     "settings": types.SimpleNamespace(ANTHROPIC_API_KEY="sk-test"),
-    # index CORE-122: a call site names its PURPOSE; billing/ai_model.resolve turns the
+    # index CORE-123: a call site names its PURPOSE; billing/ai_model.resolve turns the
     # purpose's declared work-kind into the model id. The stub answers like the real one.
     "_ai_model": types.SimpleNamespace(resolve=lambda purpose, **kw: "claude-sonnet-5-6"),
     "HTTPException": type("HTTPException", (Exception,), {"__init__": lambda s, c, d="": Exception.__init__(s, d)}),
@@ -310,7 +310,7 @@ check("E3 org_id is still a query-param default (multi-tenant rule)",
 check("E4 route decorator unchanged (@router.post('/ai-assist'))",
       any(isinstance(d, ast.Call) and getattr(d.func, "attr", "") == "post"
           and d.args and getattr(d.args[0], "value", "") == "/ai-assist" for d in ai.decorator_list))
-check("E5 model is DEREFERENCED from the purpose, never a literal (index CORE-122)",
+check("E5 model is DEREFERENCED from the purpose, never a literal (index CORE-123)",
       'model=_ai_model.resolve("helpdesk_ai_assist")' in body)
 check("E6 max_tokens untouched (1024)", "max_tokens=1024" in body)
 check("E7 history window still capped at 10", "[-10:]" in body)

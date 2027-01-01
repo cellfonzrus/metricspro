@@ -35,7 +35,7 @@ neither and which holds 49 jobs. Workflow filenames are not a map. This is. (§C
 | `vision-health-guard.yml` | 1 | `pull_request`, `workflow_dispatch` |
 | `watchdog-guard.yml` | 1 | `pull_request`, `workflow_dispatch` |
 
-## Gated — 797 gates
+## Gated — 798 gates
 
 A gate whose workflow does not run on `pull_request` is **not** gating your PR, and
 the Runs on column is how you can tell.
@@ -457,6 +457,7 @@ the Runs on column is how you can tell.
 | `harness_month_review.py` | `carrier-vocab-guard.yml` | Month Review pack — the comparability floors, and an absence is never a zero (DB-free, the real renderer) (`month-review-pack-proof`) | `pull_request`, `workflow_dispatch` |
 | `harness_month_trend_one_home.py` | `tests.yml` | One month-end projection, one outlier rule (lock) (`month-trend-one-home-lock`) | `pull_request`, `workflow_dispatch` |
 | `harness_mpc_confirm_creates.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `workflow_dispatch` |
+| `harness_mr_bracket.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_multi_handset_day.py` | `carrier-vocab-guard.yml` | Several handsets to one buyer lock (DB-free, the real detector) (`multi-handset-one-buyer-lock`) | `pull_request`, `workflow_dispatch` |
 | `harness_multifile_docs.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_multimonth_offer.py` | `carrier-vocab-guard.yml` | Customer master proof (DB-free, the real functions) (`customer-master-proof`) | `pull_request`, `workflow_dispatch` |
@@ -498,7 +499,7 @@ the Runs on column is how you can tell.
 | `harness_ota_config_parity.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_overhead_allocation.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `workflow_dispatch` |
 | `harness_overhead_level_lines.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `workflow_dispatch` |
-| `harness_owner_name_not_in_declarations.py` | `carrier-vocab-guard.yml` | A declaration is not attributed to the owner by name (index §CORE-73) (`owner-name-not-in-declarations`) | `pull_request`, `workflow_dispatch` |
+| `harness_owner_name_not_in_declarations.py` | `carrier-vocab-guard.yml` | A person literal is not published (index §CORE-73) (`owner-name-not-in-declarations`) | `pull_request`, `workflow_dispatch` |
 | `harness_pa_roster_names.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `workflow_dispatch` |
 | `harness_paramount_kpi_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_path_redact.py` | `tests.yml` | Proof harnesses, group 4 of 4 (`harness-suite-4`) | `pull_request`, `workflow_dispatch` |

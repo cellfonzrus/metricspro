@@ -338,7 +338,7 @@ def _mk_ns():
         "os": os, "json": __import__("json"), "secrets": __import__("secrets"),
         "settings": types.SimpleNamespace(ANTHROPIC_API_KEY="sk-test",
                                           APP_PUBLIC_URL="https://app.example"),
-        # index CORE-122: the purpose, not a model literal, is what a call site names.
+        # index CORE-123: the purpose, not a model literal, is what a call site names.
         "_ai_model": types.SimpleNamespace(
             resolve=lambda purpose, **kw: "claude-opus-5-6"),
         "HTTPException": type("HTTPException", (Exception,),
@@ -441,7 +441,7 @@ check("D5 client built with timeout=30.0", (box["client_kwargs"] or {}).get("tim
 check("D6 client built with max_retries=1", (box["client_kwargs"] or {}).get("max_retries") == 1,
       str(box["client_kwargs"]))
 check("D7 api_key forwarded, never logged", (box["client_kwargs"] or {}).get("api_key") == "sk-test")
-check("D8 model DEREFERENCED from the purpose, diagnosis stays JUDGMENT tier (index CORE-122)",
+check("D8 model DEREFERENCED from the purpose, diagnosis stays JUDGMENT tier (index CORE-123)",
       (box["kwargs"] or {}).get("model") == "claude-opus-5-6", str((box["kwargs"] or {}).get("model")))
 check("D9 max_tokens still 700", (box["kwargs"] or {}).get("max_tokens") == 700)
 check("D10 system prompt still _DIAGNOSE_SYSTEM",

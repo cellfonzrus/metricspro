@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""WHICH MODEL ANSWERS A PURPOSE HAS ONE HOME, AND EVERY CALL SITE DEREFERENCES IT (index §CORE-122).
+"""WHICH MODEL ANSWERS A PURPOSE HAS ONE HOME, AND EVERY CALL SITE DEREFERENCES IT (index §CORE-123).
 
 OWNER DIRECTIVE 2027-01-01: *"Move what is not required from opus to sonnet to save on the cost"*.
 

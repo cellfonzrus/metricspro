@@ -4668,7 +4668,7 @@ def _epay_sales_by_store(client, org_id, date, store=None):
 # ── Bank-deposit slip OCR + configurable match target (mig 502, retail-ops-7 item 3) ─────────────
 _DEPOSIT_MATCH_TARGETS = ("bill_payment_cash", "store_cash", "total_cash")
 # The tenant row still overrides (RULE TWO); its HOUSE DEFAULT is now DEREFERENCED rather than
-# copied -- a literal here was the fifth private answer to "which model" (index CORE-122).
+# copied -- a literal here was the fifth private answer to "which model" (index CORE-123).
 _DEFAULT_OCR_MODEL = None   # resolved per call; tenant-overridable (never hard-wired
                                                     # into a payout/money-COMPUTATION path — display/verify only)
 

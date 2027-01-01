@@ -86,7 +86,7 @@ except Exception:
 # Model is CONFIG, not code (RULE TWO) — env-tunable with no deploy, like every other model choice
 # on the platform. Read from the env here rather than app/core/config.py so this module stays a leaf
 # and no shared file changes.
-# RETIRED (index CORE-122): this module-level pin was the THIRD private answer to "which model
+# RETIRED (index CORE-123): this module-level pin was the THIRD private answer to "which model
 # answers a purpose". The purpose declares its work-kind in billing/ai_usage and ai_model.resolve
 # reads it; AI_MODEL_DOC_INTEL_EXTRACTION still overrides per deployment, with no code change.
 def _doc_intel_model():

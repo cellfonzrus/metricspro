@@ -1,4 +1,4 @@
-"""THE ONE HOME for "WHICH MODEL ANSWERS THIS PURPOSE" (index §CORE-122).
+"""THE ONE HOME for "WHICH MODEL ANSWERS THIS PURPOSE" (index §CORE-123).
 
 OWNER DIRECTIVE 2027-01-01: *"Move what is not required from opus to sonnet to save on the cost"*.
 

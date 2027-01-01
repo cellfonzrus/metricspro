@@ -132,7 +132,7 @@ class Settings(BaseSettings):
     # degrades to deterministic-only (no narrative) when this is unset.
     ANTHROPIC_API_KEY: str = ""
 
-    # ── WHICH MODEL ANSWERS A PURPOSE (index §CORE-122) ───────────────────────────
+    # ── WHICH MODEL ANSWERS A PURPOSE (index §CORE-123) ───────────────────────────
     # OWNER DIRECTIVE 2027-01-01: "Move what is not required from opus to sonnet to save on the
     # cost." These two are the ONLY model pins in the platform. A call site never names one: it
     # names its PURPOSE, the purpose declares its work-kind in `billing/ai_usage.AI_CALL_SITES`,
@@ -164,7 +164,7 @@ class Settings(BaseSettings):
     # `harness_ai_model_one_home.py` fails the build if any call site does.
     ACCOUNT_ENGINE_MODEL: str = ""
 
-    # RETIRED (index §CORE-122): the data assistant's pin is AI_MODEL_DATA_QA above.
+    # RETIRED (index §CORE-123): the data assistant's pin is AI_MODEL_DATA_QA above.
     DATA_QA_MODEL: str = ""
 
     # ── Sensitive-field encryption (employee PII: SSN/bank/A-Number) ──────────────

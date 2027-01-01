@@ -124,8 +124,13 @@ STORE_LABELS = {
 #: at rung 1, 75% at rungs 2 and 3, nothing after). A second row per rung would have COLLIDED on the
 #: old key and silently overwritten its sibling, which is why the dimension belongs in the key and
 #: not merely on the row.
+#: `bracket` joins the key in §COMMCALC-144, for the same reason and with the same semantics. A
+#: carrier can make the whole ladder depend on a retention bracket it measures; two brackets of one
+#: ladder are two rates, and without the dimension the second would COLLIDE on the key and overwrite
+#: its sibling. NULL still means ANY, so every row declared before it keeps the rate it resolves to
+#: today and no tenant's figure moves.
 KEY_FIELDS = ("org_id", "carrier_id", "product_key", "component_key", "plan_category", "rung",
-              "effective_date")
+              "bracket", "effective_date")
 ON_CONFLICT = ",".join(KEY_FIELDS)
 
 #: WHAT A CALLER MAY DECLARE, in one place. The editor's payload list is DERIVED from this rather
@@ -134,19 +139,33 @@ ON_CONFLICT = ",".join(KEY_FIELDS)
 #: quietly dropped them — the shape of defect this repo has paid for three times (§19.18). Keys here
 #: are column names; `org_id` and `updated_by` are the server's and are deliberately absent.
 WRITABLE_FIELDS = ("carrier_id", "product_key", "component_key", "plan_category", "rung",
-                   "rate_type", "value", "duration_months", "commission_kind", "spf_notice_days",
-                   "spf_ends_on", "effective_date", "notes")
+                   "bracket", "rate_type", "value", "duration_months", "commission_kind",
+                   "spf_notice_days", "spf_ends_on", "effective_date", "notes")
 
 #: The columns migration 1180 adds. Named so the editor can tell a caller WHICH migration is missing
 #: instead of relaying a store error nobody can act on, and so it cannot silently drop one of them:
 #: dropping `rung` would make two rungs collide on the key and overwrite each other.
 RUNG_KIND_COLUMNS = ("rung", "commission_kind", "spf_notice_days", "spf_ends_on")
 
+#: EVERY COLUMN A MIGRATION ADDS TO THE KEY, IN ONE LIST, BECAUSE THE WRITER DEGRADES ON IT.
+#: These columns are in the unique key, so a write cannot simply drop one: dropping `rung` would
+#: overwrite the rung beside it, and dropping `bracket` would overwrite the bracket beside it. The
+#: router catches a store error naming any of them and tells the caller WHICH migration is missing
+#: instead of relaying an error nobody can act on.
+#:
+#: It is ONE list rather than a name per migration precisely because the router read only the
+#: rung list when `bracket` was added, which would have degraded the editor into a raw store error
+#: for anyone on a schema without 1186 — the un-wiring this repo has paid for three times (§19.18).
+#: A new key column goes here in the same change that adds it, and the harness fails the build if
+#: the router reads anything narrower.
+SCHEMA_MAY_LAG_COLUMNS = RUNG_KIND_COLUMNS + ("bracket",)
+
 SCHEMA_BEHIND_NOTE = (
-    "This rate card can hold a rate per rung and say whether the carrier is obliged to pay it, but "
-    "the database has not been given those columns yet — migration 1180 is written and not applied. "
-    "Nothing was saved, because saving a rung the table cannot store would overwrite the rung "
-    "beside it instead of sitting next to it. Apply migration 1180 and this works.")
+    "This rate card can hold a rate per rung, say whether the carrier is obliged to pay it, and say "
+    "which retention bracket it prices — but the database has not been given one of those columns "
+    "yet: migration 1180 or 1186 is written and not applied. Nothing was saved, because saving a "
+    "rung or a bracket the table cannot store would overwrite the one beside it instead of sitting "
+    "next to it. Apply the migrations and this works.")
 
 #: The availability declaration's key, same rule.
 AVAILABILITY_KEY_FIELDS = ("org_id", "carrier_id", "product_key")
@@ -269,6 +288,8 @@ def normalize_row(row, store=STORE_DECLARED):
         "component_key": row.get("component_key"),
         "plan_category": row.get("plan_category"),
         "rung": _as_rung(row.get("rung")),
+        # NULL means ANY bracket, exactly as it does for carrier, product, plan category and rung.
+        "bracket": row.get("bracket") or None,
         "rate_type": row.get("rate_type") or "flat",
         "value": row.get("value"),
         "duration_months": row.get("duration_months"),
@@ -317,7 +338,7 @@ def adapt_legacy_rows(comp_rates_rows):
 
 
 def candidates(rows, *, component, product=None, plan_category=None, as_of=None, carrier_id=None,
-               rung=None):
+               rung=None, bracket=None):
     """Every declared row that COULD apply, in input order.
 
     THE RULE, in one place and nowhere else: a row applies when its component matches exactly and
@@ -326,6 +347,12 @@ def candidates(rows, *, component, product=None, plan_category=None, as_of=None,
     applied to `comp_rates`, with three further optional filters that are vacuous for every legacy row
     (which carry carrier NULL, product NULL and rung NULL) — which is why adopting this home moves no
     figure.
+
+    THE BRACKET READS EXACTLY LIKE THE RUNG, and is filtered in the same loop rather than by a
+    second pass: a row that names no bracket answers every bracket, which is what every row stored
+    before §COMMCALC-144 does; a row that names one answers only that bracket, and `resolve` prefers
+    it. Which bracket a location is IN is not decided here — that is `commcalc.mr_bracket`, and it
+    arrives as an argument, so this module still holds exactly one kind of fact.
 
     THE RUNG READS EXACTLY LIKE THE OTHER THREE: a row that names no rung answers every rung in its
     window, which is what every row stored before §COMMCALC-141 does, so none of them move. A row
@@ -349,6 +376,8 @@ def candidates(rows, *, component, product=None, plan_category=None, as_of=None,
             continue
         if r.get("rung") is not None and r.get("rung") != asked:
             continue
+        if r.get("bracket") is not None and r.get("bracket") != bracket:
+            continue
         if _as_date(r.get("effective_date")) > when:
             continue
         out.append(r)
@@ -364,11 +393,13 @@ def _precedence(row):
     TIE on date, and every row stored before §COMMCALC-141 carries rung NULL — so for those the
     second element is equal across the board and `max` keeps the first of equals exactly as it did.
     """
-    return (_as_date(row["effective_date"]), 1 if row.get("rung") is not None else 0)
+    return (_as_date(row["effective_date"]),
+            1 if row.get("rung") is not None else 0,
+            1 if row.get("bracket") is not None else 0)
 
 
 def resolve(rows, *, component, product=None, plan_category=None, as_of=None, carrier_id=None,
-            rung=None):
+            rung=None, bracket=None):
     """The declared rate that applies, as a `Resolution`, or None when nothing is declared.
 
     None is the honest answer and is never 0.00: a rate nobody declared cannot size a claim, and a
@@ -376,18 +407,19 @@ def resolve(rows, *, component, product=None, plan_category=None, as_of=None, ca
     §COMMCALC-22 already paid for on the gap column.
     """
     cands = candidates(rows, component=component, product=product,
-                       plan_category=plan_category, as_of=as_of, carrier_id=carrier_id, rung=rung)
+                       plan_category=plan_category, as_of=as_of, carrier_id=carrier_id, rung=rung,
+                       bracket=bracket)
     if not cands:
         return None
     return Resolution(max(cands, key=_precedence), asked_rung=_as_rung(rung))
 
 
 def rate_value(rows, *, component, product=None, plan_category=None, as_of=None, carrier_id=None,
-               rung=None):
+               rung=None, bracket=None):
     """The declared value as a float, or None. The shape the retired `_get_rate` returned, so a
     caller that only needs the number dereferences this home instead of keeping its own filter."""
     r = resolve(rows, component=component, product=product, plan_category=plan_category,
-                as_of=as_of, carrier_id=carrier_id, rung=rung)
+                as_of=as_of, carrier_id=carrier_id, rung=rung, bracket=bracket)
     return None if r is None else r.value
 
 

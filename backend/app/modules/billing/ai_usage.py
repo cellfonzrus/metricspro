@@ -89,7 +89,7 @@ _MTOK = Decimal(1_000_000)
 # control box's super-admin AI permission — `control_box.ai_guard_decision` still governs who may
 # SPEND, and it is untouched here.
 # `tier` declares WHAT KIND OF WORK a purpose is, and `billing/ai_model.resolve()` turns that into
-# the model id every call site uses (index §CORE-122, owner directive 2027-01-01 "move what is not
+# the model id every call site uses (index §CORE-123, owner directive 2027-01-01 "move what is not
 # required from opus to sonnet"). It lives HERE, in the registry that already declares every purpose,
 # because "which model answers this purpose" and "what does this purpose cost" are one fact asked in
 # two directions -- and before this it had FIVE homes (ACCOUNT_ENGINE_MODEL read by nine call sites,
