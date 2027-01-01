@@ -131,15 +131,34 @@ class Settings(BaseSettings):
     # Drives statement assembly + narrative + the #10 missed-days recon. The engine
     # degrades to deterministic-only (no narrative) when this is unset.
     ANTHROPIC_API_KEY: str = ""
-    ACCOUNT_ENGINE_MODEL: str = "claude-opus-4-8"
 
-    # ── In-app DATA assistant (index §52) ────────────────────────────────────────
-    # The tool-using assistant over `core/data_qa_registry`'s semantic layer. It runs a multi-turn
-    # tool loop over this tenant's own reports, so it is pointed at the current Opus rather than
-    # inheriting the account engine's pin — a model that picks the wrong report or mis-reads a
-    # returned table costs an operator a wrong business decision, not a clumsy sentence. Env-settable
-    # (`DATA_QA_MODEL`) so the pin moves without a code deploy. Same key as every other call site.
-    DATA_QA_MODEL: str = "claude-opus-5-5"
+    # ── WHICH MODEL ANSWERS A PURPOSE (index §CORE-122) ───────────────────────────
+    # OWNER DIRECTIVE 2027-01-01: "Move what is not required from opus to sonnet to save on the
+    # cost." These two are the ONLY model pins in the platform. A call site never names one: it
+    # names its PURPOSE, the purpose declares its work-kind in `billing/ai_usage.AI_CALL_SITES`,
+    # and `billing/ai_model.resolve(purpose)` turns that into the id below. Before this, one
+    # literal named ACCOUNT_ENGINE_MODEL was read by nine unrelated call sites — a P&L write-up,
+    # six photo/document readers, a helpdesk reply and a production triage — and two more call
+    # sites carried their own Opus pin. Three copies of one fact.
+    #   JUDGMENT — open-ended reasoning whose wrong answer costs a decision.
+    #   ROUTINE  — transcription, extraction, short summaries of ALREADY-FINAL figures.
+    # Per-purpose override: AI_MODEL_<PURPOSE>, e.g. AI_MODEL_DATA_QA. A blank is NOT an override.
+    AI_MODEL_JUDGMENT: str = "claude-opus-5-6"
+    AI_MODEL_ROUTINE: str = "claude-sonnet-5-6"
+
+    # The tool-using data assistant keeps its own pin (index §52): it runs a multi-turn tool loop
+    # over this tenant's own reports, and a model that picks the wrong report or mis-reads a
+    # returned table costs an operator a wrong business decision. Env-settable so the pin moves
+    # without a deploy. It is now an OVERRIDE of the judgment tier rather than a third copy of
+    # "which model" — resolve() reads it, nothing else does.
+    AI_MODEL_DATA_QA: str = "claude-opus-5-6"
+
+    # RETIRED, kept so a deployment that still sets it does not fail to start. Nothing reads it:
+    # `harness_ai_model_one_home.py` fails the build if any call site does.
+    ACCOUNT_ENGINE_MODEL: str = ""
+
+    # RETIRED (index §CORE-122): the data assistant's pin is AI_MODEL_DATA_QA above.
+    DATA_QA_MODEL: str = ""
 
     # ── Sensitive-field encryption (employee PII: SSN/bank/A-Number) ──────────────
     # Fernet key(s) for app-level encryption of sensitive onboarding fields (app/core/crypto.py).

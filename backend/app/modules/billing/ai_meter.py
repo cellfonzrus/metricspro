@@ -8,7 +8,7 @@ wiring a call site as close to free as possible — import, call, done:
     from app.modules.billing import ai_meter
     ...
     resp = await cli.messages.create(...)
-    ai_meter.record("helpdesk_ai_assist", settings.ACCOUNT_ENGINE_MODEL, resp)
+    ai_meter.record("helpdesk_ai_assist", ai_model.resolve("helpdesk_ai_assist"), resp)
 
 METERING IS NOT AUTHORIZATION. This is the distinction the owner's guard depends on, and it is why
 `record()` deliberately performs NO permission check and grants NO permission:

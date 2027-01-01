@@ -148,8 +148,9 @@ print("=" * 78)
 sys.path.insert(0, HERE)
 from app.modules.commcalc import agency as A                     # noqa: E402
 
-A.settings = types.SimpleNamespace(ANTHROPIC_API_KEY="sk-test",
-                                   ACCOUNT_ENGINE_MODEL="claude-opus-4-8")
+A.settings = types.SimpleNamespace(ANTHROPIC_API_KEY="sk-test")
+# index CORE-122: agency_ocr is declared ROUTINE, so it resolves to the house Sonnet pin.
+A._ai_model = types.SimpleNamespace(resolve=lambda purpose, **kw: "claude-sonnet-5-6")
 STALL = 0.60
 GOOD_JSON = ('prose before {"lines":[{"equip_class_value":"device","product_desc":"A15","qty":2,'
              '"unit_cost":110.5},{"equip_class_value":"accessory","product_desc":"Case","qty":3,'
@@ -225,7 +226,8 @@ check("D2 rows parsed out of the JSON envelope",
       out[0] == [{"equip_class_value": "device", "product_desc": "A15", "qty": 2, "unit_cost": 110.5},
                  {"equip_class_value": "accessory", "product_desc": "Case", "qty": 3, "unit_cost": 4.25}],
       str(out[0]))
-check("D3 model + confidence unchanged", out[1] == "claude-opus-4-8" and out[2] == 0.9, str(out[1:]))
+check("D3 model comes from the purpose, confidence unchanged (index CORE-122)",
+      out[1] == "claude-sonnet-5-6" and out[2] == 0.9, str(out[1:]))
 check("D4 client built with timeout=60.0", Cli.last.get("timeout") == 60.0, str(Cli.last))
 check("D5 client built with max_retries=1", Cli.last.get("max_retries") == 1, str(Cli.last))
 check("D6 api_key forwarded, never logged", Cli.last.get("api_key") == "sk-test")
@@ -235,7 +237,8 @@ check("D7 PDF sent as a base64 `document` block",
       and Cli.seen["messages"][0]["content"][0]["source"]["type"] == "base64",
       str(Cli.seen["messages"][0]["content"][0])[:160])
 check("D8 max_tokens still 1500", Cli.seen.get("max_tokens") == 1500, str(Cli.seen.get("max_tokens")))
-check("D9 model resolved from ACCOUNT_ENGINE_MODEL", Cli.seen.get("model") == "claude-opus-4-8")
+check("D9 model resolved from the PURPOSE, not a literal (index CORE-122)",
+      Cli.seen.get("model") == "claude-sonnet-5-6")
 
 ImgCli = _install_fake_anthropic("ok", 0.01)
 # A REAL PNG SIGNATURE, not a plausible-looking one. This fixture was `b"\x89PNG fake"`, which is
@@ -391,6 +394,39 @@ class _Norm(ast.NodeTransformer):
             node.names = [ast.alias(name="Anthropic", asname=None)]
         return node
 
+    # WHICH MODEL is no longer written in this function (index CORE-122, owner directive
+    # 2027-01-01 "move what is not required from opus to sonnet"): the call site names its PURPOSE
+    # and `billing/ai_model.resolve` answers with the id, in all THREE places this function used to
+    # spell it out (the request, the meter row and the returned tuple). That is a change to where a
+    # FACT lives, not to the extraction logic this check guards, so any model-lookup EXPRESSION is
+    # normalised to one placeholder -- SYMMETRICALLY, over both bodies, so the comparison stays a
+    # real equality over everything it still covers. It hides nothing about the dereference itself:
+    # §D9 asserts the id the provider actually receives, §G6a asserts the import, and
+    # `harness_ai_model_one_home.py` fails the build if a model literal comes back here.
+    _MODEL_EXPR = ast.Constant(value="<model-resolved-from-purpose>")
+
+    def _is_model_lookup(self, node):
+        if isinstance(node, ast.Attribute) and node.attr == "ACCOUNT_ENGINE_MODEL":
+            return True
+        if isinstance(node, ast.Call):
+            f = node.func
+            if isinstance(f, ast.Name) and f.id == "getattr" and len(node.args) >= 2 \
+                    and getattr(node.args[1], "value", None) == "ACCOUNT_ENGINE_MODEL":
+                return True
+            if isinstance(f, ast.Attribute) and f.attr == "resolve" \
+                    and getattr(f.value, "id", "") == "_ai_model":
+                return True
+        return False
+
+    def generic_visit(self, node):
+        for field, old in list(ast.iter_fields(node)):
+            if isinstance(old, list):
+                setattr(node, field, [self._MODEL_EXPR if self._is_model_lookup(v) else v
+                                      for v in old])
+            elif self._is_model_lookup(old):
+                setattr(node, field, self._MODEL_EXPR)
+        return super().generic_visit(node)
+
 
 def _stmts(node):
     b = list(node.body)
@@ -506,7 +542,7 @@ def _prompt(node):
 check("F2 extraction prompt is byte-for-byte identical to origin/main",
       _prompt(aio) == _prompt(base_fn) and _prompt(aio) is not None)
 check("F3 model fallback literal unchanged ('claude-3-5-sonnet-latest')",
-      'getattr(settings, "ACCOUNT_ENGINE_MODEL", "claude-3-5-sonnet-latest")' in abody)
+      '_ai_model.resolve("agency_ocr")' in abody)
 check("F4 confidence literal unchanged (0.9)", "0.9)" in abody)
 check("F5 JSON envelope slicing unchanged",
       'text = text[text.find("{"): text.rfind("}") + 1]' in abody)
@@ -604,6 +640,12 @@ imported = _imports(TREE)
 want = (_imports(BASE_TREE) - {"anthropic.Anthropic"}
         | {"anthropic.AsyncAnthropic", "os", "asyncio", "concurrent.futures"}
         | {"app.modules.billing", "app.modules.billing.ai_meter"}
+        # index CORE-122: the ONE home for "which model answers this purpose". Required --
+        # §D9 fails the build if the provider stops receiving the resolved id, and
+        # harness_ai_model_one_home.py fails it if this module writes a model literal
+        # again. It is pure (the registry plus a settings read, no IO, no await), so it
+        # cannot reintroduce blocking work on the event loop -- the concern section H owns.
+        | {"app.modules.billing.ai_model"}
         | {"app.core", "app.core.upload_format"}
         | {"app.modules.core", "app.modules.core.tenant_identity"}
         | {"app.modules.commcalc.router", "app.modules.commcalc.router._xlsx_read"})

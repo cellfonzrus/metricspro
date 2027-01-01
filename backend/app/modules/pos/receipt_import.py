@@ -22,6 +22,7 @@ from __future__ import annotations
 import base64
 import json as _json
 import re
+from app.modules.billing import ai_model as _ai_model
 from typing import Any
 
 # NOTE: `settings` (app.core.config) is imported LAZILY inside ocr_receipt so this module — and its
@@ -57,12 +58,12 @@ def ocr_receipt(raw: bytes, ext: str) -> tuple[dict, dict]:
         media = "image/png" if str(ext).lower() == "png" else "image/jpeg"
         b64 = base64.b64encode(raw).decode("ascii")
         msg = cli.messages.create(
-            model=settings.ACCOUNT_ENGINE_MODEL, max_tokens=1200,
+            model=_ai_model.resolve("pos_receipt_ocr"), max_tokens=1200,
             messages=[{"role": "user", "content": [
                 {"type": "image", "source": {"type": "base64", "media_type": media, "data": b64}},
                 {"type": "text", "text": _OCR_PROMPT}]}])
         from app.modules.billing import ai_meter as _ai_meter
-        _ai_meter.record("pos_receipt_ocr", settings.ACCOUNT_ENGINE_MODEL, msg)  # usage metering only (mig 972/973) — no auth implication
+        _ai_meter.record("pos_receipt_ocr", _ai_model.resolve("pos_receipt_ocr"), msg)  # usage metering only (mig 972/973) — no auth implication
         text = "".join(getattr(b, "text", "") for b in msg.content) if msg.content else ""
         text = text.strip()
         if text.startswith("```"):
