@@ -15,6 +15,8 @@ DOCTRINE, which is a different thing and the thing that rots first:
   §F  `financing_report.build` is FOLDED FROM `vendor_units` — the extraction is faithful, so the
       path that accuses a rep cannot drift from the path that pays one
   §G  negative controls — the assertions can actually see a violation
+  §H  a loader that returns TWO facts is read as two by EVERY caller — the production 500 of
+      2026-12-31, where the closing handler took `(vendors, ready)` as the vendor list
 
 DB-free, stdlib only, no network.
 """
@@ -281,6 +283,154 @@ eq(tol["verdict"], "ok", "G6 a tenant tolerance is honoured")
 notol = rec.reconcile(CAT, declared=[dec("A B", 3, 1200.0)], captured=[cap("A B", 3, 1199.5)],
                       feed_days={DAY})["rows"][0]
 eq(notol["verdict"], "variance", "G7 ...and without one, exactness is the default")
+
+
+# ── §H  a loader that returns TWO facts is read as two, by every caller ───────────────────────────
+# ★ ACCESS PROBE RUN 366, 2026-12-31, module `closing` (index §CLOSING-05) ★ Measured on production:
+#   GET /api/v1/closing/metric-catalog  ->  500 {"detail":"A system error occurred. Reference: …"}
+# for EVERY signed-in caller on EVERY tenant — both NY LOGISTICS reps and the house admin. The cause,
+# reproduced in-process against production:
+#   AttributeError: 'list' object has no attribute 'get'
+#     app/modules/closing/declared_feed_recon.py  counterpart_options  ->  v.get("vendor_key")
+# `financing_registry.load_vendors` returns `(vendors, ready)`. The closing handler took the TUPLE as
+# the list, so the first thing iterated was the vendors list itself.
+#
+# THE CLASS: a loader that returns two facts cannot be read as one — and the handler's defensive
+# `try/except` around the CALL could not see it, because a mis-shape surfaces at the first USE, which
+# is a line further on and outside the guard. Nothing is more careful than that except; the shape has
+# to be locked instead.
+#
+# RESOLVED BY IMPORT, NEVER BY NAME. `load_vendors` and `classify_line` each name several unrelated
+# functions in this codebase (supply/store.load_vendors returns a plain list and is read correctly as
+# one), so a bare-name sweep manufactures findings. Only calls that really reach THIS registry count.
+print("\n§H  the registry's two-value loaders are unpacked by every caller")
+
+import ast  # noqa: E402
+
+_REG = "financing_registry"
+_TWO_VALUE = ("load_vendors", "load_acima_tenders")
+
+
+def _registry_alias(tree):
+    """The names THIS file imported the registry under — so a call is attributed by import, not by
+    its bare name. Returns the set of aliases, empty when the file does not import the registry."""
+    out = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and _REG in [a.name for a in node.names]:
+            out |= {a.asname or a.name for a in node.names if a.name == _REG}
+        elif isinstance(node, ast.Import):
+            out |= {(a.asname or a.name).split(".")[-1] for a in node.names if a.name.endswith(_REG)}
+    return out
+
+
+def _unwrap(node):
+    """The CALL inside an expression, past the guards callers wrap it in. `load_vendors(...) or []`
+    is a BoolOp, not a Call — and that is the very shape the production defect was written in, so a
+    sweep that only looks at bare calls misses the one case it exists to find."""
+    while isinstance(node, (ast.BoolOp, ast.BinOp)):
+        node = node.values[0] if isinstance(node, ast.BoolOp) else node.left
+    return node
+
+
+def _unpacked_later(fn, name):
+    """Is this name taken apart into two somewhere in the same function? Holding the pair under one
+    name and unpacking it a few lines on is CORRECT (financing_registry does exactly that), and a
+    sweep that cannot tell it from the defect manufactures a finding — which this one did on its
+    first run."""
+    for node in ast.walk(fn):
+        if (isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Tuple)
+                and len(node.targets[0].elts) == 2
+                and isinstance(node.value, ast.Name) and node.value.id == name):
+            return True
+    return False
+
+
+def _single_name_call_sites():
+    """Every call of a two-value loader on the registry whose pair is read as ONE value and never
+    taken apart. The defect, as data."""
+    bad = []
+    for root, _dirs, files in os.walk(os.path.join(ROOT, "backend", "app")):
+        for f in sorted(files):
+            if not f.endswith(".py"):
+                continue
+            path = os.path.join(root, f)
+            try:
+                tree = ast.parse(open(path).read())
+            except SyntaxError:
+                continue
+            aliases = _registry_alias(tree)
+            in_registry = os.path.basename(path) == _REG + ".py"
+            scopes = [n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]
+            for node in ast.walk(tree):
+                if not isinstance(node, ast.Assign):
+                    continue
+                call = _unwrap(node.value)
+                if not isinstance(call, ast.Call):
+                    continue
+                fn = call.func
+                if isinstance(fn, ast.Attribute):
+                    reached = fn.attr in _TWO_VALUE and getattr(fn.value, "id", "") in aliases
+                elif isinstance(fn, ast.Name):
+                    reached = in_registry and fn.id in _TWO_VALUE
+                else:
+                    continue
+                target = node.targets[0]
+                if not reached or isinstance(target, ast.Tuple):
+                    continue
+                holder = getattr(target, "id", "")
+                owner = [sc for sc in scopes if sc.lineno <= node.lineno <= (sc.end_lineno or 0)]
+                if holder and any(_unpacked_later(sc, holder) for sc in owner):
+                    continue
+                bad.append(f"{os.path.relpath(path, ROOT)}:{node.lineno}")
+    return bad
+
+
+ok(_single_name_call_sites() == [],
+   "H1 ★ every caller of a two-value loader binds TWO names",
+   "; single-name call sites: " + ", ".join(_single_name_call_sites()))
+# ANTI-VACUITY: the sweep must be able to SEE a call site at all, or H1 passes on an empty walk.
+# The set is DECLARED BY NAME, never bounded by a count — a lower bound lets a file drop out of the
+# walk unnoticed, which is the very blindness this check exists to catch (harness_subject_set_lock
+# §B1 fails the build for a bare lower bound on a set derived from the code). Two of these call a
+# DIFFERENT function that merely shares the name, and they belong here for exactly that reason: the
+# walk must reach them and H1 must still not flag them.
+_CALLING_FILES = ("modules/closing/router.py", "modules/commcalc/financing_registry.py",
+                  "modules/commcalc/router.py", "modules/supply/router.py", "modules/supply/store.py")
+_APP = os.path.join(ROOT, "backend", "app")
+_SEEN = []
+for _r, _d, _fs in os.walk(_APP):
+    for _f in sorted(_fs):
+        _path = os.path.join(_r, _f)
+        if _f.endswith(".py") and any(t + "(" in open(_path).read() for t in _TWO_VALUE):
+            _SEEN.append(os.path.relpath(_path, _APP))
+ok(sorted(_SEEN) == sorted(_CALLING_FILES),
+   "H2 … and the sweep reaches EXACTLY the declared calling files (anti-vacuity)",
+   f"; seen: {sorted(_SEEN)}")
+# ARMED CONTROL: H1 is worth nothing unless a single-name binding trips it.
+_ARMED = ast.parse("import app.modules.commcalc.financing_registry as reg\n"
+                   "vendors = reg.load_vendors(client, org_id) or []\n")
+_alias_ok = "reg" in _registry_alias(_ARMED)
+ok(_alias_ok, "H3 the import attribution recognises the registry under an alias",
+   f"; aliases seen: {sorted(_registry_alias(_ARMED))}")
+_SHAPE = ast.parse("from app.modules.commcalc import financing_registry as _f\n"
+                   "def h():\n"
+                   "    v = _f.load_vendors(client, org_id) or []\n")
+_shape_fn = [n for n in ast.walk(_SHAPE) if isinstance(n, ast.FunctionDef)][0]
+ok(not _unpacked_later(_shape_fn, "v") and isinstance(_unwrap(ast.parse("f() or []").body[0].value),
+                                                      ast.Call),
+   "H3b ★ armed control: the production line's own shape — a pair bound to one name behind `or []`, "
+   "never taken apart — is exactly what the sweep looks for")
+# And the shape itself, stated once: this is what the handler was handed.
+_two = rec.counterpart_options(financing_vendors=[{"vendor_key": VK, "label": "Programme A"}])
+try:
+    rec.counterpart_options(financing_vendors=([{"vendor_key": VK, "label": "A"}], True))
+    _raised = False
+except AttributeError:
+    _raised = True
+ok(_raised,
+   "H4 ★ the reproduction: handed the loader's REAL return value, the reconciler raises — it takes "
+   "a list of vendor rows and a tuple is not one")
+ok(bool(_two), "H5 … and handed the list it asks for, it answers (anti-vacuity for H4)")
 
 print("\n" + "=" * 70)
 print(f"  {P} passed / {F} failed")

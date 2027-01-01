@@ -76,6 +76,8 @@ from app.modules.storeops import payroll_evidence as _payroll_evidence
 # THE ONE punch/correction read on the pay path, and the interlock that gates paying from it (§14y).
 from app.modules.storeops import payroll_evidence as _payevid
 from app.modules.storeops import clock_variance as _clockvar
+# 2026-12-30 — the ONE home for "may this person open a punch here today, and if not why" (§STOREOPS-23)
+from app.modules.storeops import clock_in_policy
 from app.modules.storeops.payroll_identity import (
     business_id_alias_map as _business_id_alias_map,
     own_id_forms as _own_id_forms,
@@ -4995,10 +4997,14 @@ def _norm_store(x):
     return str(x or "").strip().upper()
 
 
-def _allowed_clock_stores(org_id, employee_id, home_store, work_date_local):
-    """The stores this employee may clock in at TODAY, without a manager override:
-    their home store + any store they're SCHEDULED at today + any store they float to
-    (app_users.store_codes[]). Returns a set of normalized (UPPER) store codes.
+def _scheduled_clock_stores(org_id, employee_id, work_date_local):
+    """WHICH STORES IS THIS PERSON SCHEDULED AT ON `work_date_local` — the one home (§STOREOPS-23).
+
+    Returns a set of normalized (UPPER) store codes, or **None when the schedule could not be read**
+    — a distinction `_allowed_clock_stores` never needed (it folds the schedule into a wider set and
+    an unknown schedule only ever made that set smaller) and `clock_in_policy` cannot do without: a
+    tenant on `scheduled_only` holds a tap that no shift covers, so a failed read must mean *we could
+    not ask*, never *you are not scheduled*. An EMPTY set is a real answer: nothing is scheduled.
 
     ID RECONCILIATION: the schedule stores shifts.employee_id as the employees NUMERIC row id
     (employees.id, e.g. '42' — see the schedule page's `emp.id.toString()`), while clock-in
@@ -5007,9 +5013,6 @@ def _allowed_clock_stores(org_id, employee_id, home_store, work_date_local):
     there (only their home store). We therefore match a shift by EITHER id — plus the employee
     name as a last-resort fallback — so a scheduled store is honored regardless of which id the
     shift was written with."""
-    codes = set()
-    if home_store:
-        codes.add(_norm_store(home_store))
     # Build the set of identifiers a shift for THIS employee might carry (business id + numeric id).
     ids = {str(employee_id)}
     emp_name = None
@@ -5035,11 +5038,25 @@ def _allowed_clock_stores(org_id, employee_id, home_store, work_date_local):
             matched += ((sb().table("shifts").select("store_code")
                          .eq("org_id", org_id).eq("shift_date", work_date_local)
                          .eq("is_deleted", False).eq("employee_name", emp_name).execute().data) or [])
-        for s in matched:
-            if s.get("store_code"):
-                codes.add(_norm_store(s["store_code"]))
     except Exception:
-        pass
+        return None
+    return {_norm_store(s["store_code"]) for s in matched if s.get("store_code")}
+
+
+def _allowed_clock_stores(org_id, employee_id, home_store, work_date_local):
+    """The stores this employee's kiosk may OFFER today: their home store + any store they're
+    SCHEDULED at today + any store they float to (app_users.store_codes[]). Returns a set of
+    normalized (UPPER) store codes.
+
+    THIS IS A PICKER SET, NOT AN AUTHORIZATION. Whether a tap here opens a punch is
+    `clock_in_policy.decide`'s answer (§STOREOPS-23) — reading this set as the answer is what made
+    "you have a home store" mean "you need no schedule", so an unscheduled tap at one's own store
+    asked nobody for four months. The SCHEDULE half is `_scheduled_clock_stores`, dereferenced here
+    rather than queried again, so the gate and this picker cannot disagree about what is scheduled."""
+    codes = set()
+    if home_store:
+        codes.add(_norm_store(home_store))
+    codes |= (_scheduled_clock_stores(org_id, employee_id, work_date_local) or set())
     try:
         au = (sb().table("app_users").select("store_codes").eq("org_id", org_id)
               .eq("employee_id", employee_id).limit(1).execute().data) or []
@@ -5176,6 +5193,23 @@ def _caller_identity(authorization: str):
         raise HTTPException(403, "Your login isn't linked to an employee record. "
                                  "Ask an admin to set your Employee ID in Roles & Access.")
     return org, eid
+
+
+def _clock_in_policy_for_org(org_id):
+    """WHICH QUESTION THIS TENANT WANTS ASKED in front of a punch (§STOREOPS-23) — a declared row,
+    `storeops.tenants.clock_in_schedule_policy` (migration 1181), resolved through the ONE home.
+
+    DEPLOY-ORDER SAFETY, and it is the point rather than a courtesy (the posture
+    `_pending_clockin_present` takes for 915): both hosts auto-deploy from `main` while a migration
+    waits for the owner to apply it, so between the merge and the SQL this code is live against a
+    database WITHOUT that column. A failed read resolves to the house default, which is the gate
+    this endpoint already applied — byte-identical, never a refusal nobody declared."""
+    try:
+        rows = (sb().table("tenants").select("clock_in_schedule_policy")
+                .eq("org_id", org_id).limit(1).execute().data) or []
+    except Exception:
+        return clock_in_policy.HOUSE_DEFAULT_POLICY
+    return clock_in_policy.policy_for_rows(rows)
 
 
 _TC432_PRESENT = None   # cached tri-state: None=unprobed, True/False after the first probe
@@ -5813,15 +5847,24 @@ def clock_in(body: ClockInIn, authorization: str = Header(default=""), org_id: s
     # punch lands on the correct calendar day, not the Eastern one. Falls back to the tenant zone when
     # the store has no own zone set.
     work_date = now.astimezone(_biz_tz_for_store(org_id, req_store)).date().isoformat()
-    # Gate: home OR scheduled-today OR floater store. Anything else is BLOCKED-AND-HELD (owner
-    # 2026-08-24): the rep is NOT scheduled at this store today, so they CANNOT accrue time and NO
-    # punch is opened. Their tap is captured as a PENDING request (migration 915) that notifies the
-    # store's manager to add them to the schedule; saving that schedule auto-activates the held punch
+    # Gate: the question this TENANT declared (§STOREOPS-23) — either "is this a store the kiosk may
+    # offer" (home ∪ scheduled ∪ floater: the house default, and every tenant's posture until they
+    # declare otherwise) or "is there a shift here today", which holds an unscheduled tap at the
+    # rep's OWN store too. Asking the picker set was what let an off-schedule tap at one's own store
+    # ask nobody for approval, in every tenant, from the day migration 915 shipped (owner 2026-12-30).
+    #
+    # A held tap is BLOCKED-AND-HELD (owner 2026-08-24): the rep CANNOT accrue time and NO punch is
+    # opened. Their tap is captured as a PENDING request (migration 915) that notifies the store's
+    # manager to add them to the schedule; saving that schedule auto-activates the held punch
     # back-dated to this tap time. There is NO unpaid-override path (the manager /timeclock/override
     # endpoint still exists for a manager acting directly, but the kiosk no longer routes there).
     if req_store:
         allowed = _allowed_clock_stores(org_id, employee_id, home_store, work_date)
-        if allowed and _norm_store(req_store) not in allowed:
+        verdict = clock_in_policy.decide(
+            policy=_clock_in_policy_for_org(org_id), store_code=_norm_store(req_store),
+            allowed_stores=allowed,
+            scheduled_stores=_scheduled_clock_stores(org_id, employee_id, work_date))
+        if not verdict.may_punch:
             pending = _create_pending_clockin(
                 org_id, employee_id=employee_id, employee_name=name, store_code=req_store,
                 requested_at=now, work_date=work_date, client_request_id=cri,
@@ -5832,6 +5875,9 @@ def clock_in(body: ClockInIn, authorization: str = Header(default=""), org_id: s
                 return {"success": False, "status": "pending_schedule_approval", "store_code": req_store,
                         "home_store": home_store, "pending_request": pending,
                         "requested_at": _fmt_time(now.isoformat(), org_id),
+                        # WHY it was held, and under WHICH declared question — so a surface can say
+                        # so and a support call does not start with guesswork (§STOREOPS-23).
+                        "hold_reason": verdict.hold_reason, "clock_in_policy": verdict.policy,
                         "message": _PENDING_SCHEDULE_MESSAGE}
             # Migration 915 not applied yet (deploy-order safety) — degrade to the pre-existing
             # needs_override response so an old DB never breaks clock-in.
@@ -5936,13 +5982,26 @@ def clock_in(body: ClockInIn, authorization: str = Header(default=""), org_id: s
 @router.get("/timeclock/allowed-stores")
 def timeclock_allowed_stores(authorization: str = Header(default=""), org_id: str = ORG_ID):
     """The stores the signed-in employee can clock in at today (home + scheduled + floater), so the
-    kiosk can show a picker instead of forcing the home store."""
+    kiosk can show a picker instead of forcing the home store.
+
+    `stores` is unchanged and still everything the picker may OFFER — narrowing it under the
+    `scheduled_only` policy would leave a rep with no store to tap at all, which is the lockout
+    §STOREOPS-23 exists to avoid: the tap must reach the server so the manager gets the request.
+    `needs_approval` names the offered stores a tap at which would be HELD, from the SAME answer the
+    gate uses, so the kiosk cannot warn about a store the route would open (or stay silent about one
+    it would hold)."""
     org_id, employee_id = _caller_identity(authorization)
     name, home_store = _emp_name(org_id, employee_id)
     work_date = datetime.now(timezone.utc).astimezone(_biz_tz_for_store(org_id, home_store)).date().isoformat()
-    allowed = sorted(_allowed_clock_stores(org_id, employee_id, home_store, work_date))
-    return {"home_store": home_store, "work_date": work_date,
-            "stores": allowed or ([_norm_store(home_store)] if home_store else [])}
+    allowed_set = _allowed_clock_stores(org_id, employee_id, home_store, work_date)
+    allowed = sorted(allowed_set)
+    stores = allowed or ([_norm_store(home_store)] if home_store else [])
+    policy = _clock_in_policy_for_org(org_id)
+    return {"home_store": home_store, "work_date": work_date, "stores": stores,
+            "clock_in_policy": policy,
+            "needs_approval": clock_in_policy.held_stores(
+                policy=policy, store_codes=stores, allowed_stores=allowed_set,
+                scheduled_stores=_scheduled_clock_stores(org_id, employee_id, work_date))}
 
 
 class ClockInOverrideIn(LaxModel):
