@@ -77726,10 +77726,32 @@ neither a silent revert nor a third spelling passes:
 
 **~60% of what remains after §CORE-121**, on the purpose that was 98% of the bill: `claude-opus-4-8`
 at $5/$25 per MTok → `claude-sonnet-5-6` at $2/$10. Combined with §CORE-121's cache the AI bill goes
-from ~$290 a month to single-digit dollars.
+from **$52.11** a month to **~$1.80**, both measured off `core.ai_call_audit` at the rates in
+`core.token_rates`. (An earlier note in this repository's history put December at ~$290; that was
+5.5× high. 6,309,734 input tokens × $5/MTok + 822,434 output × $25/MTok = $52.11.)
 
 **STILL OPEN, needing the owner, not code:** a measured comparison of both models on real deposit
 slips, drop-off labels and invoices, which is the one thing that would let the six readers move too
 (~$1/month, so it is a correctness question rather than a cost one).
 
 No migration, no money moved, no permission row.
+
+### 123.10 A lock may not assert a TRANSITION, because it outlives the change (2027-01-01)
+
+123.7's sanctioned pair in `harness_finance_sync_in_async.py` read
+`was in src_base and now in src_now and was not in src_now`, and that harness's `BASE` is
+`origin/main`. So it asserted that the head DIFFERS FROM MAIN — true for exactly as long as PR #1028
+was unmerged. The minute it squashed, base *is* head, the retired literal was in neither, and the
+check went red **on a clean `origin/main`**, reddening every open PR in the repository until it was
+repaired.
+
+**The rule: a permanent check asserts an END STATE, never "this differs from main".** A
+base-relative diff belongs in a review, not in a gate that keeps running after the merge. The same
+trap is latent in every lock that reads `read_base(...)`: comparing for EQUALITY across the merge is
+safe (base and head agree afterwards), comparing for DIFFERENCE is not.
+
+The repair keeps both halves of what the pair really protected, against the head alone: the purpose
+is dereferenced (`_ai_model.resolve("<purpose>")` present, with `max_tokens` in the same fragment)
+**and** the retired `settings.ACCOUNT_ENGINE_MODEL` literal is gone. Proved red two ways — a silent
+revert to the retired literal, and a third spelling (a bare `model="claude-sonnet-5-6"`). 56 checks,
+0 failures on a clean main afterwards.
