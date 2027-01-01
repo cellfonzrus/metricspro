@@ -56,7 +56,7 @@ google-api-python-client>=2.130.0
 segno>=1.6.0
 PyJWT>=2.8.0
 h2==4.4.1              # pinned with supabase — see the note above
-pywebpush>=2.0.0
+pywebpush>=2.5.0
 
 # Vision edge analyzer only (backend/vision_edge_analyzer.py) — NOT imported by the API process.
 # Installed on the in-store analyzer box, where it reads WebRTC camera streams. Listed here so the
