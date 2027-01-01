@@ -11,6 +11,7 @@ from app.core import filing_span as _filing
 from app.core.database import get_supabase
 from app.core import upload_format as _upload_format
 from app.core.config import settings
+from app.modules.billing import ai_model as _ai_model
 from app.core.run_secret import verify_notify_secret
 from app.core.schemas import LaxModel
 from datetime import datetime, timezone, timedelta
@@ -4666,7 +4667,9 @@ def _epay_sales_by_store(client, org_id, date, store=None):
 
 # ── Bank-deposit slip OCR + configurable match target (mig 502, retail-ops-7 item 3) ─────────────
 _DEPOSIT_MATCH_TARGETS = ("bill_payment_cash", "store_cash", "total_cash")
-_DEFAULT_OCR_MODEL = "claude-haiku-4-5-20251001"   # cheap vision model; tenant-overridable (never hard-wired
+# The tenant row still overrides (RULE TWO); its HOUSE DEFAULT is now DEREFERENCED rather than
+# copied -- a literal here was the fifth private answer to "which model" (index CORE-123).
+_DEFAULT_OCR_MODEL = None   # resolved per call; tenant-overridable (never hard-wired
                                                     # into a payout/money-COMPUTATION path — display/verify only)
 
 
@@ -4684,7 +4687,8 @@ def _deposit_config(client, org_id: str) -> dict:
     target = (c.get("match_target") or "total_cash").strip()
     if target not in _DEPOSIT_MATCH_TARGETS:
         target = "total_cash"
-    return {"match_target": target, "ocr_model": (c.get("ocr_model") or "").strip() or _DEFAULT_OCR_MODEL,
+    return {"match_target": target, "ocr_model": ((c.get("ocr_model") or "").strip()
+                          or _ai_model.resolve("closing_deposit_slip_ocr")),
             "include_expenses_default": bool(c.get("include_expenses_default")),
             "include_bill_payments_default": bool(c.get("include_bill_payments_default")),
             "include_other_adj_default": bool(c.get("include_other_adj_default"))}
@@ -8296,14 +8300,14 @@ def _ocr_deposit_amount(raw: bytes, ext: str):
                         timeout=CLOSING_OCR_TIMEOUT_S, max_retries=CLOSING_OCR_MAX_RETRIES)
         b64 = base64.b64encode(raw).decode("ascii")
         msg = cli.messages.create(
-            model=settings.ACCOUNT_ENGINE_MODEL, max_tokens=300,
+            model=_ai_model.resolve("closing_deposit_amount_ocr"), max_tokens=300,
             messages=[{"role": "user", "content": [
                 {"type": "image", "source": {"type": "base64", "media_type": media, "data": b64}},
                 {"type": "text", "text": "This is a bank deposit slip. Return ONLY compact JSON: "
                  '{"total_deposit": <number>, "cash": <number|null>, "date": "<YYYY-MM-DD|null>"}. '
                  "total_deposit is the total amount deposited (no $ or commas). If unreadable, use null."}]}])
         from app.modules.billing import ai_meter as _ai_meter
-        _ai_meter.record("closing_deposit_amount_ocr", settings.ACCOUNT_ENGINE_MODEL, msg)  # usage metering only (mig 972/973) — no auth implication
+        _ai_meter.record("closing_deposit_amount_ocr", _ai_model.resolve("closing_deposit_amount_ocr"), msg)  # usage metering only (mig 972/973) — no auth implication
         text = "".join(getattr(b, "text", "") for b in msg.content) if msg.content else ""
         text = text.strip()
         if text.startswith("```"):

@@ -39,6 +39,7 @@ import json
 import os
 
 from app.core.config import settings
+from app.modules.billing import ai_model as _ai_model
 from app.modules.core import control_box as cbx
 from app.modules.core import ai_gate as _gate
 from app.modules.core import data_qa_compute as calc
@@ -406,7 +407,7 @@ async def answer(app, *, org_id, question, history, tenant_name, enabled_modules
     try:
         for _round in range(MAX_ROUNDS):
             resp = await cli.messages.create(
-                model=settings.DATA_QA_MODEL, max_tokens=MAX_TOKENS,
+                model=_ai_model.resolve("data_qa"), max_tokens=MAX_TOKENS,
                 system=system, tools=tools, messages=msgs,
             )
             u = getattr(resp, "usage", None)
@@ -446,13 +447,13 @@ async def answer(app, *, org_id, question, history, tenant_name, enabled_modules
     _gate.audit(client, cbx.ai_audit_row(org_id, caller, decision.get("subject_key"), decision,
                                          usage={"input_tokens": usage_in,
                                                 "output_tokens": usage_out},
-                                         model=settings.DATA_QA_MODEL, error=err,
+                                         model=_ai_model.resolve("data_qa"), error=err,
                                          purpose=PURPOSE))
     try:
         from app.modules.billing import ai_meter as _ai_meter
         # usage metering only (migs 972/973) — observes that spend happened; grants nothing. The
         # whole tool loop is ONE recorded call, because one question is what the tenant asked for.
-        _ai_meter.record(PURPOSE, settings.DATA_QA_MODEL, org_id=org_id,
+        _ai_meter.record(PURPOSE, _ai_model.resolve("data_qa"), org_id=org_id,
                          subject_key=decision.get("subject_key"),
                          input_tokens=usage_in, output_tokens=usage_out, error=err,
                          actor=(caller or {}).get("id"))

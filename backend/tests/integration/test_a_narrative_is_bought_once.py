@@ -60,7 +60,11 @@ def narrating(monkeypatch):
     import anthropic
     from app.core.config import settings
     monkeypatch.setattr(settings, "ANTHROPIC_API_KEY", "test-key", raising=False)
-    monkeypatch.setattr(settings, "ACCOUNT_ENGINE_MODEL", "claude-opus-4-8", raising=False)
+    # index §CORE-122: the narrative no longer reads a model setting of its own. It declares
+    # itself ROUTINE and `billing/ai_model.resolve` hands it the house routine pin, so THAT is
+    # what this fixture pins — patching the retired setting would pin nothing and the model
+    # assertions below would pass or fail on whatever the deployment happens to hold.
+    monkeypatch.setattr(settings, "AI_MODEL_ROUTINE", "claude-sonnet-5-6", raising=False)
     made = {}
 
     def _factory(raises=None):
@@ -101,7 +105,7 @@ class TestTheSameFiguresAreNarratedOnce:
             "the figures did not move, so the second compute must reuse the paragraph already "
             "paid for — this is the 70-a-day defect")
         assert _narratives(fake_supabase)[0]["narrative"] == first
-        assert _narratives(fake_supabase)[0]["model"] == "claude-opus-4-8", \
+        assert _narratives(fake_supabase)[0]["model"] == "claude-sonnet-5-6", \
             "a reused answer keeps the model that actually wrote it, not 'deterministic'"
 
     def test_the_twenty_fourth_compute_of_the_day_still_makes_no_call(self, fake_supabase,
