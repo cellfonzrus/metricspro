@@ -236,7 +236,7 @@ EXPECTED_DELTA = {
     # `compute_and_store` upserts one row per month and scope today. It is the guard for the
     # duplicate-spelling shape PR #395 fixed in the writer and nothing had ever guarded in this
     # reader. Locked by harness_one_net_income.py §K.
-    # +`previous_narrative` 2027-01-01 (§CORE-120), NOT computational and on no money path: it is a
+    # +`previous_narrative` 2027-01-01 (§CORE-118), NOT computational and on no money path: it is a
     # READ of the narrative text this org already stored for this period's consolidated P&L, so
     # `_narrate` can tell whether the prompt it is about to send is byte-identical to the one
     # already paid for. It reads `narrative`, `model` and the payload's display-only
@@ -445,7 +445,7 @@ ALLOWED_NEW = {
     #   harness_round_once_at_the_total.py §M (35 checks), proven red against main at 26 of 35.
     f"{MOD}/account/coa.py": {"chargeback_expense_by_store", "opex_off_the_sheet",
                               "opex_off_the_sheet._bump", "_wages_authoritative_keys"},
-    #   account/engine.py +{previous_narrative} 2027-01-01 (§CORE-120, OWNER DIRECTIVE *"need to see
+    #   account/engine.py +{previous_narrative} 2027-01-01 (§CORE-118, OWNER DIRECTIVE *"need to see
     #   where are the 70 summaries and other usages are coming from so we can limit them"*). IT
     #   MOVES NO MONEY and derives nothing: it READS back the narrative text this org already stored
     #   for this period's consolidated P&L — `narrative`, `model`, and the payload's display-only

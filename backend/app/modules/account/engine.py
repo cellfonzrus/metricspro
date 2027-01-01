@@ -19,7 +19,7 @@ from app.modules.account import coa, _period
 from app.modules.account import contra_integrity
 from app.modules.account import analysis as _analysis   # 2026-10-06 — THE earned crosscheck verdict (index §19.49)
 from app.modules.account.ai_limits import ACCOUNT_AI_TIMEOUT_S, ACCOUNT_AI_MAX_RETRIES
-from app.modules.billing import ai_cache as _ai_cache   # 2027-01-01 — an AI answer is bought once (§CORE-120)
+from app.modules.billing import ai_cache as _ai_cache   # 2027-01-01 — an AI answer is bought once (§CORE-118)
 
 ORG_ID = coa.ORG_ID
 
@@ -224,7 +224,7 @@ def _prior_accum_ni(client, org_id, scope_key, period):
     return _round(total)
 
 
-# ── the answer we already paid for (index §CORE-120) ─────────────────────────────────────────
+# ── the answer we already paid for (index §CORE-118) ─────────────────────────────────────────
 # MEASURED 2027-01-01: `account_narrative` was 98% of the platform's AI bill and the SAME three
 # write-ups were re-bought every hour over byte-identical figures, because the `account-run-due`
 # sweep rebuilds a stale period every 15 minutes and every rebuild bought a fresh paragraph. The
@@ -391,7 +391,7 @@ def compute_and_store(client, org_id, period):
         scopes.append((f"store:{s}", s, {s}, False))
 
     # READ BEFORE THE PURGE — the purge two lines down deletes the very row that carries the
-    # narrative we already paid for (§CORE-120). Org- and period-scoped by `previous_narrative`,
+    # narrative we already paid for (§CORE-118). Org- and period-scoped by `previous_narrative`,
     # which is the whole cross-tenant guarantee.
     _prev_narrative = previous_narrative(client, org_id, period)
 

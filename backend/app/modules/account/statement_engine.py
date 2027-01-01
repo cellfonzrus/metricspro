@@ -718,7 +718,7 @@ def compute_and_store(client, org_id, period):
                                  _profit_scopes(client, org_id))
 
     # READ BEFORE THE PURGE — the purge two lines down deletes the very row that carries the
-    # narrative we already paid for (§CORE-120). Org- and period-scoped by `previous_narrative`,
+    # narrative we already paid for (§CORE-118). Org- and period-scoped by `previous_narrative`,
     # which is the whole cross-tenant guarantee.
     _prev_narrative = engine.previous_narrative(client, org_id, period)
 
@@ -759,7 +759,7 @@ def compute_and_store(client, org_id, period):
             narrative, model, _nd = engine._narrate(pl, bs, scope_label, period,
                                                     previous=_prev_narrative)
             # DISPLAY-ONLY key (the `feed_coverage` precedent above) — the cache key the NEXT build
-            # compares, so an unchanged month is never narrated twice (§CORE-120).
+            # compares, so an unchanged month is never narrated twice (§CORE-118).
             if _nd:
                 pl[engine.NARRATIVE_DIGEST_KEY] = _nd
         else:
