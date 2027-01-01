@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 
 from app.core.database import get_supabase
 from app.core.config import settings
+from app.modules.billing import ai_model as _ai_model
 from app.core.run_secret import verify_notify_secret
 from app.core.schemas import LaxModel
 from app.modules.core import portal_secret as _psec   # THE credential-column registry (index §CORE-03)
@@ -1886,7 +1887,7 @@ def pl_sales_map_save(body: SalesMapIn, authorization: str = Header(default=""),
 @router.get("/health")
 def health():
     return {"ok": True, "engine_configured": bool(settings.ANTHROPIC_API_KEY),
-            "model": settings.ACCOUNT_ENGINE_MODEL}
+            "model": _ai_model.resolve("account_narrative")}
 
 
 # ════════════════════════════════════════════════════════════════════════════════════════════════
