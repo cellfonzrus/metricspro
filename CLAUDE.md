@@ -141,6 +141,29 @@ payout document.
 - **Locked** by `harness_owner_name_not_in_declarations.py` (index §CORE-73), whose allowlist is
   explicit, must be non-stale, and whose negative control proves the sweep can go red.
 
+## What a change COSTS in CI is reported where costs are tracked (owner directive 2027-01-01)
+
+Owner: *"Let us limit the action ... make a rule in the index that going forward any thing which is
+designed which might use the actions price expenses will update in a separate cost thread."*
+
+Any design that can add GitHub Actions spend — a new workflow, a new job, a new `schedule:`, a sweep
+that runs longer, a larger runner, or making this repository private — **states the expected change
+in minutes in its PR, and reports it to the project's separate GitHub Actions cost thread, in the
+same change that proposes it.** A cost nobody states is a cost nobody can refuse.
+
+- **Read the BILLED amount, never the GROSS one.** Measured 2026-12-30: December ran **169,444
+  Actions minutes**, $1,016.66 gross and **$0.00 billed**, because this repository is public and
+  GitHub discounts standard-runner minutes entirely. The billing page's *Usage by repository* card
+  shows gross only, which is how a repository that costs nothing reads as a thousand-dollar one.
+- **The minutes are still real as WAIT**, and they are the bill the day this repository goes
+  private (~$1,017/month at today's usage). That is why they are worth cutting even at $0.
+- **A job that installs dependencies declares the cache that makes the install cheap**, and its
+  `cache-dependency-path` must NAME the file it installs from — enforced by
+  `harness_ci_dependency_cache.py` (index §CORE-113). A cache keyed on the wrong file is present and
+  useless.
+- **Cutting minutes never means cutting a check.** Never skip, disable, shorten or quarantine a
+  gate to save time; the levers are caching, batching and not running the same thing twice.
+
 ## House conventions (apply everywhere)
 
 - **RULE TWO — config, never code**: no carrier/tenant/product branch names in code; behavior is
