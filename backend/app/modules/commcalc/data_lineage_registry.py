@@ -1388,6 +1388,16 @@ MONTH_COLUMNS = ("period", "period_month", "period_year")
 
 # A landing table that stores NO month columns, with the reason. Everything else stores all three.
 NO_MONTH_COLUMN_REASONS = {
+    # FOUND BY THE LOCK, not by hand (2027-01-01): §M re-measures this map against the migrations,
+    # and mig 1187 creates no `period` column. THE REGRESSION IT CAUGHT IS THE 2026-10-12 ONE EXACTLY
+    # — `day_stamp` writing `period` onto a table that has none refused every upload with a
+    # schema-cache error, which the API boundary then rewrote as "this feature isn't switched on for
+    # your company", so a working feature read as an unlicensed one. This feed names a cohort, not a
+    # day, so it was always going to be in this map; declaring it here is what keeps the stamp from
+    # writing a column the table does not have.
+    MR_RETENTION: ("keyed by the ACTIVATION month a row is about, not by a day — a row's subject is "
+                   "a cohort, so it carries activation_year / activation_month and no period "
+                   "columns at all"),
     "raw_ma_fulfillment": ("day-keyed order feed — `date_ordered` is the row's only month fact, and "
                            "the table was created without the period columns its two sibling "
                            "marketplace feeds carry"),
