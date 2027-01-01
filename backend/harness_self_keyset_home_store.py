@@ -881,6 +881,49 @@ check("I7 a store MANAGER is not an individual contributor, whatever `scope` say
 
 print()
 print("=" * 100)
+print("J · THIS PUBLISHED FIXTURE NAMES NO PERSON — every id field holds an id, not a name")
+print("=" * 100)
+# THE CLASS, found 2027-01-01 while refreshing the role rows: the §CORE-73.7 sweep that
+# pseudonymised this file looked at the NAME field, and one `employee_id` held a real first name
+# instead of an E-number, so it survived. A sweep that asks one field cannot protect the others.
+# §J asks the SHAPE of every identifier field in the file, so any field carrying a person's name
+# reds the build rather than waiting for the next reader to notice.
+_ID_SHAPE = re.compile(r"^(?:E\d+|login\d+|authid\d+|uid-[0-9a-f-]+-[a-z]+-\d+|sanjot)$")
+_PERSON_FIELDS = (("employees", "employee_id"), ("employees", "name"),
+                  ("app_users", "employee_id"), ("app_users", "label"), ("app_users", "auth_id"),
+                  ("org_spans", "employee_id"))
+_NAME_SHAPE = re.compile(r"^(?:Employee \d+|the owner)$")
+_offenders = []
+for _tbl, _fld in _PERSON_FIELDS:
+    for _row in FX.get(_tbl, []):
+        _v = _row.get(_fld)
+        if _v in (None, ""):
+            continue
+        _v = str(_v)
+        _ok = _NAME_SHAPE.match(_v) if _fld == "name" else _ID_SHAPE.match(_v)
+        if not _ok:
+            _offenders.append(f"{_tbl}.{_fld}={_v!r}")
+check("J1 every identifier and name field holds a placeholder shape, never a person",
+      not _offenders,
+      f"{len(_offenders)} offenders: {_offenders[:6]}" if _offenders else
+      f"checked {sum(len(FX.get(t, [])) for t, _ in _PERSON_FIELDS)} field reads across 6 fields")
+# VACUITY TRIPWIRE: if the fixture ever stops holding these tables, J1 passes reading nothing.
+check("J2 ...and J1 really read this fixture (not an empty set)",
+      len(FX.get("employees", [])) > 50 and len(FX.get("app_users", [])) > 50,
+      f"employees={len(FX.get('employees', []))}, app_users={len(FX.get('app_users', []))}")
+# ARMED CONTROL: the shape test must reject a real first name, or J1 is decoration.
+check("J3 ARMED CONTROL the shape test rejects a bare first name in an id field",
+      not _ID_SHAPE.match("Anjali") and not _ID_SHAPE.match("Sharma, Anjali"),
+      "the exact value found in employee_id on 2027-01-01, and the roster spelling of it")
+# The owner's own login is DELIBERATELY kept: CLAUDE.md names a login / auth_id as one of the four
+# occurrence kinds that are NOT attributions and must not be blanked, because three harnesses
+# SEARCH for it to prove no authorization path holds a person literal.
+check("J4 the platform-operator login is still present (a needle, not a leak)",
+      any((u.get("label") or "") == "sanjot" for u in FX["app_users"]),
+      "blanking it would make the owner-name locks pass vacuously")
+
+print()
+print("=" * 100)
 print(f"RESULT  {len(PASS)} passed, {len(FAIL)} failed")
 if FAIL:
     for f in FAIL:

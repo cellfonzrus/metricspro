@@ -1,5 +1,5 @@
 {
- "_pulled": "2026-08-08 read-only via tools/sbsql.py; emails reduced to their local part; auth ids omitted; pseudonymised 2027-01-01 (index §CORE-73.7): every login label, auth id and employee name replaced with a stable placeholder, so the arithmetic is unchanged and no person is named. Store codes, addresses and targets are business facts and were left. Role rows refreshed 2027-01-01 from storeops.roles: the snapshot predated migration 1058, so no role carried people_visibility and the derivation fell NARROW, turning every store_manager into an individual contributor inside this harness alone.",
+ "_pulled": "2026-08-08 read-only via tools/sbsql.py; emails reduced to their local part; auth ids omitted; pseudonymised 2027-01-01 (index §CORE-73.7): every login label, auth id and employee name replaced with a stable placeholder, so the arithmetic is unchanged and no person is named. Store codes, addresses and targets are business facts and were left. One employee_id held a real first name rather than an E-number and was missed by that sweep, which looked at the name field; it is now E004, and §J asserts the shape so no field can carry a person again. Role rows refreshed 2027-01-01 from storeops.roles: the snapshot predated migration 1058, so no role carried people_visibility and the derivation fell NARROW, turning every store_manager into an individual contributor inside this harness alone.",
  "app_users": [
   {
    "auth_id": "authid01",
@@ -39,7 +39,7 @@
   },
   {
    "auth_id": "authid04",
-   "employee_id": "Anjali",
+   "employee_id": "E004",
    "label": "login04",
    "market": "LI",
    "org_id": "00000000-0000-0000-0000-000000000001",
@@ -1204,7 +1204,7 @@
  ],
  "employees": [
   {
-   "employee_id": "Anjali",
+   "employee_id": "E004",
    "home_store": "B-1800",
    "is_active": true,
    "name": "Employee 01",

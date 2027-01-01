@@ -51835,8 +51835,19 @@ the network dead (`HTTPS_PROXY` at a closed port): byte-identical, 81/0 — its 
 come from the in-memory fake, not from production. **3 seconds**, about +35 Actions minutes a month,
 reported to the cost thread.
 
+**§J — A SWEEP THAT ASKS ONE FIELD CANNOT PROTECT THE OTHERS.** Found refreshing this fixture:
+§CORE-73.7's pseudonymisation looked at the `name` field, and one `employees.employee_id` held the
+bare first name of a real person instead of an E-number, so it survived the sweep and stayed
+published. Renamed to `E004` in both rows that join on it. §J now asks the **SHAPE** of every
+identifier and name field in the file (6 fields, 505 reads), with a vacuity tripwire, an armed
+control proving the shape test really rejects that exact value, and a check that the
+platform-operator login is STILL PRESENT — blanking it would make the §CORE-73 owner-name locks
+pass vacuously, which is the fourth occurrence kind CLAUDE.md forbids removing. **Disarm-verified:
+putting the name back reds J1.** 81 → 85 passed, 0 failed.
+
 Cross-references: §14w (who is an individual contributor) · §CORE-35 (a gate that never runs) ·
-§19.18 (the registry written and the callers not wired) · §CORE-53 (a mention is not a call).
+§19.18 (the registry written and the callers not wired) · §CORE-53 (a mention is not a call) ·
+§CORE-73.7 (the sweep whose one-field blind spot §J closes).
 
 ---
 
