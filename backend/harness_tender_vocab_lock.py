@@ -133,7 +133,7 @@ def walk_py(base):
     return out
 
 
-@functools.lru_cache(maxsize=None)   # cached on the TEXT: pure, and it was recomputed per question (index §CORE-117)
+@functools.lru_cache(maxsize=None)   # cached on the TEXT: pure, and it was recomputed per question (index §CORE-118)
 def code(src):
     """Source without comment lines and docstrings (crude, enough for literal scans)."""
     body = "\n".join(l for l in src.split("\n") if not l.strip().startswith("#"))
@@ -149,7 +149,7 @@ _DEF_RE = re.compile(r"^([ \t]*)def (\w+)\s*\(")
 def _bodies_of(src):
     """{name: the FIRST def of that name, exactly as func_body returned it} - built in ONE pass.
 
-    THE COST THIS REMOVES (index §CORE-117): func_body re-split the whole source into lines on
+    THE COST THIS REMOVES (index §CORE-118): func_body re-split the whole source into lines on
     every call, and the scan calls it once per def in the file. Over a 45,000-line router with
     several hundred defs that is the same quadratic shape §CORE-116 found in the standard
     library's get_source_segment. Built in one pass the file is split once. FIRST-DEF-WINS is
@@ -177,7 +177,7 @@ def func_body(src, name):
 def _stmt_rhs(body, start):
     """The RHS of a module-level assignment from `start` up to the next line that starts at column 0."""
     # Walks forward line by line instead of slicing and splitting the WHOLE remainder of the file,
-    # which made this quadratic in the number of module-level assignments (index §CORE-117). The
+    # which made this quadratic in the number of module-level assignments (index §CORE-118). The
     # text returned is the same bytes: the first line, then every following line that is empty or
     # begins with whitespace, stopping before the first line that starts at column 0.
     end = body.find("\n", start)

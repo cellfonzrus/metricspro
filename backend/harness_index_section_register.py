@@ -279,7 +279,7 @@ def check_scheme_closed(rows, claimed_numbers=None) -> list:
                 probs.append(f"{sid} carries prefix {prefix} but is declared {mods}")
             seq[prefix].add(num)
     for prefix, nums in sorted(seq.items()):
-        # A CLAIMED HOLE IS LEGAL WHILE IT IS CLAIMED (index §CORE-119). The gapless rule was
+        # A CLAIMED HOLE IS LEGAL WHILE IT IS CLAIMED (index §CORE-120). The gapless rule was
         # itself manufacturing the collision it could not see: with main at NN the only legal id
         # was NN+1, so two concurrent branches were FORCED onto one number. A number an unmerged
         # branch has reserved counts as present here; abandoning the claim makes the hole illegal
@@ -314,7 +314,7 @@ def next_id(rows, module: str, claimed_numbers=None) -> str:
     taken = {int(m.group(2)) for s, _ in rows for m in [PREFIXED.match(s)] if m and m.group(1) == prefix}
     # A number another branch has CLAIMED is taken, even though no section carries it yet. This is
     # the half that reading the index cannot supply: an unmerged branch is invisible in main
-    # (index §CORE-119).
+    # (index §CORE-120).
     taken |= claimed_numbers(prefix)
     n = 1
     while n in taken:
@@ -402,7 +402,7 @@ def controls(on_disk) -> None:
                                                                ("CORE-03", ["core"])], _none)))
     # Assert on the GAP finding alone: these fabricated rows carry none of the frozen legacy ids, so
     # `== []` would be measuring LEGACY_NUMERIC rather than the claim.
-    check("control: ARMED — that same gap PASSES while a claim holds it (§CORE-119)",
+    check("control: ARMED — that same gap PASSES while a claim holds it (§CORE-120)",
           not any("leave a gap" in p for p in check_scheme_closed(
               [("CORE-01", ["core"]), ("CORE-03", ["core"])], lambda _p: {2})))
     check("control: and goes back to failing the moment the claim is abandoned",

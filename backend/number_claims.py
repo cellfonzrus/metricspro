@@ -1,11 +1,11 @@
-"""THE ONE HOME for "which index sections and migration numbers are SPOKEN FOR" (index §CORE-119).
+"""THE ONE HOME for "which index sections and migration numbers are SPOKEN FOR" (index §CORE-120).
 
 NAMED SO THE SUITE RUNNER DOES NOT COUNT IT. CI and the local sweep run `for f in harness_*.py`;
 this is a library, not a proof, so it sits outside that glob — same reason as `harnesslib.py` and
 `ci_gates.py`.
 
 THE PROBLEM, stated once so nobody re-derives it. Two branches are cut from one `main`. Each reads
-the index, finds §CORE-118 is the highest, and takes §CORE-119. Each adds the line `| CORE-119 |
+the index, finds §CORE-119 is the highest, and takes §CORE-120. Each adds the line `| CORE-120 |
 core |` to the register. **Git merges two byte-identical added lines into ONE**, so neither pull
 request ever sees a conflict, and the duplicate exists only in a tree nobody tested. The same
 happens to `1181_*.sql`: two different schema changes under one file name, one of which has already
@@ -36,14 +36,14 @@ asking a build gate to make a network call.
 
 ★ AND IT REQUIRED RELAXING A RULE, which is why it was not just built. ★
 `harness_index_section_register` §G demands the per-module sequence be GAPLESS. With main at
-CORE-118 the only legal id is 119, so two concurrent branches are *forced* onto one number — the
+CORE-119 the only legal id is 119, so two concurrent branches are *forced* onto one number — the
 gapless rule was itself manufacturing the collision. §G now treats a number as PRESENT if a
 registered section OR a live claim exists, so a claimed hole is legal while it is claimed and
 illegal once it is abandoned.
 
 WHAT A CLAIM IS. One file per reserved number, `docs/index_claims/<KIND>-<ID>.md`:
 
-    docs/index_claims/section-CORE-119.md
+    docs/index_claims/section-CORE-120.md
     docs/index_claims/migration-1181.md
 
 It carries `branch:`, `pr:`, `claimed:` (a date) and `title:`. It is DELETED by the pull request
@@ -77,7 +77,7 @@ def _parse(path):
 
     A CLAIM IS HAND-WRITTEN, so a malformed one is the expected input, not the exotic one.
     Letting `open` raise here would end two collision gates with a traceback and void every
-    check after them -- the exact §CORE-118 class this change repairs elsewhere, and a review
+    check after them -- the exact §CORE-119 class this change repairs elsewhere, and a review
     caught it here before it shipped.
     """
     out = {}
@@ -95,7 +95,7 @@ def _parse(path):
 def claims(kind=None):
     """[(subject, fields, filename)] — every live claim, or only those of one kind.
 
-    `subject` is the thing reserved: an index id such as ``CORE-119`` for kind ``section``, or a
+    `subject` is the thing reserved: an index id such as ``CORE-120`` for kind ``section``, or a
     migration number as a string such as ``1181`` for kind ``migration``.
     """
     out = []
@@ -205,7 +205,7 @@ def main(argv):
     """`python3 number_claims.py section <module> <branch> <title>` — reserve and print the number.
 
     ONE TRIP: the read that finds the free number and the write that reserves it happen here, in one
-    command, because a read that is not followed by a write reserves nothing (index §CORE-119).
+    command, because a read that is not followed by a write reserves nothing (index §CORE-120).
     """
     if len(argv) < 4 or argv[0] not in ("section", "migration"):
         print(__doc__.strip().split("\n")[0])

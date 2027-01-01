@@ -1,4 +1,4 @@
-# Reserved numbers (index §CORE-119)
+# Reserved numbers (index §CORE-120)
 
 A file here says that an **unmerged branch** has taken an index section id or a migration number.
 

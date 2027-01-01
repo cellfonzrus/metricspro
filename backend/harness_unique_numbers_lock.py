@@ -146,7 +146,7 @@ def main() -> int:
     check("the port-out fraud report migration is 1031",
           "1031_portout_fraud_report.sql" in mig_names)
 
-    # A MIGRATION NUMBER AN UNMERGED BRANCH RESERVED IS TAKEN (index §CORE-119). This is the worse
+    # A MIGRATION NUMBER AN UNMERGED BRANCH RESERVED IS TAKEN (index §CORE-120). This is the worse
     # of the two collisions: a duplicate index id is a merge conflict a human reads, while two
     # files named 1181_*.sql are two different schema changes under one name -- and this lock
     # cannot fire until BOTH are on main, by which point one has been handed to the owner to run.

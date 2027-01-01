@@ -1,4 +1,4 @@
-"""THE LOCK — a reserved number has ONE home, and both collision gates dereference it (§CORE-119).
+"""THE LOCK — a reserved number has ONE home, and both collision gates dereference it (§CORE-120).
 
 CLAUDE.md, "A fix is a DESIGN fix": *"Lock it so it cannot un-wire ... A design fix ships with a
 check that FAILS THE BUILD if a caller stops dereferencing the shared fact, or if a second copy

@@ -1,10 +1,10 @@
-"""§CORE-117 / §CORE-118 — the two CI-correctness fixes, each with the defect it reproduces.
+"""§CORE-118 / §CORE-119 — the two CI-correctness fixes, each with the defect it reproduces.
 
-§CORE-117: the tender-vocab lock re-derived the same view of a file for every question asked of it,
+§CORE-118: the tender-vocab lock re-derived the same view of a file for every question asked of it,
 three times over (the comment strip, the per-def body, the statement RHS). Measured 12m 12s before
 and 13.9s after, with a BYTE-IDENTICAL verdict.
 
-§CORE-118: harness_connector_runnable asked an ordering question with `str.index`, which RAISES when
+§CORE-119: harness_connector_runnable asked an ordering question with `str.index`, which RAISES when
 its needle is gone. The scanned line legitimately grew two conditions, so the harness died at its
 first check and took the seven after it with it — and nobody saw, because it was not in CI.
 """
@@ -35,7 +35,7 @@ SRC = (
 )
 
 
-# ── §CORE-117: the cached derivations answer exactly what the uncached ones did ───────────────────
+# ── §CORE-118: the cached derivations answer exactly what the uncached ones did ───────────────────
 def test_code_is_pure_so_caching_it_cannot_change_an_answer():
     first = T.code(SRC)
     assert T.code(SRC) == first
@@ -84,7 +84,7 @@ def test_word_lists_still_finds_a_two_word_tender_list():
     assert "CARDS" in syms and set(syms["CARDS"]) == {"visa", "amex"}
 
 
-# ── §CORE-118: a missing anchor is a finding, not an exception ────────────────────────────────────
+# ── §CORE-119: a missing anchor is a finding, not an exception ────────────────────────────────────
 def test_the_connector_harness_no_longer_asks_an_ordering_with_str_index():
     here = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     text = open(os.path.join(here, "harness_connector_runnable.py"), encoding="utf-8").read()

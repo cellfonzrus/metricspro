@@ -69,7 +69,7 @@ def eq(name, got, want):
 def at(src, needle):
     """Where `needle` starts in `src`, or None when it is not there.
 
-    WHY THIS EXISTS (index §CORE-118). E1 below asked an ORDERING question with
+    WHY THIS EXISTS (index §CORE-119). E1 below asked an ORDERING question with
     `SCAN.index(a) < SCAN.index(b)`, and `str.index` RAISES when its needle is gone. The scanned
     line legitimately grew two more failure conditions, so the needle stopped matching and this
     harness stopped at E1 with a traceback -- taking E2 through E8 with it, unreported. A check
