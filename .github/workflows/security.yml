@@ -201,7 +201,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - run: pip install -r backend/requirements.txt
       - name: harness_public_allowlist_lock
         run: python backend/harness_public_allowlist_lock.py
@@ -216,7 +216,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - run: pip install -r backend/requirements.txt
       - name: harness_client_ip
         run: python backend/harness_client_ip.py
@@ -231,7 +231,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - run: pip install -r backend/requirements.txt
       - name: harness_anonymous_write_surface
         run: python backend/harness_anonymous_write_surface.py
@@ -248,7 +248,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - run: pip install -r backend/requirements.txt
       - name: harness_forwarded_tls
         run: python backend/harness_forwarded_tls.py
@@ -291,7 +291,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - run: pip install -r backend/requirements.txt
       - name: harness_security_probe
         run: python backend/harness_security_probe.py
@@ -309,7 +309,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - run: pip install -r backend/requirements.txt
       - name: harness_helpdesk_ticket_identity
         run: cd backend && python harness_helpdesk_ticket_identity.py
@@ -330,7 +330,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - run: pip install -r backend/requirements.txt
       - name: harness_stored_id_shape
         run: python backend/harness_stored_id_shape.py
@@ -351,7 +351,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - run: pip install -r backend/requirements.txt
       # requirements.txt is the RUNTIME set and carries no test runner, so the two pytest steps
       # below die on `No module named pytest` without this (measured on this PR's first CI run).
@@ -376,7 +376,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - run: pip install -r backend/requirements.txt
       - name: harness_person_in_org
         run: python backend/harness_person_in_org.py
@@ -396,7 +396,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - run: pip install -r backend/requirements.txt
       - name: harness_location_disclosure_lock
         run: python backend/harness_location_disclosure_lock.py
@@ -414,7 +414,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - run: pip install -r backend/requirements.txt
       - name: harness_platform_authority_rungs
         run: python backend/harness_platform_authority_rungs.py
@@ -435,7 +435,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - run: pip install -r backend/requirements.txt
       - name: harness_router_gate_dereference
         run: cd backend && python harness_router_gate_dereference.py
@@ -473,7 +473,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       # FIRST, with NOTHING installed: the lock is stdlib-only on purpose, so it cannot be made to
       # pass by a dependency being absent (the §CORE-75 trap, where a check died on an import and
       # the job went green around it).
