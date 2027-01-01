@@ -77525,7 +77525,7 @@ OWNER DIRECTIVE 2027-01-01: *"Move what is not required from opus to sonnet to s
 Said the same evening §CORE-121 landed, which had reported — and deliberately not fixed — that every
 AI purpose in the platform, the photo readers included, ran on one Opus pin.
 
-### 122.1 The class, named before the fix
+### 123.1 The class, named before the fix
 
 The instance is "the P&L write-up runs on Opus and does not need to". **The class is that which
 model answers a purpose had no home at all.** `settings.ACCOUNT_ENGINE_MODEL` — a name that says
@@ -77556,7 +77556,7 @@ Editing the shared literal would have moved all nine at once, the production tri
 Editing one call site would have been the patchwork the 2026-09-20 directive bans. So the fact is
 DECLARED once and every caller DEREFERENCES it; the saving is a consequence of a declaration.
 
-### 122.2 One home, two halves, neither a new mechanism
+### 123.2 One home, two halves, neither a new mechanism
 
 The **declaration** extends the registry that already names every purpose —
 `billing/ai_usage.AI_CALL_SITES[*]["tier"]`, read by the pure `ai_usage.tier_for(purpose)`. It
@@ -77566,7 +77566,7 @@ fact asked in two directions, by the same callers, through the same registry.
 The **resolution** is `app/modules/billing/ai_model.resolve(purpose)` — the only code in the
 platform that names a model-pin setting. A call site names its purpose and nothing else.
 
-### 122.3 A tier, not a model per purpose
+### 123.3 A tier, not a model per purpose
 
 A model id goes stale. A purpose does not, and neither does its KIND of work.
 
@@ -77576,7 +77576,7 @@ A model id goes stale. A purpose does not, and neither does its KIND of work.
 | `transcription` | `AI_MODEL_TRANSCRIPTION` | reading a figure or an identifier off a photo or document | the six readers |
 | `routine` | `AI_MODEL_ROUTINE` | prose about figures that are ALREADY FINAL | `account_narrative`, `account_recon_missed_days`, `helpdesk_ai_assist` |
 
-### 122.4 ★ Why `transcription` and `judgment` point at the same model today
+### 123.4 ★ Why `transcription` and `judgment` point at the same model today
 
 **This is the design, not an oversight.** The six readers are **0.7% of the AI bill** (measured,
 §CORE-121), so moving them buys about a dollar a month in exchange for an unmeasured change to how a
@@ -77594,7 +77594,7 @@ One consequence stated plainly: `closing_deposit_slip_ocr`'s **house default** w
 moves from Haiku 4.5 to Opus — roughly **+$0.30 a month** at 48 calls, in the safer direction for a
 bank figure. Its per-org config row still wins (RULE TWO); only the literal fallback changed.
 
-### 122.5 RULE TWO, and why the 2026-10-30 ban does not apply
+### 123.5 RULE TWO, and why the 2026-10-30 ban does not apply
 
 A model id is a **POLICY** — a house default with a per-purpose override, exactly what RULE TWO is
 for. The 2026-10-30 directive bans a default that is really one tenant's **VOCABULARY**; no tenant
@@ -77602,7 +77602,7 @@ declares a model id and no tenant's words reach it. So the cross-tenant property
 opposite of the usual one: **SAMENESS**. `resolve` takes no org argument at all, so no per-tenant
 model path exists to leak through, and that is asserted from outside rather than assumed.
 
-### 122.6 A per-purpose pin must be a DECLARED field
+### 123.6 A per-purpose pin must be a DECLARED field
 
 `AI_MODEL_DATA_QA` is declared in `config.py`. It has to be: this settings model forbids extra
 fields, so an `AI_MODEL_<PURPOSE>` nobody declared is **silently absent**, and an override documented
@@ -77613,7 +77613,7 @@ set, rather than by a comment promising it works.
 The three retired settings survive as empty strings so a deployment that still sets one starts.
 Nothing reads them, and §D of the lock fails the build if anything does.
 
-### 122.7 The lock, and the hole a negative control found in it
+### 123.7 The lock, and the hole a negative control found in it
 
 `backend/harness_ai_model_one_home.py` — 46 checks, §A–§G, **9 negative controls**, DB-free and
 stdlib only. It fails the build if a model id is written anywhere but the three pins (§C), if a call
@@ -77632,7 +77632,7 @@ still reading green. There are now two (`no_comments`, `code_keeping_strings`), 
 control, and the literal sweep drops docstrings only — because this repository's prose NAMES the
 retired pins in order to explain them, and a module explaining a defect is not committing it.
 
-### 122.8 Siblings re-pointed in the same change
+### 123.8 Siblings re-pointed in the same change
 
 Four existing locks asserted the old literal by name and went correctly red. Each was re-pointed as
 a **SANCTIONED PAIR** — the base must still hold the old spelling and the head the new one — so
@@ -77647,7 +77647,7 @@ neither a silent revert nor a third spelling passes:
 - `tests/integration/test_a_narrative_is_bought_once.py` pinned the retired setting in its fixture,
   which after this change pins **nothing** — it now pins `AI_MODEL_ROUTINE`.
 
-### 122.9 What it saves, and what is still open
+### 123.9 What it saves, and what is still open
 
 **~60% of what remains after §CORE-121**, on the purpose that was 98% of the bill: `claude-opus-4-8`
 at $5/$25 per MTok → `claude-sonnet-5-6` at $2/$10. Combined with §CORE-121's cache the AI bill goes
