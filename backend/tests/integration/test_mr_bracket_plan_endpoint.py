@@ -50,6 +50,36 @@ def _row(account, year, month, acts, **shares):
 RETENTION = [_row("A", 2026, m, 100, mr07=0.40, mr06=0.70, mr05=0.90, mr04=1.00)
              for m in (2, 3, 4)]
 
+CARRIER = None
+NAC = "TBV MONTH New Activation Commission"
+
+
+def _rate(rung, value, bracket, org=ORG_DECLARED):
+    return {"id": f"r{rung}-{bracket}-{org[:4]}", "org_id": org, "carrier_id": CARRIER,
+            "product_key": None, "component_key": NAC, "plan_category": None, "store": None,
+            "rate_type": "pct_mrc", "value": value, "first_month": rung, "duration_months": rung,
+            "rung": rung, "bracket": bracket, "commission_kind": "contractual",
+            "spf_notice_days": None, "spf_ends_on": None, "payout_day_convention": "anniversary",
+            "payout_fixed_day": None, "first_rung_lag_days": None, "later_rung_lag_days": None,
+            "mrc_gross_up": 0.915, "effective_date": "2026-11-20", "notes": None}
+
+
+#: The SAME shape Screen 3's fixture declares: one bracketed ladder per band, six rungs. The bands
+#: must pay DIFFERENT amounts or the what-if below would be comparing a thing with itself.
+RATES = [_rate(n, v, b)
+         for b, ladder in (("Top", (0.50, 0.75, 0.75, 0.75, 0.75, 0.85)),
+                           ("Middle", (0.50, 0.75, 0.75, 0.75, 0.75, 0.75)),
+                           ("Bottom", (0.50, 0.50, 0.50, 0.25, 0.25, 0.25)))
+         for n, v in enumerate(ladder, start=1)]
+
+ACTIVATIONS = [
+    {"id": "a1", "org_id": ORG_DECLARED, "merchant_account_id": "A", "tx_date": "2027-01-20",
+     "mrc_net_discount": 45.75},
+    {"id": "a2", "org_id": ORG_DECLARED, "merchant_account_id": "A", "tx_date": "2026-11-20",
+     "mrc_net_discount": 45.75},
+]
+
+NO_FILE_RATES = [dict(r, id=f"nf-{r['id']}", org_id=ORG_NO_FILE) for r in RATES]
 NO_FILE_POLICIES = [dict(p, id=f"nf-{p['id']}", org_id=ORG_NO_FILE) for p in POLICIES]
 NO_FILE_GRID = [dict(g, id=f"nf-{g['id']}", org_id=ORG_NO_FILE) for g in GRID]
 
@@ -60,6 +90,8 @@ def wired(monkeypatch, fake_supabase):
     fake_supabase.seed("commcalc.mr_bracket_policy", POLICIES + NO_FILE_POLICIES)
     fake_supabase.seed("commcalc.mr_bracket_grid", GRID + NO_FILE_GRID)
     fake_supabase.seed("commcalc.raw_mr_retention", RETENTION)
+    fake_supabase.seed("commcalc.carrier_expected_comp", RATES + NO_FILE_RATES)
+    fake_supabase.seed("commcalc.raw_ma_commission", ACTIVATIONS)
     return fake_supabase
 
 
@@ -157,3 +189,39 @@ def test_the_read_is_org_scoped_before_it_is_anything_else(wired, api_client):
     src = inspect.getsource(R.get_mr_bracket_plan)
     body = src.split('"""')[2]
     assert body.strip().splitlines()[0].strip() == "require_org(org_id)"
+
+
+# ===================================================================== what a band would pay
+# ★ THESE ARE THE TESTS THAT MAKE THE WHAT-IF REAL. A composer that CAN take a band, with nothing
+# calling it, is the registry-before-its-callers defect the house rules name (§19.18) — and the PR
+# text would have claimed a wiring that did not exist.
+
+def test_what_a_band_would_pay_comes_from_the_one_composer(wired, api_client):
+    r = api_client.get(PATH, params={"org_id": ORG_DECLARED, "year": 2026, "quarter": 4,
+                                     "store_size_key": "seven-to-twenty",
+                                     "target_bracket": "Top", "period": "2027-02"})
+    assert r.status_code == 200, r.text
+    what_if = r.json()["what_if"]
+    assert what_if is not None, "the band was named and rates are declared — something must price it"
+    assert what_if["priced_at_bracket"] == "Top"
+    assert what_if["month_start"] == "2027-02-01" and what_if["month_end"] == "2027-02-28"
+
+
+def test_the_gain_is_the_difference_between_two_runs_of_the_same_composer(wired, api_client):
+    """Not a second derivation of what a month pays: the SAME project, twice, over one month."""
+    params = {"org_id": ORG_DECLARED, "year": 2026, "quarter": 4,
+              "store_size_key": "seven-to-twenty", "period": "2027-02"}
+    top = api_client.get(PATH, params=dict(params, target_bracket="Top")).json()["what_if"]
+    bottom = api_client.get(PATH, params=dict(params, target_bracket="Bottom")).json()["what_if"]
+    # The standing measurement is the same in both; only the band priced against it differs.
+    assert top["standing_total"] == bottom["standing_total"]
+    assert top["at_target_total"] != bottom["at_target_total"], (
+        "two bands that pay different percentages must not price one month identically")
+    assert top["gain"] == round(top["at_target_total"] - top["standing_total"], 2)
+
+
+def test_a_tenant_with_no_rate_declared_gets_no_what_if_rather_than_a_zero_gain(wired, api_client):
+    """Nothing declared is not a gain of nothing. ORG_SILENT declares no band, rate or policy."""
+    body = api_client.get(PATH, params={"org_id": ORG_SILENT, "year": 2026, "quarter": 4}).json()
+    assert body["what_if"] is None
+    assert body["totals"]["cost"] is None

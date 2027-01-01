@@ -177,6 +177,16 @@ ck("E6 ... and an unparseable price is no price rather than zero",
    "_mrp_price" in _ROUTER and "return None" in _ROUTER.split("def _mrp_price")[1][:700])
 
 
+_PLAN_EP = _ROUTER.split('@router.get("/mr-bracket-plan")')[1].split("@router.")[0]
+ck("E7 what a band WOULD pay is the ONE composer's answer with the band as an argument — a second "
+   "derivation of 'what a month pays' would drift from Screen 3 on the first rate change",
+   "override_bracket=" in _PLAN_EP and "_mrp_price" in _PLAN_EP)
+ck("E8 ... run TWICE over the SAME month, so the gain is a difference and not two estimates",
+   _PLAN_EP.count("mrp.project(") == 2)
+ck("E9 ... and an absence on either side is an absence on the difference, never a gain of zero",
+   'if now_total is None or then_total is None' in _PLAN_EP)
+
+
 # ===================================================================== §F per location
 print("\n§F  EACH LOCATION IS PLANNED ON THE WINDOW THAT GOVERNS IT")
 
@@ -269,6 +279,9 @@ ck("I6 (control) a planted literal WOULD be seen by H2",
 ck("I7 (control) a planted hand-built grid table WOULD be seen by G4",
    "min_rate" in "const cells = rows.map(r => r.min_rate)"
    and "BracketGrid" not in "const cells = rows.map(r => r.min_rate)")
+ck("I7a (control) a composer that can take a band with NOTHING calling it would be seen by E7 — "
+   "the registry-before-its-callers defect, which has shipped here three times",
+   "override_bracket=" not in "got = mrp.project(acts, retention_rows=rows)")
 ck("I8 (control) the two bands of the fixture really require different numerators, so D2 is not "
    "comparing a thing with itself",
    _plan(target_bracket="mid").numerator_needed != _plan(target_bracket="top").numerator_needed)

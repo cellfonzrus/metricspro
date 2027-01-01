@@ -29232,6 +29232,38 @@ def get_mr_bracket_plan(year: int = 0, quarter: int = 0, store_size_key: str = "
             tot_cost = round((tot_cost or 0.0) + p.cost, 2)
     base["rows"] = out
     base["totals"] = {"payments": tot_payments, "cost": tot_cost, "lines": tot_lines}
+
+    # ★ WHAT THE BAND WOULD PAY COMES FROM SCREEN 3's COMPOSER, WITH THE BAND AS AN ARGUMENT.
+    # A second derivation of "what a month pays" is the duplicate the index rules forbid, and the two
+    # would drift on the first rate change. So the same `project` runs twice over the same month: once
+    # as the measurement stands, and once with every location priced AT THE TARGET, and the answer is
+    # the difference. Every row of the second run carries `what_if` and keeps `standing_bracket`, so a
+    # figure at a band nobody has reached can never be read as a forecast.
+    # The COST is once and the GAIN repeats, so the two are reported separately and never netted here.
+    month = _mrp_month(period, today)
+    start, end = month[0].isoformat(), month[1].isoformat()
+    ladder_rows, ladder_err = cec.fetch_ladder_rows(client, org_id=org_id)
+    if not ladder_err and ladder_rows:
+        acts = _mrp_activations(client, org_id, ladder_rows, start=start, end=end)
+        if not isinstance(acts, str):
+            shared = dict(retention_rows=resolver_rows, ladder_rows=ladder_rows, policies=policies,
+                          grid=grid, store_size_key=size, start=start, end=end,
+                          as_of=today.isoformat(),
+                          day_convention=_mrp_day_convention(ladder_rows))
+            standing = mrp.project(acts or {}, **shared)
+            at_target = mrp.project(acts or {}, override_bracket=base["target_bracket"], **shared)
+            now_total, then_total = standing.get("total"), at_target.get("total")
+            base["what_if"] = {
+                "month_start": start, "month_end": end,
+                "priced_at_bracket": at_target.get("priced_at_bracket"),
+                "standing_total": now_total, "at_target_total": then_total,
+                # An absence on either side is an absence on the difference: a gain computed against
+                # a month nothing could price is a figure nobody stated.
+                "gain": (None if now_total is None or then_total is None
+                         else round(then_total - now_total, 2)),
+                "unpriced_brackets": at_target.get("unpriced_brackets") or [],
+                "unmeasured_locations": at_target.get("unmeasured_locations") or [],
+            }
     return base
 
 

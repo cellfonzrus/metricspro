@@ -50,13 +50,21 @@ type Payload = {
   months_left: number | null
   quarter_ends: string
   totals: { payments: number | null; cost: number | null; lines: number | null }
+  // What the band would pay for one month, from the SAME composer Screen 3 uses, run twice: once as
+  // the measurement stands and once with every location priced at the target. Null when nothing
+  // could be priced — which is not a gain of nothing.
+  what_if: {
+    month_start: string; month_end: string; priced_at_bracket: string
+    standing_total: number | null; at_target_total: number | null; gain: number | null
+  } | null
   notice: string
 }
 
 const EMPTY: Payload = {
   org_id: '', as_of: '', year: 0, quarter: 0, store_size_key: '', store_sizes: [], grid: [],
   target_bracket: '', brackets_offered: [], rows: [], price_per_payment: null, months_left: null,
-  quarter_ends: '', totals: { payments: null, cost: null, lines: null }, notice: '',
+  quarter_ends: '', totals: { payments: null, cost: null, lines: null }, what_if: null,
+  notice: '',
 }
 
 function money(v: number | null) {
@@ -197,6 +205,30 @@ export default function MrBracketPlanPage() {
               <div className="text-lg font-semibold">{money(data.totals.cost)}</div>
             </div>
           </div>
+
+          {/* THE DECISION NUMBER, AND THE TWO HALVES OF IT ARE NOT THE SAME KIND OF MONEY: the cost
+              above is paid ONCE and the gain below repeats every month the band governs. They are
+              never netted here, because netting them would answer a question nobody asked. */}
+          {data.what_if && (
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div className="rounded border border-gray-200 bg-white p-3">
+                <div className="text-xs uppercase text-gray-500">
+                  A month as it stands ({data.what_if.month_start} to {data.what_if.month_end})
+                </div>
+                <div className="text-lg font-semibold">{money(data.what_if.standing_total)}</div>
+              </div>
+              <div className="rounded border border-gray-200 bg-white p-3">
+                <div className="text-xs uppercase text-gray-500">
+                  The same month at {data.what_if.priced_at_bracket}
+                </div>
+                <div className="text-lg font-semibold">{money(data.what_if.at_target_total)}</div>
+              </div>
+              <div className="rounded border border-gray-200 bg-white p-3">
+                <div className="text-xs uppercase text-gray-500">The difference, every month</div>
+                <div className="text-lg font-semibold">{money(data.what_if.gain)}</div>
+              </div>
+            </div>
+          )}
 
           <ReportShell
             title="What each location needs"
