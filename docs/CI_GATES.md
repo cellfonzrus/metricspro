@@ -35,7 +35,7 @@ neither and which holds 49 jobs. Workflow filenames are not a map. This is. (§C
 | `vision-health-guard.yml` | 1 | `pull_request`, `workflow_dispatch` |
 | `watchdog-guard.yml` | 1 | `pull_request`, `workflow_dispatch` |
 
-## Gated — 796 gates
+## Gated — 799 gates
 
 A gate whose workflow does not run on `pull_request` is **not** gating your PR, and
 the Runs on column is how you can tell.
@@ -63,6 +63,7 @@ the Runs on column is how you can tell.
 | `harness_ai_gate_one_reader.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_ai_guard_purposes.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_ai_meter_offloop.py` | `tests.yml` | Proof harnesses, group 4 of 4 (`harness-suite-4`) | `pull_request`, `workflow_dispatch` |
+| `harness_ai_model_one_home.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_ai_usage.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_alert_autofix.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_alert_channel_record.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
@@ -456,6 +457,7 @@ the Runs on column is how you can tell.
 | `harness_month_review.py` | `carrier-vocab-guard.yml` | Month Review pack — the comparability floors, and an absence is never a zero (DB-free, the real renderer) (`month-review-pack-proof`) | `pull_request`, `workflow_dispatch` |
 | `harness_month_trend_one_home.py` | `tests.yml` | One month-end projection, one outlier rule (lock) (`month-trend-one-home-lock`) | `pull_request`, `workflow_dispatch` |
 | `harness_mpc_confirm_creates.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `workflow_dispatch` |
+| `harness_mr_bracket.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_multi_handset_day.py` | `carrier-vocab-guard.yml` | Several handsets to one buyer lock (DB-free, the real detector) (`multi-handset-one-buyer-lock`) | `pull_request`, `workflow_dispatch` |
 | `harness_multifile_docs.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_multimonth_offer.py` | `carrier-vocab-guard.yml` | Customer master proof (DB-free, the real functions) (`customer-master-proof`) | `pull_request`, `workflow_dispatch` |
@@ -497,7 +499,7 @@ the Runs on column is how you can tell.
 | `harness_ota_config_parity.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_overhead_allocation.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `workflow_dispatch` |
 | `harness_overhead_level_lines.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `workflow_dispatch` |
-| `harness_owner_name_not_in_declarations.py` | `carrier-vocab-guard.yml` | A declaration is not attributed to the owner by name (index §CORE-73) (`owner-name-not-in-declarations`) | `pull_request`, `workflow_dispatch` |
+| `harness_owner_name_not_in_declarations.py` | `carrier-vocab-guard.yml` | A person literal is not published (index §CORE-73) (`owner-name-not-in-declarations`) | `pull_request`, `workflow_dispatch` |
 | `harness_pa_roster_names.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `workflow_dispatch` |
 | `harness_paramount_kpi_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_path_redact.py` | `tests.yml` | Proof harnesses, group 4 of 4 (`harness-suite-4`) | `pull_request`, `workflow_dispatch` |
@@ -699,6 +701,7 @@ the Runs on column is how you can tell.
 | `harness_screen_link_guard.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_security_probe.py` | `access-probe-rotation.yml` | One module, as a stranger (`probe`) | `schedule`, `workflow_dispatch` |
 | `harness_security_probe.py` | `security.yml` | The attacker's pass is trustworthy (access probe) (`access-probe`) | `pull_request`, `workflow_dispatch`, `schedule` |
+| `harness_self_keyset_home_store.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_self_lockout.py` | `org-scope-guard.yml` | A write may not lock out its own author (`self-lockout`) | `pull_request`, `workflow_dispatch` |
 | `harness_service_role.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_serving_capacity.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
@@ -855,7 +858,7 @@ the Runs on column is how you can tell.
 | `pytest:integration` | `tests.yml` | Backend integration tests (`backend-integration`) | `pull_request`, `workflow_dispatch` |
 | `pytest:unit` | `tests.yml` | Backend unit tests (`backend-unit`) | `pull_request`, `workflow_dispatch` |
 
-## Declared unrun — 39 harnesses no workflow runs
+## Declared unrun — 38 harnesses no workflow runs
 
 Declared debt (`backend/harness_unrun_pending.txt`), which may only SHRINK. These
 files assert things, and nothing executes them, so they assert nothing today.
@@ -889,7 +892,6 @@ files assert things, and nothing executes them, so they assert nothing today.
 - `harness_pl_rebate_presentation.py`
 - `harness_plan_custom_report_vocab.py`
 - `harness_pos_syscat_price.py`
-- `harness_self_keyset_home_store.py`
 - `harness_ssrf_import_gate.py`
 - `harness_store_code_twins.py`
 - `harness_table_header_contrast.py`

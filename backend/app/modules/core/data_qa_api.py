@@ -24,6 +24,7 @@ from datetime import date, datetime, timezone
 from fastapi import APIRouter, Header, HTTPException, Request
 
 from app.core.config import settings
+from app.modules.billing import ai_model as _ai_model
 from app.core.database import get_supabase
 from app.core.schemas import LaxModel
 from app.modules.core import ai_gate as _gate
@@ -104,7 +105,7 @@ def data_qa_status(org_id: str = ORG_ID, authorization: str = Header(default="")
             "configured": bool(settings.ANTHROPIC_API_KEY),
             "allowed": _cbx.decision_allows(decision),
             "reason": None if _cbx.decision_allows(decision) else decision.get("reason"),
-            "model": settings.DATA_QA_MODEL,
+            "model": _ai_model.resolve("data_qa"),
             # A rep is shown only the questions whose report narrows to them, so the panel's
             # suggestions are the ones that will actually answer rather than the ones that would
             # come back empty.

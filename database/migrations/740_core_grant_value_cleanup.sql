@@ -37,7 +37,7 @@
 --                           with the new multi-select. NOT guessed here.
 --   * `3738 26th Street`  — E177 Alondra Navarro (store_manager). No store has house number 3738.
 --                           42 of 42 work records are at `3735 26th`. Suggested: 3735 26th.
---   * `market = "15, NYC, LI"` — mohdusa5366@gmail.com. `15` is in neither market vocabulary and
+--   * `market = "15, NYC, LI"` — person29@example.test. `15` is in neither market vocabulary and
 --                           grants nothing; NYC + LI are real and untouched. Suggested: drop `15`.
 --   * `market = "<li>"`   — one house admin. It IS a real market string (it exists in
 --                           commcalc.store_mapping for store `<2022>`), so it is not "bad data" the
@@ -51,73 +51,73 @@
 begin;
 
 -- app_users: 23 distinct (org, old -> new) pairs covering 35 grant values
--- [HOUSE] 'B - 2612' -> 'B-2612'   (1 login: mohdusa5366@gmail.com)
+-- [HOUSE] 'B - 2612' -> 'B-2612'   (1 login: person29@example.test)
 update storeops.app_users set store_code = 'B-2612', store_codes = array_replace(store_codes, 'B - 2612', 'B-2612')
   where org_id = '00000000-0000-0000-0000-000000000001' and store_code = 'B - 2612';
--- [LUX] '4640 Diversey Chicago' -> 'Diversey'   (3 logins: brenda.romero@luxelinkwireless.com, carolina.espinoza@luxelinkwireless.com, diana.antunez@luxelinkwireless.com)
+-- [LUX] '4640 Diversey Chicago' -> 'Diversey'   (3 logins: person07@example.test, person09@example.test, person14@example.test)
 update storeops.app_users set store_code = 'Diversey', store_codes = array_replace(store_codes, '4640 Diversey Chicago', 'Diversey')
   where org_id = '854f6d7b-6590-4e4d-88ab-646f560d4f4c' and store_code = '4640 Diversey Chicago';
--- [LUX] '3966 Grand Chicago' -> 'Grand'   (3 logins: eduardo.brito@luxelinkwireless.com, tatiana.vergara@luxelinkwireless.com, yuvia.esparza@luxelinkwireless.com)
+-- [LUX] '3966 Grand Chicago' -> 'Grand'   (3 logins: person15@example.test, person46@example.test, person51@example.test)
 update storeops.app_users set store_code = 'Grand', store_codes = array_replace(store_codes, '3966 Grand Chicago', 'Grand')
   where org_id = '854f6d7b-6590-4e4d-88ab-646f560d4f4c' and store_code = '3966 Grand Chicago';
--- [LUX] '6500 Irving' -> 'Irving Park'   (1 login: alejandro.galarza@luxelinkwireless.com)
+-- [LUX] '6500 Irving' -> 'Irving Park'   (1 login: person02@example.test)
 update storeops.app_users set store_code = 'Irving Park', store_codes = array_replace(store_codes, '6500 Irving', 'Irving Park')
   where org_id = '854f6d7b-6590-4e4d-88ab-646f560d4f4c' and store_code = '6500 Irving';
--- [LUX] '2640 Narragansett Chicago' -> 'Narragansett'   (1 login: brendaliz.aviles@luxelinkwireless.com)
+-- [LUX] '2640 Narragansett Chicago' -> 'Narragansett'   (1 login: person08@example.test)
 update storeops.app_users set store_code = 'Narragansett', store_codes = array_replace(store_codes, '2640 Narragansett Chicago', 'Narragansett')
   where org_id = '854f6d7b-6590-4e4d-88ab-646f560d4f4c' and store_code = '2640 Narragansett Chicago';
--- [LUX] '2414 Cermak Chicago' -> 'Cermark'   (2 logins: daisy.brito@luxelinkwireless.com, nancy.espinoza@luxelinkwireless.com)
+-- [LUX] '2414 Cermak Chicago' -> 'Cermark'   (2 logins: person11@example.test, person32@example.test)
 update storeops.app_users set store_code = 'Cermark', store_codes = array_replace(store_codes, '2414 Cermak Chicago', 'Cermark')
   where org_id = '854f6d7b-6590-4e4d-88ab-646f560d4f4c' and store_code = '2414 Cermak Chicago';
--- [LUX] '5601 Belmont Chicago' -> 'Belmont'   (3 logins: christopher.romero@luxelinkwireless.com, emily.olvera@luxelinkwireless.com, jocelyn.hernandez@luxelinkwireless.com)
+-- [LUX] '5601 Belmont Chicago' -> 'Belmont'   (3 logins: person10@example.test, person16@example.test, person20@example.test)
 update storeops.app_users set store_code = 'Belmont', store_codes = array_replace(store_codes, '5601 Belmont Chicago', 'Belmont')
   where org_id = '854f6d7b-6590-4e4d-88ab-646f560d4f4c' and store_code = '5601 Belmont Chicago';
--- [LUX] '3248 Lawrence Chicago' -> 'lawrence'   (1 login: genvieve.montijo@luxelinkwireless.com)
+-- [LUX] '3248 Lawrence Chicago' -> 'lawrence'   (1 login: person18@example.test)
 update storeops.app_users set store_code = 'lawrence', store_codes = array_replace(store_codes, '3248 Lawrence Chicago', 'lawrence')
   where org_id = '854f6d7b-6590-4e4d-88ab-646f560d4f4c' and store_code = '3248 Lawrence Chicago';
--- [LUX] '104-08' -> 'Lefferts'   (1 login: kallol.salman@gmail.com)
+-- [LUX] '104-08' -> 'Lefferts'   (1 login: person23@example.test)
 update storeops.app_users set store_code = 'Lefferts', store_codes = array_replace(store_codes, '104-08', 'Lefferts')
   where org_id = '854f6d7b-6590-4e4d-88ab-646f560d4f4c' and store_code = '104-08';
--- [LUX] '18226 Kedzie Hazel Crest' -> 'kedzie'   (2 logins: mea.collins@luxelinkwireless.com, melennie.perez@luxelinkwireless.com)
+-- [LUX] '18226 Kedzie Hazel Crest' -> 'kedzie'   (2 logins: person27@example.test, person28@example.test)
 update storeops.app_users set store_code = 'kedzie', store_codes = array_replace(store_codes, '18226 Kedzie Hazel Crest', 'kedzie')
   where org_id = '854f6d7b-6590-4e4d-88ab-646f560d4f4c' and store_code = '18226 Kedzie Hazel Crest';
--- [LUX] '6500 Irving Park Chicago' -> 'Irving Park'   (1 login: natalie.chico@luxelinkwireless.com)
+-- [LUX] '6500 Irving Park Chicago' -> 'Irving Park'   (1 login: person33@example.test)
 update storeops.app_users set store_code = 'Irving Park', store_codes = array_replace(store_codes, '6500 Irving Park Chicago', 'Irving Park')
   where org_id = '854f6d7b-6590-4e4d-88ab-646f560d4f4c' and store_code = '6500 Irving Park Chicago';
--- [LUX] '639 Lincoln Chicago Heights' -> 'Chicago heights'   (1 login: natalie.mendoza@luxelinkwireless.com)
+-- [LUX] '639 Lincoln Chicago Heights' -> 'Chicago heights'   (1 login: person34@example.test)
 update storeops.app_users set store_code = 'Chicago heights', store_codes = array_replace(store_codes, '639 Lincoln Chicago Heights', 'Chicago heights')
   where org_id = '854f6d7b-6590-4e4d-88ab-646f560d4f4c' and store_code = '639 Lincoln Chicago Heights';
--- [LUX] '2640 Narragansett' -> 'Narragansett'   (1 login: natasha.cabrera@luxelinkwireless.com)
+-- [LUX] '2640 Narragansett' -> 'Narragansett'   (1 login: person35@example.test)
 update storeops.app_users set store_code = 'Narragansett', store_codes = array_replace(store_codes, '2640 Narragansett', 'Narragansett')
   where org_id = '854f6d7b-6590-4e4d-88ab-646f560d4f4c' and store_code = '2640 Narragansett';
--- [LUX] '3352 26th Chicago' -> '3352 26th'   (3 logins: janet.garibay@luxelinkwireless.com, nicolas.navarrete@luxelinkwireless.com, zuleicka.lopez@luxelinkwireless.com)
+-- [LUX] '3352 26th Chicago' -> '3352 26th'   (3 logins: person19@example.test, person36@example.test, person52@example.test)
 update storeops.app_users set store_code = '3352 26th', store_codes = array_replace(store_codes, '3352 26th Chicago', '3352 26th')
   where org_id = '854f6d7b-6590-4e4d-88ab-646f560d4f4c' and store_code = '3352 26th Chicago';
--- [LUX] 'ave u' -> 'Ave U'   (1 login: no.thanks.my.way@gmail.com)
+-- [LUX] 'ave u' -> 'Ave U'   (1 login: person38@example.test)
 update storeops.app_users set store_code = 'Ave U', store_codes = array_replace(store_codes, 'ave u', 'Ave U')
   where org_id = '854f6d7b-6590-4e4d-88ab-646f560d4f4c' and store_code = 'ave u';
--- [LUX] '3966 Grand' -> 'Grand'   (1 login: ruby.ortiz@luxelinkwireless.com)
+-- [LUX] '3966 Grand' -> 'Grand'   (1 login: person42@example.test)
 update storeops.app_users set store_code = 'Grand', store_codes = array_replace(store_codes, '3966 Grand', 'Grand')
   where org_id = '854f6d7b-6590-4e4d-88ab-646f560d4f4c' and store_code = '3966 Grand';
--- [LUX] '3560 Norstand Ave' -> 'Nostrand'   (1 login: satyasreshta1411@gmail.com)
+-- [LUX] '3560 Norstand Ave' -> 'Nostrand'   (1 login: person43@example.test)
 update storeops.app_users set store_code = 'Nostrand', store_codes = array_replace(store_codes, '3560 Norstand Ave', 'Nostrand')
   where org_id = '854f6d7b-6590-4e4d-88ab-646f560d4f4c' and store_code = '3560 Norstand Ave';
--- [LUX] '2317 Cicero Cicero' -> 'Cicero'   (1 login: terry.pitre@luxelinkwireless.com)
+-- [LUX] '2317 Cicero Cicero' -> 'Cicero'   (1 login: person47@example.test)
 update storeops.app_users set store_code = 'Cicero', store_codes = array_replace(store_codes, '2317 Cicero Cicero', 'Cicero')
   where org_id = '854f6d7b-6590-4e4d-88ab-646f560d4f4c' and store_code = '2317 Cicero Cicero';
--- [LUX] '2414 Cermak' -> 'Cermark'   (2 logins: nallely.espinoza@luxelinkwireless.com, yesica.perez@luxelinkwireless.com)
+-- [LUX] '2414 Cermak' -> 'Cermark'   (2 logins: person31@example.test, person50@example.test)
 update storeops.app_users set store_code = 'Cermark', store_codes = array_replace(store_codes, '2414 Cermak', 'Cermark')
   where org_id = '854f6d7b-6590-4e4d-88ab-646f560d4f4c' and store_code = '2414 Cermak';
--- [LUX] '3248 Lawarance' -> 'lawrence'   (1 login: angelica.chacon@luxelinkwireless.com)
+-- [LUX] '3248 Lawarance' -> 'lawrence'   (1 login: person04@example.test)
 update storeops.app_users set store_code = 'lawrence', store_codes = array_replace(store_codes, '3248 Lawarance', 'lawrence')
   where org_id = '854f6d7b-6590-4e4d-88ab-646f560d4f4c' and store_code = '3248 Lawarance';
--- [LUX] '639 Lincoln' -> 'Chicago heights'   (1 login: antonio.chavez@luxelinkwireless.com)
+-- [LUX] '639 Lincoln' -> 'Chicago heights'   (1 login: person05@example.test)
 update storeops.app_users set store_code = 'Chicago heights', store_codes = array_replace(store_codes, '639 Lincoln', 'Chicago heights')
   where org_id = '854f6d7b-6590-4e4d-88ab-646f560d4f4c' and store_code = '639 Lincoln';
--- [LUX] '3735 26th Chicago' -> '3735 26th'   (2 logins: liset.jacobo@luxelinkwireless.com, luis.martinez@luxelinkwireless.com)
+-- [LUX] '3735 26th Chicago' -> '3735 26th'   (2 logins: person25@example.test, person26@example.test)
 update storeops.app_users set store_code = '3735 26th', store_codes = array_replace(store_codes, '3735 26th Chicago', '3735 26th')
   where org_id = '854f6d7b-6590-4e4d-88ab-646f560d4f4c' and store_code = '3735 26th Chicago';
--- [LUX] '4801 Armitage Chicago' -> 'Armitage'   (1 login: silvia.nava@luxelinkwireless.com)
+-- [LUX] '4801 Armitage Chicago' -> 'Armitage'   (1 login: person44@example.test)
 update storeops.app_users set store_code = 'Armitage', store_codes = array_replace(store_codes, '4801 Armitage Chicago', 'Armitage')
   where org_id = '854f6d7b-6590-4e4d-88ab-646f560d4f4c' and store_code = '4801 Armitage Chicago';
 

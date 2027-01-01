@@ -679,6 +679,13 @@ jobs:
         working-directory: backend
         if: always()   # a red harness must not hide the 60 after it
         run: python3 harness_connector_runnable.py | tee -a "$GITHUB_STEP_SUMMARY"
+      # Also off harness_unrun_pending.txt, and for the same reason: it read 72 passed / 2 failed
+      # from 2026-10-05 to 2027-01-01 and nobody saw it, because nothing ran it. DB-free, proved with
+      # the network dead; 3 seconds. Index §CORE-33.9.
+      - name: harness_self_keyset_home_store
+        working-directory: backend
+        if: always()   # a red harness must not hide the 60 after it
+        run: python3 harness_self_keyset_home_store.py | tee -a "$GITHUB_STEP_SUMMARY"
 
   harness-suite-2:
     name: Proof harnesses, group 2 of 4
@@ -927,6 +934,10 @@ jobs:
         working-directory: backend
         if: always()   # a red harness must not hide the 60 after it
         run: python3 harness_ai_answer_bought_once.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: harness_ai_model_one_home
+        working-directory: backend
+        if: always()   # a red harness must not hide the 60 after it
+        run: python3 harness_ai_model_one_home.py | tee -a "$GITHUB_STEP_SUMMARY"
       - name: harness_asset_b2b_inventory_value
         working-directory: backend
         if: always()   # a red harness must not hide the 60 after it

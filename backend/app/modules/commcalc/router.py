@@ -28729,7 +28729,7 @@ def upsert_carrier_expected_comp(payload: dict, authorization: str = Header(defa
         # would overwrite the rung beside it. So nothing is written and the caller is told which
         # migration is missing, instead of being handed a store error nobody can act on
         # (setup-notice-hides-db-errors).
-        if any(c in str(exc) for c in cec.RUNG_KIND_COLUMNS):
+        if any(c in str(exc) for c in cec.SCHEMA_MAY_LAG_COLUMNS):
             raise HTTPException(400, cec.SCHEMA_BEHIND_NOTE)
         raise
     return {"status": "ok"}

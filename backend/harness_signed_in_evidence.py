@@ -128,11 +128,11 @@ print("\n§A the page in the owner's 2026-11-05 screenshot")
 
 # The visible text of that page, transcribed from the screenshot. No house signed-in word is in it;
 # that is the whole point.
-OWNER_PAGE = ("Home Hello rajiv.jaggi@cellularservices.net\n"
+OWNER_PAGE = ("Home Hello person39@example.test\n"
               "Multi-Door Owner Portal\n"
               "Commissions Boost Activations\n"
               "© 2015 Privacy Security")
-OWNER_USER = "rajiv.jaggi@cellularservices.net"
+OWNER_USER = "person39@example.test"
 
 check("A1 the page carries NONE of the house signed-in words, which is why it broke",
       lo.signed_in_said(OWNER_PAGE) is None,
@@ -172,7 +172,7 @@ check("B6 …and the threshold is DECLARED, not a number buried in the test",
 check("B7 a blank user name is never evidence",
       lo.greeted_by_name(OWNER_PAGE, "") is None and lo.greeted_by_name(OWNER_PAGE, None) is None)
 check("B8 matching is case-insensitive on BOTH sides",
-      lo.greeted_by_name("HELLO RAJIV.JAGGI@CELLULARSERVICES.NET", OWNER_USER.upper())
+      lo.greeted_by_name("HELLO " + OWNER_USER.upper(), OWNER_USER.upper())
       == OWNER_USER.lower())
 check("B9 a name that is simply not on the page is not evidence",
       lo.greeted_by_name("Multi-Door Owner Portal", OWNER_USER) is None)

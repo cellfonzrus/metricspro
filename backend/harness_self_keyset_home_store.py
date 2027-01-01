@@ -59,8 +59,10 @@ auth ids are synthetic, so the arithmetic below is production arithmetic without
 
 Run: `cd backend && python3 harness_self_keyset_home_store.py`
 """
+import ast
 import json
 import os
+import re
 import sys
 from types import SimpleNamespace
 
@@ -217,7 +219,7 @@ def refresh_index():
 def _caller_self_keyset_BEFORE(authorization: str, org_id: str, sb=None):
     sb = sb or cc.sb
     try:
-        from app.modules.storeops.router import _rbac_enabled, _role_scope
+        from app.modules.storeops.router import _rbac_enabled, role_is_self_scoped
         from app.modules.core.router import _uid_from_token
     except Exception:
         return (False, None)
@@ -233,7 +235,13 @@ def _caller_self_keyset_BEFORE(authorization: str, org_id: str, sb=None):
         if not rows:
             return (False, None)
         u = rows[0]
-        if _role_scope(org_id, (u.get("role") or "").strip()) != "self":
+        # ★ The THIRD private copy of "is this caller an individual contributor" used to live here as
+        # `_role_scope(...) != "self"`, the literal 2026-08-08 text. Mixing that reading with TODAY's
+        # role declarations is not a counterfactual at all: the house `sales_rep` carries
+        # `scope = 'store'`, so the old reading answers False for every house rep and the
+        # reproduction stops reproducing anything. What the fix CHANGED was store resolution, never
+        # who is a rep — so the reproduction asks the one home too, and isolates the real difference.
+        if not role_is_self_scoped(org_id, (u.get("role") or "").strip(), rbac_on=True):
             return (False, None)
         codes = set()
         if u.get("store_code"):
@@ -355,11 +363,24 @@ def by_label(org_id, label):
     raise KeyError(label)
 
 
-def scope_of(u):
+def declared_scope(u):
+    """The raw `scope` word on the role row. FOR DISPLAY ONLY — it is NOT who is a rep.
+
+    ★ THIS FUNCTION USED TO ANSWER "is this caller an individual contributor", and that is the defect
+    this harness carried from 2026-10-05 to 2027-01-01. `scope` stopped being that answer on
+    2026-10-05 (owner directive §14w): a role is an individual contributor if `scope == 'self'` OR it
+    declares `people_visibility = 'self'`, because the house `sales_rep` carries `scope = 'store'`.
+    One fact, one home — ask `role_is_self_scoped`, never a second reading of the blob. ★
+    """
     for r in FX["roles"]:
         if r["org_id"] == u["org_id"] and r["name"] == (u.get("role") or ""):
             return (r.get("permissions") or {}).get("scope") or "all"
     return "all"
+
+
+def is_individual_contributor(u):
+    """THE platform's own answer, dereferenced — never re-derived here."""
+    return SO.role_is_self_scoped(u["org_id"], u.get("role"), rbac_on=True)
 
 
 def home_of(u):
@@ -373,7 +394,7 @@ print("=" * 100)
 print("A · CONTRACT — a SELF caller can never be handed the UNRESTRICTED sentinel")
 print("=" * 100)
 
-self_logins = [u for u in FX["app_users"] if scope_of(u) == "self"]
+self_logins = [u for u in FX["app_users"] if is_individual_contributor(u)]
 check("fixture carries the real self-scoped logins", len(self_logins) >= 40, f"{len(self_logins)} logins")
 
 nones_before, nones_after = [], []
@@ -392,7 +413,7 @@ check("AFTER: every self login gets a set() instance, never None",
 check("AFTER: is_self is True for every one of them (identity read now hits the right schema)",
       all(after(u)[0] is True for u in self_logins))
 
-non_self = [u for u in FX["app_users"] if scope_of(u) != "self"]
+non_self = [u for u in FX["app_users"] if not is_individual_contributor(u)]
 check("AFTER: a non-self login is still (False, None) — scope_keyset keeps governing",
       all(after(u) == (False, None) for u in non_self), f"{len(non_self)} admin/manager logins")
 
@@ -402,12 +423,12 @@ print("=" * 100)
 print("B · THE SIX LIVE LOGINS — stores visible on GET /commcalc/targets/{period}/summary")
 print("=" * 100)
 
-SIX = [(HOUSE, "imkhaled1993", "Ali", "E006", "B-3PL"),
-       (HOUSE, "anthonycastellanos1030", "Anthony Castellanos", "E227", "B-5135"),
-       (HOUSE, "l2127martinez", "Leslie Martinez", "E170", "B-1800"),
-       (HOUSE, "suannyhidalgo", "Suanny Hidalgo", "E224", "B-151"),
-       (LUX, "lcricocareer37", "Laura Rico", "E230", "Diversey"),
-       (LUX, "maria.gutierrez", "(no employee record)", None, None)]
+SIX = [(HOUSE, "login18", "Ali", "E006", "B-3PL"),
+       (HOUSE, "login05", "Employee 39", "E227", "B-5135"),
+       (HOUSE, "login22", "Employee 36", "E170", "B-1800"),
+       (HOUSE, "login33", "Employee 38", "E224", "B-151"),
+       (LUX, "login63", "Employee 92", "E230", "Diversey"),
+       (LUX, "login66", "(no employee record)", None, None)]
 
 print(f"{'tenant':9} {'who':22} {'eid':6} {'roster home_store':18} "
       f"{'before(as-written)':>18} {'before(if schema ok)':>21} {'AFTER':>7}")
@@ -438,8 +459,8 @@ for org, label, who, eid, home, bw, bs, a, n_uni in rows_six:
         check(f"{who}: AFTER sees ZERO stores (no store anywhere -> sees nothing, not everything)",
               a == 0, f"{a} stores")
 
-u_maria = by_label(LUX, "maria.gutierrez")
-check("maria.gutierrez carries market='Chicago' in the fixture (the over-grant trap)",
+u_maria = by_label(LUX, "login66")
+check("login66 carries market='Chicago' in the fixture (the over-grant trap)",
       (u_maria.get("market") or "").strip() == "Chicago")
 chicago_codes = CSCOPE.market_store_codes(FAKE, LUX, "Chicago")
 check("that market really does resolve to many stores", len(chicago_codes) >= 20,
@@ -528,8 +549,8 @@ check("every mover went 0 -> exactly 1 store, and that store is one their own pi
           for _l, _p, b, a in restored),
       f"{len(restored)} movers")
 
-u_pin_over_roster = by_label(HOUSE, "avramos2005")
-check("pin BEATS roster: avramos2005 is pinned B-5135 while the roster says B-1750",
+u_pin_over_roster = by_label(HOUSE, "login07")
+check("pin BEATS roster: login07 is pinned B-5135 while the roster says B-1750",
       (u_pin_over_roster.get("store_code") == "B-5135" and home_of(u_pin_over_roster) == "B-1750"))
 ks_pr = eff_after(u_pin_over_roster)
 vis_pr = [s["store_code"] for s in universe(HOUSE)
@@ -537,14 +558,14 @@ vis_pr = [s["store_code"] for s in universe(HOUSE)
 check("  → they see B-5135 (the pin), NOT B-1750 (the roster) — the roster is a FALLBACK only",
       [str(v).upper() for v in vis_pr] == ["B-5135"], f"saw {vis_pr}")
 
-for org, label in [(HOUSE, "sanjot"), (HOUSE, "pw2022llc"), (HOUSE, "abid.akhter"),
-                   (HOUSE, "ismaeelkhan2229"), (LUX, "rj"), (LUX, "brenda.romero"),
-                   (LUX, "silvia.nava"), (LUX, "jose.utrera")]:
+for org, label in [(HOUSE, "sanjot"), (HOUSE, "login26"), (HOUSE, "login02"),
+                   (HOUSE, "login19"), (LUX, "login82"), (LUX, "login47"),
+                   (LUX, "login85"), (LUX, "login61")]:
     u = by_label(org, label)
     b = visible(eff_before(u, before_if_schema_ok), org)
     b2 = visible(eff_before(u, before_as_written), org)
     a = visible(eff_after(u), org)
-    check(f"{scope_of(u):6} {label:18} unchanged ({b} stores)", a == b == b2, f"{b2}/{b} -> {a}")
+    check(f"{declared_scope(u):6} {label:18} unchanged ({b} stores)", a == b == b2, f"{b2}/{b} -> {a}")
 
 
 print()
@@ -552,7 +573,7 @@ print("=" * 100)
 print("D · VOCABULARY — a roster home_store may be a CODE, an ADDRESS, a SYNONYM or nothing")
 print("=" * 100)
 
-ks_laura = eff_after(by_label(LUX, "lcricocareer37"))
+ks_laura = eff_after(by_label(LUX, "login63"))
 check("Diversey (code) widens to its storeops address spelling",
       "4640 DIVERSEY CHICAGO" in ks_laura, sorted(ks_laura))
 check("Diversey (code) widens to its DIVERGENT commcalc.store_mapping spelling",
@@ -560,19 +581,19 @@ check("Diversey (code) widens to its DIVERGENT commcalc.store_mapping spelling",
 check("Diversey does NOT reach any other Luxelink store's address",
       "3966 W GRAND AVE" not in ks_laura and "5601 W BELMONT AVE" not in ks_laura)
 
-ks_ali = eff_after(by_label(HOUSE, "imkhaled1993"))
+ks_ali = eff_after(by_label(HOUSE, "login18"))
 check("B-3PL widens to its store_mapping address '3 Palisade Ave'",
       "3 PALISADE AVE" in ks_ali, sorted(ks_ali))
 check("B-3PL ALSO picks up its commcalc.store_aliases synonym '3 Palisade Ave Yonkers' "
       "(the POS spelling every attribution path already honours)",
       "3 PALISADE AVE YONKERS" in ks_ali, sorted(ks_ali))
 
-ks_leslie = eff_after(by_label(HOUSE, "l2127martinez"))
+ks_leslie = eff_after(by_label(HOUSE, "login22"))
 check("B-1800 picks up its alias '1800 Great Neck rd'", "1800 GREAT NECK RD" in ks_leslie,
       sorted(ks_leslie))
 check("…and still cannot reach B-3PL's synonym", "3 PALISADE AVE YONKERS" not in ks_leslie)
 
-u_addr = by_label(LUX, "ramosbonilla19")
+u_addr = by_label(LUX, "login28")
 check("live login pinned to an ADDRESS, not a code: '7812 bergenline ave'",
       str(u_addr.get("store_code") or "").strip().lower() == "7812 bergenline ave")
 ks_addr = eff_after(u_addr)
@@ -581,7 +602,7 @@ vis_addr = [s["store_code"] for s in universe(LUX)
 check("  → resolves through store_mapping back to store_code 7812 and shows exactly that store",
       [str(v).strip().upper() for v in vis_addr] == ["7812"], f"saw {vis_addr}")
 
-u_unknown = by_label(LUX, "vanessa.jacobo")
+u_unknown = by_label(LUX, "login89")
 check("live login pinned to a string that is in NO vocabulary: 'Floating'",
       str(u_unknown.get("store_code") or "").strip() == "Floating")
 ks_unknown = eff_after(u_unknown)
@@ -642,7 +663,7 @@ SO.get_supabase = lambda: FAKE
 refresh_index()
 
 check("a self login the roster cannot place is EMPTY, and empty means zero stores — not all",
-      eff_after(by_label(LUX, "maria.gutierrez")) == set()
+      eff_after(by_label(LUX, "login66")) == set()
       and visible(set(), LUX) == 0 and visible(None, LUX) == len(universe(LUX)),
       f"empty->{visible(set(), LUX)}  None->{visible(None, LUX)}")
 
@@ -680,12 +701,12 @@ real = [u for u in placed if visible(eff_after(u), u["org_id"]) >= 1]
 check("AFTER: reps who can be placed in a real store now actually see it (My Targets stops being "
       "blank) — the only exception is the one login pinned to 'Floating', which is not a store",
       len(real) == len(placed) - 1
-      and {u["label"] for u in placed if u not in real} == {"vanessa.jacobo"},
+      and {u["label"] for u in placed if u not in real} == {"login89"},
       f"{len(real)} see >=1 store; {len(placed)} placed; {len(self_logins)} self logins")
 
 orphans = [u["label"] for u in self_logins if not eff_after(u)]
 check("AFTER: exactly the logins with no store anywhere end up seeing nothing",
-      set(orphans) == {"maria.gutierrez"}, f"orphans={sorted(orphans)}")
+      set(orphans) == {"login66"}, f"orphans={sorted(orphans)}")
 
 
 print()
@@ -733,8 +754,8 @@ DATA["commcalc.targets"] = [{"org_id": LUX, "period": "August 2026", "store_code
 # 2026-08-08, before those tables were part of the question, so the two rows below are SYNTHETIC and
 # say so: they place Laura exactly where her roster already says she works, which is what makes
 # "exactly her OWN store" measurable at all rather than a statement about a missing table.
-# maria.gutierrez deliberately gets NONE — she is the store-less case, and the pin must not place her.
-_laura_eid = by_label(LUX, "lcricocareer37").get("employee_id")
+# login66 deliberately gets NONE — she is the store-less case, and the pin must not place her.
+_laura_eid = by_label(LUX, "login63").get("employee_id")
 DATA["storeops.shifts"] = [{"org_id": LUX, "employee_id": _laura_eid, "store_code": "Diversey",
                             "shift_date": "2026-08-04", "scheduled_hours": 8.0,
                             "is_deleted": False}]
@@ -751,12 +772,12 @@ def call(label, org):
                                stores=None, markets=None, reps=None, include_untargeted=True))
 
 
-r_orphan = call("maria.gutierrez", LUX)
-r_laura = call("lcricocareer37", LUX)
-r_admin = call("rj", LUX)
+r_orphan = call("login66", LUX)
+r_laura = call("login63", LUX)
+r_admin = call("login82", LUX)
 
-print(f"      maria.gutierrez  stores={len(r_orphan['stores']):2}  scope={r_orphan['scope']}")
-print(f"      Laura Rico       stores={len(r_laura['stores']):2}   scope={r_laura['scope']}")
+print(f"      login66  stores={len(r_orphan['stores']):2}  scope={r_orphan['scope']}")
+print(f"      Employee 92       stores={len(r_laura['stores']):2}   scope={r_laura['scope']}")
 print(f"      rj (admin)       stores={len(r_admin['stores']):2}   restricted={r_admin['scope']['restricted']}")
 
 check("endpoint · the store-less rep gets ZERO stores", len(r_orphan["stores"]) == 0)
@@ -789,6 +810,117 @@ check("endpoint · no money key is present on this payload — visibility only",
       not any(k in json.dumps(r_laura) for k in
               ('"total_payout"', '"final_payout"', '"commission"', '"paid_amount"', '"earned"')))
 
+
+print()
+print("=" * 100)
+print("I · THE LOCK — who is a rep has ONE home, and this fixture is not allowed to go stale")
+print("=" * 100)
+# ★ WHY THIS SECTION EXISTS. From 2026-10-05 to 2027-01-01 this harness read 72/2 and nobody saw it,
+# because it is not in CI. Both failures had ONE cause: it kept its own copy of "is this caller an
+# individual contributor", reading `permissions.scope` off the role row, while the platform's answer
+# moved on (owner directive §14w: a role also qualifies by declaring `people_visibility = 'self'`,
+# and the house `sales_rep` carries `scope = 'store'`). The fixture made it worse by predating
+# migration 1058, so NO role carried the declaration and `people_visibility` fell NARROW, turning
+# all 13 store managers into reps inside this file alone. Production was correct throughout — read
+# live 2027-01-01, every `store_manager` row carries `people_visibility = 'span'`.
+
+_SRC = open(os.path.abspath(__file__), encoding="utf-8").read()
+
+check("I1 the partition dereferences the platform's one home",
+      "SO.role_is_self_scoped(" in _SRC)
+# ★ READ THE CODE, NEVER THE TEXT (§CORE-53: a mention is not a call). The first draft of I2 and I3
+# matched source text and both went red on THEMSELVES — I2 on its own needle and I3 on the armed
+# control below, which must read the blob to prove the two answers differ. A text sweep over a file
+# that has to NAME what it forbids cannot tell a call from a mention. These walk the AST instead.
+_TREE = ast.parse(_SRC)
+_FUNCS = {n.name: n for n in ast.walk(_TREE) if isinstance(n, ast.FunctionDef)}
+
+
+def _calls_in(fn_name):
+    """Every function name actually CALLED inside `fn_name` — attribute calls by their attribute."""
+    out = set()
+    for n in ast.walk(_FUNCS[fn_name]):
+        if isinstance(n, ast.Call):
+            f = n.func
+            out.add(f.attr if isinstance(f, ast.Attribute) else getattr(f, "id", ""))
+    return out
+
+
+check("I2 the reproduction of the pre-fix code asks the SAME home, not a third copy",
+      "role_is_self_scoped" in _calls_in("_caller_self_keyset_BEFORE")
+      and "_role_scope" not in _calls_in("_caller_self_keyset_BEFORE"),
+      f"calls: {sorted(_calls_in('_caller_self_keyset_BEFORE'))}")
+check("I3 the partition's own answer is a dereference and reads no role blob",
+      "role_is_self_scoped" in _calls_in("is_individual_contributor")
+      and not any(w in ast.dump(_FUNCS["is_individual_contributor"])
+                  for w in ("permissions", "people_visibility", "roles")),
+      f"calls: {sorted(_calls_in('is_individual_contributor'))}")
+
+_undeclared = [(r["org_id"], r["name"]) for r in FX["roles"]
+               if not str((r.get("permissions") or {}).get("people_visibility") or "").strip()]
+check("I4 every role row in the fixture declares people_visibility (migration 1058 carries it)",
+      not _undeclared, f"{len(_undeclared)} undeclared: {_undeclared[:4]}")
+
+# ── ARMED CONTROL · the dereference is LOAD-BEARING, not decoration ──────────────────────────────
+# The two answers must really disagree for somebody in this fixture, or I1-I3 prove nothing: a
+# dereference of a home that happens to agree with the blob is a check that cannot go red.
+_blob_self = {u["label"] for u in FX["app_users"] if declared_scope(u) == "self"}
+_home_self = {u["label"] for u in self_logins}
+check("I5 ARMED CONTROL — the blob reading and the one home really give DIFFERENT answers here",
+      len(_blob_self ^ _home_self) > 0,
+      f"blob-only={sorted(_blob_self - _home_self)[:4]}, home-only={sorted(_home_self - _blob_self)[:4]}")
+_store_scoped_reps = [u["label"] for u in self_logins if declared_scope(u) == "store"]
+check("I6 ...and the disagreement is the store-scoped rep the owner's §14w directive is about",
+      bool(_store_scoped_reps),
+      f"{len(_store_scoped_reps)} store-scoped individual contributors; none would mean §14w is untested")
+_mgr_as_rep = [u["label"] for u in FX["app_users"]
+               if (u.get("role") or "") == "store_manager" and is_individual_contributor(u)]
+check("I7 a store MANAGER is not an individual contributor, whatever `scope` says",
+      not _mgr_as_rep, f"{len(_mgr_as_rep)} read as reps: {_mgr_as_rep[:4]}")
+
+
+print()
+print("=" * 100)
+print("J · THIS PUBLISHED FIXTURE NAMES NO PERSON — every id field holds an id, not a name")
+print("=" * 100)
+# THE CLASS, found 2027-01-01 while refreshing the role rows: the §CORE-73.7 sweep that
+# pseudonymised this file looked at the NAME field, and one `employee_id` held a real first name
+# instead of an E-number, so it survived. A sweep that asks one field cannot protect the others.
+# §J asks the SHAPE of every identifier field in the file, so any field carrying a person's name
+# reds the build rather than waiting for the next reader to notice.
+_ID_SHAPE = re.compile(r"^(?:E\d+|login\d+|authid\d+|uid-[0-9a-f-]+-[a-z]+-\d+|sanjot)$")
+_PERSON_FIELDS = (("employees", "employee_id"), ("employees", "name"),
+                  ("app_users", "employee_id"), ("app_users", "label"), ("app_users", "auth_id"),
+                  ("org_spans", "employee_id"))
+_NAME_SHAPE = re.compile(r"^(?:Employee \d+|the owner)$")
+_offenders = []
+for _tbl, _fld in _PERSON_FIELDS:
+    for _row in FX.get(_tbl, []):
+        _v = _row.get(_fld)
+        if _v in (None, ""):
+            continue
+        _v = str(_v)
+        _ok = _NAME_SHAPE.match(_v) if _fld == "name" else _ID_SHAPE.match(_v)
+        if not _ok:
+            _offenders.append(f"{_tbl}.{_fld}={_v!r}")
+check("J1 every identifier and name field holds a placeholder shape, never a person",
+      not _offenders,
+      f"{len(_offenders)} offenders: {_offenders[:6]}" if _offenders else
+      f"checked {sum(len(FX.get(t, [])) for t, _ in _PERSON_FIELDS)} field reads across 6 fields")
+# VACUITY TRIPWIRE: if the fixture ever stops holding these tables, J1 passes reading nothing.
+check("J2 ...and J1 really read this fixture (not an empty set)",
+      len(FX.get("employees", [])) > 50 and len(FX.get("app_users", [])) > 50,
+      f"employees={len(FX.get('employees', []))}, app_users={len(FX.get('app_users', []))}")
+# ARMED CONTROL: the shape test must reject a real first name, or J1 is decoration.
+check("J3 ARMED CONTROL the shape test rejects a bare first name in an id field",
+      not _ID_SHAPE.match("Anjali") and not _ID_SHAPE.match("Sharma, Anjali"),
+      "the exact value found in employee_id on 2027-01-01, and the roster spelling of it")
+# The owner's own login is DELIBERATELY kept: CLAUDE.md names a login / auth_id as one of the four
+# occurrence kinds that are NOT attributions and must not be blanked, because three harnesses
+# SEARCH for it to prove no authorization path holds a person literal.
+check("J4 the platform-operator login is still present (a needle, not a leak)",
+      any((u.get("label") or "") == "sanjot" for u in FX["app_users"]),
+      "blanking it would make the owner-name locks pass vacuously")
 
 print()
 print("=" * 100)

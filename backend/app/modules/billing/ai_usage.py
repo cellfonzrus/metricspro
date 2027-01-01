@@ -88,50 +88,67 @@ _MTOK = Decimal(1_000_000)
 # METERING IS NOT AUTHORIZATION. Recording usage from a call site does NOT grant that call site the
 # control box's super-admin AI permission — `control_box.ai_guard_decision` still governs who may
 # SPEND, and it is untouched here.
+# `tier` declares WHAT KIND OF WORK a purpose is, and `billing/ai_model.resolve()` turns that into
+# the model id every call site uses (index §CORE-123, owner directive 2027-01-01 "move what is not
+# required from opus to sonnet"). It lives HERE, in the registry that already declares every purpose,
+# because "which model answers this purpose" and "what does this purpose cost" are one fact asked in
+# two directions -- and before this it had FIVE homes (ACCOUNT_ENGINE_MODEL read by nine call sites,
+# DATA_QA_MODEL, DOC_INTEL_MODEL, a getattr fallback in the agency OCR and a literal in closing),
+# three of them pinning three DIFFERENT Opus versions. That is the duplicate defect the index rules
+# forbid, and it is why a photo reader ran on a model chosen for accounting prose.
+#   judgment -- open-ended reasoning whose wrong answer costs a decision (a tool-using assistant that
+#               chooses which report to read; a triage that says what broke in production).
+#   transcription -- reading a FIGURE OR AN IDENTIFIER off a photo or a document, where a misread is
+#               a wrong bank amount or a lost package. The six readers are 0.7% of the bill
+#               (measured, §CORE-121), so they keep the stronger model until somebody compares the
+#               two on real slips, labels and invoices -- and then it is one pin, not six edits.
+#   routine  -- short summaries and prose ABOUT figures that are already final: the write-up that
+#               was 98% of the bill (§CORE-121), the credit-memo note, the helpdesk reply.
+# A purpose with no tier CANNOT SPEND: resolve() raises rather than guess.
 AI_CALL_SITES = (
-    {"key": "control_box_triage", "purpose": "control_box_triage", "metered": True,
+    {"key": "control_box_triage", "purpose": "control_box_triage", "metered": True, "tier": "judgment",
      "module": "core", "label": "Control-box AI triage",
      "file": "app/modules/core/control_box_api.py",
      "note": "Metered since mig 972 — the first site on the shared meter."},
-    {"key": "account_narrative", "purpose": "account_narrative", "metered": True,
+    {"key": "account_narrative", "purpose": "account_narrative", "metered": True, "tier": "routine",
      "module": "account", "label": "P&L narrative",
      "file": "app/modules/account/engine.py (_narrate)",
      "note": "Commentary on a computed statement; every figure is deterministic without it."},
-    {"key": "account_recon_missed_days", "purpose": "account_recon_missed_days", "metered": True,
+    {"key": "account_recon_missed_days", "purpose": "account_recon_missed_days", "metered": True, "tier": "routine",
      "module": "account", "label": "VIP credit-memo missed-days note",
      "file": "app/modules/account/recon.py (_missed_days)"},
-    {"key": "agency_ocr", "purpose": "agency_ocr", "metered": True,
+    {"key": "agency_ocr", "purpose": "agency_ocr", "metered": True, "tier": "transcription",
      "module": "commcalc", "label": "Agency transfer OCR",
      "file": "app/modules/commcalc/agency.py (_ocr_parse_transfer_async)"},
-    {"key": "remediation_diagnose", "purpose": "remediation_diagnose", "metered": True,
+    {"key": "remediation_diagnose", "purpose": "remediation_diagnose", "metered": True, "tier": "judgment",
      "module": "remediation", "label": "Auto-remediation triage",
      "file": "app/modules/remediation/router.py (_ai_diagnose)"},
-    {"key": "closing_deposit_slip_ocr", "purpose": "closing_deposit_slip_ocr", "metered": True,
+    {"key": "closing_deposit_slip_ocr", "purpose": "closing_deposit_slip_ocr", "metered": True, "tier": "transcription",
      "module": "closing", "label": "Bank deposit-slip OCR",
      "file": "app/modules/closing/router.py (_ocr_bank_deposit_slip)"},
-    {"key": "closing_deposit_amount_ocr", "purpose": "closing_deposit_amount_ocr", "metered": True,
+    {"key": "closing_deposit_amount_ocr", "purpose": "closing_deposit_amount_ocr", "metered": True, "tier": "transcription",
      "module": "closing", "label": "Deposit amount OCR",
      "file": "app/modules/closing/router.py (_ocr_deposit_amount)"},
-    {"key": "helpdesk_ai_assist", "purpose": "helpdesk_ai_assist", "metered": True,
+    {"key": "helpdesk_ai_assist", "purpose": "helpdesk_ai_assist", "metered": True, "tier": "routine",
      "module": "helpdesk", "label": "Helpdesk AI assistant",
      "file": "app/modules/helpdesk/router.py"},
-    {"key": "pos_receipt_ocr", "purpose": "pos_receipt_ocr", "metered": True,
+    {"key": "pos_receipt_ocr", "purpose": "pos_receipt_ocr", "metered": True, "tier": "transcription",
      "module": "pos", "label": "POS receipt OCR",
      "file": "app/modules/pos/receipt_import.py (ocr_receipt)"},
-    {"key": "dropoff_label_transcribe", "purpose": "dropoff_label_transcribe", "metered": True,
+    {"key": "dropoff_label_transcribe", "purpose": "dropoff_label_transcribe", "metered": True, "tier": "transcription",
      "module": "storeops", "label": "Drop-off return label transcription",
      "file": "app/modules/storeops/dropoff_label_api.py (_transcribe)",
      "note": "The FALLBACK only: the bars are decoded offline first (storeops/dropoff_photo.py) and "
              "the model is asked nothing when they decode, nor when the org has declared no label "
              "types -- there would be nothing to match a transcription against."},
-    {"key": "doc_intel_extraction", "purpose": "doc_intel_extraction", "metered": True,
+    {"key": "doc_intel_extraction", "purpose": "doc_intel_extraction", "metered": True, "tier": "transcription",
      "module": "storeops", "label": "Lease / insurance document extraction",
      "file": "app/modules/storeops/doc_intel_ai.py",
      "note": "Metered here, and AUTHORIZED (since mig 983) by the shared guard on purpose "
              "'lease_extraction' — whose predicate IS can_see_lease, so its authorization is "
              "unchanged; the guard added the rate limit, the budget and the audit. Metering still "
              "grants no permission: the two mechanisms stay separate."},
-    {"key": "data_qa", "purpose": "data_qa", "metered": True,
+    {"key": "data_qa", "purpose": "data_qa", "metered": True, "tier": "judgment",
      "module": "core", "label": "In-app data assistant",
      "file": "app/modules/core/data_qa_agent.py (answer)",
      "note": "One question can take several model turns (the tool loop), and the meter records the "
@@ -144,6 +161,20 @@ AI_CALL_SITES = (
 # so `coverage()` can report them by name. Empty is a claim that must be earned, not assumed.
 UNMETERED_SITES = tuple(s for s in AI_CALL_SITES if not s.get("metered"))
 METERED_PURPOSES = frozenset(s["purpose"] for s in AI_CALL_SITES if s.get("metered"))
+
+
+def tier_for(purpose):
+    """The declared work-kind of `purpose`, or None if it declares none. PURE.
+
+    None is the whole safety property: an undeclared purpose must not resolve to a model. It is
+    returned rather than raised because the CALLER (`ai_model.resolve`) owns the refusal message,
+    and a lock that sweeps the registry needs to ask this question without handling an exception."""
+    if not purpose or not isinstance(purpose, str):
+        return None
+    for site in AI_CALL_SITES:
+        if site.get("purpose") == purpose:
+            return site.get("tier") or None
+    return None
 
 
 def coverage(observed_purposes=()):

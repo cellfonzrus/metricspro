@@ -21,6 +21,7 @@ from fastapi.responses import PlainTextResponse
 
 from app.core.database import get_supabase
 from app.core.config import settings
+from app.modules.billing import ai_model as _ai_model
 from app.core.schemas import LaxModel
 from app.modules.core import ai_gate as _gate
 from app.modules.core import control_box as cbx
@@ -193,11 +194,11 @@ async def _ai_diagnose(client, org_id, caller, catalog, issue):
         from anthropic import AsyncAnthropic
         cli = AsyncAnthropic(api_key=settings.ANTHROPIC_API_KEY,
                              timeout=REMEDIATION_AI_TIMEOUT_S, max_retries=REMEDIATION_AI_MAX_RETRIES)
-        resp = await cli.messages.create(model=settings.ACCOUNT_ENGINE_MODEL, max_tokens=700,
+        resp = await cli.messages.create(model=_ai_model.resolve("remediation_diagnose"), max_tokens=700,
                                          system=_DIAGNOSE_SYSTEM,
                                          messages=[{"role": "user", "content": user}])
         from app.modules.billing import ai_meter as _ai_meter
-        _ai_meter.record("remediation_diagnose", settings.ACCOUNT_ENGINE_MODEL, resp)  # usage metering only (mig 972/973) — no auth implication
+        _ai_meter.record("remediation_diagnose", _ai_model.resolve("remediation_diagnose"), resp)  # usage metering only (mig 972/973) — no auth implication
         usage = _gate.usage_from_response(resp)
         text = "".join(getattr(b, "text", "") for b in resp.content
                        if getattr(b, "type", None) == "text").strip()
@@ -211,7 +212,7 @@ async def _ai_diagnose(client, org_id, caller, catalog, issue):
         err = "%s: %s" % (type(e).__name__, str(e)[:200])
     # The SPEND happened (or failed) — audit it either way, with tokens only (mig 718 owns $).
     _gate.audit(client, cbx.ai_audit_row(org_id, caller, decision["subject_key"], decision,
-                                         usage=usage, model=settings.ACCOUNT_ENGINE_MODEL,
+                                         usage=usage, model=_ai_model.resolve("remediation_diagnose"),
                                          error=err, purpose=AI_PURPOSE), label="remediation")
     return out, decision
 

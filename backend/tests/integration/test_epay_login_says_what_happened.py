@@ -235,11 +235,11 @@ def test_no_portal_or_tenant_name_decides_the_outcome():
 # These drive the REAL driver against that page, and against the config route for a portal that
 # greets nobody at all.
 
-OWNER_PAGE = ("Home Hello rajiv.jaggi@cellularservices.net\n"
+OWNER_PAGE = ("Home Hello person39@example.test\n"
               "Multi-Door Owner Portal\n"
               "Commissions Boost Activations\n"
               "© 2015 Privacy Security")
-OWNER_USER = "rajiv.jaggi@cellularservices.net"
+OWNER_USER = "person39@example.test"
 
 
 def test_the_owners_own_signed_in_page_reads_as_signed_in():

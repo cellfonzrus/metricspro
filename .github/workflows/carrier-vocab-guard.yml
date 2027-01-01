@@ -1153,6 +1153,11 @@ on:
       - "backend/harness_ma_trailing_rungs_from_tx.py"
       - "backend/harness_ma_cohort_activation_month.py"
       - "backend/harness_rung_rate_and_kind.py"
+      - "backend/harness_mr_bracket.py"
+      - "backend/app/modules/commcalc/mr_bracket.py"
+      - "database/migrations/1184_mr_bracket_policy.sql"
+      - "database/migrations/1185_mr_bracket_grid.sql"
+      - "database/migrations/1186_carrier_expected_comp_bracket.sql"
       - "backend/app/modules/payables/projected_receipts.py"
       - "database/migrations/1180_rung_rate_and_commission_kind.sql"
       - "backend/app/modules/commcalc/commission_cohort.py"
@@ -2957,6 +2962,9 @@ jobs:
       - name: Run the rung-rate-and-promise lock (a ladder had ONE rate and ONE promise for all of its rungs and both halves were wrong — the carrier's own card pays 50% at month 1, 75% at months 2-3 and NOTHING at months 4-6, which the key could not express, so one declared rate priced three rungs the agreement does not pay for; the rung now joins the key with NULL still meaning "any rung in this window" and a rung-specific row beating a window row through ONE precedence function; each rate carries whether the money is OWED or is special incentive funding the carrier may withdraw on the stated notice, with an absent kind resolving to UNSTATED rather than to a promise nobody made (51.9% of one tenant's arriving ladder money was withdrawable and every forecast counted it as owed); a rung declared at 0% answers a FIGURE while a rung nothing covers answers None with a reason, so the two cannot be told apart by truthiness; the projection prices rung by rung and folds its own rows into owed / withdrawable / unstated; and the editor posts and renders every new column from the shared field list with the kind vocabulary SERVED rather than typed into the browser — owner ask 2026-12-22, index §COMMCALC-141)
         working-directory: backend
         run: python3 harness_rung_rate_and_kind.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run the MR-bracket lock (a carrier can condition our whole ladder on how long our customers keep paying, measured over a window IT defines, and nothing could express that — the look-back, the window length, the activation floor, the replenishment count, the application offset and every threshold are DECLARATIONS read from the policy and grid tables, and an `ast` sweep fails the build the day one of them is written as a literal, its allowlist holding only facts about a Gregorian quarter; the fallback between windows is an ORDER so a location cannot be measured on whichever one pays it best; the ratio is pooled across the window and never averaged, which moves a live location across a band; nothing declared raises in WORDS rather than returning the plausible zero this question gives when asked wrong; the bracket is a dimension of the EXISTING rate home rather than a second one; and no carrier, tenant or product name may enter the module in code or in prose — owner directive 2027-01-01, index §COMMCALC-144)
+        working-directory: backend
+        run: python3 harness_mr_bracket.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Run the master-agent daily-tx account roll-up proof + lock (migration 1177 returns the money the paged read returns, cell for cell — the aggregated fold and the row-by-row fold agree on every per-(month, store) cell including the account nobody declared, the tenant's sign and residual order type are applied identically on both paths and neither is spelled in the SQL, two accounts of one store land in ONE cell, and `read_tx` asks the RPC FIRST while keeping the paged read as a TESTED fallback so an un-applied 1177 breaks nothing; the migration is idempotent, grants what it needs, matches the period variants rather than `= period` and spells the account column the data-lineage registry names — owner directive 2026-12-20, index §COMMCALC-138c)
         working-directory: backend
         run: python3 harness_ma_tx_account_rollup.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
@@ -3712,13 +3720,16 @@ jobs:
   # no authorization path holds a person literal; remove the needle and the lock passes VACUOUSLY.
   # A5 is the negative control that proves this sweep itself can go red.
   owner-name-not-in-declarations:
-    name: A declaration is not attributed to the owner by name (index §CORE-73)
+    name: A person literal is not published (index §CORE-73)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
-      - name: The owner's personal name is not how a declaration is attributed (allowlist is explicit and non-stale; four occurrence kinds are exempt; negative control proves the sweep can go red)
+      # §A the owner's name is not how a declaration is attributed; §B a roster email address
+      # is a person literal too (index §CORE-73). Both allowlists explicit and non-stale;
+      # armed controls prove each half can go red. Shapes only - no address is listed here.
+      - name: A person literal is not published (index §CORE-73)
         working-directory: backend
         shell: bash
         run: python3 harness_owner_name_not_in_declarations.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"

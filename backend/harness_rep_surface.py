@@ -717,6 +717,97 @@ check("G5 the eight operations the probe found open are refused, the shell is no
           ("POST", "/api/v1/core/me/set-password"),
           ("GET", "/api/v1/storeops/stores/geo-pins"))))
 
+# ══════════════════════════════════════════════════════════════════════════════════════════════════
+print("\nH. ★ THE SURFACE NEIGHBOURHOOD — the same question, asked of the PER-SURFACE grants "
+      "(§CORE-122) ★")
+# ══════════════════════════════════════════════════════════════════════════════════════════════════
+# §CORE-75 above measures what the route table serves inside a UNIVERSAL grant. It left the
+# per-surface grants — `api` / `api_read` — as bare path prefixes, and they are the same fact: a
+# grant reaches whatever the application MOUNTS under it, which no declaration can know on its own.
+#
+# Found by the access probe on 2027-01-01 (run 367, module `core`), as two real confined sales reps:
+# `training` granted `/api/v1/core/training` for every method, so all seven operations of that
+# router were an employee's — the recording scripts, the authoring writes, and `POST /seed`, which
+# reseeds the PLATFORM DEFAULT tours and is super-admin-only. Every one of them refuses inside its
+# own handler, which is exactly why no control saw it: the declaration said yes and only the handler
+# said no. One handler that forgets, and the grant is the whole answer.
+_SHOOD = RS.surface_neighbourhood(_SERVED)
+check("H0 the neighbourhood could be enumerated at all — a census nobody can take is not a locked "
+      "one, so this never passes by being unable to ask",
+      sum(len(d) for d in _SHOOD.values()) > 150, sum(len(d) for d in _SHOOD.values()))
+_UNRULED_S = sorted(f"{k}: {op}" for k, d in _SHOOD.items()
+                    for op, why in d.items() if why == "unruled")
+check("H1 ★ every operation served inside a surface grant is RULED ON by something the surface "
+      "DECLARES — granted, carved out by `api_except`, or a write under an `api_read` base. A "
+      "refusal that comes from nothing the declaration says is a handler's private business and "
+      "the grant does not know about it",
+      not _UNRULED_S, _UNRULED_S)
+# THE CENSUS. A route mounted under a grant tomorrow moves a number here and this goes red, which is
+# the whole point of it: somebody then rules on the new operation (grant it, carve it out with
+# `api_except`, or narrow the base) and re-pins. It is a tripwire, never a target — never relax it
+# to make a build pass.
+_CENSUS = {"action_plan": (7, 11), "chat": (27, 28), "clock": (13, 29), "closing": (12, 23),
+           "commissions": (5, 6), "device_history": (1, 1), "dropoff": (6, 8), "helpdesk": (10, 10),
+           "own_paperwork": (9, 9), "password": (9, 9), "register": (22, 48), "schedule": (8, 16),
+           "shelf": (1, 1), "targets": (1, 1), "tier_target": (1, 1), "training": (2, 4)}
+_MEASURED = {k: (sum(1 for w in d.values() if w == "granted"), len(d)) for k, d in _SHOOD.items()}
+check("H2 the census is the one this fix measured — 134 granted of 205 operations served inside a "
+      "surface grant, surface by surface",
+      _MEASURED == _CENSUS,
+      sorted(f"{k}: {v} (pinned {_CENSUS.get(k)})" for k, v in _MEASURED.items()
+             if _CENSUS.get(k) != v))
+# THE REPORTED DEFECT, as its own regression. Five operations, each measured 403 by hand against
+# production as a confined NY LOGISTICS rep before the grant was narrowed.
+_TRAINING_NOT_THEIRS = (("GET", "/api/v1/core/training/scripts"),
+                        ("GET", "/api/v1/core/training/script/{slug}"),
+                        ("POST", "/api/v1/core/training/tours"),
+                        ("DELETE", "/api/v1/core/training/tours/{tour_id}"),
+                        ("POST", "/api/v1/core/training/seed"))
+check("H3 the five training operations the probe found granted are refused — the authoring writes, "
+      "the recording scripts and the platform seed",
+      not any(RS.api_allowed(p, m) for m, p in _TRAINING_NOT_THEIRS),
+      [f"{m} {p}" for m, p in _TRAINING_NOT_THEIRS if RS.api_allowed(p, m)])
+check("H4 ★ NO LOCKOUT ★ — the two reads the employee's own Training page makes are still granted, "
+      "on GET and only on GET",
+      RS.api_allowed("/api/v1/core/training/tours", "GET")
+      and RS.api_allowed("/api/v1/core/training/tours/{slug}", "GET")
+      and not RS.api_allowed("/api/v1/core/training/tours", "POST"))
+# ★ THE SHAPE THE DEFECT ARRIVED IN, as a rule of its own. An `api` base that serves no operation
+# at itself is a ROUTER ROOT — it names a mounting point, not a call. Granting one for every method
+# is legitimate (`/api/v1/chat`, `/api/v1/storeops/timeclock` both do it) but only ever WITH a
+# carve-out, because a router root always grows manager routes. A router root granted whole and
+# carved NOWHERE is a grant nobody has read against the route table, which is what `training` was.
+_SERVED_AT = {RS._norm(p) for _m, p in _SERVED}
+_UNREAD_ROOTS = sorted(f"{s['key']}: {b}" for s in RS.SURFACES
+                       for b, ro in RS.surface_grant_bases(s)
+                       if not ro and b not in _SERVED_AT and not (s.get("api_except") or ()))
+check("H5 …and no surface grants a bare ROUTER ROOT for every method with no carve-out beside it — "
+      "a mounting point granted whole is every route the module mounts there, now and next month",
+      not _UNREAD_ROOTS, _UNREAD_ROOTS)
+# THE FUNCTION ITSELF, against a route table of six fabricated operations — so that each of the
+# three reasons is proved by an input chosen to produce it, and not merely by whatever production
+# happens to serve today. A census that can only say "granted" would pin the same numbers.
+_FAKE = [("GET", "/api/v1/core/training/tours"),            # granted   — inside the api_read base
+         ("GET", "/api/v1/core/training/tours/{slug}"),     # granted   — a child of it
+         ("POST", "/api/v1/core/training/tours"),           # read_only — a write under api_read
+         ("DELETE", "/api/v1/core/training/tours/{tour_id}"),  # read_only
+         ("GET", "/api/v1/chat/channels"),                  # granted   — chat's all-method base
+         ("POST", "/api/v1/chat/admin/retention")]          # carved    — chat's api_except
+_FH = RS.surface_neighbourhood(_FAKE)
+check("H6 each reason is produced by an input chosen to produce it — granted, read_only and carved",
+      _FH.get("training") == {"GET /api/v1/core/training/tours": "granted",
+                              "GET /api/v1/core/training/tours/{slug}": "granted",
+                              "POST /api/v1/core/training/tours": "read_only",
+                              "DELETE /api/v1/core/training/tours/{tour_id}": "read_only"}
+      and _FH.get("chat") == {"GET /api/v1/chat/channels": "granted",
+                              "POST /api/v1/chat/admin/retention": "carved"},
+      {k: v for k, v in _FH.items() if k in ("training", "chat")})
+check("H7 an operation outside every grant is not in anybody's neighbourhood — the census counts "
+      "what a grant REACHES, never the whole route table",
+      not RS.surface_neighbourhood([("GET", "/api/v1/core/training/scripts"),
+                                    ("POST", "/api/v1/core/training/seed"),
+                                    ("GET", "/api/v1/account/analysis")]))
+
 print("\n" + "=" * 100)
 print("%d passed, %d failed" % (P, F))
 sys.exit(1 if F else 0)
