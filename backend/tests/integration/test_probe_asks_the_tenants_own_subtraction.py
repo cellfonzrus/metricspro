@@ -128,6 +128,26 @@ def test_the_plan_carries_each_account_its_own_confinement(api_client):
     def expect_for(label, path):
         return [p["expect"] for p in plan
                 if p["persona"] == label and p["path"] == path and p["probe"] == sp.DIRECT_PROBE]
+
+    def rows_for(label, path):
+        return [p for p in plan if p["persona"] == label and p["path"] == path]
+
+    # ★ The tenant that switched this screen OFF is still PROBED — its expectation comes from the
+    # path PATTERN, which `{period}` does not change (§CORE-114's no-lockout half).
     assert expect_for(a, SWITCHED_OFF_API) == [sp.EXPECT_REFUSE]
-    assert expect_for(b, SWITCHED_OFF_API) == [sp.EXPECT_REACH]
+    # ★ The tenant that still GRANTS it asks "may I reach my own surface", which is a question about
+    # the RESOURCE `{period}` names — and the probe never resolved one, so it is a STATED GAP rather
+    # than a graded answer (§CORE-114). The two accounts still differ, which is this test's subject;
+    # they now differ as refuse-and-probed vs cannot-be-asked, and the difference is still the
+    # tenant's own declaration. Asserting `reach` here would assert the very defect §CORE-114 fixed.
+    assert expect_for(b, SWITCHED_OFF_API) == []
+    gap = rows_for(b, SWITCHED_OFF_API)
+    assert gap and all(g["probe"] == sp.UNPROBED for g in gap)
+    assert all(g["why"] == sp.WHY_UNRESOLVED_PATH_PARAM for g in gap)
+    # … while on a path with NOTHING unfilled the same two confinements are still graded, and still
+    # graded differently — so the gap above is the parameter's doing and not a confinement the probe
+    # stopped reading. (`STILL_GRANTED_API` is deliberately not used here: the route table serves it
+    # only as `/rep-tier-targets/{period}`, so the bare spelling names no operation at all.)
+    assert expect_for(b, HIDDEN_API) == [sp.EXPECT_REACH]
+    assert expect_for(a, HIDDEN_API) == [sp.EXPECT_REFUSE]
     assert json.dumps(plan)  # the plan stays serialisable: no credential, no client, no object

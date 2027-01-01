@@ -163,7 +163,7 @@ def main():
     err = ""
     for _n in _ast.walk(_ast.parse(mn)):
         if isinstance(_n, (_ast.FunctionDef, _ast.AsyncFunctionDef)) and _n.name == "_log_system_error":
-            err = line_span(mn, _n)  # index §CORE-115: one home for slicing a node out of its source
+            err = line_span(mn, _n)  # index §CORE-116: one home for slicing a node out of its source
             break
     ok(bool(err), "_log_system_error was located by parsing main.py")
     ok("safe_path" in err, "_log_system_error computes a redacted path")

@@ -102,7 +102,7 @@ def _module_constant(path, name):
 
 
 def _func_src(path, name):
-    """★ DEREFERENCED (index §CORE-115). ★"""
+    """★ DEREFERENCED (index §CORE-116). ★"""
     src = open(path, encoding="utf-8").read()
     return function_source(src, name, top_level_only=False, default="", keepends=True)
 

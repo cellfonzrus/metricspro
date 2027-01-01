@@ -188,7 +188,7 @@ def l5_global(files):
         home = [(n.lineno, n.end_lineno) for n in tree.body if rel.endswith("account/router.py")
                 and isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == "get_pl_range"]
         for fn in [n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]:
-            seg = line_span(src, fn)  # index §CORE-115: one home for slicing a node out of its source
+            seg = line_span(src, fn)  # index §CORE-116: one home for slicing a node out of its source
             name = f"{rel}:{fn.name}"
             # the one range endpoint, and the worker function nested inside it
             is_range_home = any(lo <= fn.lineno <= hi for lo, hi in home)

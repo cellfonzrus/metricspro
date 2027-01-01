@@ -30,7 +30,7 @@ on:
       - "backend/app/modules/vision/health.py"
       - "backend/harness_vision_health.py"
       - ".github/workflows/vision-health-guard.yml"
-  # NO `push:` TRIGGER, ON PURPOSE (index §CORE-114, owner directive 2027-01-01 "Let us limit the
+  # NO `push:` TRIGGER, ON PURPOSE (index §CORE-115, owner directive 2027-01-01 "Let us limit the
   # action"). This workflow used to re-run on every merge to main. A `pull_request` run tests
   # `refs/pull/N/merge` — the PULL REQUEST ALREADY MERGED INTO ITS BASE — so the merge run was
   # re-proving the same tree an hour later. Measured over December 2026: 197 merges re-ran these

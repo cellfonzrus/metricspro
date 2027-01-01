@@ -2184,7 +2184,7 @@ on:
       - "backend/harness_frontend_typecheck_lock.py"
       - "backend/harness_frontend_lint_lock.py"
       - "frontend/eslint_pending.txt"
-  # NO `push:` TRIGGER, ON PURPOSE (index §CORE-114, owner directive 2027-01-01 "Let us limit the
+  # NO `push:` TRIGGER, ON PURPOSE (index §CORE-115, owner directive 2027-01-01 "Let us limit the
   # action"). This workflow used to re-run on every merge to main. A `pull_request` run tests
   # `refs/pull/N/merge` — the PULL REQUEST ALREADY MERGED INTO ITS BASE — so the merge run was
   # re-proving the same tree an hour later. Measured over December 2026: 197 merges re-ran these
@@ -3457,12 +3457,12 @@ jobs:
       - name: "Prove a document with no upload control on this page becomes a LINK, never a dropped row (index §COMMCALC-98): the route keys come from the REAL route tables, the order is the backend's, and an empty payload is honest"
         working-directory: frontend
         run: node prove_upload_catalog.mjs | tee -a "$GITHUB_STEP_SUMMARY"
-  # THE FRONTEND TYPE-CHECK GATE MOVED TO `module-graph-guard` (index §CORE-114), for the same reason
+  # THE FRONTEND TYPE-CHECK GATE MOVED TO `module-graph-guard` (index §CORE-115), for the same reason
   # and in the same change as the lint gate below it: `harness_frontend_typecheck_lock` rule (d)
   # requires the workflow that runs it to fire on a PUSH as well as on a pull request, and it went RED
   # when this workflow's `push:` trigger was removed. The gate itself is unchanged.
 
-  # THE FRONTEND LINT GATE MOVED TO `module-graph-guard` (index §CORE-114). It has to fire on a PUSH
+  # THE FRONTEND LINT GATE MOVED TO `module-graph-guard` (index §CORE-115). It has to fire on a PUSH
   # to main as well as on a pull request — `harness_frontend_lint_lock` rule (d) says so, and it went
   # RED the moment this workflow's `push:` trigger was removed. The answer is not to relax rule (d)
   # and not to give this 85-minute workflow its trigger back: the gate went to the ONE workflow that

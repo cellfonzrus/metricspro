@@ -84,7 +84,7 @@ def _tree(src):
 def _functions(src):
     """name -> source text, for every function in the module.
 
-    ★ DEREFERENCED (index §CORE-115). This used to slice the lines itself and cache the result under
+    ★ DEREFERENCED (index §CORE-116). This used to slice the lines itself and cache the result under
     `id(src)` — a CPython object address, which is REUSED once the first string is collected, so a
     second file could have been handed the first file's functions. The shared home caches on the
     text itself and cannot do that. The reason for not calling `ast.get_source_segment` is unchanged

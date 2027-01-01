@@ -39,7 +39,7 @@ _WRITE_DECORATORS = (".post(", ".put(", ".patch(", ".delete(")
 def _seg(lines: list[str], node: ast.AST) -> str:
     """One node's source text, sliced from the file's lines by line number.
 
-    ★ DEREFERENCED, not copied (index §CORE-115). The arithmetic this used to do by hand now lives in
+    ★ DEREFERENCED, not copied (index §CORE-116). The arithmetic this used to do by hand now lives in
     `app.core.source_segment.line_span_from_lines`, because 68 callers were each doing their own —
     and this file was the only one that knew WHY. The reason is unchanged and still the measurement:
     `ast.get_source_segment` re-splits the WHOLE file on every call, which made this sweep take

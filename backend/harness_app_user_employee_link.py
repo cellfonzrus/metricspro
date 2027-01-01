@@ -72,7 +72,7 @@ HOME_SRC = read(HOME)
 def func_src(src, name):
     """The source of one top-level def, by AST so a nested def or a string cannot be mistaken for it.
 
-    ★ DEREFERENCED (index §CORE-115): the slicing lives in `app.core.source_segment`. ★
+    ★ DEREFERENCED (index §CORE-116): the slicing lives in `app.core.source_segment`. ★
     """
     return function_source(src, name, default="")
 
@@ -80,7 +80,7 @@ def func_src(src, name):
 def endpoint_src(src, route):
     """The source of the handler decorated with @router.post("<route>").
 
-    ★ DEREFERENCED (index §CORE-115). ★
+    ★ DEREFERENCED (index §CORE-116). ★
     """
     return decorated_function_source(src, route, default="")
 

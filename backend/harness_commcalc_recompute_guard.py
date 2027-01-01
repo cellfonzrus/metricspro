@@ -96,7 +96,7 @@ import app.modules.commcalc.router as R  # noqa: E402
 def fn_source(src, name):
     """Exact source text of a top-level def/async def, from the `def` line through its last line.
 
-    ★ DEREFERENCED (index §CORE-115). ★
+    ★ DEREFERENCED (index §CORE-116). ★
     """
     return function_source(src, name, keepends=True)
 

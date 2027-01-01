@@ -262,7 +262,7 @@ def _router_facts(src):
         if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)):
             if any(a.arg == "authorization" for a in n.args.args + n.args.kwonlyargs):
                 takes_auth.add(n.name)
-            if "_require_carrier_view(" in py_code(line_span(src, n)):  # index §CORE-115: one home for slicing a node out of its source
+            if "_require_carrier_view(" in py_code(line_span(src, n)):  # index §CORE-116: one home for slicing a node out of its source
                 refusing.add(n.name)
     refusing.discard("_require_carrier_view")
     return frozenset(takes_auth), frozenset(refusing)

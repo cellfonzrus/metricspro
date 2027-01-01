@@ -89,7 +89,7 @@ def offending_subtractions(path):
     for node in ast.walk(tree):
         if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             continue
-        seg = line_span(src, node)  # index §CORE-115: one home for slicing a node out of its source
+        seg = line_span(src, node)  # index §CORE-116: one home for slicing a node out of its source
         if "days_in_stock" not in seg:
             continue
         if "as_of_date" not in seg:

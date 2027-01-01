@@ -1,4 +1,4 @@
-"""LOCK — a node's source text has ONE home, and every caller dereferences it (index §CORE-115).
+"""LOCK — a node's source text has ONE home, and every caller dereferences it (index §CORE-116).
 
 THE FACT. "What source text produced this AST node" is asked 116 times across 66 harnesses plus the
 runtime's own `route_authority`. The stdlib's answer, `ast.get_source_segment`, re-splits the ENTIRE

@@ -36,7 +36,7 @@ line-granular, ignores columns, and is what `route_authority` already wanted. Pi
 is a statement that columns do not matter to that reader, not a shortcut.
 
 Stdlib only — `ast` and `re` — so a harness that runs with nothing installed can import it.
-Locked by `backend/harness_source_segment_one_home.py` (index §CORE-115).
+Locked by `backend/harness_source_segment_one_home.py` (index §CORE-116).
 """
 from __future__ import annotations
 

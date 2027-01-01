@@ -186,7 +186,7 @@ def unstamped_multi(table_map, stamp, excused):
 def router_functions(src):
     """{function name: its source} for every TOP-LEVEL function, decorators included.
 
-    ★ DEREFERENCED (index §CORE-115). The decorators are kept on purpose — this reader asks whether a
+    ★ DEREFERENCED (index §CORE-116). The decorators are kept on purpose — this reader asks whether a
     writer is a route and how it is stamped, which the `@router.post(...)` line answers. The reason
     for not calling `ast.get_source_segment` is unchanged: the router is ~40k lines and it re-splits
     the file on every call. ★
