@@ -85,6 +85,27 @@ CONSUMERS = {
     # The DASHBOARD CARD is deliberately not a second entry. ShowsIn sends a person somewhere, and the
     # card is not a place you can be sent — it is already on the screen a rep lands on. A consumer
     # entry for it would be a link to where the reader already is.
+    # THE CARRIER'S REPLENISHMENT RETENTION FILE (mig 1187, §COMMCALC-145.2). Registered in the PR
+    # that created the table, because `harness_landed_data_link.py` §E is an EQUALITY against the
+    # declared feed set and its pending register may only SHRINK — so a new landing either answers
+    # "where does this show up" or it fails the build. This one answers: the file has exactly one
+    # reader, verified in the source, and it is not aspirational.
+    #
+    # `needs` names the columns WITHOUT WHICH A LANDED ROW CANNOT BE PLACED IN A WINDOW AT ALL. The
+    # per-depth share columns are deliberately NOT among them: a file that carries only some depths
+    # is a normal file, because a month that has not reached its seventh replenishment has not
+    # churned at it, and demanding those columns would refuse a correct upload. The account, the
+    # activation month and the month's size are the row's identity, and a row missing any of them
+    # lands somewhere no window can read it — which is the landing nobody can act on.
+    "raw_mr_retention": [
+        {"screen": "mr_bracket_standing", "label": "Replenishment Standing by Location",
+         "needs": ["account_id", "activation_year", "activation_month", "total_activations"],
+         "gate": True,
+         "why": "a retention ratio is pooled over one location's own activation months, so a row "
+                "names the account it is about, the month it is about and how many activations that "
+                "month held — a file short of any of those lands rows that no declared window can "
+                "read, and the screen would then report a measured zero rather than a missing file"},
+    ],
     "trade_in_return": [
         {"screen": "trade_in_returns", "label": "Trade-In Returns",
          "needs": ["imei", "due_date", "trade_date", "store_code"], "gate": True,
