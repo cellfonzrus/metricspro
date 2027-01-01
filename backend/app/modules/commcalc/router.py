@@ -78,6 +78,7 @@ from app.modules.commcalc import spiff_units as _spiff_units  # 2026-12-14 — W
 from app.modules.commcalc import mr_bracket as mrb  # 2027-01-01 — THE one home for WHICH RETENTION BRACKET a location is in (index §COMMCALC-144; PURE, holds no rate)
 from app.modules.commcalc import mr_bracket_store as mrbs
 from app.modules.commcalc import mr_bracket_plan as mrpl  # 2027-01-01 — THE payment funnel: how many payments reach a chosen band, and which cannot arrive in time (index §COMMCALC-145.4; pure)
+from app.modules.commcalc import mr_contact_list as mrcl  # 2027-01-01 — WHO to contact and WHAT record backs each row (index §COMMCALC-145.5; pure, states its grain)
 from app.modules.commcalc import mr_bracket_projection as mrp  # 2027-01-01 — THE composer that prices each cohort at the bracket IT earned (index §COMMCALC-145.3; pure, adds no money path)
 from app.modules.commcalc import mr_retention_feed as mrf  # 2027-01-01 — THE one place a retention SHARE becomes a COUNT of accounts (index §COMMCALC-146; pure)  # 2027-01-01 — THE one place the bracket declarations are LOADED (index §COMMCALC-145; org-scoped, degrades in words)
 from app.modules.commcalc import carrier_expected_comp as cec  # 2026-12-15 — THE one home for WHAT THE CARRIER SHOULD PAY US, per org x carrier x product x component x effective date (index §COMMCALC-130, mig 1165; pure)
@@ -29264,6 +29265,89 @@ def get_mr_bracket_plan(year: int = 0, quarter: int = 0, store_size_key: str = "
                 "unpriced_brackets": at_target.get("unpriced_brackets") or [],
                 "unmeasured_locations": at_target.get("unmeasured_locations") or [],
             }
+    return base
+
+
+@router.get("/mr-bracket-contacts")
+def get_mr_bracket_contacts(year: int = 0, quarter: int = 0, store_size_key: str = "",
+                            target_bracket: str = "", authorization: str = Header(default=""),
+                            org_id: str = ORG_ID):
+    """SCREEN 5 — WHO TO CONTACT, AND WHAT RECORD SAYS SO (index §COMMCALC-145.5).
+
+    OWNER ASK 2027-01-01: *"then we need a report to asses how many customers to contact or make
+    those. Bill payments to be in the deisered bracket as defined by the user ... the residual payment
+    will asses if the payment was made by a certain subscriber, if there is no link right now between
+    the two reports to link the phone number to the residual use the reference number for the residual
+    paid from the activation month going forward but keep the option of checking the link between the
+    two reports if it comes at a later date as that link has to be there somewhere"*.
+
+    ★ THE LINK DOES NOT EXIST FOR EVERY COMPANY, AND THE LIST SAYS SO RATHER THAN INVENTING IT.
+    Whether a company's own feed can name a phone line is `residual_gap`'s declaration, measured and
+    already read by the residual watchdog; this screen reads the SAME answer, so the two cannot
+    disagree about whether a company can be told anything. When it can, the rows are lines. When it
+    cannot, the rows are a location and a depth with a count, and each says what backs the count and
+    what to ask the carrier for. That is the owner's "keep the option of checking the link later",
+    built as one screen that gets finer rather than a second report.
+
+    ★ THE COUNTS ARE SCREEN 4's, NOT A SECOND FUNNEL — `mr_bracket_plan.plan_by_location`'s own
+    breakdown, so the two screens cannot tell the same person different numbers.
+
+    ORG-SCOPED, no house-org fallback. READ-ONLY: books nothing, pays nobody, moves no money.
+    """
+    require_org(org_id)
+    client = sb()
+    policies, grid, notice = mrbs.fetch_declarations(client, org_id=org_id)
+
+    today = _date.today()
+    y = int(year) or today.year
+    q = int(quarter) or ((today.month - 1) // 3 + 1)
+    sizes = mrbs.store_sizes(grid)
+    size = store_size_key or (sizes[0] if sizes else "")
+
+    # The grain is asked FIRST and is returned even when nothing else can be: a reader whose company
+    # cannot name a line needs that sentence whether or not a band was declared.
+    from app.modules.commcalc import residual_gap as _rg
+    shape = _rg.evidence_shape(client, org_id=org_id)
+    base = {"org_id": org_id, "as_of": today.isoformat(), "year": y, "quarter": q,
+            "store_size_key": size, "store_sizes": sizes, "policies": policies, "grid": grid,
+            "target_bracket": target_bracket, "brackets_offered": [], "rows": [],
+            "grain": mrcl.grain(shape), "why_no_names": mrcl.why_no_names(shape),
+            "lines": None, "payments": None, "months_left": None, "quarter_ends": "",
+            "notice": notice}
+    if notice or not policies or not grid:
+        return base
+
+    closes = mrb.quarter_end(y, q)
+    months_left = max(0, (closes.year - today.year) * 12 + (closes.month - today.month) + 1)
+    base.update({"quarter_ends": closes.isoformat(), "months_left": months_left})
+
+    offered = [b for _f, b in mrb._bands(grid, store_size_key=size,
+                                        metric_key=(policies[0] or {}).get("metric_key"))]
+    base["brackets_offered"] = offered
+    if not target_bracket:
+        base["target_bracket"] = offered[0] if offered else ""
+    if not base["target_bracket"]:
+        base["notice"] = ("no band is declared for this store size, so there is no target to "
+                          "contact anybody towards.")
+        return base
+
+    months = sorted({m for p in policies for m in mrb.window_months(p, year=y, quarter=q)})
+    feed_rows, feed_notice = mrbs.fetch_retention(client, org_id=org_id, months=months)
+    if feed_notice:
+        base["notice"] = feed_notice
+        return base
+
+    depths = sorted({int(p.get("replenishments_required")) for p in policies
+                     if p.get("replenishments_required") is not None})
+    resolver_rows = mrf.resolver_rows(feed_rows, replenishments=depths, org_id=org_id)
+    labels = {r.get("account_id"): r.get("location_label") for r in feed_rows}
+
+    got = mrcl.contact_list(resolver_rows, policies=policies, grid=grid, year=y, quarter=q,
+                            store_size_key=size, target_bracket=base["target_bracket"],
+                            months_left=months_left, shape=shape, labels=labels)
+    base.update({k: got[k] for k in ("grain", "rows", "lines", "payments", "why_no_names")})
+    if got.get("notice"):
+        base["notice"] = got["notice"]
     return base
 
 
