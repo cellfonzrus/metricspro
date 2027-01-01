@@ -77737,7 +77737,7 @@ slips, drop-off labels and invoices, which is the one thing that would let the s
 No migration, no money moved, no permission row.
 ## §CORE-124 A ROTATION A YEAR CHANGE CANNOT RESET, AND A DECLARED RISK TIER (2027-01-01)
 
-### 123.1 The defect — a coverage hole opened by a calendar
+### 124.1 The defect — a coverage hole opened by a calendar
 
 The daily access probe (§CORE-42) takes its run number from the scheduled routine, and the routine
 said `python3 security_probe.py --rotate $(date -u +%j)` — **the day of the year**. `rotation_pick`
@@ -77759,7 +77759,7 @@ from the result files: `…_closing.json` (31 December) then `…_core.json` (1 
 `commcalc` between them. `commcalc` was run the same day as a catch-up (1,912 probes, 0 new findings;
 the four reported rows are §CORE-42.11's known `/commcalc/setup-documents/gate` policy item).
 
-### 123.2 The fix — a run number that only ever goes up
+### 124.2 The fix — a run number that only ever goes up
 
 `run_index_for_date(day, cycle)` counts **days from a declared anchor**, so it never resets and a run
 is still reproducible from the date alone — the property the rotation was built on. The anchor names
@@ -77773,7 +77773,7 @@ whatever sits at index 0.
 ★ **One home**: the printed plan and the run both read `rotation_cycle`, so what a person is shown
 and what the probe does cannot disagree.
 
-### 123.3 The risk tier — declared, with its reason, failing safe
+### 124.3 The risk tier — declared, with its reason, failing safe
 
 OWNER DIRECTIVE 2027-01-01: *"Can we divide these security checks in critical, non critical and minimum
 required kind of buckets and run those which are critical sooner than the others to save on the cost
@@ -77799,7 +77799,7 @@ sooner and `ROTATION_MODE` — one word — decides whether it changes anything 
   most expensive and among the most critical. Stated here so the next cadence proposal starts from
   it.
 
-### 123.4 Locked
+### 124.4 Locked
 
 `harness_security_probe.py` §S / §S2 (348 -> 371), against a fixture that really contains the anchor
 module — **a fixture without it could only ever answer "no module" and would pass vacuously**, which
