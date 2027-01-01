@@ -774,21 +774,32 @@ for label, base_src, now_src, parse in (
          '''text = "".join(b.text for b in msg.content if getattr(b, "type", "") == "text")''')):
     check(f"{label}: response parsing unchanged", parse in base_src and parse in now_src)
 
-# WHICH MODEL moved, and ONLY which model (index CORE-123, owner directive 2027-01-01 "move what is
-# not required from opus to sonnet"). Both call sites named `settings.ACCOUNT_ENGINE_MODEL` -- one
+# WHICH MODEL answers these two calls (index CORE-123, owner directive 2027-01-01 "move what is not
+# required from opus to sonnet"). Both call sites named `settings.ACCOUNT_ENGINE_MODEL` -- one
 # literal that nine unrelated call sites read, so it could not be changed for one of them. They now
-# name their PURPOSE and `billing/ai_model.resolve` answers. Asserted as a SANCTIONED PAIR rather
-# than relaxed to "contains a model": the base must still hold the OLD spelling and the head the NEW
-# one, so neither a silent revert nor a third spelling passes this check.
-for label, src_base, src_now, was, now in (
-        ("engine", b_eng, eng,
+# name their PURPOSE and `billing/ai_model.resolve` answers.
+#
+# ★ THE CLASS, stated so nobody re-adds it: this began life as a SANCTIONED PAIR -- `was in
+# src_base and now in src_now` -- and BASE IS `origin/main`, so the check asserted a TRANSITION
+# between two revisions. A transition assertion is true for exactly as long as the change is
+# unmerged: the moment it lands, base IS head, the old spelling is in neither, and the check goes
+# red on a clean main, reddening every open PR (it did, 2027-01-01). A permanent lock asserts an END
+# STATE, never "this differs from main".
+#
+# So it asserts the state both halves of the pair were really protecting: the purpose is
+# dereferenced AND the retired literal is gone. A silent revert fails it (the literal comes back and
+# the resolve call goes), and so does a third spelling (`resolve(...)` for that purpose is absent).
+# The token count still rides in the same fragment, so a model change that also moved max_tokens
+# cannot slip through.
+for label, src_now, retired, now in (
+        ("engine", eng,
          'model=settings.ACCOUNT_ENGINE_MODEL,\n            max_tokens=1200,',
          'model=_ai_model.resolve("account_narrative"),\n            max_tokens=1200,'),
-        ("recon", b_rec, rec,
+        ("recon", rec,
          'model=settings.ACCOUNT_ENGINE_MODEL, max_tokens=2000,',
          'model=_ai_model.resolve("account_recon_missed_days"), max_tokens=2000,')):
-    check(f"{label}: model now DEREFERENCED from the purpose, tokens unchanged",
-          was in src_base and now in src_now and was not in src_now)
+    check(f"{label}: model DEREFERENCED from the purpose, tokens unchanged",
+          now in src_now and retired not in src_now)
 for frag, src_base, src_now, label in (
         ('thinking={"type": "adaptive"},', b_eng, eng, "engine"),
         ('thinking={"type": "adaptive"}, output_config={"effort": "medium"},', b_rec, rec, "recon")):
