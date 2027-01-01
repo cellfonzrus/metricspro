@@ -218,7 +218,7 @@ def run_index_for_date(day, cycle):
 
 
 # ── 1b. WHAT EACH MODULE HOLDS — the declared risk tier (index §CORE-123) ─────────────────────────
-# Sanjot, 2027-01-01: *"Can we divide these security checks in critical, non critical and minimum
+# OWNER DIRECTIVE 2027-01-01: *"Can we divide these security checks in critical, non critical and minimum
 # required kind of buckets and run those which are critical sooner than the others to save on the
 # cost to run those"*.
 #

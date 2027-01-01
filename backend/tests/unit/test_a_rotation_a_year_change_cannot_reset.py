@@ -6,7 +6,7 @@ picked index 1: the cycle restarts mid-round. Measured on the live rotation, the
 five modules already probed that round and skips the other eighteen — and every individual run is
 valid, which is why nothing in the probe could report it.
 
-Also here: the risk tier Sanjot asked for on 2027-01-01, whose only safety property that matters is
+Also here: the risk tier asked for by OWNER DIRECTIVE 2027-01-01, whose only safety property that matters is
 that an unclassified module is treated as CRITICAL and that weighting never DROPS a module.
 """
 import security_probe as sp
