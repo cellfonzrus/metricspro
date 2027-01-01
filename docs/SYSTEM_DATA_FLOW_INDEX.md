@@ -76860,4 +76860,15 @@ file's functions. The shared cache is keyed on the text.
 
 A's allowlist is **exactly three files**, and each is checked to really call the stdlib, so removing
 the needle cannot make the control pass vacuously (§CORE-73's rule).
-has to say, out loud, what is watching the merged tree instead.
+
+★ **§CORE-82.5 CAUGHT THIS LOCK IN CI, for the second time a lock of this house has made the same
+mistake.** A2 — the vacuity tripwire that proves the sweep looked at a real repository rather than an
+empty list — asserted `len(mentions) >= 2` on a set it had just DERIVED from the source. That is a
+bare lower bound, and a floor passes while the derivation quietly shrinks: the exact failure A2
+exists to catch, inside A2. `harness_subject_set_lock` §B1 reported it by name. **The repair is the
+house rule and not a bigger number**: the set is DECLARED at module level, `MENTIONS`, so a file that
+stops naming `ast.get_source_segment` names ITSELF instead of reducing the evidence in silence. Six
+files name it — the three in A's allowlist, which really call it, and three that explain in prose why
+they do not (`route_authority`'s 7m39s measurement, and the two sweeps that repeat it). Armed: adding
+a name the repository does not hold turns A2 red and prints which name. Three more unit tests, one of
+them asserting the lower-bound form has not come back.

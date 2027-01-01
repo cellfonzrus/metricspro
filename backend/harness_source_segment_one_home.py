@@ -49,6 +49,23 @@ EXEMPT = {HOME_REL, "harness_source_segment_one_home.py",
 APP = os.path.join(HERE, "app")
 NEEDLE = "ast.get_source_segment"
 
+# §CORE-82.5: a vacuity tripwire may not assert a bare lower bound on a set it derived from the
+# repo, because a floor passes while the derivation shrinks. The set is DECLARED, so a file that
+# stops mentioning the name NAMES ITSELF instead of silently shrinking the sweep's evidence.
+# The three EXEMPT files really call the stdlib (rule A proves each one does). The other three
+# mention it only in PROSE, each explaining why it does not call it:
+#   route_authority.py          — the 7m39s measurement that predates the shared home (§CORE-57)
+#   harness_browser_sweep_kinds — "the reason for not calling ast.get_source_segment is unchanged"
+#   harness_landing_identity_lock — the same note, on the ~40k-line router
+MENTIONS = {
+    os.path.join("app", "core", "route_authority.py"),
+    HOME_REL,
+    "harness_browser_sweep_kinds.py",
+    "harness_landing_identity_lock.py",
+    "harness_source_segment_one_home.py",
+    os.path.join("tests", "unit", "test_source_segment_one_home.py"),
+}
+
 _PASS, _FAIL = [], []
 
 
@@ -157,10 +174,13 @@ def main():
             offenders.append(rel)
     check("A1 no file outside the home CALLS ast.get_source_segment",
           not offenders, ", ".join(offenders) or "%d files scanned" % len(files))
-    mentions = [os.path.relpath(p, HERE) for p in files
-                if NEEDLE in open(p, encoding="utf-8").read()]
-    check("A2 the sweep really looked (the name is still mentioned in prose somewhere)",
-          len(mentions) >= 2, "%d files mention it, 0 call it" % len(mentions))
+    mentions = {os.path.relpath(p, HERE) for p in files
+                if NEEDLE in open(p, encoding="utf-8").read()}
+    check("A2 the files naming it are EXACTLY the declared set (the sweep really looked)",
+          mentions == MENTIONS,
+          "as declared [%d files]" % len(MENTIONS) if mentions == MENTIONS else
+          "unexpected %s / missing %s" % (sorted(mentions - MENTIONS) or "-",
+                                          sorted(MENTIONS - mentions) or "-"))
 
     print("B · no second copy of the slicing")
     copies = []

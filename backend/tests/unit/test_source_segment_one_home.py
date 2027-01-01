@@ -189,3 +189,30 @@ def test_function_source_passes_keepends_through():
     n = _node(SRC, "beta")
     want = "".join(SRC.splitlines(keepends=True)[n.lineno - 1:n.end_lineno])
     assert function_source(SRC, "beta", keepends=True) == want
+
+
+# ── §CORE-82.5: the vacuity tripwire declares its set, it does not bound it ───────────────────────
+def test_the_mention_set_is_declared_not_bounded():
+    """A bare `len(mentions) >= 2` passed while the set shrank; CI's subject-set lock caught it.
+
+    The repair is the house rule: DECLARE the set, so a file that stops naming the stdlib call
+    names itself instead of quietly reducing the evidence that the sweep looked at anything.
+    """
+    import harness_source_segment_one_home as L
+    src = open(L.__file__, encoding="utf-8").read()
+    assert "len(mentions) >=" not in src, "a lower bound came back"
+    assert isinstance(L.MENTIONS, set) and len(L.MENTIONS) >= 3
+
+
+def test_the_declared_mention_set_is_what_the_repo_actually_holds():
+    import os
+    import harness_source_segment_one_home as L
+    found = {os.path.relpath(p, L.HERE) for p in L.harness_and_app_files()
+             if L.NEEDLE in open(p, encoding="utf-8").read()}
+    assert found == L.MENTIONS
+
+
+def test_every_exempt_file_is_also_a_mention():
+    """Rule A's allowlist exists because those files CALL it, so each must also name it."""
+    import harness_source_segment_one_home as L
+    assert L.EXEMPT <= L.MENTIONS
