@@ -19,6 +19,7 @@ from app.modules.account import coa, _period
 from app.modules.account import contra_integrity
 from app.modules.account import analysis as _analysis   # 2026-10-06 — THE earned crosscheck verdict (index §19.49)
 from app.modules.account.ai_limits import ACCOUNT_AI_TIMEOUT_S, ACCOUNT_AI_MAX_RETRIES
+from app.modules.billing import ai_cache as _ai_cache   # 2027-01-01 — an AI answer is bought once (§CORE-120)
 
 ORG_ID = coa.ORG_ID
 
@@ -223,16 +224,67 @@ def _prior_accum_ni(client, org_id, scope_key, period):
     return _round(total)
 
 
+# ── the answer we already paid for (index §CORE-120) ─────────────────────────────────────────
+# MEASURED 2027-01-01: `account_narrative` was 98% of the platform's AI bill and the SAME three
+# write-ups were re-bought every hour over byte-identical figures, because the `account-run-due`
+# sweep rebuilds a stale period every 15 minutes and every rebuild bought a fresh paragraph. The
+# prompt is the cache key (`billing/ai_cache`), so nothing is ever served stale: the instant one
+# figure moves the digest moves and the next answer is bought. No TTL, no throttle, no cap.
+#
+# THE STORE IS THE SNAPSHOT ITSELF, not a second table: `account_statements.narrative` is already
+# written beside the figures it describes, purged and rewritten with them, and read org-scoped. The
+# digest rides in the P&L payload under a DISPLAY-ONLY key (the `feed_coverage` / `period_depth`
+# precedent, index §ACCOUNT-10) so no migration is needed and no figure changes.
+NARRATIVE_DIGEST_KEY = "narrative_digest"
+
+
+def previous_narrative(client, org_id, period):
+    """The narrative this org last stored for `period`'s consolidated P&L, in the shape
+    `ai_cache.reusable_answer` reads — or None.
+
+    ONE HOME for the read, shared by `engine.compute_and_store` and
+    `statement_engine.compute_and_store`, because two copies of "what did we already pay for" is
+    two places for the answer to drift. ORG-SCOPED and period-scoped by this query, which is the
+    whole of the cross-tenant guarantee: `ai_cache` compares a digest and knows nothing about
+    tenants, so the row it is handed must already be the caller's own.
+
+    MUST be called BEFORE the purge-then-insert, which deletes the row this reads.
+    Never raises — a read that fails is a cache miss, never a broken compute.
+    """
+    try:
+        rows = (client.schema("commcalc").table("account_statements")
+                .select("narrative,model,payload,computed_at").eq("org_id", org_id)
+                .in_("period", list(_period.period_keys(period)))
+                .eq("statement_type", "pl").eq("scope_key", "consolidated")
+                .order("computed_at", desc=True).limit(1).execute().data) or []
+    except Exception:
+        return None
+    if not rows:
+        return None
+    r = rows[0]
+    payload = r.get("payload")
+    return {"digest": (payload or {}).get(NARRATIVE_DIGEST_KEY) if isinstance(payload, dict) else None,
+            "answer": r.get("narrative"), "model": r.get("model")}
+
+
 # ── Claude narrative / analysis (numbers stay deterministic) ─────────────────────────────────
-def _narrate(pl, bs, scope_label, period):
-    """Return (narrative_text, model_id). Degrades to a deterministic summary if no API key."""
+def _narrate(pl, bs, scope_label, period, previous=None):
+    """Return (narrative_text, model_id, prompt_digest). Degrades to a deterministic summary if no
+    API key.
+
+    `previous` is this org's last stored narrative for this period (`previous_narrative`). When the
+    prompt these figures produce is byte-identical to the one that bought `previous`, the stored
+    answer is returned and NO outbound call is made — the answer is already paid for. The third
+    return value is the digest to store with the new snapshot so the next build can ask the same
+    question; None means "do not key this one" and the next build will buy.
+    """
     if not settings.ANTHROPIC_API_KEY:
         gp = pl.get("gross_profit", 0)
         ni = pl.get("net_income", 0)
         bal = "balances" if bs.get("balanced") else f"is out of balance by {bs.get('imbalance')}"
         return (f"{scope_label} — {period}. Gross profit {gp:,.2f}; net income {ni:,.2f}. "
                 f"Balance sheet {bal}. (Set ANTHROPIC_API_KEY for the full narrative.)",
-                "deterministic")
+                "deterministic", None)
     try:
         # SEV-1 2026-07-30 (event-loop safety). This is the SYNCHRONOUS Anthropic client, which is
         # correct ONLY because compute_and_store() runs in a WORKER THREAD: both async callers
@@ -262,7 +314,21 @@ def _narrate(pl, bs, scope_label, period):
             "zero, or likely needs a manual journal entry (e.g. wages, cash, owner capital). Return ONLY "
             "the narrative text, no preamble.\n\n"
             f"SCOPE: {scope_label}  PERIOD: {period}\n\n"
-            f"P&L:\n{json.dumps(pl, indent=2)}\n\nBALANCE SHEET:\n{json.dumps(bs, indent=2)}")
+            # COMPACT, not pretty-printed. `indent=2` spent input tokens on whitespace in a payload
+            # no human reads — measured ~5,300 input tokens a call across 1,190 calls in December.
+            # `sort_keys` makes the bytes stable across Python dict orderings, which is what lets the
+            # digest below mean "the same figures" rather than "the same run".
+            f"P&L:\n{json.dumps(pl, sort_keys=True)}\n\nBALANCE SHEET:\n{json.dumps(bs, sort_keys=True)}")
+
+        # ── the answer we already paid for ────────────────────────────────────────────────────
+        prompt_digest = _ai_cache.digest(prompt)
+        already = _ai_cache.reusable_answer(previous, prompt_digest)
+        if already is not None:
+            # Deliberately NO `ai_meter.record()`: nothing was spent, and a meter row for a call
+            # that never happened would bill the tenant for a paragraph we already billed them for
+            # and would count against the mig-972 cap that this whole fix exists to stop exhausting.
+            return (already[0], already[1], prompt_digest)
+
         msg = client.messages.create(
             model=settings.ACCOUNT_ENGINE_MODEL,
             max_tokens=1200,
@@ -273,9 +339,24 @@ def _narrate(pl, bs, scope_label, period):
         from app.modules.billing import ai_meter as _ai_meter
         _ai_meter.record("account_narrative", settings.ACCOUNT_ENGINE_MODEL, msg)  # usage metering only (mig 972/973) — no auth implication
         text = "".join(b.text for b in msg.content if getattr(b, "type", "") == "text").strip()
-        return (text or "(no narrative)", settings.ACCOUNT_ENGINE_MODEL)
+        return (text or "(no narrative)", settings.ACCOUNT_ENGINE_MODEL, prompt_digest)
     except Exception as e:
-        return (f"(Narrative unavailable: {type(e).__name__}.)", "deterministic")
+        # A FAILED ATTEMPT IS NOT AN ABSENCE (index §STOREOPS-12.6, one layer down). `record()` used
+        # to be reached only on the success path, so when the platform's monthly spend cap refused
+        # this call on 28-31 December the snapshot stored "(Narrative unavailable: BadRequestError.)"
+        # and `core.ai_call_audit` stored NOTHING AT ALL — a 15-day hole in the one table that is
+        # supposed to answer "what are we spending and why did it stop". `record()` already takes
+        # `error=` for exactly this; nobody had passed it from here.
+        try:
+            from app.modules.billing import ai_meter as _m
+            _m.record("account_narrative", settings.ACCOUNT_ENGINE_MODEL,
+                      error=f"{type(e).__name__}: {e}")
+        except Exception:
+            pass                                    # metering never breaks the feature it measures
+        # No digest on a failure: returning one would store a key against a sentence the model never
+        # gave, and `reusable_answer` refuses a `deterministic` answer anyway — belt and braces, so
+        # one transient refusal can never be frozen into the books.
+        return (f"(Narrative unavailable: {type(e).__name__}.)", "deterministic", None)
 
 
 # ── public: compute + persist all scopes for a period ────────────────────────────────────────
@@ -308,6 +389,11 @@ def compute_and_store(client, org_id, period):
         scopes.append((f"company:{c['id']}", c["name"], cstores, False))
     for s in sorted(all_stores):
         scopes.append((f"store:{s}", s, {s}, False))
+
+    # READ BEFORE THE PURGE — the purge two lines down deletes the very row that carries the
+    # narrative we already paid for (§CORE-120). Org- and period-scoped by `previous_narrative`,
+    # which is the whole cross-tenant guarantee.
+    _prev_narrative = previous_narrative(client, org_id, period)
 
     # Purge ALL prior snapshots for this period BEFORE writing the fresh set. Otherwise scopes
     # that no longer exist (e.g. a store spelling the resolver now merges into another) linger as
@@ -344,7 +430,12 @@ def compute_and_store(client, org_id, period):
                                        "balances via the Journal so Assets = Liabilities + Equity."])
 
         if scope_key == "consolidated":
-            narrative, model = _narrate(pl, bs, scope_label, period)
+            narrative, model, _nd = _narrate(pl, bs, scope_label, period, previous=_prev_narrative)
+            # DISPLAY-ONLY key, never summed and never read as a figure (the `feed_coverage` /
+            # `period_depth` precedent). It is what lets the NEXT build ask "have we already paid
+            # for exactly this?" instead of buying the paragraph again.
+            if _nd:
+                pl[NARRATIVE_DIGEST_KEY] = _nd
         else:
             narrative, model = "", "deterministic"
 
