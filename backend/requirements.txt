@@ -28,7 +28,7 @@ gunicorn>=22.0.0
 # below and `PINNED_STACK` move together. Moving only the harness would have left the float as the
 # structural cause and let 2.35.0 do this again.
 supabase==2.34.0
-python-multipart>=0.0.12
+python-multipart>=0.0.34
 pandas>=2.2.0
 openpyxl>=3.1.2
 # openpyxl's XXE protection is OPT-IN on the presence of defusedxml: without it, lxml/ElementTree
