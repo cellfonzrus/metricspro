@@ -76,10 +76,6 @@ function monthLabel(m: { year: number; month: number }) {
   return `${MONTHS[m.month] || m.month} ${m.year}`
 }
 
-function pct(v: number | null | undefined) {
-  return v === null || v === undefined ? '—' : `${(v * 100).toFixed(1)}%`
-}
-
 function dayLabel(iso: string) {
   if (!iso) return '—'
   const [y, m, d] = iso.split('-').map(Number)
