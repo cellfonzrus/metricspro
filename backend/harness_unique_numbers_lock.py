@@ -40,6 +40,9 @@ import re
 import sys
 import tempfile
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import number_claims  # noqa: E402  (the ONE home for a number an unmerged branch reserved)
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 MIGRATIONS = os.path.join(ROOT, "database", "migrations")
@@ -142,6 +145,29 @@ def main() -> int:
           [n for n in mig_names if n.startswith("1030_")])
     check("the port-out fraud report migration is 1031",
           "1031_portout_fraud_report.sql" in mig_names)
+
+    # A MIGRATION NUMBER AN UNMERGED BRANCH RESERVED IS TAKEN (index §CORE-120). This is the worse
+    # of the two collisions: a duplicate index id is a merge conflict a human reads, while two
+    # files named 1181_*.sql are two different schema changes under one name -- and this lock
+    # cannot fire until BOTH are on main, by which point one has been handed to the owner to run.
+    # The claim moves the detection to the moment of the second claim, which is the only moment
+    # at which it is still cheap.
+    # A LETTERED FILE IS ITS OWN NUMBER HERE (268 and 268b are different migrations, as the
+    # runner already orders them) BUT IT STILL OCCUPIES THE DIGITS: a claim for 1030 beside a
+    # landed 1030b_*.sql must be reported, so the set handed to `stale` carries BOTH spellings.
+    # A review found the two readings disagreeing, which is the one-fact-two-answers defect the
+    # rest of this change exists to end.
+    landed = {m.group(1) for n in mig_names for m in [_MIG.match(n)] if m}
+    digits = {re.match(r"^(\d+)", x).group(1) for x in landed}
+    probs = [why for _sub, why in number_claims.stale("migration", landed | digits)]
+    check("every live migration claim is traceable, fresh, and its migration has not landed",
+          not probs, "\n        " + "\n        ".join(probs))
+    taken_twice = sorted(number_claims.claimed_migrations() & {int(x) for x in digits})
+    check("no claim reserves a migration number that already exists on this tree",
+          not taken_twice, taken_twice)
+    held = sorted(sub for sub, _f, _fn in number_claims.claims("migration"))
+    check("a reserved migration number is reported, never silent", True,
+          ", ".join(held) or "no migration number is currently reserved")
 
     print("B. index section numbers are unique")
     with open(INDEX, encoding="utf-8") as f:

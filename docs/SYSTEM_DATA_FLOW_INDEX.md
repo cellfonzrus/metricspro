@@ -353,8 +353,11 @@ Primary code homes:
 | CORE-113 | **A CI job that installs dependencies declares the cache that makes the install cheap, and a cost that can grow is reported where costs are tracked** | OWNER QUESTION 2026-12-30: *"what actions are we getting billed for and how can we minimize the usage of those actions"*, then OWNER DIRECTIVE 2027-01-01: *"Let us limit the action ... make a rule in the index that going forward any thing which is designed which might use the actions price expenses will update in a separate cost thread"*. **MEASURED FIRST, AND THE HEADLINE IS THAT NOTHING IS BILLED**: December 2026 ran **169,444 Actions minutes** on this repository at $0.006 a minute — **$1,016.66 gross, $0.00 BILLED**, because the repository is public and GitHub discounts standard-runner minutes away entirely. Every `runs-on` in all 18 workflows is `ubuntu-latest`; there is no larger runner, no macOS job and no Git LFS. The account's real GitHub bill is ~$32.63 and belongs to two OTHER repositories. So the minutes are not money today — they are WAIT, and they are the bill the day this repository goes private. ★ **THE DEFECT, measured from real run history**: `carrier-vocab-guard` ran `pip install -r backend/requirements.txt` in **43 separate jobs of a single run at 24.9 seconds each — 17.8 minutes per run re-downloading wheels the previous job had already fetched**, because `actions/setup-python` had never been told to keep them. Across the repository **63 `setup-python` steps declared a pip cache once, 22 in `security.yml` and 19 in `org-scope-guard.yml` not at all, and 25 `setup-node` steps had no npm cache**. 71 steps in 5 workflows now declare one. ★ **THE RULE IS CONDITIONAL ON PURPOSE, and the second half is what makes a cache CORRECT rather than merely present**: a cache is required only of a job that really installs from a requirements file or a lockfile — a job that installs nothing (`pip install bandit`, a text-only Node proof) is left alone — and the declared `cache-dependency-path` must NAME the file that job installs from, because a cache keyed on the wrong file restores the wrong wheels and silently re-downloads everything. The requirement files are READ OUT OF EACH JOB'S OWN `run:` lines, never restated in the lock, so a job that changes what it installs is covered without anybody editing the check. ★ **THE SECOND RULE, the owner's, is about what a CHANGE costs rather than what today costs**: any design that can add Actions spend — a new workflow, a new job, a new schedule, a longer sweep, a larger runner, or making this repository private — reports the expected change in minutes to the project's separate GitHub Actions cost thread, in the same change that proposes it. A cost nobody states is a cost nobody can refuse. ★ **LOCKED** by `harness_ci_dependency_cache.py` (6 negative controls, including two OVER-CATCH controls proving a job that installs nothing is not asked for a cache), wired into `module-graph-guard`, which already runs on `.github/workflows/**` so a new workflow cannot arrive unchecked. No migration, no money moved, no permission row, no endpoint, no table. |
 | CORE-115 | **The merged tree is still watched, after the per-merge suite was switched off** | OWNER DIRECTIVE 2027-01-01: *"stop rerunning the whole suite on merge to main"*, after §CORE-113 measured December 2026 at **169,444 Actions minutes, $1,016.66 gross and $0.00 BILLED** (public repository). **MEASURED**: nine workflows re-ran on every merge to main — `tests` 197 runs, `security` 197, `org-scope-guard` 182, `carrier-vocab-guard` 169, `watchdog-guard` 144, `lineage-guard` 97, `privacy-guard` 84, `data-qa-guard` 19 — **about 33,300 job-minutes in December, a fifth of the repository's entire Actions usage**. A `pull_request` run tests `refs/pull/N/merge`, which IS the pull request merged into its base, so the merge run was re-proving the same tree an hour later. ★ **WHAT THE MERGE RUN REALLY EXISTED FOR is the COLLISION, and only one of the nine answers it**: two branches cut from one main, each green on its own base, each claiming index id §CORE-115 or migration number 1181 — git merges those cleanly because two byte-identical added lines COLLAPSE INTO ONE, so neither pull request ever sees it and it exists only in a tree nobody tested. `harness_index_section_register` and `harness_unique_numbers_lock` are what catch it, both inside `module-graph-guard`, **which keeps its `push:` trigger**. The collision is still caught on every single merge; the eight workflows that merely repeated themselves stop. ★ **AND THE PATHS WERE HALF THE TRIGGER — a real gap found while making this change**: `module-graph-guard`'s push filter named `docs/SYSTEM_DATA_FLOW_INDEX.md` and NOT `database/migrations/**`, so a merge touching only migrations matched no path and **the one job that could see a duplicate migration number never started**. That is the worse of the two collisions — two different schema changes under one file name, one of which has already been handed to the owner to run in the SQL editor — and it had been unwatched for as long as the filter has existed. A trigger that names the wrong paths is not a weaker guard, it is an ABSENT one; the path is added in this PR. ★ **WHAT IS GIVEN UP, stated plainly rather than discovered later**: a LOGIC collision between two pull requests — each changing the same code in ways that look fine apart and do not hold together — is no longer caught at the moment of merge. It surfaces on the next pull request, whose own run tests against main as it then stands, so detection moves by ONE pull request and is not removed. The cost lands on whoever opens that next pull request, which has happened here before (`main-red-blocks-every-merge`). If it bites, the remedy is a NIGHTLY run on main (~5,600 minutes a month), not the per-merge one — and `security.yml` already keeps its weekly schedule. **LOCKED** by `harness_ci_merge_watch.py` (11 checks, 4 negative controls), wired as a step of `module-graph-guard` itself: a future change that trims THIS workflow, or drops either collision path, fails the build and has to say out loud what is watching the merged tree instead. No migration, no money moved, no permission row, no endpoint, no table. |
 | CORE-116 | **A node's source text has one home, and 95% of a harness's runtime was inside the stdlib's answer** | OWNER DIRECTIVE 2027-01-01: *"Fix both the seven slow harnesses"* — the follow-up to §CORE-113's measurement. **MEASURED, and the cause was one function call**: `ast.get_source_segment(src, node)` re-splits the ENTIRE file into lines on every single call, which over a 45,000-line router with thousands of nodes to read is quadratic. `harness_carrier_lens_one_home` spent **83 of its 87 seconds inside `ast._splitlines_no_ff`** — 95% of its runtime — answering 2,878 questions whose shared input never changed. Seven harnesses of this shape are about **38% of every pull request's CI minutes**. Re-measured 2027-01-01: 300 nodes of `commcalc/router.py` take **2.90s** through the stdlib and **0.0218s** through the shared home, the same answers, **133x**. ★★ **AND THE FACT ALREADY HAD A HOME, WITH THE MEASUREMENT WRITTEN BESIDE IT.** `app/core/route_authority._seg` has carried a private copy since 2026-11-29 (§CORE-57) whose docstring says in as many words: *"NOT `ast.get_source_segment`, deliberately: that re-splits the WHOLE file on every call, which made this sweep take 7m39s ... a gate nobody can afford to run is a gate that gets taken out."* One file learned the fact; **67 other callers never heard it**. That is §19.18's shape exactly — the registry written and the callers not wired — which is why this is a one-home change and not a 68th private copy. ★★ **THE HOME** is `app/core/source_segment.py`, stdlib only (`ast`, `functools`, `re`) so a harness that runs before `pip install` can import it: `lines_of` (the split, computed once per source TEXT and cached on the text, never on an object address), `source_segment` (**byte-identical** to the stdlib, padded and unpadded), `line_span` / `span_bounds` (line-granular, for a reader that searches the text for a NAME and never re-parses), and `function_source` / `decorated_function_source` / `functions_by_name` (the named-function answers six sweeps had each written). **WIRED**: 116 call sites across 66 files, plus `route_authority`'s own `_seg`, plus **twelve private re-derivations the lock found by SHAPE rather than by name** — none of them mentioned `ast.get_source_segment` at all, so no search for that name would ever have reached them. **TWO TRAPS a hand-rolled version walks into, both hit while writing this**: `str.splitlines()` breaks on form feed, vertical tab and `\u2028`/`\u2029` and the PARSER DOES NOT, so one `\f` anywhere in a file silently shifts every line number after it; and `col_offset` is a **UTF-8 BYTE offset**, not a character index, so a line containing `—` or an accented name is cut in the wrong place. Both are asserted against the stdlib's own answer. One caller's cache was keyed on **`id(source)`** — a CPython object address, REUSED once the first string is collected, so a second file could have been handed the first file's functions; the shared cache is keyed on the text. **LOCKED** by `harness_source_segment_one_home.py` (14 checks, 7 negative controls): A no caller reaches past the home (comments and docstrings stripped first — a mention is not a call, the §CORE-53 trap), B no second copy of the slicing, recognised by SHAPE and not by a name list, C the home imports only the standard library (the §CORE-75 trap, where an absent dependency makes a lock pass), D the answers are byte-identical to the stdlib's, proved node-for-node over the repository's own source. The allowlist for A is **exactly three files** and each is checked to really call the stdlib, so removing the needle cannot make the control pass vacuously (§CORE-73's rule). No migration, no money moved, no permission row, no endpoint, no table. || CORE-107 | **A tenant's slug is an identity; its name is only a label** | OWNER DIRECTIVE 2026-12-22: *"Need to rename Cellfonz r us to Cellular services ... Cellfonz r us will become a new tenant with various other carriers"*. **The rename itself was one database row**, measured first: 243 source occurrences of the old name, every one of them a comment, a docstring or fixture data — nothing in this platform keys on a company's display NAME (`storeops.tenants.name`, read through §POS-02's one home). Applied live 2026-12-22: the tenant row plus 9 `storeops.stores.notes` rows whose prose called the PA agent stores "sub-agent of Cellfonz R Us"; undo kept at `/mnt/project-files/tenant-rename-2026-12-22/`. `core.organizations.name` ALREADY read `Cellular Services` and is read by nothing — the two now agree. **THE DEFECT THE RENAME EXPOSED**, since the vacated name goes to a new, separate company in January 2027: `commcalc/agency.lookup_sub_tenant` resolves a company BY its SLUG — the anti-enumeration lookup that links one company as another's sub-agency, and so the door to a cross-org roster pull once consent is accepted — and it took `next(active)`, THE FIRST ROW, from a column with **no unique index** (measured on production: `storeops.tenants` carries `tenants_pkey` on `org_id` and nothing else), filled by a derivation that asked nobody whether the slug was already somebody's. **THE CLASS**: three facts about a typed identity had no home — how it is DERIVED (inline in `_provision_tenant`), whether it is TAKEN (asked by nobody, on create or on rename), and WHICH company it NAMES (`rows[0]`) — and the last of the three was a security control. ONE HOME, the module that already owns the other two readings of this fact (§POS-02, §CORE-26): `core/tenant_identity.slug_from_name` / `slug_taken_by` / `name_taken_by` / `resolve_slug` / `identity_rows`. **THE TWO FACTS ARE DELIBERATELY ASYMMETRIC**: a CLOSED company still HOLDS its slug (it keys the lookup, so handing it on makes one company's links read as another's) and RELEASES its name (a label keys nothing, so the owner may reuse it). Wired: `_provision_tenant` + `update_tenant` through a shared `_refuse_taken_identity` (409, never a silent uniquify — a company that cannot be found by the slug it believes it has is the same defect), and the agency lookup, where an ambiguous slug now reads as the SAME uniform empty result a miss does, so the refusal is not an enumeration oracle either. **A rename no longer re-identifies**: `PATCH /core/tenants/{org}` leaves the slug alone unless the caller names it, and gained the ability to change it deliberately (it could not before, so a rename left a company findable under the name it no longer has). Migration **1179** is the half that cannot be bypassed — a partial, case-folded unique index, refusing to create itself if a duplicate already exists rather than indexing around it; **SURFACED, NOT APPLIED**. Locked by `harness_tenant_slug_identity.py` (45 checks, L2 RUNS the answers, disarm-verified: un-wiring the lookup or the create reds it). Tests: 20 unit + 12 integration, red before the code. No money moved, no permission row. |
-| CORE-118 | **An AI answer is bought once: the same prompt is never paid for twice** | OWNER DIRECTIVE 2027-01-01: *"need to see where are the 70 summaries and other usages are coming from so we can limit them and also need to asses where all we are spending extra which can be avoided"*. **MEASURED THE SAME DAY on `core.ai_call_audit`, which is the whole finding**: since 1 December, `account_narrative` = **1,190 calls / 6,266,932 input / 817,549 output tokens — 98% of the platform's entire AI bill** (~$155 at Opus list rates for 17 days, ~$290 a full month), against `dropoff_label_transcribe` 42 calls / 45,090 in (0.7%, ~$1.25) and `closing_deposit_amount_ocr` 13 / 62,985. ★ **THE SHAPE, NOT THE VOLUME, IS THE DEFECT**: the hourly audit rows repeat their input token counts EXACTLY — `00:15 7,884 | 00:16 8,777 | 00:17 7,324`, then `01:15 7,884 | 01:15 8,777 | 01:17 7,324`, for every hour of every day, on ONE tenant. Identical input bytes means identical figures: **the same three paragraphs were re-bought 24 times a day while the numbers stood still.** The cause is two facts meeting: the pg_cron job `account-run-due` (jobid 43) fires `*/15 * * * *` and `autocompute.needs_recompute` judges a period stale whenever any source table's ingest is newer than the snapshot — and `_POINT_IN_TIME_SOURCES` (asset_ledger, inventory_value, inventory_aging_device, store_borrowings) carry NO period filter, so a touch to any of them restages EVERY open period. Each restage rebuilt the statements deterministically and then bought a fresh Claude write-up of figures byte-identical to the narrated ones. ★ **THE CLASS: an AI answer is a function of its input; if the bytes we would send are the bytes we already sent, the answer is already bought.** Re-buying it is not caution, it is the waste that exhausted the platform's monthly spend cap on 28 December and made the drop-off label reader fail for four days for want of $1.25 of capacity (§STOREOPS-12.6). **NOT A THROTTLE AND NOT A TTL** — the key IS the prompt, so the instant one figure moves the digest moves with it and the next answer is bought immediately; nothing is ever served stale and freshness is traded for nothing. **ONE HOME** `app/modules/billing/ai_cache.py` — `digest()` (sha256 of the exact prompt; None for anything unkeyable, so "no key" can never read as "a match") and `reusable_answer(previous, digest)`, which refuses four ways, each with a live reason: no row, a changed key, an ABSENT key on either side (`None == None` must not be a hit — §STOREOPS-12.6's class), and an answer the model never gave (on 2026-12-31 the cap refused us and the snapshot stored `(Narrative unavailable: BadRequestError.)` with model `deterministic`; reusing THAT would freeze one transient refusal into the books for as long as the figures held still). It sits in `billing/` beside `ai_meter.record()` because *did we spend* and *need we spend* are one seam asked in two directions, reached the same way by every call site. **THE STORE IS THE SNAPSHOT ITSELF**, never a second table: `account_statements.narrative` is already written beside the figures it describes, purged and rewritten with them, and the digest rides in the P&L payload under the DISPLAY-ONLY key `narrative_digest` (the `feed_coverage` / `period_depth` precedent, §ACCOUNT-10) — **no migration, no figure moved**. `engine.previous_narrative` is the ONE org- and period-scoped read, dereferenced by BOTH compute paths (`engine.compute_and_store` and `statement_engine.compute_and_store`) and called BEFORE the purge that deletes the row it reads. **CROSS-TENANT** (owner rule 2026-10-30): the digest carries no org id because it is a cache and not an authorization — it is only ever compared against a row the caller fetched org-scoped, which is the whole guarantee, asserted from outside rather than assumed. **TWO SIBLING DEFECTS FIXED IN THE SAME CHANGE**: (a) `_narrate`'s `except` reached `ai_meter.record()` on the SUCCESS PATH ONLY, so the four days the cap refused us left a **15-day hole in `core.ai_call_audit`** — the one table that answers *what are we spending and why did it stop* — while the snapshot recorded the refusal in prose; `record(..., error=)` already existed for exactly this and nobody had passed it. (b) The prompt was built with `json.dumps(..., indent=2)`, spending input tokens on whitespace no human reads; it is now compact and `sort_keys=True`, which is also what makes the digest mean *the same figures* rather than *the same run*. A reuse records NOTHING, because nothing was spent and a meter row for a call that never happened would bill the tenant twice and count against the very mig-972 cap this exists to stop exhausting. **LOCKED** by `backend/harness_ai_answer_bought_once.py` (34 checks, §A–§G, **7 negative controls**), which fails the build if either compute path stops passing `previous=`, if a read is moved after the purge, if a private `sha256` appears in a compute path, or if the failure path stops metering — **proved red three ways** (un-wiring `statement_engine` -> 1 red, the reuse decision -> 2 red, the failure meter -> 1 red). Regressions: `tests/integration/test_a_narrative_is_bought_once.py` (9, including *the 24th compute of the day still makes no call* and the two-tenant no-leak pair) + `tests/unit/test_an_answer_is_bought_once.py` (11). **EXPECTED SAVING ~95% of the AI bill, ~$275 of ~$290 a month**, with no summary ever stale. **REPORTED, NOT FIXED IN CODE** (both need the owner): the 15-minute cron grain and its DUPLICATE (`account-recompute-run-due`, `0 */2 * * *`, same endpoint), and that every purpose including the OCR readers runs on `ACCOUNT_ENGINE_MODEL` = Opus. No migration, no money moved, no permission row. |
+| CORE-121 | **An AI answer is bought once: the same prompt is never paid for twice** | OWNER DIRECTIVE 2027-01-01: *"need to see where are the 70 summaries and other usages are coming from so we can limit them and also need to asses where all we are spending extra which can be avoided"*. **MEASURED THE SAME DAY on `core.ai_call_audit`, which is the whole finding**: since 1 December, `account_narrative` = **1,190 calls / 6,266,932 input / 817,549 output tokens — 98% of the platform's entire AI bill** (~$155 at Opus list rates for 17 days, ~$290 a full month), against `dropoff_label_transcribe` 42 calls / 45,090 in (0.7%, ~$1.25) and `closing_deposit_amount_ocr` 13 / 62,985. ★ **THE SHAPE, NOT THE VOLUME, IS THE DEFECT**: the hourly audit rows repeat their input token counts EXACTLY — `00:15 7,884 | 00:16 8,777 | 00:17 7,324`, then `01:15 7,884 | 01:15 8,777 | 01:17 7,324`, for every hour of every day, on ONE tenant. Identical input bytes means identical figures: **the same three paragraphs were re-bought 24 times a day while the numbers stood still.** The cause is two facts meeting: the pg_cron job `account-run-due` (jobid 43) fires `*/15 * * * *` and `autocompute.needs_recompute` judges a period stale whenever any source table's ingest is newer than the snapshot — and `_POINT_IN_TIME_SOURCES` (asset_ledger, inventory_value, inventory_aging_device, store_borrowings) carry NO period filter, so a touch to any of them restages EVERY open period. Each restage rebuilt the statements deterministically and then bought a fresh Claude write-up of figures byte-identical to the narrated ones. ★ **THE CLASS: an AI answer is a function of its input; if the bytes we would send are the bytes we already sent, the answer is already bought.** Re-buying it is not caution, it is the waste that exhausted the platform's monthly spend cap on 28 December and made the drop-off label reader fail for four days for want of $1.25 of capacity (§STOREOPS-12.6). **NOT A THROTTLE AND NOT A TTL** — the key IS the prompt, so the instant one figure moves the digest moves with it and the next answer is bought immediately; nothing is ever served stale and freshness is traded for nothing. **ONE HOME** `app/modules/billing/ai_cache.py` — `digest()` (sha256 of the exact prompt; None for anything unkeyable, so "no key" can never read as "a match") and `reusable_answer(previous, digest)`, which refuses four ways, each with a live reason: no row, a changed key, an ABSENT key on either side (`None == None` must not be a hit — §STOREOPS-12.6's class), and an answer the model never gave (on 2026-12-31 the cap refused us and the snapshot stored `(Narrative unavailable: BadRequestError.)` with model `deterministic`; reusing THAT would freeze one transient refusal into the books for as long as the figures held still). It sits in `billing/` beside `ai_meter.record()` because *did we spend* and *need we spend* are one seam asked in two directions, reached the same way by every call site. **THE STORE IS THE SNAPSHOT ITSELF**, never a second table: `account_statements.narrative` is already written beside the figures it describes, purged and rewritten with them, and the digest rides in the P&L payload under the DISPLAY-ONLY key `narrative_digest` (the `feed_coverage` / `period_depth` precedent, §ACCOUNT-10) — **no migration, no figure moved**. `engine.previous_narrative` is the ONE org- and period-scoped read, dereferenced by BOTH compute paths (`engine.compute_and_store` and `statement_engine.compute_and_store`) and called BEFORE the purge that deletes the row it reads. **CROSS-TENANT** (owner rule 2026-10-30): the digest carries no org id because it is a cache and not an authorization — it is only ever compared against a row the caller fetched org-scoped, which is the whole guarantee, asserted from outside rather than assumed. **TWO SIBLING DEFECTS FIXED IN THE SAME CHANGE**: (a) `_narrate`'s `except` reached `ai_meter.record()` on the SUCCESS PATH ONLY, so the four days the cap refused us left a **15-day hole in `core.ai_call_audit`** — the one table that answers *what are we spending and why did it stop* — while the snapshot recorded the refusal in prose; `record(..., error=)` already existed for exactly this and nobody had passed it. (b) The prompt was built with `json.dumps(..., indent=2)`, spending input tokens on whitespace no human reads; it is now compact and `sort_keys=True`, which is also what makes the digest mean *the same figures* rather than *the same run*. A reuse records NOTHING, because nothing was spent and a meter row for a call that never happened would bill the tenant twice and count against the very mig-972 cap this exists to stop exhausting. **LOCKED** by `backend/harness_ai_answer_bought_once.py` (34 checks, §A–§G, **7 negative controls**), which fails the build if either compute path stops passing `previous=`, if a read is moved after the purge, if a private `sha256` appears in a compute path, or if the failure path stops metering — **proved red three ways** (un-wiring `statement_engine` -> 1 red, the reuse decision -> 2 red, the failure meter -> 1 red). Regressions: `tests/integration/test_a_narrative_is_bought_once.py` (9, including *the 24th compute of the day still makes no call* and the two-tenant no-leak pair) + `tests/unit/test_an_answer_is_bought_once.py` (11). **EXPECTED SAVING ~95% of the AI bill, ~$275 of ~$290 a month**, with no summary ever stale. **REPORTED, NOT FIXED IN CODE** (both need the owner): the 15-minute cron grain and its DUPLICATE (`account-recompute-run-due`, `0 */2 * * *`, same endpoint), and that every purpose including the OCR readers runs on `ACCOUNT_ENGINE_MODEL` = Opus. No migration, no money moved, no permission row. |
 | CORE-117 | **A crash is not an answer to the question that was asked** | ACCESS PROBE RUN 366 (2026-12-31, rotation module `closing`, index §CORE-42). **THE MODULE'S DOOR WAS SOUND AND MEASURED SO**: measured against production commit `e6b8f16`, 311 probes over 115 operations — every stranger row a byte-identical `401 authentication required` (96), every confined NY LOGISTICS rep row a `403` (81 each), and each rep's own reachable reads carrying ONLY their org's rows (`org_id ba084e25…`) while the house admin's carried ONLY the house org's (`00000000…`), with no overlap. **No access finding in the module.** ★ **THE FINDING IS IN THE CONTROL, and it announced itself as a CLEAN REPORT** — the probe's standing lesson that a clean report is the moment to audit the control. One of the clean rows was `cross_tenant GET /api/v1/closing/metric-catalog` -> `500 {"detail":"A system error occurred. Reference: e92a7181"}`, graded `ok` because no other tenant's marker appeared in the body. Nothing appeared in the body: the handler crashed, produced no rows at all, and **the cross-tenant boundary was scored as HOLDING on an answer that was never given.** A refusal proves a gate; a crash proves only that the code fell over. ★ **THE CLASS: an expectation whose verdict turns on WHOSE ROWS came back cannot be judged from a request the server never answered** — `judgeable_verdict`'s shape one direction further out, the one-branch-checks-and-another-does-not defect in a third guise. Measured directly against `verdict()`: `EXPECT_REACH` already held the rule privately (OK below the server-error range, UNKNOWN at or above it) while `EXPECT_NO_FOREIGN_ROWS` and `EXPECT_PUBLIC`, the other two branches that read a body, held nothing at all — so both graded a 500, and a TRANSPORT FAILURE (status 0), as a pass. The transport half is the same hole and worse: `_http` returns `(0, "URLError: …")` and its own docstring calls that "a fact about the run, never a pass". **Blast radius: every run since those branches existed, for every module and every signed-in persona** — never a wrong FINDING, only an unearned clean one, which is why no run surfaced it. **THE FIX**: `unanswered_verdict(expect, status)`, ONE home and the only place in the module that compares a status against the server-error range, dereferenced once by each of the three `MARKER_DEPENDENT` branches at the point each would otherwise read a body, and once by `not_measured_why`, which names the tenth declared reason `WHY_NO_BODY_TO_JUDGE`; the crash OUTRANKS the empty marker set, because when there is no body "no other tenant is declared" is true and beside the point. ★ **THE RULE IS DRAWN AT THE EXPECTATION, NOT AT THE STATUS** — §CORE-113's lesson, deliberately repeated: a crash where a REFUSAL was expected is a fact about the DOOR (the gate did not refuse; the handler ran and fell over) and stays judged, or the fix would trade one blind spot for another, and ★ NO LOCKOUT ★ of the control itself applies to this module too. `NO_STATUS` is a sentinel because `int(None or 0)` is 0, which IS an unanswered request: a caller that does not know the status asks a different question from one reporting that the server answered with nothing, and `None` cannot mean both. **LOCKED** by `harness_security_probe.py` §R, **305 -> 329 checks**: R21 asks that no second comparison against the server-error range lives anywhere in the module — stated as zero outside the one home, never as a COUNT (§CORE-113's Q18 lesson) — with R22 as its anti-vacuity, and R23 ties the dereference count to `len(MARKER_DEPENDENT)` so a fourth body-reading branch cannot ship un-wired. Disarming the `EXPECT_NO_FOREIGN_ROWS` dereference turns R10 and R23 red, verified; R20 is the armed control that the SAME body one code below the cutoff is still a pass. Two older checks were re-aimed and stated rather than quietly changed: §F's "a 500 at their own screen is reported" now expects the stated gap instead of `unknown`, and §L2's branch window widened 900 -> 1200 because each branch gained one guard. **Re-measured on production**: 310 probes, 0 findings, 168 gaps — the single false pass became five named gaps, all carrying `WHY_NO_BODY_TO_JUDGE`. No migration, no money moved, no permission row. |
+| CORE-118 | **The same view of a file, derived once — the seventh slow harness, slow for a different reason** | OWNER DIRECTIVE 2027-01-01: *"Fix both the seven slow harnesses"*. Six were §CORE-116; this one calls `ast.get_source_segment` NOWHERE, so it did not move when that landed — counting it with the others would have been a false claim. **12 minutes 12 seconds**, the longest step in the pipeline. Same CLASS in a different costume: a pure, expensive view of a file RE-DERIVED for every question asked of it, three of them stacked — the comment strip (two regex sweeps per question, five times over in one loop alone), the per-`def` body (re-split the WHOLE file on every call, once per `def`, several hundred on a 45,000-line router) and the statement RHS (sliced and split the whole REMAINDER of the file per module-level assignment). The last two are quadratic in file size, which is the shape §CORE-116 found inside the standard library. All three are PURE FUNCTIONS OF THE TEXT, so the fix changes how many times an answer is computed and nothing about what is asked: the strip and a one-pass name→body map are cached on the source string, the RHS walks forward line by line. ★ **FIRST-DEF-WINS IS LOAD-BEARING** — the old line walk returned the FIRST `def` of a name and a careless map returns the LAST; a file here really does hold two defs of one name, so it is a regression test, not a hypothetical. ★ **13.9 seconds, 53x, and the verdict BYTE-IDENTICAL**, proved by running the harness in a detached worktree of `origin/main` and in the branch and diffing the whole OUTPUT rather than the exit code. **SIBLINGS NAMED, NOT QUIETLY LEFT**: `code()`-shaped strippers live in 89 harnesses and `func_body`-shaped walks in 15; they are not unified here because each strip differs subtly (some blank string literals, some use `ast`) so unifying would change verdicts, and none of the other 88 is slow enough to justify that risk — what makes them safe to leave is that they are CHEAP, not that they are right. No migration, no money moved, no permission row, no endpoint, no table. |
+| CORE-119 | **A guard that crashes reports nothing — and this one was not even run** | Found 2027-01-01 while repairing the crash the owner asked about. `harness_connector_runnable` asked an ordering question with `SCAN.index(a) < SCAN.index(b)`; `_scan_connector_health` legitimately gained two more failure conditions, the needle `failed = ("error" in status)` stopped matching, and **`str.index` RAISES**. The harness died at its first check and **took the seven after it with it** — seven checks about how an unrunnable connector is reported, none run, none reported as not run. ★ **THE CLASS: a check whose anchor has moved must go RED and say which anchor; it must never end the run.** An exception is indistinguishable from "this gate has nothing to say", and it voids every check after it — worse than the failure it replaces, because a red is visible and a blind spot is not. The repair is not a better needle but `at(src, needle)` returning None, so the absence becomes a VALUE the check can report; the anchor is now the `failed = (` assignment, whose conditions are free to grow. ★ **AND IT HID BECAUSE NOBODY RAN IT**: it sat on `harness_unrun_pending.txt`, the list of harnesses wired into no workflow. **A harness nobody runs is a harness whose assumptions rot.** Now a step of `tests.yml` — 4 seconds, ~43 Actions minutes a month, reported to the cost thread per §CORE-113 — the pending list shrank 40 → 39 and `PINNED_MAX` with it; **38 harnesses remain unrun and each is a gate that is not gating**. **SIBLINGS COUNTED HONESTLY**: `str.index` on source text appears at 442 call sites in 181 harnesses and every one can crash the same way; they are NOT rewritten here because 134 are slice bounds a mechanical rewrite would alter, and the durable part of this fix is the RULE rather than the edit. No migration, no money moved, no permission row. |
+| CORE-120 | **A reserved number, so two branches cannot silently claim one** | OWNER DIRECTIVE 2027-01-01: *"can we not have an index of the merges and the migrations where before assigning a number it checks from the index first then assigns it so the chance of a collision is not there yet we use only one trip to the index"*. ★ **READING THE INDEX COULD NEVER HAVE FIXED IT, and that is the whole point**: the allocator already read it, but **a number claimed on an unmerged branch is invisible in `main`**, so two branches cut from one main both take the next number, each adds `| CORE-120 | core |` to the register, **git merges two byte-identical added lines into ONE**, and the duplicate exists only in a tree nobody tested. At least nine times here, twice in forty minutes. **A COLLISION IS PREVENTED BY WRITING, NOT BY READING**: the claim is a file whose CONTENT differs per branch, so two branches claiming one number write DIFFERENT bytes to one path and git must stop and ask — that difference IS the mechanism. ★ **AND IT REQUIRED RELAXING A RULE, which is why nobody had built it**: §G demanded the per-module sequence be GAPLESS, so with main at CORE-119 the only legal id was 119 — **the gapless rule was itself manufacturing the collision it could not see**. §G now counts a number as present if a section OR a live claim exists. **THE HOME** is `backend/number_claims.py` (stdlib only, outside the `harness_*` glob), with a CLI that reads the free number and WRITES the claim in ONE command — the "one trip", because a read not followed by a write reserves nothing. **BOTH GATES DEREFERENCE IT**, the migration half checked separately because it is the worse collision: two `1181_*.sql` are two different schema changes under one name and that lock cannot fire until both are on main, by which point one has been handed to the owner to run. **A CLAIM CANNOT BE FAKED INTO SILENCE** — a claim beside a LANDED subject, with no `branch:`, with an unreadable date, or older than 14 days is a finding, so a number nobody releases is not blocked for ever. **LOCKED** by `harness_number_claims_one_home.py` (11 checks, 4 controls), every wiring check reading a real call out of `ast` and never a regex (§CORE-53's trap, with the commented-out form kept as a control), disarm-verified. **WHAT IT DOES NOT DO**: it does not stop two branches choosing one number, only doing so SILENTLY, and a number typed by hand without the allocator is still invisible. 16 unit tests, red before the code, two reproducing the real collisions. No migration, no money moved, no permission row, no endpoint, no table. |
 | CORE-107 | **A tenant's slug is an identity; its name is only a label** | OWNER DIRECTIVE 2026-12-22: *"Need to rename Cellfonz r us to Cellular services ... Cellfonz r us will become a new tenant with various other carriers"*. **The rename itself was one database row**, measured first: 243 source occurrences of the old name, every one of them a comment, a docstring or fixture data — nothing in this platform keys on a company's display NAME (`storeops.tenants.name`, read through §POS-02's one home). Applied live 2026-12-22: the tenant row plus 9 `storeops.stores.notes` rows whose prose called the PA agent stores "sub-agent of Cellfonz R Us"; undo kept at `/mnt/project-files/tenant-rename-2026-12-22/`. `core.organizations.name` ALREADY read `Cellular Services` and is read by nothing — the two now agree. **THE DEFECT THE RENAME EXPOSED**, since the vacated name goes to a new, separate company in January 2027: `commcalc/agency.lookup_sub_tenant` resolves a company BY its SLUG — the anti-enumeration lookup that links one company as another's sub-agency, and so the door to a cross-org roster pull once consent is accepted — and it took `next(active)`, THE FIRST ROW, from a column with **no unique index** (measured on production: `storeops.tenants` carries `tenants_pkey` on `org_id` and nothing else), filled by a derivation that asked nobody whether the slug was already somebody's. **THE CLASS**: three facts about a typed identity had no home — how it is DERIVED (inline in `_provision_tenant`), whether it is TAKEN (asked by nobody, on create or on rename), and WHICH company it NAMES (`rows[0]`) — and the last of the three was a security control. ONE HOME, the module that already owns the other two readings of this fact (§POS-02, §CORE-26): `core/tenant_identity.slug_from_name` / `slug_taken_by` / `name_taken_by` / `resolve_slug` / `identity_rows`. **THE TWO FACTS ARE DELIBERATELY ASYMMETRIC**: a CLOSED company still HOLDS its slug (it keys the lookup, so handing it on makes one company's links read as another's) and RELEASES its name (a label keys nothing, so the owner may reuse it). Wired: `_provision_tenant` + `update_tenant` through a shared `_refuse_taken_identity` (409, never a silent uniquify — a company that cannot be found by the slug it believes it has is the same defect), and the agency lookup, where an ambiguous slug now reads as the SAME uniform empty result a miss does, so the refusal is not an enumeration oracle either. **A rename no longer re-identifies**: `PATCH /core/tenants/{org}` leaves the slug alone unless the caller names it, and gained the ability to change it deliberately (it could not before, so a rename left a company findable under the name it no longer has). Migration **1179** is the half that cannot be bypassed — a partial, case-folded unique index, refusing to create itself if a duplicate already exists rather than indexing around it; **SURFACED, NOT APPLIED**. Locked by `harness_tenant_slug_identity.py` (45 checks, L2 RUNS the answers, disarm-verified: un-wiring the lookup or the create reds it). Tests: 20 unit + 12 integration, red before the code. No money moved, no permission row. |
 | CORE-101 | **The published API map carries the route shape, never the prose beside the code** | OWNER DIRECTIVE 2026-12-17, answering the access probe's run-351 card: *strip the internal notes, keep the route list.* **THE INSTANCE:** `/openapi.json`, `/docs` and `/redoc` answer any anonymous stranger `200` by declaration — policy, and the owner has now ruled on it — but what they CARRIED was measured on 2026-12-16 and it was more than the route shapes the policy note claimed: 1,595 routes and **620 KB of internal engineering prose**, because FastAPI publishes every handler docstring verbatim as the operation's `description` and every request model's class docstring as its schema's. Inside it: owner directives quoted word for word, four tenant and partner names, measured per-tenant business facts ("0 of <tenant>'s 20 stores"), 13 internal `raw_*` landing tables, 155 migration numbers, and prose explaining what a secret-gated bypass header unlocks across tenants. **VERIFIED ABSENT then and re-verified now: no credential value, no token, no email address, no tenant row** — this closes a RECONNAISSANCE surface, it does not repair a data leak, and the report says so every time. **THE CLASS: a docstring is written for whoever reads the code, and nothing asked whether it was also being published.** Deleting the 1,543 offending docstrings would repair the instance and leave the mechanism intact, so the next handler written would publish its notes on the day it merged — the fact belongs in one home that every published document is derived through, not in 1,543 docstrings. One home `app/core/published_api.without_internal_prose`, wired by WRAPPING the framework's own `openapi()` in `main.py`, so `/docs`, `/redoc`, `/openapi.json` and every in-process caller (`core.route_table`, §CORE-52) read one answer. Structural, never a list of paths: the rule is about the POSITION of the key, so a route added tomorrow is covered the moment it exists. **MEASURED: 2,507,628 → 1,839,735 bytes, every one of the 1,597 paths kept**, and every needle gone (owner directives 36 → 0, tenant names 14 → 0, `raw_sales` 43 → 0, migration numbers 17 → 0). ★ **THE OTHER DIRECTION IS THE HALF THAT MATTERS: the route list stays open, because the access probe reads its own daily module rotation from the deployed `/openapi.json` (§CORE-42) — a "fix" that closed it would be the control breaking, not the leak closing.** `harness_published_api_prose.py` (28 checks, stdlib-only so it runs before anything is installed) fails the build BOTH ways, and §B1 is named ★ NO LOCKOUT ★. ★ **TRAP, and it is this repo's own §CORE-53 one level down:** the first draft matched the wiring with a regex, and the disarm run that COMMENTED THE WIRING LINE OUT read green — the text still matched inside the comment. Every wiring check now reads a real statement out of `ast`, and the commented-out form is kept as a negative control (§F3/§F4). ★ **HONEST LIMIT:** the route list, the operation ids and the names of the four secret-gated bypass HEADERS are still published, because they are parameters and not prose — a stranger still learns where to aim, just not what they would find. Tests: 17 unit + 7 integration, **3 red before the code**. No migration, no money, no permission row. Full account: §CORE-101. |
 | CORE-98 | **Sales & Performance is its own sidebar tab** | OWNER DIRECTIVE 2026-12-17: *"move sales and performance to its own tab on the side bar out of the icnentives"*. **THE INSTANCE:** thirteen sales-reporting pages — the daily dashboard, the sales report, comparisons, the custom report, activations, the executive pair, KPI metrics, device history, both productivity reports, retention and what-if — sat as `Incentives` rows in `rbac.NAV`, every one of them `tileOnly`, so their only door was the mig-947 "Sales & Performance" master tile two clicks inside the Incentives dashboard. Sales reporting is not an incentive, and nothing in the suite asked whether a SECTION of a hub had outgrown its group. **THE CLASS: which sidebar group a page belongs to has ONE answer, the page's own NAV row** (§CORE-58's rule for workflows, asked here of a whole section) — so the move IS the fix: the sidebar, the `/home` landing tiles, ⌘K, the Reports directory and `/hub/[group]` all dereference that row, and a stored tile layout FOLLOWS the declaration rather than defining it. **RBAC IS BYTE-IDENTICAL** — every moved row keeps its `module` and `scopes`, pinned href by href, so no viewer gains or loses a page; mig 1169 only trims the house Incentives layout (so one page is not offered by two dashboards) and seeds the new hub's own. ★ **THE DEFECT THE MOVE WOULD HAVE CREATED, and the lock that is the real design fix:** the `ups_store` business type already hides all thirteen pages, so the new group would have given every franchise tenant a tab that opens on an empty dashboard. `Distributors` has hidden its hub for exactly that reason since mig 1020 — one row's good luck, because nothing asked the question. `harness_nav_reachability.py` **§G** now sweeps EVERY business type × EVERY group: a dashboard a type can open must have at least one page behind it. It is §B from the other side — §B asks whether a visible PAGE has a door, §G whether a DOOR has a page. Tests: 8 vitest + 6 integration, red before the change. No money, no schema. Full account: §CORE-98. |
@@ -12595,7 +12598,12 @@ and retried.
 - `backend/app/modules/billing/ai_meter.py` — the metering seam AND the platform's one writer of
   `core.ai_call_audit`: `build_row` (pure), `record()` (never raises, never blocks the loop, reads
   `tenant_middleware.acting_org()` so no call-site signature changes), `enqueue`/`pending_rows`/
-  `size`/`dropped`/`drain`/`restore`/`flush_now`/`dispatch`.
+  `size`/`dropped`/`drain`/`restore`/`flush_now`/`dispatch`. Also `attempt_failed(meta)` — the ONE
+  answer to "does this AI result record a call that was MADE and FAILED", read by every SURFACE that
+  would otherwise report the platform's own failure as an empty result (§STOREOPS-12.6, 2027-01-01).
+  It sits here because `record(..., error=...)` is already how every call site hands that same
+  string to one place. PURE, judges presence only (never the vendor's words), and False for anything
+  that is not a result meta — a surface that cannot tell must not claim a failure it cannot evidence.
 - `backend/app/modules/billing/usage_flush.py` — the accumulator singleton + background flusher
   (`start`/`stop`/`flush_now`/`flush_ai_now`), started by `main.py:_usage_flusher_startup`. ONE
   background writer for billing: it drains the module counters and, as a backstop, the AI buffer.
@@ -28563,7 +28571,7 @@ status word rather than a blank that reads as nil.
 | ACCOUNT-05 | storeops, account |
 | ACCOUNT-06 | account, commcalc |
 | STOREOPS-11 | storeops, account |
-| STOREOPS-12 | storeops, core |
+| STOREOPS-12 | storeops, core, pos, billing |
 | STOREOPS-13 | storeops, core |
 | CORE-51 | core |
 | CORE-52 | core |
@@ -28642,7 +28650,10 @@ status word rather than a blank that reads as nil.
 | CORE-115 | core |
 | CORE-116 | core |
 | CORE-117 | core |
-| CORE-118 | core, account, billing |
+| CORE-118 | core |
+| CORE-119 | core |
+| CORE-120 | core |
+| CORE-121 | core, account, billing |
 | COMMCALC-90 | commcalc |
 | ACCOUNT-07 | account, commcalc |
 | ACCOUNT-08 | account |
@@ -58782,6 +58793,64 @@ Pure half, provable without a device: `mobile/src/lib/dropoff-reading.ts` (`ambi
 person typed is never markup). Client calls: `mobile/src/api/dropoff.ts`, the native twin of the web
 page's four, with no endpoint of its own.
 
+### §STOREOPS-12.6. A READ THAT WAS MADE AND FAILED IS NOT A PHOTO WITH NOTHING ON IT (2027-01-01)
+
+**THE REPORT.** *"Manan tried to scan but gave him and error"*, with a photograph of the drop-off
+rescue screen reading **"Not read: image.jpg — Nothing readable on this photo — check it shows the
+barcode or the reference line"**. The photograph was fine. Read off `core.ai_call_audit`: **every**
+`dropoff_label_transcribe` call from **28 to 31 December 2026** came back
+`BadRequestError: 400 You have reached your specified API usage limits` — this platform's own
+monthly AI spend cap, nothing whatever to do with the package — **24 failed reads over four days**,
+against `ok 18` on 16 December. The cap reset at 00:00 UTC on 1 January and every other purpose
+(`account_narrative`, `agency_ocr`, `closing_deposit_slip_ocr`, `helpdesk_ai_assist`,
+`remediation_diagnose`) was answering normally that morning, so the read itself needed no repair —
+only the sentence did. **December spend, for the record:** 1,485 calls, of which `account_narrative`
+is **1,142** (5.91M in / 787k out, ~98% of the bill at Opus list rates, roughly $140) against the
+label reader's **44 calls / 45,090 in / 7,606 out, ~0.7%, about $1.25**.
+
+★ **THE CLASS, and it is §STOREOPS-12's own, half-fixed since 2026-11-28.** `transcribe_label`
+returns TWO failure shapes — **`skipped`** for everything refused BEFORE the call, and **`error`**
+for a call that was MADE and raised — and `unread_reason`, the one home that exists precisely to
+stop "a refusal rendered as an absence", read only the first. So six correct branches
+(`no_label_types_declared`, `photo_format_not_readable`, `photo_too_large`, `text_read_not_enabled`,
+`text_read_limit_reached`, `text_read_did_not_run`) were followed by `if not skipped: return
+"nothing_readable"` — whose own comment reads *"Nothing was wrong with the photo"* — and every
+provider failure in the platform's history fell through it. **A fault dressed as a bad photograph is
+the 2026-11-28 defect (a fault dressed as a setting) wearing a hat**, and it sends the same person to
+fix the same thing that is not broken.
+
+**THE FIX — one fact, one home, dereferenced.** `billing/ai_meter.attempt_failed(meta)` is the ONE
+answer to "does this AI result record a call that was made and failed". It lives in `ai_meter`
+because `record(..., error=meta.get("error"))` is already how **every** AI call site on this platform
+hands that exact string to one place, so the vocabulary was already there. **Presence is the whole
+fact** — the vendor's sentence is never parsed, because a message matched on today is a message that
+changes under us tomorrow. Not a dict, not a string, a `skipped`, an empty `error`: all False, since
+a surface that cannot tell must not claim a failure it cannot evidence. The reason code is the
+EXISTING `text_read_did_not_run`, never a seventh sentence: its copy already says exactly this
+(*"…so this is not a problem with your photograph, and nothing on your side needs changing. The
+platform has recorded why. Type the reference in by hand to carry on."*), so neither
+`frontend/src/lib/dropoff-copy.ts` nor its `mobile/` mirror changed and §CORE-95's parity lock is
+untouched.
+
+★ **THE SIBLING, FIXED IN THE SAME CHANGE** (owner 2026-09-20). `POST /pos/receipt-import` asks the
+SAME question of the SAME two-shape meta: its branch comment named *"no vision key, unreadable
+photo"* while a failed call landed there as an unnamed third and was reported as a receipt nobody
+could read. It now dereferences the same one home and carries `read_failed` plus its own plain
+sentence. Checked and EXCUSED in the same pass: `storeops/doc_intel_ai` already separates a failed
+extraction (`status="failed"` + its own wording) and `closing`/`agency`/`remediation` surface the
+provider error rather than an absence.
+
+**LOCKED** by `harness_dropoff_label.py` **§H3** (29 checks, 4 negative controls) — the live error
+string, five other exception types, the yield order, the one home's refusal to judge a non-meta, and
+a source sweep that FAILS THE BUILD if either surface stops dereferencing `attempt_failed` or spells
+`get("error")` itself. **Both locks were proved to go RED** by un-wiring each dereference in turn
+(2 red / 1 red). Tests: `tests/unit/test_dropoff_label_rules.py` +5 (red before the fix),
+`tests/integration/test_dropoff_label_endpoints.py` +3 (both endpoints, plus the cross-tenant
+assertion that a fault of ours reads the same for every tenant that has declared label types),
+`tests/integration/test_pos_receipt_endpoint.py` +2 (the sibling and its control). The vendor's
+sentence is asserted NEVER to reach the browser — the screen gets a reason code, the audit trail
+gets the string. No migration, no schema change, no money moved.
+
 ## §STOREOPS-13. A PRINTED SCHEDULE IS A LINE PER PERSON, NOT A PICTURE OF THE GRID (owner 2026-11-26)
 
 Owner, of the exported week of 2026-11-23: *"the schdule show show line by line which employee is
@@ -76963,12 +77032,213 @@ became five named gaps (the three personas × the cross-tenant question, plus th
 question) all carrying `WHY_NO_BODY_TO_JUDGE`. `cross_tenant` 53 → 52 probes. No migration, no money,
 no permission row.
 
-## §CORE-118 AN AI ANSWER IS BOUGHT ONCE: THE SAME PROMPT IS NEVER PAID FOR TWICE (owner directive 2027-01-01)
+
+## §CORE-118 THE SAME VIEW OF A FILE, DERIVED ONCE (owner directive 2027-01-01)
+
+OWNER DIRECTIVE 2027-01-01: *"Fix both the seven slow harnesses"*. Six of the seven were §CORE-116.
+This is the seventh, and it was slow for a DIFFERENT reason — which is why it did not move when
+§CORE-116 landed, and why counting it with the others would have been a false claim.
+
+### §CORE-118.1 What was measured
+
+`harness_tender_vocab_lock.py` took **12 minutes 12 seconds** in this container and 9 to 13 minutes
+in CI, making it the longest single step in the whole pipeline once §CORE-116 landed. It calls
+`ast.get_source_segment` **nowhere**, so §CORE-116's shared home could not help it.
+
+The cause is the same CLASS in a different costume: **a pure, expensive view of a file, re-derived
+for every question asked of that file.** Three of them, stacked:
+
+| Derivation | What it did per call | How often it was called |
+| --- | --- | --- |
+| `code(src)` — strip comments and docstrings | two regex sweeps over the whole file | once per question per file; five times over in one loop alone |
+| `func_body(src, name)` — one function's text | re-split the WHOLE file into lines | once per `def` in the file — several hundred on a 45,000-line router |
+| `_stmt_rhs(body, start)` — one assignment's RHS | sliced and split the WHOLE REMAINDER of the file | once per module-level assignment |
+
+The second and third are quadratic in the size of the file, which is exactly the shape §CORE-116
+found inside the standard library. A 45,000-line router with several hundred `def`s pays it in full.
+
+### §CORE-118.2 The fix, and why it cannot change an answer
+
+All three are **pure functions of the text**. `code` and a new one-pass `_bodies_of` are cached on
+the source string (`functools.lru_cache`); `_stmt_rhs` walks forward line by line instead of slicing
+the remainder. Nothing about WHAT is asked changed — only how many times the same answer is computed.
+
+★ **FIRST-DEF-WINS IS LOAD-BEARING** and is preserved by `setdefault`. The old line walk returned the
+FIRST `def` of a given name; a map built without care returns the LAST. A file here really does hold
+two defs of one name, so this is a regression test and not a hypothetical. ★
+
+**13.9 seconds, from 12 minutes 12 seconds — 53x — and the verdict is BYTE-IDENTICAL**, proved by
+running the harness in a detached worktree of `origin/main` and in the branch and diffing the whole
+output, not the exit code: 22 passed, 0 failed, the same lines in the same order.
+
+### §CORE-118.3 The siblings, named rather than quietly left
+
+`code()`-shaped comment strippers live in **89 harnesses**, and `func_body`-shaped line walks in
+**15**. They are NOT wired to a shared home in this change, and the reason is stated rather than
+implied: each strip is subtly different (some blank string literals, some do not, some use `ast`),
+so unifying them would change verdicts, and none of the other 88 is slow enough for the minutes to
+justify that risk. **What makes them safe to leave is that they are cheap, not that they are right.**
+A harness that becomes slow gets this same treatment; a harness that needs the *answer* a shared
+stripper gives should dereference `app/core/source_segment` (§CORE-116) instead of growing a copy.
+
+## §CORE-119 A GUARD THAT CRASHES REPORTS NOTHING (found 2027-01-01)
+
+### §CORE-119.1 The instance
+
+`harness_connector_runnable.py` asked an ordering question:
+
+```python
+ok("E1 the scan asks runnability BEFORE judging health",
+   SCAN.index("_connector_unrunnable(") < SCAN.index('failed = ("error" in status)'))
+```
+
+`_scan_connector_health` legitimately gained two more failure conditions, so the line became
+`failed = (("error" in status) or ("fail" in status) or ...)` and the needle stopped matching.
+**`str.index` RAISES.** The harness died at E1 with a `ValueError` and took **E2 through E8 with
+it** — seven checks about how an unrunnable connector is reported, none of them run, none of them
+reported as not run.
+
+### §CORE-119.2 The class, which is the part worth keeping
+
+**A check whose anchor has moved must go RED and say which anchor. It must never end the run.** An
+exception is indistinguishable from "this gate has nothing to say", and it silently voids every check
+after it — a worse outcome than the failure it replaces, because a red is visible and a blind spot is
+not. The repair is not a better needle; it is `at(src, needle)` returning `None`, so the absence
+becomes a VALUE the check can report. The anchor is now the `failed = (` assignment, whose conditions
+are free to grow, rather than the conditions themselves.
+
+★ **AND IT HID BECAUSE NOBODY RAN IT.** The harness was on `harness_unrun_pending.txt` — the list of
+harnesses that exist but are not wired into any workflow. **A harness nobody runs is a harness whose
+assumptions rot**, and this one had been crashing for as long as the scanned line had carried its
+extra conditions. It is now a step of `tests.yml` (4 seconds, ~43 Actions minutes a month, reported
+to the cost thread per §CORE-113), the pending list shrank 40 → 39 and `PINNED_MAX` with it. **38
+harnesses remain unrun**; each is a gate that is not gating, and they are named in that file.
+
+### §CORE-119.3 The sibling count, stated honestly
+
+`str.index` on source text appears at **442 call sites across 181 harnesses**. Every one of them can
+crash the same way. They are NOT rewritten here: 134 are slice bounds whose semantics a mechanical
+rewrite would change, and the risk of silently altering 181 gates outweighs a failure mode that is at
+least loud when the harness is actually in CI. **The durable part of this fix is the rule, not the
+edit**: a gate asserts on an anchor it can fail to find, and the fix for the next one is `at`.
+
+## §CORE-120 A RESERVED NUMBER, SO TWO BRANCHES CANNOT CLAIM ONE (owner directive 2027-01-01)
+
+OWNER DIRECTIVE 2027-01-01: *"can we not have an index of the merges and the migrations where before
+assigning a number it checks from the index first then assigns it so the chance of a collision is not
+there yet we use only one trip to the index"*, and *"make a plan to avoid the collision and implement
+it"*.
+
+### §CORE-120.1 Why reading the index could never have fixed it
+
+The allocator already existed and already read the index. **A number claimed on an unmerged branch is
+invisible in `main`**, so two branches cut from one `main` both read the same highest number and both
+take the next one. Each adds `| CORE-120 | core |` to the register, **git merges two byte-identical
+added lines into ONE**, and the duplicate exists only in a tree nobody tested. The same happens to
+`1181_*.sql`. It has happened here at least nine times, twice in forty minutes.
+
+★ **A COLLISION IS PREVENTED BY WRITING, NOT BY READING.** ★ The claim is a file of its own whose
+CONTENT differs per branch — branch, PR, date, title — so two branches claiming one number write
+DIFFERENT bytes to one path and git must stop and ask. That difference IS the mechanism; a claim
+carrying identical bytes would merge away exactly like the register line.
+
+★★ **AND THE CLAIM ONLY WORKS ONCE IT IS ON `main`. THE FIRST DRAFT GOT IT WRONG AND A REVIEW CAUGHT
+IT BEFORE IT SHIPPED.** ★★ The draft said "commit the claim in your FIRST commit", which reserves
+**nothing**: a claim sitting on branch A is exactly as invisible to branch B as the register line was,
+so both branches would still have taken the number and no path would ever have conflicted — the
+mechanism would have looked complete and done nothing. **The claim goes to `main` in its own pull
+request, immediately, before the work**: one file, no review, a minute. Only then can the next
+allocator see it. Two branches racing then both open a claim pull request and the second to merge gets
+an add/add conflict on one path. **The cost is one extra trivial pull request per numbered change**,
+stated rather than hidden. This is the §19.18 shape in a new costume — a registry written, and the
+party who needed to read it unable to see it.
+
+### §CORE-120.2 And it required relaxing a rule, which is why nobody had built it
+
+`harness_index_section_register` §G demanded the per-module sequence be **gapless**. With main at
+CORE-119 the only legal id was 119, so **the gapless rule was itself manufacturing the collision it
+could not see**. §G now treats a number as present if a registered section **or a live claim**
+exists: a claimed hole is legal while it is claimed, and illegal the moment the claim is abandoned.
+
+### §CORE-120.3 The mechanism
+
+- **The home** is `backend/number_claims.py` (stdlib only, outside the `harness_*` glob like
+  `harnesslib.py` and `ci_gates.py`). `claims` / `claimed_numbers` / `claimed_migrations` / `stale` /
+  `write`, plus a CLI that READS the free number and WRITES the claim in **one command** — the "one
+  trip" the directive asked for, because a read not followed by a write reserves nothing.
+- **A claim** is `docs/index_claims/section-CORE-120.md` or `docs/index_claims/migration-1181.md`,
+  carrying `branch:`, `pr:`, `claimed:` and `title:`. It is **deleted by the pull request that lands
+  its subject** — the three claims this change itself took are deleted in it, which is the lifecycle
+  demonstrated rather than described.
+- **Both gates dereference it.** The section gate (§G and `next_id`) and the migration gate
+  (`harness_unique_numbers_lock`). The migration half is checked separately rather than assumed to
+  follow, because it is the worse collision: a duplicate index id is a merge conflict a human reads,
+  while two `1181_*.sql` are two different schema changes under one name, **and that lock cannot fire
+  until both are on main — by which point one has already been handed to the owner to run**.
+- **A claim cannot be faked into silence.** The gates do not trust the file's own words: a claim
+  beside a LANDED subject is stale (the PR that landed it should have cleared it), a claim with no
+  `branch:` or no readable date is refused, and a claim older than `STALE_DAYS` (14 days, longer than
+  any PR here has taken to go green) is reported as an abandoned branch. A number nobody releases
+  would otherwise be blocked for ever.
+
+### §CORE-120.4 The lock
+
+`backend/harness_number_claims_one_home.py` — 11 checks, 4 negative controls, a step of
+`module-graph-guard` beside the two gates it makes claims about. **A** the section gate's §G AND its
+allocator really call `claimed_numbers`; **B** the migration gate really calls `stale` and
+`claimed_migrations`; **C** nobody but the home reads `docs/index_claims` (a second reader is a second
+answer); **D** the home imports only the standard library (§CORE-75's trap, where an absent dependency
+makes a lock pass). **Every wiring check reads a real call out of `ast`, never a regex over the text**
+— a lock whose first draft matched its subject with a regex read GREEN with the wiring line COMMENTED
+OUT (§CORE-53 / §CORE-101), and that commented-out form is kept here as a control.
+**Disarm-verified:** replacing `held = number_claims.claimed_numbers(prefix)` with `held = set()`
+turns A1 red.
+
+### §CORE-120.4b What the review caught, kept because each one was a real hole
+
+- ★ **The lifecycle defeated the mechanism** (above). Fatal: the claim never reached `main`, so
+  nothing could ever conflict.
+- **Two negative controls had stopped being hermetic.** `check_scheme_closed` and `next_id` read the
+  live claim folder, so one planted claim turned two controls red **with labels accusing the checks
+  rather than the claim**. Both now take the claimed set as an INJECTED argument defaulting to the
+  home, and two new controls prove a claimed hole really passes and an abandoned one really fails.
+- **The one-home check did not check what it claimed.** It read only `backend/*.py` and matched only a
+  literal whose value was EXACTLY `index_claims`, so a second reader spelling
+  `os.path.join(REPO, "docs/index_claims")` — the more natural form — passed it green. It now walks
+  every `.py` in the repository, matches any literal CONTAINING the name, and asserts it really
+  scanned (a walk that finds nothing proves nothing).
+- ★ **A malformed claim could end two gates with a traceback — §CORE-119's own class, inside
+  §CORE-120.** A claim is HAND-WRITTEN, so a bad one is the expected input: `_parse` now returns
+  `{"unreadable": why}` and the gates report it.
+- **A claim's body was never checked against its filename**, so `section-CORE-120.md` saying
+  `subject: CORE-130` reserved one number and documented another; and **"which migration numbers
+  exist" had two disagreeing readings**, so a claim for `1030` beside a landed `1030b_*.sql` was
+  caught by neither.
+
+Also fixed: the new block printed as `I.` but ran before `H.`, and `at()` carried an unused `label`
+parameter inviting a caller to pass a label silently dropped — replaced by `before()`, which RETURNS
+the detail so a check cannot drop it.
+
+### §CORE-120.5 What it does NOT do
+
+It does not stop two branches from *choosing* the same number, only from doing so **silently**: the
+second claim conflicts, loudly, in git — **and only once the first claim has merged to `main`**. In
+the seconds between two allocator runs nothing protects anything; the window is a minute rather than
+the days a pull request takes, which is the whole improvement.
+It does not cover numbers taken without running the allocator
+— a number typed by hand is still invisible, and the claim folder is the only thing that makes an
+intention visible before a merge. Tests: **21 unit**, red before the code, two of them reproducing
+the real collisions and five the review's findings. **Actions cost (§CORE-113):** one 4-second step
+(`harness_connector_runnable`, §CORE-119) plus one ~1-second step (this lock, inside an existing job)
+— about **+45 minutes a month**, against ~3,700 saved by §CORE-118. No migration, no money moved, no
+permission row, no endpoint, no table.
+
+## §CORE-121 AN AI ANSWER IS BOUGHT ONCE: THE SAME PROMPT IS NEVER PAID FOR TWICE (owner directive 2027-01-01)
 
 OWNER DIRECTIVE 2027-01-01: *"need to see where are the 70 summaries and other usages are coming from
 so we can limit them and also need to asses where all we are spending extra which can be avoided"*.
 
-### 118.1 What was measured, at the source
+### 121.1 What was measured, at the source
 
 `core.ai_call_audit`, read 2027-01-01 over 1 December onward:
 
@@ -76981,7 +77251,7 @@ so we can limit them and also need to asses where all we are spending extra whic
 ~$155 at Opus list rates for the 17 days with rows; ~$290 for a full month at that rate. Models:
 `claude-opus-4-8` on every purpose but `closing_deposit_slip_ocr`.
 
-### 118.2 The shape, not the volume, is the defect
+### 121.2 The shape, not the volume, is the defect
 
 The hourly rows repeat their input token counts **exactly**:
 
@@ -77004,7 +77274,7 @@ day while the numbers stood still.** Two facts meet to cause it:
 That spend exhausted the platform's monthly AI cap on 28 December, which is what made the drop-off
 label reader fail for four days for want of $1.25 of capacity (§STOREOPS-12.6).
 
-### 118.3 The class
+### 121.3 The class
 
 **An AI answer is a function of its input.** If the bytes we would send are the bytes we already
 sent, the answer is already bought and is sitting in the row we wrote last time. Re-buying it is not
@@ -77014,7 +77284,7 @@ caution, it is waste.
 moves the digest moves with it and the next answer is bought immediately. A cap or a coarser schedule
 would trade freshness for money; this trades nothing.
 
-### 118.4 One home
+### 121.4 One home
 
 `backend/app/modules/billing/ai_cache.py`:
 
@@ -77035,7 +77305,7 @@ narrative, the invoice OCR, the deposit-slip reader, the helpdesk assist, the re
 copy of the decision inside `account/engine.py` would be the per-feature patchwork the house rules
 forbid.
 
-### 118.5 The store is the snapshot itself
+### 121.5 The store is the snapshot itself
 
 No second table and **no migration**. `commcalc.account_statements.narrative` is already written
 beside the figures it describes, purged and rewritten with them, and read org-scoped. The digest
@@ -77047,7 +77317,7 @@ paths (`engine.compute_and_store` and `statement_engine.compute_and_store`), and
 purge-then-insert that deletes the row it reads. `engine._narrate` gains a `previous=` argument and
 returns `(text, model, digest)`.
 
-### 118.6 Cross-tenant (owner rule 2026-10-30)
+### 121.6 Cross-tenant (owner rule 2026-10-30)
 
 The digest carries no org id, deliberately: it is a cache and never an authorization. It can only be
 compared against a `previous` row the caller fetched, and `previous_narrative` is org- and
@@ -77055,7 +77325,7 @@ period-scoped by its own query. That is the whole guarantee, and it is asserted 
 `tests/integration/test_a_narrative_is_bought_once.py` rather than assumed, because "nobody would pass
 the wrong row" is not a control.
 
-### 118.7 Two siblings fixed in the same change
+### 121.7 Two siblings fixed in the same change
 
 1. **A failed attempt was not recorded.** `_narrate`'s `except` reached `ai_meter.record()` on the
    success path only, so the four days the cap refused us left a **15-day hole in
@@ -77068,11 +77338,11 @@ the wrong row" is not a control.
    human reads. Now compact with `sort_keys=True`, which is also what makes the digest mean *the same
    figures* rather than *the same run*.
 
-### 118.8 Reported, not fixed in code
+### 121.8 Reported, not fixed in code
 
 Three things this change deliberately does not do, each stated rather than quietly left:
 
-- **The cron grain and its duplicate job** (118.2). Changing a pg_cron schedule is a live database
+- **The cron grain and its duplicate job** (121.2). Changing a pg_cron schedule is a live database
   mutation and is the owner's.
 - **Every purpose runs on Opus** through the single `ACCOUNT_ENGINE_MODEL`, including the OCR readers,
   with `thinking={"type": "adaptive"}` and medium effort on a 150-word summary of numbers already
@@ -77083,7 +77353,7 @@ Three things this change deliberately does not do, each stated rather than quiet
   nothing directly, but they **count against the mig-972 per-hour cap**, and the label reader was
   refused `rate_limited` twice in December.
 
-### 118.9 Locked
+### 121.9 Locked
 
 `backend/harness_ai_answer_bought_once.py` — **34 checks, §A–§G, 7 negative controls.** DB-free,
 stdlib only, static on purpose: a call site that stops asking still imports, still type-checks, still
@@ -77105,3 +77375,4 @@ two-tenant no-leak pair) and `tests/unit/test_an_answer_is_bought_once.py` (11, 
 
 **Expected saving ~95% of the platform's AI bill, roughly $275 of ~$290 a month**, with no summary
 ever stale. No migration, no money moved, no permission row.
+

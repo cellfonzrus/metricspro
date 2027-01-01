@@ -113,6 +113,11 @@ jobs:
       - name: The merged tree is still watched (index §CORE-115)
         working-directory: backend
         run: python3 harness_ci_merge_watch.py | tee -a "$GITHUB_STEP_SUMMARY"
+      # Beside the two collision gates it makes claims about: a registry nobody dereferences is not
+      # a fix, and that has happened here three times (index §19.18 / §CORE-120).
+      - name: A reserved number has one home (index §CORE-120)
+        working-directory: backend
+        run: python3 harness_number_claims_one_home.py | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: A CI job that installs dependencies declares the cache that makes the install cheap (December 2026 ran 169,444 Actions minutes and carrier-vocab-guard alone installed backend/requirements.txt in 43 separate jobs of one run at 24.9s each — 17.8 minutes per run re-downloading wheels the previous job had already fetched. The cache is required only of a job that really installs, and its cache-dependency-path must NAME the file that job installs from, because a cache keyed on the wrong file is present and useless. Owner directive 2027-01-01, index §CORE-113)
         working-directory: backend

@@ -5400,11 +5400,23 @@ def receipt_import_create(body: dict, authorization: str = Header(default=""), o
     if body.get("dry_run"):
         return {"dry_run": True, "parsed": parsed, "raw_ocr": raw_ocr}
 
-    # Nothing usable came back (no vision key, unreadable photo) → don't fabricate a sale; hand the
-    # preview back so the client can fall to manual entry.
+    # Nothing usable came back (no vision key, unreadable photo, or a read that FAILED) → don't
+    # fabricate a sale; hand the preview back so the client can fall to manual entry.
+    #
+    # THE SIBLING OF §STOREOPS-12's 2027-01-01 fix, repaired in the same change because it answers
+    # the SAME question: this branch's own comment named two causes while a THIRD — a call that was
+    # made and raised — landed here too and was reported as a receipt nobody could read. The cause
+    # is read from the one home every AI call site already hands its error to, never re-spelled.
     if not (parsed.get("items") or parsed.get("total") or parsed.get("customer_name")):
+        from app.modules.billing import ai_meter as _ai_meter
+        failed = _ai_meter.attempt_failed(raw_ocr)
         return {"imported": False, "parsed": parsed, "raw_ocr": raw_ocr,
-                "message": "Couldn't read the receipt automatically — enter it manually."}
+                "read_failed": failed,
+                "message": ("The receipt reader could not run on this photo, so this is not a "
+                            "problem with your photograph and nothing on your side needs changing. "
+                            "The platform has recorded why. Enter the receipt by hand to carry on.")
+                           if failed else
+                           "Couldn't read the receipt automatically — enter it manually."}
 
     uploader = _caller_employee(authorization, org_id) or None
     result = _receipt.import_receipt(

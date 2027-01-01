@@ -45,6 +45,7 @@ Extends the carrier-vocab guard's posture (a dependency-free static scan on bare
 
   python3 backend/harness_tender_vocab_lock.py
 """
+import functools
 import os
 import re
 import sys
@@ -132,6 +133,7 @@ def walk_py(base):
     return out
 
 
+@functools.lru_cache(maxsize=None)   # cached on the TEXT: pure, and it was recomputed per question (index §CORE-118)
 def code(src):
     """Source without comment lines and docstrings (crude, enough for literal scans)."""
     body = "\n".join(l for l in src.split("\n") if not l.strip().startswith("#"))
@@ -143,30 +145,52 @@ def code(src):
 _DEF_RE = re.compile(r"^([ \t]*)def (\w+)\s*\(")
 
 
-def func_body(src, name):
+@functools.lru_cache(maxsize=None)
+def _bodies_of(src):
+    """{name: the FIRST def of that name, exactly as func_body returned it} - built in ONE pass.
+
+    THE COST THIS REMOVES (index §CORE-118): func_body re-split the whole source into lines on
+    every call, and the scan calls it once per def in the file. Over a 45,000-line router with
+    several hundred defs that is the same quadratic shape §CORE-116 found in the standard
+    library's get_source_segment. Built in one pass the file is split once. FIRST-DEF-WINS is
+    preserved by setdefault, so a file holding two defs of one name answers as the line walk did.
+    """
     lines = src.split("\n")
     indents = [(len(ln) - len(ln.lstrip(" \t"))) if ln.strip() else None for ln in lines]
+    out = {}
     for i, ln in enumerate(lines):
         m = _DEF_RE.match(ln)
-        if not m or m.group(2) != name:
+        if not m:
             continue
         ind = len(m.group(1))
         j = i + 1
         while j < len(lines) and (indents[j] is None or indents[j] > ind):
             j += 1
-        return "\n".join(lines[i:j])
-    return ""
+        out.setdefault(m.group(2), "\n".join(lines[i:j]))
+    return out
+
+
+def func_body(src, name):
+    return _bodies_of(src).get(name, "")
 
 
 def _stmt_rhs(body, start):
     """The RHS of a module-level assignment from `start` up to the next line that starts at column 0."""
-    lines = body[start:].split("\n")
-    out = [lines[0]]
-    for ln in lines[1:]:
-        if ln and not ln[0].isspace():
-            break
-        out.append(ln)
-    return "\n".join(out)
+    # Walks forward line by line instead of slicing and splitting the WHOLE remainder of the file,
+    # which made this quadratic in the number of module-level assignments (index §CORE-118). The
+    # text returned is the same bytes: the first line, then every following line that is empty or
+    # begins with whitespace, stopping before the first line that starts at column 0.
+    end = body.find("\n", start)
+    if end == -1:
+        return body[start:]
+    while True:
+        nxt = body.find("\n", end + 1)
+        line = body[end + 1: nxt if nxt != -1 else len(body)]
+        if line and not line[0].isspace():
+            return body[start:end]
+        if nxt == -1:
+            return body[start:]
+        end = nxt
 
 
 def word_lists(src):
