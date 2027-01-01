@@ -12594,7 +12594,12 @@ and retried.
 - `backend/app/modules/billing/ai_meter.py` — the metering seam AND the platform's one writer of
   `core.ai_call_audit`: `build_row` (pure), `record()` (never raises, never blocks the loop, reads
   `tenant_middleware.acting_org()` so no call-site signature changes), `enqueue`/`pending_rows`/
-  `size`/`dropped`/`drain`/`restore`/`flush_now`/`dispatch`.
+  `size`/`dropped`/`drain`/`restore`/`flush_now`/`dispatch`. Also `attempt_failed(meta)` — the ONE
+  answer to "does this AI result record a call that was MADE and FAILED", read by every SURFACE that
+  would otherwise report the platform's own failure as an empty result (§STOREOPS-12.6, 2027-01-01).
+  It sits here because `record(..., error=...)` is already how every call site hands that same
+  string to one place. PURE, judges presence only (never the vendor's words), and False for anything
+  that is not a result meta — a surface that cannot tell must not claim a failure it cannot evidence.
 - `backend/app/modules/billing/usage_flush.py` — the accumulator singleton + background flusher
   (`start`/`stop`/`flush_now`/`flush_ai_now`), started by `main.py:_usage_flusher_startup`. ONE
   background writer for billing: it drains the module counters and, as a backstop, the AI buffer.
@@ -28562,7 +28567,7 @@ status word rather than a blank that reads as nil.
 | ACCOUNT-05 | storeops, account |
 | ACCOUNT-06 | account, commcalc |
 | STOREOPS-11 | storeops, account |
-| STOREOPS-12 | storeops, core |
+| STOREOPS-12 | storeops, core, pos, billing |
 | STOREOPS-13 | storeops, core |
 | CORE-51 | core |
 | CORE-52 | core |
@@ -58779,6 +58784,64 @@ Pure half, provable without a device: `mobile/src/lib/dropoff-reading.ts` (`ambi
 `provenanceLine`, `printableRefusal`, `printHtml` — the reference is ESCAPED, because a value a
 person typed is never markup). Client calls: `mobile/src/api/dropoff.ts`, the native twin of the web
 page's four, with no endpoint of its own.
+
+### §STOREOPS-12.6. A READ THAT WAS MADE AND FAILED IS NOT A PHOTO WITH NOTHING ON IT (2027-01-01)
+
+**THE REPORT.** *"Manan tried to scan but gave him and error"*, with a photograph of the drop-off
+rescue screen reading **"Not read: image.jpg — Nothing readable on this photo — check it shows the
+barcode or the reference line"**. The photograph was fine. Read off `core.ai_call_audit`: **every**
+`dropoff_label_transcribe` call from **28 to 31 December 2026** came back
+`BadRequestError: 400 You have reached your specified API usage limits` — this platform's own
+monthly AI spend cap, nothing whatever to do with the package — **24 failed reads over four days**,
+against `ok 18` on 16 December. The cap reset at 00:00 UTC on 1 January and every other purpose
+(`account_narrative`, `agency_ocr`, `closing_deposit_slip_ocr`, `helpdesk_ai_assist`,
+`remediation_diagnose`) was answering normally that morning, so the read itself needed no repair —
+only the sentence did. **December spend, for the record:** 1,485 calls, of which `account_narrative`
+is **1,142** (5.91M in / 787k out, ~98% of the bill at Opus list rates, roughly $140) against the
+label reader's **44 calls / 45,090 in / 7,606 out, ~0.7%, about $1.25**.
+
+★ **THE CLASS, and it is §STOREOPS-12's own, half-fixed since 2026-11-28.** `transcribe_label`
+returns TWO failure shapes — **`skipped`** for everything refused BEFORE the call, and **`error`**
+for a call that was MADE and raised — and `unread_reason`, the one home that exists precisely to
+stop "a refusal rendered as an absence", read only the first. So six correct branches
+(`no_label_types_declared`, `photo_format_not_readable`, `photo_too_large`, `text_read_not_enabled`,
+`text_read_limit_reached`, `text_read_did_not_run`) were followed by `if not skipped: return
+"nothing_readable"` — whose own comment reads *"Nothing was wrong with the photo"* — and every
+provider failure in the platform's history fell through it. **A fault dressed as a bad photograph is
+the 2026-11-28 defect (a fault dressed as a setting) wearing a hat**, and it sends the same person to
+fix the same thing that is not broken.
+
+**THE FIX — one fact, one home, dereferenced.** `billing/ai_meter.attempt_failed(meta)` is the ONE
+answer to "does this AI result record a call that was made and failed". It lives in `ai_meter`
+because `record(..., error=meta.get("error"))` is already how **every** AI call site on this platform
+hands that exact string to one place, so the vocabulary was already there. **Presence is the whole
+fact** — the vendor's sentence is never parsed, because a message matched on today is a message that
+changes under us tomorrow. Not a dict, not a string, a `skipped`, an empty `error`: all False, since
+a surface that cannot tell must not claim a failure it cannot evidence. The reason code is the
+EXISTING `text_read_did_not_run`, never a seventh sentence: its copy already says exactly this
+(*"…so this is not a problem with your photograph, and nothing on your side needs changing. The
+platform has recorded why. Type the reference in by hand to carry on."*), so neither
+`frontend/src/lib/dropoff-copy.ts` nor its `mobile/` mirror changed and §CORE-95's parity lock is
+untouched.
+
+★ **THE SIBLING, FIXED IN THE SAME CHANGE** (owner 2026-09-20). `POST /pos/receipt-import` asks the
+SAME question of the SAME two-shape meta: its branch comment named *"no vision key, unreadable
+photo"* while a failed call landed there as an unnamed third and was reported as a receipt nobody
+could read. It now dereferences the same one home and carries `read_failed` plus its own plain
+sentence. Checked and EXCUSED in the same pass: `storeops/doc_intel_ai` already separates a failed
+extraction (`status="failed"` + its own wording) and `closing`/`agency`/`remediation` surface the
+provider error rather than an absence.
+
+**LOCKED** by `harness_dropoff_label.py` **§H3** (29 checks, 4 negative controls) — the live error
+string, five other exception types, the yield order, the one home's refusal to judge a non-meta, and
+a source sweep that FAILS THE BUILD if either surface stops dereferencing `attempt_failed` or spells
+`get("error")` itself. **Both locks were proved to go RED** by un-wiring each dereference in turn
+(2 red / 1 red). Tests: `tests/unit/test_dropoff_label_rules.py` +5 (red before the fix),
+`tests/integration/test_dropoff_label_endpoints.py` +3 (both endpoints, plus the cross-tenant
+assertion that a fault of ours reads the same for every tenant that has declared label types),
+`tests/integration/test_pos_receipt_endpoint.py` +2 (the sibling and its control). The vendor's
+sentence is asserted NEVER to reach the browser — the screen gets a reason code, the audit trail
+gets the string. No migration, no schema change, no money moved.
 
 ## §STOREOPS-13. A PRINTED SCHEDULE IS A LINE PER PERSON, NOT A PICTURE OF THE GRID (owner 2026-11-26)
 

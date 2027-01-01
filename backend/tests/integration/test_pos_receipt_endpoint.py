@@ -150,3 +150,34 @@ def test_a_customer_with_an_address_bills_to_it_and_the_screen_says_nothing(wire
     assert body["bill_to"]["on_file"] is True and body["bill_to"]["note"] == ""
     assert "41 Example Road Unit 7" in body["html"]
     assert "Brooklyn NY 11229" in body["html"]
+
+
+# ── THE SIBLING OF §STOREOPS-12's 2027-01-01 FIX ─────────────────────────────────────────────────
+# `POST /pos/receipt-import` answers the SAME question about the SAME two-shape AI result meta: a
+# read that was MADE and FAILED used to be reported as a receipt nobody could read, with the branch
+# comment naming only "no vision key, unreadable photo". A person then retakes a photograph of a
+# receipt that was never going to be read. Both halves are asserted here, over the real route.
+_ONE_PX_JPEG = ("data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEAYABgAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsL"
+                "DBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAARCAABAAEDASIAAhEBAxEB"
+                "/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/9oACAEBAAA/AKpgA//Z")
+
+
+def test_a_receipt_read_that_FAILED_is_not_reported_as_an_unreadable_photo(
+        wired, api_client, monkeypatch):
+    monkeypatch.setattr("app.modules.pos.receipt_import.ocr_receipt",
+                        lambda *a, **k: ({}, {"error": "BadRequestError: 400 usage limits"}))
+    out = api_client.post("/api/v1/pos/receipt-import", params={"org_id": ORG},
+                          json={"image": _ONE_PX_JPEG}).json()
+    assert out["imported"] is False
+    assert out["read_failed"] is True
+    assert "nothing on your side needs changing" in out["message"]
+    assert "BadRequestError" not in out["message"]
+
+
+def test_a_receipt_that_simply_had_nothing_on_it_still_says_so(wired, api_client, monkeypatch):
+    """CONTROL — the ordinary empty read keeps its ordinary wording."""
+    monkeypatch.setattr("app.modules.pos.receipt_import.ocr_receipt", lambda *a, **k: ({}, {}))
+    out = api_client.post("/api/v1/pos/receipt-import", params={"org_id": ORG},
+                          json={"image": _ONE_PX_JPEG}).json()
+    assert out["read_failed"] is False
+    assert out["message"] == "Couldn't read the receipt automatically — enter it manually."

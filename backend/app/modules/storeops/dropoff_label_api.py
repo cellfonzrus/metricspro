@@ -258,6 +258,7 @@ def unread_reason(*, profiles: list, ai_meta: dict, text: str) -> str:
       · the bars did not decode and the text read RAN and found nothing     -> nothing_readable
       · the bars did not decode and the text read was never attempted       -> it could not look
       · the organisation has declared no label types                        -> nothing to match
+      · the text read was MADE and FAILED                                   -> it could not look
 
     The middle case is the one that cost a real afternoon (2026-11-20): the vision read was being
     refused before it ran, and the screen reported that as a bad photograph, so the store retook
@@ -268,6 +269,19 @@ def unread_reason(*, profiles: list, ai_meta: dict, text: str) -> str:
         return "no_label_types_declared"
     if text:
         return "nothing_readable"
+    # A CALL THAT WAS MADE AND RAISED IS NOT AN EMPTY PHOTOGRAPH (2027-01-01). `transcribe_label`
+    # has TWO failure shapes — `skipped` for everything refused BEFORE the call, and `error` for a
+    # call that ran and failed — and only the first was ever asked about here, so every provider
+    # failure fell past the six branches below into "nothing readable on this photo". Between 28 and
+    # 31 December 2026 that was the platform's own monthly AI spend cap, 24 reads, and a store
+    # person re-photographing a label nothing was going to read. The fact is read from the ONE home
+    # that every call site already hands this error to, never spelled a second time here, and it is
+    # the PRESENCE of a failure that decides — never the vendor's words, which are the vendor's to
+    # change. It joins the existing `text_read_did_not_run`, whose sentence already says exactly
+    # this: not your photograph, nothing on your side to change, the platform has recorded why.
+    from app.modules.billing import ai_meter as _ai_meter      # lazy: same edge as `_transcribe`
+    if _ai_meter.attempt_failed(ai_meta):
+        return "text_read_did_not_run"
     skipped = str((ai_meta or {}).get("skipped") or "")
     if not skipped or skipped == "not_attempted":
         # The bars decoded, or the caller asked for bars only. Nothing was wrong with the photo.

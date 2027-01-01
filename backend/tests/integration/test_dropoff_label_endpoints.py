@@ -16,6 +16,7 @@ WHAT THIS COVERS THAT THE UNIT TESTS CANNOT:
     package, which is how this ships (code deploys on merge, the migration is applied later).
 """
 import base64
+import json
 
 import pytest
 
@@ -274,3 +275,58 @@ def test_a_label_type_that_declares_qr_is_drawn_as_a_qr(api_client, fake_supabas
                            json={"reference": "DTHdkRH1RRMA"}).json()
     assert bars["symbology"] == "code128b"
     assert bars["verified_symbology"] is True
+
+
+# ── A READ THAT WAS MADE AND FAILED, END TO END (2027-01-01) ─────────────────────────────────────
+# Through the real endpoint, because the defect was not in the reason function alone: it was that a
+# failing provider call reached the screen wearing the photograph's clothes. `/read` and
+# `/read-batch` both ask the one home, so both are asked here.
+# Patched at `_transcribe`, the seam that hands the endpoint its result meta, because the AI guard
+# ahead of it refuses in a test environment with no key and the defect is downstream of the guard:
+# this is the EXACT meta `transcribe_label` returns when the call is made and raises — no `skipped`.
+_LIVE_FAILURE = {"error": "BadRequestError: 400 You have reached your specified API usage limits. "
+                          "You will regain access on 2027-01-01 at 00:00 UTC"}
+
+
+def _fail_the_read(monkeypatch):
+    monkeypatch.setattr("app.modules.storeops.dropoff_label_api._transcribe",
+                        lambda *a, **k: ("", dict(_LIVE_FAILURE)))
+
+
+def test_a_provider_failure_does_not_reach_the_screen_as_a_bad_photograph(
+        api_client, wired, monkeypatch):
+    _fail_the_read(monkeypatch)
+    out = api_client.post(f"{BASE}/read", params={"org_id": ORG_A},
+                          json={"image": _data_url(_blank_photo())}).json()
+    assert out["reading"]["reference"] is None
+    assert out["reading"]["reason"] == "text_read_did_not_run"
+    # …and the vendor's own sentence never reaches the browser (the platform recorded it in
+    # `core.ai_call_audit`; the screen gets a reason code, not a provider string).
+    assert "BadRequestError" not in json.dumps(out)
+    assert "API usage limits" not in json.dumps(out)
+
+
+def test_a_batch_reports_a_provider_failure_the_same_way_as_a_single_read(
+        api_client, wired, monkeypatch):
+    _fail_the_read(monkeypatch)
+    out = api_client.post(f"{BASE}/read-batch", params={"org_id": ORG_A}, json={
+        "photos": [{"name": "image.jpg", "image": _data_url(_blank_photo())}]}).json()
+    assert out["items"][0]["readings"] == []
+    assert out["items"][0]["reason"] == "text_read_did_not_run"
+    assert out["unread_photos"] == ["image.jpg"]
+
+
+def test_every_tenant_hears_the_same_answer_about_a_failure_of_ours(
+        api_client, wired, monkeypatch):
+    """CROSS-TENANT (owner 2026-10-30). A failure of the platform's own is not a fact about any
+    tenant's vocabulary, so every tenant that HAS declared label types hears the same thing — and a
+    tenant that has declared none still hears that first, because it has nothing to match against."""
+    _fail_the_read(monkeypatch)
+    photo = _data_url(_blank_photo())
+    for org in (ORG_A, ORG_B):
+        out = api_client.post(f"{BASE}/read", params={"org_id": org}, json={"image": photo}).json()
+        assert out["reading"]["reason"] == "text_read_did_not_run", org
+    undeclared = api_client.post(f"{BASE}/read",
+                                 params={"org_id": "11111111-1111-1111-1111-111111111111"},
+                                 json={"image": photo}).json()
+    assert undeclared["reading"]["reason"] == "no_label_types_declared"

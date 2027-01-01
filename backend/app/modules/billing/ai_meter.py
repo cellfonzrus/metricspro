@@ -290,6 +290,39 @@ def _warn(msg):
         pass
 
 
+# ── ONE HOME: did an AI read FAIL, or did it simply find nothing? ────────────────────────────────
+# OWNER DIRECTIVE 2026-09-20 (a fix is a DESIGN fix). Every AI read in this platform returns the
+# same two-shape result to its caller: `{"skipped": <why>}` when the call was never made, and
+# `{"error": "<ExcType>: ..."}` when the call WAS made and raised. The second shape is the one that
+# gets misread, because an empty answer and a failed answer look identical at the surface — and a
+# surface that cannot tell them apart reports the platform's own fault as the person's.
+#
+# THE INSTANCE (2027-01-01): between 28 and 31 December 2026 every drop-off label read came back
+# `BadRequestError: 400 You have reached your specified API usage limits` — this platform's own AI
+# account, nothing whatever to do with the photograph — and the screen told a store person
+# "Nothing readable on this photo — check it shows the barcode or the reference line". He re-took
+# photographs of a label that was never going to be read. 24 reads failed that way over four days.
+# THE CLASS: a FAILED ATTEMPT IS NOT AN EMPTY RESULT. It is the same class as §STOREOPS-12's
+# 2026-11-28 fix ("a fault is never reported as a setting"), and the `error` half of the same meta
+# had simply never been asked about.
+#
+# This lives in `ai_meter` because `record(..., error=meta.get("error"))` is already how every call
+# site in the platform hands this exact string to one place — so the vocabulary is already here, and
+# a caller that wants to KNOW what it is reporting reads it from here rather than spelling
+# `meta.get("error")` a second time. Deliberately NOT a judgement about WHICH failure: the vendor's
+# sentence is the vendor's to change, and a surface that matched on its words would go stale in
+# silence. Presence is the whole fact.
+def attempt_failed(meta) -> bool:
+    """True when this AI result records a call that was MADE and FAILED.
+
+    False for a success, for a call that was never attempted (`skipped`), and for anything that is
+    not a result meta at all — a caller that cannot tell must not claim a failure it cannot
+    evidence, and the honest fallback for a surface is its ordinary "nothing found" wording."""
+    if not isinstance(meta, dict):
+        return False
+    return bool(str(meta.get("error") or "").strip())
+
+
 # ── the call-site API ────────────────────────────────────────────────────────────────────────────
 def build_row(purpose, model=None, response=None, *, org_id=None, subject_key=None,
               input_tokens=None, output_tokens=None, error=None, allowed=True, actor=None):
