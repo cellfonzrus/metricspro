@@ -113,3 +113,56 @@ def test_a_correction_by_a_person_is_recorded_as_one():
                      confirmed_reference="DTHdkRHlRRMA", source_photo_name=None, read_by="rep@x")
     assert row["corrected"] is True
     assert (row["read_reference"], row["confirmed_reference"]) == ("DTHdkRH1RRMA", "DTHdkRHlRRMA")
+
+
+# ── A READ THAT WAS ATTEMPTED AND FAILED IS NOT A PHOTO WITH NOTHING ON IT (2027-01-01) ──────────
+# THE LIVE DEFECT. Between 28 and 31 December 2026 every drop-off photo read came back
+# `BadRequestError: 400 You have reached your specified API usage limits` — the platform's own AI
+# account, nothing to do with the photograph — and the store person was told "Nothing readable on
+# this photo — check it shows the barcode or the reference line", so a rep re-took photos of labels
+# that were never going to be read. 24 reads failed that way over four days.
+#
+# THE CLASS, which is §STOREOPS-12's own and was fixed for the OTHER half in 2026-11-28:
+# `transcribe_label` has TWO failure shapes — `skipped` for everything refused BEFORE the call, and
+# `error` for a call that ran and raised — and `unread_reason` read only the first. The `error`
+# family fell through the `if not skipped` branch whose comment reads "Nothing was wrong with the
+# photo", and was then reported as exactly that. A fault dressed as a bad photograph is the same
+# defect as a fault dressed as a setting; both send somebody to fix a thing that is not broken.
+from app.modules.storeops.dropoff_label_api import unread_reason as WHY     # noqa: E402
+
+TENANT = [{"label_name": "Amazon", "reference_pattern": r"^D[0-9A-Za-z]{7}RRMA$"}]
+
+
+def test_a_provider_failure_is_not_reported_as_an_unreadable_photograph():
+    """THE REGRESSION. The exact meta `transcribe_label` returns when the call raises."""
+    meta = {"error": "BadRequestError: 400 You have reached your specified API usage limits. "
+                     "You will regain access on 2027-01-01 at 00:00 UTC"}
+    assert WHY(profiles=TENANT, ai_meta=meta, text="") == "text_read_did_not_run"
+
+
+def test_any_provider_error_reads_the_same_way_never_the_vendors_words():
+    """The branch is on the PRESENCE of an error, never on parsing the vendor's sentence — a
+    message we matched on today is a message that changes under us tomorrow."""
+    for err in ("APITimeoutError: request timed out",
+                "InternalServerError: 500 overloaded",
+                "AuthenticationError: 401 invalid x-api-key",
+                "RateLimitError: 429 too many requests"):
+        assert WHY(profiles=TENANT, ai_meta={"error": err}, text="") == "text_read_did_not_run"
+
+
+def test_a_failed_read_still_yields_to_a_tenant_that_declared_nothing():
+    """Order is kept: with no label types there is nothing to match against, and that is the more
+    useful thing to say, whatever happened to the text read."""
+    assert WHY(profiles=[], ai_meta={"error": "InternalServerError: 500"}, text="") == \
+        "no_label_types_declared"
+
+
+def test_a_read_that_FAILED_but_still_returned_text_is_judged_on_the_text():
+    """Text in hand means the read worked; the photo really did yield nothing that matched."""
+    assert WHY(profiles=TENANT, ai_meta={"error": "x"}, text="RED Fri 11/13") == "nothing_readable"
+
+
+def test_an_empty_ai_record_is_still_an_honest_unreadable_photo():
+    """CONTROL — the bars were tried and found nothing, and nothing failed. Unchanged by this fix."""
+    assert WHY(profiles=TENANT, ai_meta={}, text="") == "nothing_readable"
+    assert WHY(profiles=TENANT, ai_meta={"skipped": "not_attempted"}, text="") == "nothing_readable"

@@ -434,6 +434,74 @@ check("every reason the server can return has a sentence on the screen",
 check("CONTROL: the screen-copy scan actually found the reasons",
       "nothing_readable" in _named and "text_read_did_not_run" in _named)
 
+# ── H3. a read that was MADE and FAILED is not a photo with nothing on it ───────────────────────
+section("H3. a FAILED text read is reported as a platform fault, never as a bad photograph")
+# THE LIVE DEFECT (2027-01-01). Between 28 and 31 December 2026 every drop-off read came back
+# `BadRequestError: 400 You have reached your specified API usage limits` — this platform's own AI
+# account, nothing to do with the photograph — and the screen printed "Nothing readable on this
+# photo — check it shows the barcode or the reference line". 24 reads, four days, and a store person
+# re-photographing a label that was never going to be read. THE CLASS, which §H already fixed for
+# the OTHER half of the same meta: `transcribe_label` reports `skipped` for a call that was never
+# made and `error` for a call that WAS made and raised, and only `skipped` was ever asked about, so
+# every provider failure fell past six correct branches into the photograph's-fault one.
+from app.modules.billing import ai_meter as _METER                           # noqa: E402
+
+_LIVE_ERROR = ("BadRequestError: 400 You have reached your specified API usage limits. "
+               "You will regain access on 2027-01-01 at 00:00 UTC")
+check("★ THE LIVE DEFECT: the spend cap that stopped 24 reads is the PLATFORM's fault",
+      WHY(profiles=TENANT_A, ai_meta={"error": _LIVE_ERROR}, text=""), "text_read_did_not_run")
+for _e in ("APITimeoutError: request timed out", "InternalServerError: 500 overloaded",
+           "AuthenticationError: 401 invalid x-api-key", "RateLimitError: 429 too many requests",
+           "ConnectionError: [Errno 111] Connection refused"):
+    check("…and so is %s" % _e.split(":")[0],
+          WHY(profiles=TENANT_A, ai_meta={"error": _e}, text=""), "text_read_did_not_run")
+check("a failed read still yields to a tenant that declared nothing (nothing to match against)",
+      WHY(profiles=[], ai_meta={"error": _LIVE_ERROR}, text=""), "no_label_types_declared")
+check("a read that failed but still returned TEXT is judged on the text, as before",
+      WHY(profiles=TENANT_A, ai_meta={"error": "x"}, text="RED Fri 11/13"), "nothing_readable")
+check("CONTROL: 'it failed' and 'it found nothing' really are different answers",
+      WHY(profiles=TENANT_A, ai_meta={"error": _LIVE_ERROR}, text="")
+      != WHY(profiles=TENANT_A, ai_meta={}, text=""))
+
+# ONE FACT, ONE HOME, DEREFERENCED. The fact "this AI result records a call that failed" lives in
+# `billing/ai_meter.attempt_failed` — the module every call site already hands this exact string to
+# via `record(..., error=...)` — and a surface READS it. A second spelling of `meta.get("error")` at
+# a surface is the future divergence the house forbids, so the sweep below fails the build if one
+# appears, and the negative control proves the sweep can go red.
+check("the one home refuses to judge anything that is not a result meta",
+      [_METER.attempt_failed(x) for x in (None, "", "error", 7, [], {})], [False] * 6)
+check("…and a call that was never MADE is not a call that failed",
+      _METER.attempt_failed({"skipped": "ai_gate:disabled"}), False)
+check("…nor is a successful read", _METER.attempt_failed({"model": "m", "response": object()}),
+      False)
+check("★ presence is the whole fact — the vendor's sentence is never parsed",
+      all(_METER.attempt_failed({"error": e}) for e in ("x", _LIVE_ERROR, "Boom: 1")))
+check("CONTROL: an empty error string is not a failure (nothing was recorded)",
+      _METER.attempt_failed({"error": "   "}), False)
+
+_WHY_SRC = _re.search(r"\ndef unread_reason\(.*?\n(?=\n\n|# )", open(
+    os.path.join(HERE, "app", "modules", "storeops", "dropoff_label_api.py"),
+    encoding="utf-8").read(), _re.S)
+_why_body = _WHY_SRC.group(0) if _WHY_SRC else ""
+check("CONTROL: the source scan found `unread_reason` (a dead read is not a pass)",
+      "text_read_did_not_run" in _why_body)
+check("★ the screen DEREFERENCES the one home", "attempt_failed(" in _why_body)
+check("★ …and does not spell the error key itself (a second copy is a future divergence)",
+      'get("error")' in _why_body or "['error']" in _why_body, False)
+
+# THE SIBLING, fixed in the same change (owner 2026-09-20: find the siblings before you ship). The
+# POS receipt import answers the SAME question about the SAME two-shape meta, and its own comment
+# named two causes while a failed call landed there as a third, unnamed.
+_POS_SRC = open(os.path.join(HERE, "app", "modules", "pos", "router.py"), encoding="utf-8").read()
+_pos_branch = _between(_POS_SRC, "def receipt_import_create", "def receipt_imports_list")
+check("CONTROL: the sibling's branch was found", "imported\": False" in _pos_branch)
+check("★ the POS receipt import reads the same one home", "attempt_failed(" in _pos_branch)
+check("★ …and does not spell the error key itself either",
+      'raw_ocr.get("error")' in _pos_branch, False)
+check("★ …and says something DIFFERENT when the read failed",
+      _pos_branch.count("Couldn't read the receipt automatically") == 1
+      and "nothing on your side needs changing" in _pos_branch)
+
 # ── I. a refusal leaves a record ─────────────────────────────────────────────────────────────────
 section("I. the guard's refusal is AUDITED — a denial nobody records is not a signal")
 # WHY (2026-11-20). The first real refusal in production left NO audit row, because `_transcribe`
