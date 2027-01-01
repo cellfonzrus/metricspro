@@ -342,8 +342,12 @@ ck("I9 whether a kind may carry an end date is the SERVER's answer",
    "cec.kind_is_withdrawable(k)" in _router and "k.withdrawable" in _page)
 ck("I10 the rung and the kind are on the table too, so a declaration can be READ back",
    "'rung'" in _page and "commission_kind_label" in _page)
+# §COMMCALC-144 widened this: `bracket` joined the key, so the router now catches the SUPERSET list
+# rather than the rung list alone. The assertion keeps its original force — the rung columns must
+# still be covered — and gains the coverage check, so narrowing the list back goes red here.
 ck("I11 a write the schema cannot take is REFUSED, never silently shorn of the rung",
-   "cec.SCHEMA_BEHIND_NOTE" in _router and "cec.RUNG_KIND_COLUMNS" in _router)
+   "cec.SCHEMA_BEHIND_NOTE" in _router and "cec.SCHEMA_MAY_LAG_COLUMNS" in _router
+   and set(cec.RUNG_KIND_COLUMNS) <= set(cec.SCHEMA_MAY_LAG_COLUMNS))
 # NEGATIVE CONTROL for this section: the needles are real text, so a renamed field goes red here
 # rather than passing vacuously.
 ck("I12 (control) a column that does not exist is NOT found in either file",

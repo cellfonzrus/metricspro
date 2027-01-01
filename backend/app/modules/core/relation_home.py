@@ -78,6 +78,8 @@ SCHEMA_OF = {
     # §COMMCALC-130 (mig 1165) — the expected-commission one home: the keyed rate card, the
     # per-carrier product availability declaration, and the product pick-list.
     "carrier_expected_comp": "commcalc",
+    "mr_bracket_policy": "commcalc",
+    "mr_bracket_grid": "commcalc",
     "carrier_product_availability": "commcalc",
     "carrier_product_catalog": "commcalc",
     "carrier_kpi_metric": "commcalc",
