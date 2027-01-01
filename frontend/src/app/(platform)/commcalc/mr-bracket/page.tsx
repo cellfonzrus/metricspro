@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useMemo, useState } from 'react'
 import { api } from '@/lib/client'
-import ReportShell from '@/components/ReportShell'
+import BracketGrid from '@/components/commcalc/BracketGrid'
 
 // SCREEN 1 OF 5 — THE BRACKET GRID AND THE RULE (index §COMMCALC-145).
 //
@@ -106,10 +106,11 @@ export default function MrBracketGridPage() {
     return () => { live = false }
   }, [size])
 
-  // The metrics are the tenant's own, in the order its own declaration gives them. This is the
-  // fallback ORDER as well as the column order: the first metric that can be measured is the one
-  // that governs, so showing them in any other order would misstate the rule.
-  const metrics = useMemo(() => data.policies.map(p => p.metric_key), [data.policies])
+  // THE METRIC COLUMNS come from the grid's own `min_rate` keys, inside BracketGrid. That is a
+  // closer reading than this page's old one (the policy list): a metric a policy declares but the
+  // grid states no floor for has no column to show, and printing an empty one would imply a band
+  // nobody declared. The ORDER still carries the rule — the first metric that can be measured is
+  // the one that governs — because the grid rows arrive in the declaration's own order.
   const sizeKey = size || data.store_size_key
   const gridRows = useMemo(
     () => data.grid.filter(g => !sizeKey || g.store_size_key === sizeKey),
@@ -146,23 +147,9 @@ export default function MrBracketGridPage() {
             </label>
           )}
 
-          {/* THE GRID, PINNED AT THE TOP, as the owner asked. Each column is a metric this tenant
-              declared; each row is one of its own bracket bands and the floor that band requires. */}
-          <ReportShell
-            title="The bracket grid"
-            subtitle={`${gridRows.length} band${gridRows.length === 1 ? '' : 's'} declared${sizeKey ? ` · ${sizeKey}` : ''}`}
-            filename="replenishment-bracket-grid"
-            columns={[
-              { header: 'Bracket', field: 'bracket', get: (r: GridRow) => r.bracket },
-              { header: 'Dealer size', field: 'store_size_key', get: (r: GridRow) => r.store_size_key },
-              ...metrics.map(m => ({
-                header: `${m} — at least`,
-                field: `min_${m}`,
-                get: (r: GridRow) => pct(r.min_rate ? r.min_rate[m] : null),
-              })),
-            ]}
-            rows={gridRows}
-          />
+          {/* THE GRID, PINNED AT THE TOP, as the owner asked — rendered by the ONE component
+              every screen that shows it dereferences, so two tables can never drift apart. */}
+          <BracketGrid rows={gridRows} sizeKey={sizeKey} />
 
           {/* THE RULE, one sentence per declared policy, every number read off its own row. */}
           <section className="space-y-2">

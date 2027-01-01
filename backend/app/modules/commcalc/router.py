@@ -77,6 +77,7 @@ from app.modules.commcalc import kpi_gate as _kpi_gate   # 2026-12-11 — THE KP
 from app.modules.commcalc import spiff_units as _spiff_units  # 2026-12-14 — WHICH RECORD counts a per-unit spiff (index §COMMCALC-125; pure)
 from app.modules.commcalc import mr_bracket as mrb  # 2027-01-01 — THE one home for WHICH RETENTION BRACKET a location is in (index §COMMCALC-144; PURE, holds no rate)
 from app.modules.commcalc import mr_bracket_store as mrbs
+from app.modules.commcalc import mr_bracket_plan as mrpl  # 2027-01-01 — THE payment funnel: how many payments reach a chosen band, and which cannot arrive in time (index §COMMCALC-145.4; pure)
 from app.modules.commcalc import mr_bracket_projection as mrp  # 2027-01-01 — THE composer that prices each cohort at the bracket IT earned (index §COMMCALC-145.3; pure, adds no money path)
 from app.modules.commcalc import mr_retention_feed as mrf  # 2027-01-01 — THE one place a retention SHARE becomes a COUNT of accounts (index §COMMCALC-146; pure)  # 2027-01-01 — THE one place the bracket declarations are LOADED (index §COMMCALC-145; org-scoped, degrades in words)
 from app.modules.commcalc import carrier_expected_comp as cec  # 2026-12-15 — THE one home for WHAT THE CARRIER SHOULD PAY US, per org x carrier x product x component x effective date (index §COMMCALC-130, mig 1165; pure)
@@ -28908,6 +28909,22 @@ def get_mr_bracket_standing(year: int = 0, quarter: int = 0, store_size_key: str
     return base
 
 
+def _mrp_price(raw):
+    """What the caller says a replenishment costs, or None — never a figure of the platform's own.
+
+    A tenant's minimum access charge is its carrier's term and nothing here knows it. ZERO IS A
+    FIGURE and is kept as one: "free" and "nobody said" are different claims about money, and only
+    the second is an absence.
+    """
+    text = str(raw or "").strip()
+    if not text:
+        return None
+    try:
+        return float(text)
+    except ValueError:
+        return None
+
+
 def _mrp_month(period, today):
     """(first day, last day) of the month this read is about — the caller's, or the current one.
 
@@ -29105,6 +29122,116 @@ def get_mr_bracket_projection(period: str = "", store_size_key: str = "",
                   "withdrawable_total", "unstated_total")})
     base["rows"] = rows
     base["location_labels"] = labels
+    return base
+
+
+@router.get("/mr-bracket-plan")
+def get_mr_bracket_plan(year: int = 0, quarter: int = 0, store_size_key: str = "",
+                        target_bracket: str = "", price_per_payment: str = "",
+                        period: str = "", authorization: str = Header(default=""),
+                        org_id: str = ORG_ID):
+    """SCREEN 4 — HOW MANY PAYMENTS REACH THE BAND THE USER WANTS (index §COMMCALC-145.4).
+
+    OWNER ASK 2027-01-01: *"then we need a report to asses how many customers to contact or make
+    those. Bill payments to be in the deisered bracket as defined by the user the bracket grid be
+    shown on top of the page for thr user to understand"*.
+
+    ★ THE PAYMENTS ARE NOT THE LINES. A line already several replenishments in needs fewer payments
+    to reach the required depth than one that has made a single payment, so the cheapest path takes
+    the DEEPEST lines first and the payment count exceeds the line count. Multiplying a line count by
+    one understates the cost, which is the answer this screen replaces.
+
+    ★ AND A LINE CANNOT BE REACHED ONCE THE MONTHS HAVE RUN OUT. A replenishment happens once a
+    month, so a line five payments short with three months left in the quarter cannot get there at
+    any price. Those lines are COUNTED AND NAMED rather than included, because a plan nobody can
+    execute reads as a plan.
+
+    ★ THE MONTHS REMAINING ARE COUNTED HERE AND PASSED IN, because 'now' is not a date a planner may
+    assume (§COMMCALC-109) and the pure side must stay testable against a fixed clock.
+
+    ★ NO COST WITHOUT A PRICE. What a replenishment costs is the caller's own figure — the platform
+    does not know a tenant's minimum access charge and will not invent one. With no price the screen
+    shows payments and no cost; a price of zero is a FIGURE and is kept as one.
+
+    WHAT A BAND WOULD PAY comes from Screen 3's composer with its band as an argument, so there is
+    ONE money path and the two screens cannot disagree — and every row of it is labelled `what_if`,
+    because a figure at a band nobody has reached is not a forecast.
+
+    ORG-SCOPED, with no house-org fallback. READ-ONLY: books nothing, pays nobody, moves no money.
+    """
+    require_org(org_id)
+    client = sb()
+    policies, grid, notice = mrbs.fetch_declarations(client, org_id=org_id)
+
+    today = _date.today()
+    y = int(year) or today.year
+    q = int(quarter) or ((today.month - 1) // 3 + 1)
+    sizes = mrbs.store_sizes(grid)
+    size = store_size_key or (sizes[0] if sizes else "")
+    price = _mrp_price(price_per_payment)
+
+    base = {"org_id": org_id, "as_of": today.isoformat(), "year": y, "quarter": q,
+            "store_size_key": size, "store_sizes": sizes, "policies": policies, "grid": grid,
+            "target_bracket": target_bracket, "brackets_offered": [], "rows": [],
+            "price_per_payment": price, "months_left": None, "quarter_ends": "",
+            "totals": {"payments": None, "cost": None, "lines": None},
+            "what_if": None, "notice": notice}
+    if notice or not policies or not grid:
+        return base
+
+    closes = mrb.quarter_end(y, q)
+    # THE MONTHS A LINE STILL HAS. Counted inclusively from this month to the quarter's last, and
+    # never below zero: a closed quarter has none left, which is what makes its plan unreachable
+    # rather than cheap.
+    months_left = max(0, (closes.year - today.year) * 12 + (closes.month - today.month) + 1)
+    base.update({"quarter_ends": closes.isoformat(), "months_left": months_left})
+
+    # The bands this tenant declared for this store size, best first — the PICKER is its own data.
+    offered = [b for _f, b in mrb._bands(grid, store_size_key=size,
+                                        metric_key=(policies[0] or {}).get("metric_key"))]
+    base["brackets_offered"] = offered
+    if not target_bracket:
+        base["target_bracket"] = offered[0] if offered else ""
+    if not base["target_bracket"]:
+        base["notice"] = ("no band is declared for this store size, so there is no target to plan "
+                          "towards.")
+        return base
+
+    months = sorted({m for p in policies for m in mrb.window_months(p, year=y, quarter=q)})
+    feed_rows, feed_notice = mrbs.fetch_retention(client, org_id=org_id, months=months)
+    if feed_notice:
+        base["notice"] = feed_notice
+        return base
+
+    depths = sorted({int(p.get("replenishments_required")) for p in policies
+                     if p.get("replenishments_required") is not None})
+    resolver_rows = mrf.resolver_rows(feed_rows, replenishments=depths, org_id=org_id)
+    labels = {r.get("account_id"): r.get("location_label") for r in feed_rows}
+
+    out, tot_payments, tot_cost, tot_lines = [], None, None, None
+    for location, p in sorted(mrpl.plan_by_location(
+            resolver_rows, policies=policies, grid=grid, year=y, quarter=q,
+            store_size_key=size, target_bracket=base["target_bracket"],
+            months_left=months_left, price_per_payment=price).items(), key=lambda kv: str(kv[0])):
+        out.append({
+            "location": location, "location_label": labels.get(location) or location,
+            "metric_key": p.metric_key, "numerator_now": p.numerator_now,
+            "numerator_needed": p.numerator_needed, "denominator": p.denominator,
+            "lines_short": p.lines_short, "payments_needed": p.payments_needed,
+            # How many lines at each distance the plan draws on — the evidence for the payment count,
+            # so a reader can check it rather than take it.
+            "by_depth": {str(k): v for k, v in (p.by_depth or {}).items()},
+            "unreachable_lines": p.unreachable_lines,
+            "reachable": p.reachable, "already_there": p.already_there,
+            "cost": p.cost, "why": p.why,
+        })
+        if p.payments_needed is not None:
+            tot_payments = (tot_payments or 0) + p.payments_needed
+            tot_lines = (tot_lines or 0) + (p.lines_short or 0)
+        if p.cost is not None:
+            tot_cost = round((tot_cost or 0.0) + p.cost, 2)
+    base["rows"] = out
+    base["totals"] = {"payments": tot_payments, "cost": tot_cost, "lines": tot_lines}
     return base
 
 
