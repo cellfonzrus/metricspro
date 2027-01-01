@@ -390,7 +390,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - name: Run the tenant-gate lock (stdlib only, no deps)
         working-directory: backend
         run: python3 harness_feature_gate_lock.py | tee -a "$GITHUB_STEP_SUMMARY"
@@ -433,7 +433,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - name: Run the employee-reach lock (stdlib only, no deps)
         working-directory: backend
         run: python3 harness_rep_surface_lock.py | tee -a "$GITHUB_STEP_SUMMARY"
@@ -477,7 +477,7 @@ jobs:
         working-directory: backend
         run: python3 -m pytest tests/integration/test_incentive_rule_items_endpoint.py -q | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/setup-node@v4
-        with: { node-version: "22" }
+        with: { node-version: "22", cache: npm, cache-dependency-path: frontend/package-lock.json }
       - name: Install frontend deps for the nav proof
         working-directory: frontend
         run: npm ci
@@ -526,7 +526,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - name: Run the people-visibility lock (stdlib only, no deps)
         working-directory: backend
         run: python3 harness_people_visibility_lock.py | tee -a "$GITHUB_STEP_SUMMARY"
@@ -570,7 +570,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
       - name: Run the bounded-cache lock (an in-process cache keyed by something a client can mint is bounded by construction - index CORE-19)
@@ -602,7 +602,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
+        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
       - name: Run the store-card set-read lock (index STOREOPS-02)

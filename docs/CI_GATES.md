@@ -35,7 +35,7 @@ neither and which holds 49 jobs. Workflow filenames are not a map. This is. (§C
 | `vision-health-guard.yml` | 1 | `pull_request`, `push`, `workflow_dispatch` |
 | `watchdog-guard.yml` | 1 | `pull_request`, `push`, `workflow_dispatch` |
 
-## Gated — 790 gates
+## Gated — 791 gates
 
 A gate whose workflow does not run on `pull_request` is **not** gating your PR, and
 the Runs on column is how you can tell.
@@ -150,6 +150,7 @@ the Runs on column is how you can tell.
 | `harness_catalog_suggest.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_chargeback_flags_span_store.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_chat.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `push`, `workflow_dispatch` |
+| `harness_ci_dependency_cache.py` | `module-graph-guard.yml` | The graph is complete, current and interlinked (`module-graph-guard`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_ci_gate_index.py` | `tests.yml` | The gate index is current (lock) (`ci-gate-index`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_ci_pipefail_lock.py` | `security.yml` | A failing harness fails CI (pipefail lock) (`ci-pipefail`) | `pull_request`, `push`, `workflow_dispatch`, `schedule` |
 | `harness_claim_export_layout.py` | `watchdog-guard.yml` | One registry, one severity scale, and both detectors proved (`watchdog-guard`) | `pull_request`, `push`, `workflow_dispatch` |

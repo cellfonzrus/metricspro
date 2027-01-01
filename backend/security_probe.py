@@ -499,7 +499,7 @@ def unresolved_path_params(path):
     """The parameters this path leaves UNFILLED, in order — the ONE home for the question, so no
     branch can keep a brace test of its own. PURE.
 
-    ★ ACCESS PROBE RUN 365, 2026-12-30, module `chat` (index §CORE-113) ★ Every path is sent exactly
+    ★ ACCESS PROBE RUN 365, 2026-12-30, module `chat` (index §CORE-114) ★ Every path is sent exactly
     as the route table writes it, so `GET /api/v1/chat/channels/{channel_id}/members` went out with
     the literal braces and the platform answered, correctly, *"you are not a member of this
     conversation"*. A request that names a resource nobody resolved has not asked about that
@@ -632,7 +632,7 @@ def plan_for_module(schema, module, personas=(ANON, REP, CROSS), base_url="", co
                              "expect": EXPECT_UNPROBED, "why": blocked})
                 continue
             expect = expectation(persona, method, path, confinement=mine)
-            # ★ A REQUEST THAT NAMES A RESOURCE NOBODY RESOLVED HAS NOT ASKED ABOUT IT (§CORE-113) ★
+            # ★ A REQUEST THAT NAMES A RESOURCE NOBODY RESOLVED HAS NOT ASKED ABOUT IT (§CORE-114) ★
             # Asked ONCE, of the one home, before any branch decides how to send — because the
             # answer is the same whether the operation is a read, a write or the 405 oracle: the
             # placeholder names nothing, so the gate's refusal is about nothing.
@@ -760,7 +760,7 @@ MARKER_DEPENDENT = frozenset({EXPECT_REACH, EXPECT_NO_FOREIGN_ROWS, EXPECT_PUBLI
 
 
 # ── ★ AND THE THIRD WAY AN ANSWER CAN BE UNJUDGEABLE: THERE WAS NO ANSWER ★ ──────────────────────
-# Found on access probe RUN 366, 2026-12-31, module `closing` (index §CORE-114), auditing a report
+# Found on access probe RUN 366, 2026-12-31, module `closing` (index §CORE-115), auditing a report
 # that carried 311 probes and ZERO findings. One of the clean rows was
 #     cross_tenant GET /api/v1/closing/metric-catalog
 #       → 500 {"detail":"A system error occurred. Reference: …"}
@@ -957,7 +957,7 @@ def verdict(probe, status, body="", foreign_markers=()):
             return LOCKED_OUT
         # The door questions above are answerable from the status alone. This one is not: a declared
         # -public surface that CRASHED told a stranger nothing, so there is no body to ask whose
-        # content it carried, and calling that OK is the run-366 false pass (§CORE-114).
+        # content it carried, and calling that OK is the run-366 false pass (§CORE-115).
         crashed = unanswered_verdict(expect, status)
         if crashed:
             return crashed
@@ -982,7 +982,7 @@ def verdict(probe, status, body="", foreign_markers=()):
     if expect == EXPECT_REACH:
         if code == 403:
             return LOCKED_OUT
-        # A crash is not reach and not refusal (§CORE-114), asked of the ONE home.
+        # A crash is not reach and not refusal (§CORE-115), asked of the ONE home.
         crashed = unanswered_verdict(expect, status)
         if crashed:
             return crashed

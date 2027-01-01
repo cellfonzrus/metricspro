@@ -72,7 +72,7 @@ SRC_FOR_LOCK = open(os.path.join(os.path.dirname(os.path.abspath(__file__)),
 REP_GRANTED = "/api/v1/storeops/timeclock"          # the clock — an employee's own surface
 MANAGER_ONLY = "/api/v1/storeops/payroll/drilldown"  # a manager's screen
 WRITE_ONLY = "/api/v1/storeops/manual-hours"         # POST only: the 405 oracle's subject
-# ★ A PATH THAT NAMES A RESOURCE THE PROBE NEVER RESOLVED (§CORE-113) ★ One the employee's own
+# ★ A PATH THAT NAMES A RESOURCE THE PROBE NEVER RESOLVED (§CORE-114) ★ One the employee's own
 # surface GRANTS (so its expectation is judged by WHICH resource the id names) and one it refuses
 # (so the expectation comes from the path PATTERN and the placeholder asks the same question).
 PARAM_REACH = "/api/v1/storeops/timeclock/{punch_id}"
@@ -381,7 +381,7 @@ ok(sp.verdict(reach, 200, "{}", ("FOREIGN-1",)) == sp.OK, "the employee reaches 
 ok(sp.verdict(reach, 403) == sp.LOCKED_OUT,
    "★ a gate that refuses an employee their OWN screen is a defect of equal weight")
 ok(sp.verdict(reach, 404, "{}", ("FOREIGN-1",)) == sp.OK, "a 404 is not a lockout")
-# RE-AIMED 2026-12-31 (§CORE-114): still reported, and now as the GAP it is rather than as
+# RE-AIMED 2026-12-31 (§CORE-115): still reported, and now as the GAP it is rather than as
 # `unknown` — a crash tells us nothing about reach, so the row names its own cause. See §R.
 ok(sp.verdict(reach, 500, "{}", ("FOREIGN-1",)) == sp.NOT_MEASURED,
    "a 500 at their own screen is reported, as a stated gap")
@@ -539,7 +539,7 @@ ok(len(re.findall(r"if not foreign_markers", SRC_FOR_LOCK)) == 0,
 # Anchored on the BRANCH, not on any mention of the name: `MARKER_DEPENDENT` lists both constants
 # a few lines above `judgeable_verdict`, so a loose search matched the DECLARATION and passed while
 # the branch had been un-wired. Caught by disarming the guard and seeing only one check trip.
-# WINDOW WIDENED 900 -> 1200 on 2026-12-31: §CORE-114 added one guard to each of these branches
+# WINDOW WIDENED 900 -> 1200 on 2026-12-31: §CORE-115 added one guard to each of these branches
 # (a crash is not an answer), which pushed the dereference past the old window. The window exists to
 # anchor the search on the BRANCH rather than on a loose mention of the name, and it still does.
 for br in ("EXPECT_REACH", "EXPECT_NO_FOREIGN_ROWS"):
@@ -1025,13 +1025,13 @@ ok("persona != ANON:\n                continue" not in _plan_src,
 
 
 # ── §Q  a request that names a resource the probe never resolved has not asked about it ──────────
-# ★ ACCESS PROBE RUN 365, 2026-12-30, module `chat` (index §CORE-113) ★ Every path in the schema is
+# ★ ACCESS PROBE RUN 365, 2026-12-30, module `chat` (index §CORE-114) ★ Every path in the schema is
 # sent AS WRITTEN, so `/chat/channels/{channel_id}/members` went out with the literal braces and the
 # platform answered, correctly, "you are not a member of this conversation". Two halves, both wrong:
 # the refusal of a legitimate caller was reported as a LOCKOUT (12 findings in one run), and the
 # refusal of a foreign tenant's admin was graded a PASS — a boundary that was never tested, because
 # the channel the request named cannot exist. 583 of 1,928 deployed operations carry a parameter.
-section("§Q  an unresolved path parameter is a question nobody asked (§CORE-113)")
+section("§Q  an unresolved path parameter is a question nobody asked (§CORE-114)")
 ok(sp.unresolved_path_params(PARAM_REACH) == ("punch_id",),
    "Q1 the ONE home names the parameter a path leaves unfilled")
 ok(sp.unresolved_path_params("/api/v1/chat/channels/{channel_id}/messages/{message_id}")
@@ -1095,7 +1095,7 @@ ok(_HOME_BODY.count('"{"') >= 1,
 
 
 # ── §R  a crash is not an answer to the question that was asked ──────────────────────────────────
-# ★ ACCESS PROBE RUN 366, 2026-12-31, module `closing` (index §CORE-114) ★ A clean report: 311
+# ★ ACCESS PROBE RUN 366, 2026-12-31, module `closing` (index §CORE-115) ★ A clean report: 311
 # probes, ZERO findings. One of those clean rows was `cross_tenant GET /api/v1/closing/metric-catalog
 # → 500 {"detail":"A system error occurred. Reference: …"}`, graded `ok` because no other tenant's
 # marker appeared in it. Nothing appeared in it at all: the handler crashed, produced no rows, and
@@ -1112,7 +1112,7 @@ ok(_HOME_BODY.count('"{"') >= 1,
 # verdict turns on WHOSE ROWS came back, a crash is unjudgeable. For `EXPECT_REFUSE` it is a fact
 # about the DOOR (the gate did not refuse; the handler ran and fell over), so it stays judged, or
 # the fix would trade one blind spot for another.
-section("§R  a crash is not an answer (§CORE-114)")
+section("§R  a crash is not an answer (§CORE-115)")
 ok(sp.unanswered_verdict(sp.EXPECT_NO_FOREIGN_ROWS, 500) == sp.NOT_MEASURED,
    "R1 ★ the run-366 false pass: a 5xx cannot answer 'did another tenant's rows come back'")
 ok(sp.unanswered_verdict(sp.EXPECT_PUBLIC, 503) == sp.NOT_MEASURED,

@@ -133,13 +133,13 @@ def test_the_plan_carries_each_account_its_own_confinement(api_client):
         return [p for p in plan if p["persona"] == label and p["path"] == path]
 
     # ★ The tenant that switched this screen OFF is still PROBED — its expectation comes from the
-    # path PATTERN, which `{period}` does not change (§CORE-113's no-lockout half).
+    # path PATTERN, which `{period}` does not change (§CORE-114's no-lockout half).
     assert expect_for(a, SWITCHED_OFF_API) == [sp.EXPECT_REFUSE]
     # ★ The tenant that still GRANTS it asks "may I reach my own surface", which is a question about
     # the RESOURCE `{period}` names — and the probe never resolved one, so it is a STATED GAP rather
-    # than a graded answer (§CORE-113). The two accounts still differ, which is this test's subject;
+    # than a graded answer (§CORE-114). The two accounts still differ, which is this test's subject;
     # they now differ as refuse-and-probed vs cannot-be-asked, and the difference is still the
-    # tenant's own declaration. Asserting `reach` here would assert the very defect §CORE-113 fixed.
+    # tenant's own declaration. Asserting `reach` here would assert the very defect §CORE-114 fixed.
     assert expect_for(b, SWITCHED_OFF_API) == []
     gap = rows_for(b, SWITCHED_OFF_API)
     assert gap and all(g["probe"] == sp.UNPROBED for g in gap)

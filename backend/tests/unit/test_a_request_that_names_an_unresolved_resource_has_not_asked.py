@@ -1,4 +1,4 @@
-"""§CORE-113 — an unresolved path parameter is a question nobody asked.
+"""§CORE-114 — an unresolved path parameter is a question nobody asked.
 
 Access probe run 365 (2026-12-30, module `chat`). `security_probe` sent every path exactly as the
 route table writes it, so `GET /api/v1/chat/channels/{channel_id}/members` went out with the literal
