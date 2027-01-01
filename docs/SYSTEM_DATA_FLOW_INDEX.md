@@ -51780,6 +51780,81 @@ switch) · §35 (the business type) · §CORE-06.5 (the same list's earlier over
 
 ---
 
+### §CORE-33.9 A harness that keeps its OWN copy of "who is a rep" decays into a false red (2027-01-01)
+
+Owner, 2027-01-01: *"look at the one falling on main root cause and fix"*.
+
+**THE RED.** `harness_self_keyset_home_store.py` read **72 passed / 2 failed** — "a non-self login is
+still (False, None)" and one "unchanged (0 stores)" control. ★ **It had read that since 2026-10-05
+and nobody saw it, because nothing ran it**: the harness sat in `harness_unrun_pending.txt`, so no
+workflow executed it for nearly three months. §CORE-35's own lesson — a gate that never runs is not
+a gate — in a proof harness rather than a workflow. ★
+
+**ONE ROOT CAUSE FOR BOTH FAILURES, and it is §19.18's shape inside a test.** The harness answered
+"is this caller an individual contributor" **itself**, by reading `permissions.scope` off the role
+row (`scope_of`). That stopped being the answer on 2026-10-05 (owner directive §14w): a role also
+qualifies by declaring `people_visibility = 'self'`, because the house `sales_rep` carries
+`scope = 'store'` — which is exactly why "the flags should only be seen by them for thier own"
+silently did nothing. The platform's one home, `storeops.router.role_is_self_scoped`, had moved; the
+harness's private copy had not, so the two disagreed about all 13 store managers.
+
+**THE FIXTURE MADE IT WORSE, and this is the part worth remembering.** `fixtures_self_keyset_live.json`
+was pulled **2026-08-08, before migration 1058**, so **no role row carried `people_visibility` at
+all**. `core.scope.people_visibility` deliberately FAILS NARROW for an undeclared `scope = 'store'`
+("being shown too little of a schedule is a support ticket, being shown everybody's is the defect"),
+so every store manager derived `self` and read as a rep — inside this harness alone.
+
+★★ **PRODUCTION WAS CORRECT THE WHOLE TIME.** Read live 2027-01-01 from `storeops.roles`: **every
+`store_manager` row in all four orgs carries `people_visibility = 'span'`**, and the house
+`sales_rep` carries `scope = 'store'` + `people_visibility = 'self'`. There was **no live defect** —
+a stale snapshot fed to current code produced a false red, which is its own kind of harm: three
+months of a harness that nobody could trust and nobody ran. ★★
+
+**THE FIX — one fact, one home, dereferenced in ALL THREE readers of it.** `scope_of` is renamed
+`declared_scope` and documented as DISPLAY ONLY; the self/non-self partition asks
+`role_is_self_scoped`; and the reproduction of the pre-fix code, `_caller_self_keyset_BEFORE`, asks
+it too — its `_role_scope(...) != "self"` was a **third** private copy, and mixing that 2026-08-08
+reading with 2027 role declarations is not a counterfactual at all (it answers False for every house
+rep, so the reproduction stops reproducing the leak it exists to show). What the 2026-08-08 fix
+changed was STORE RESOLUTION, never who is a rep. The fixture's 17 role rows were refreshed from
+production in the same change, and its `_pulled` header says so.
+
+**THE LOCK — §I, 7 checks.** I1/I2/I3 that each of the three readers dereferences the home and reads
+no role blob; I4 that every fixture role row declares `people_visibility` (the staleness itself);
+I5 an ARMED control that the blob reading and the home really DISAGREE here, so the dereference is
+load-bearing rather than decorative; I6 that the disagreement is the store-scoped rep §14w is about;
+I7 that a store manager is never an individual contributor. **Disarm-verified twice**: restoring the
+third private copy reds I2, and blanking the fixture's declaration reds I4 and I7 with the original
+13 store managers named. 72/2 → **81 passed, 0 failed**.
+
+★ **§CORE-53's trap, hit inside this very lock.** I2 and I3 were first written as source-TEXT
+searches and both went red **on themselves** — I2 on its own forbidden needle, I3 on §I's armed
+control, which must read the blob to prove the disagreement. A text sweep over a file that has to
+NAME what it forbids cannot tell a call from a mention. Both now walk the **AST** and ask what each
+named function actually CALLS. ★
+
+**WIRED INTO CI** (`tests.yml`, `harness-suite-1`), off `harness_unrun_pending.txt` (39 → 38, with
+`harness_ci_pipefail_lock.PINNED_MAX` moved in the same commit). Proved DB-free by running it with
+the network dead (`HTTPS_PROXY` at a closed port): byte-identical, 81/0 — its `WARN core.scope` lines
+come from the in-memory fake, not from production. **3 seconds**, about +35 Actions minutes a month,
+reported to the cost thread.
+
+**§J — A SWEEP THAT ASKS ONE FIELD CANNOT PROTECT THE OTHERS.** Found refreshing this fixture:
+§CORE-73.7's pseudonymisation looked at the `name` field, and one `employees.employee_id` held the
+bare first name of a real person instead of an E-number, so it survived the sweep and stayed
+published. Renamed to `E004` in both rows that join on it. §J now asks the **SHAPE** of every
+identifier and name field in the file (6 fields, 505 reads), with a vacuity tripwire, an armed
+control proving the shape test really rejects that exact value, and a check that the
+platform-operator login is STILL PRESENT — blanking it would make the §CORE-73 owner-name locks
+pass vacuously, which is the fourth occurrence kind CLAUDE.md forbids removing. **Disarm-verified:
+putting the name back reds J1.** 81 → 85 passed, 0 failed.
+
+Cross-references: §14w (who is an individual contributor) · §CORE-35 (a gate that never runs) ·
+§19.18 (the registry written and the callers not wired) · §CORE-53 (a mention is not a call) ·
+§CORE-73.7 (the sweep whose one-field blind spot §J closes).
+
+---
+
 ## §CORE-34. A PROOF THAT CANNOT START IS NOT A PASSING PROOF — one compiler and one source reader for the frontend proofs (2026-11-04)
 
 Four of the twelve `frontend/tools/*-proof.mjs` programs were red on the shrink-only register
