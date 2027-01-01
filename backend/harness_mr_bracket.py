@@ -172,6 +172,25 @@ ck("G4 the grid and the store size are REQUIRED arguments with no house value be
 ck("G5 this module holds no rate: nothing here is named like one",
    not any(w in SRC.lower() for w in ("pct_mrc", "rate_value", "list_mrc", "mrc_gross_up")))
 
+# ===================================================================== §I the writer degrades
+print("\n§I  A KEY COLUMN THE SCHEMA LACKS DEGRADES IN WORDS, NEVER AS A RAW STORE ERROR")
+
+from app.modules.commcalc import carrier_expected_comp as cec        # noqa: E402
+
+# Read the router as TEXT, never import it: this harness must stay free of the web framework so it
+# can run anywhere, which is the whole point of a DB-free proof.
+_router_src = (pathlib.Path(inspect.getsourcefile(mb)).parent / "router.py").read_text()
+
+ck("I1 the bracket is in the write key, so a write cannot silently drop it",
+   "bracket" in cec.KEY_FIELDS and "bracket" in cec.WRITABLE_FIELDS)
+ck("I2 every key column a migration adds is named in ONE list",
+   set(cec.RUNG_KIND_COLUMNS) | {"bracket"} <= set(cec.SCHEMA_MAY_LAG_COLUMNS))
+ck("I3 the writer reads THAT list, not a narrower one — the un-wiring §19.18 has cost three times",
+   "cec.SCHEMA_MAY_LAG_COLUMNS" in _router_src
+   and "for c in cec.RUNG_KIND_COLUMNS" not in _router_src)
+ck("I4 and the sentence it shows names the migration to apply",
+   "1186" in cec.SCHEMA_BEHIND_NOTE and "1180" in cec.SCHEMA_BEHIND_NOTE)
+
 # ===================================================================== §H negative controls
 print("\n§H  NEGATIVE CONTROLS — each proves a check above can go red")
 
@@ -196,6 +215,8 @@ ck("H6 reversing the declared order really changes which window is used",
               store_size_key="s3").metric_key == "4MR")
 ck("H7 the fixture's own brackets differ, so §C and §H4 cannot pass by coincidence",
    len({g["bracket"] for g in GRID}) == len(GRID))
+ck("H8 the narrower list really is narrower, so §I3 is not comparing a list with itself",
+   set(cec.RUNG_KIND_COLUMNS) < set(cec.SCHEMA_MAY_LAG_COLUMNS))
 
 print("\n%d passed, %d failed" % (P, F))
 sys.exit(1 if F else 0)

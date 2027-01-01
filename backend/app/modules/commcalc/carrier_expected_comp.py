@@ -147,17 +147,25 @@ WRITABLE_FIELDS = ("carrier_id", "product_key", "component_key", "plan_category"
 #: dropping `rung` would make two rungs collide on the key and overwrite each other.
 RUNG_KIND_COLUMNS = ("rung", "commission_kind", "spf_notice_days", "spf_ends_on")
 
-#: NOTE on `bracket` and §19.18: there is deliberately NO `BRACKET_COLUMNS` list here yet. A
-#: registry written before its callers are wired to it is not a fix — this repo has paid for that
-#: three times. `bracket` is in WRITABLE_FIELDS, so the WRITE path already carries it and cannot
-#: silently drop it; the editor's own control, and the list that proves the editor renders it, land
-#: with the grid editor that gives a human something to pick from.
+#: EVERY COLUMN A MIGRATION ADDS TO THE KEY, IN ONE LIST, BECAUSE THE WRITER DEGRADES ON IT.
+#: These columns are in the unique key, so a write cannot simply drop one: dropping `rung` would
+#: overwrite the rung beside it, and dropping `bracket` would overwrite the bracket beside it. The
+#: router catches a store error naming any of them and tells the caller WHICH migration is missing
+#: instead of relaying an error nobody can act on.
+#:
+#: It is ONE list rather than a name per migration precisely because the router read only the
+#: rung list when `bracket` was added, which would have degraded the editor into a raw store error
+#: for anyone on a schema without 1186 — the un-wiring this repo has paid for three times (§19.18).
+#: A new key column goes here in the same change that adds it, and the harness fails the build if
+#: the router reads anything narrower.
+SCHEMA_MAY_LAG_COLUMNS = RUNG_KIND_COLUMNS + ("bracket",)
 
 SCHEMA_BEHIND_NOTE = (
-    "This rate card can hold a rate per rung and say whether the carrier is obliged to pay it, but "
-    "the database has not been given those columns yet — migration 1180 is written and not applied. "
-    "Nothing was saved, because saving a rung the table cannot store would overwrite the rung "
-    "beside it instead of sitting next to it. Apply migration 1180 and this works.")
+    "This rate card can hold a rate per rung, say whether the carrier is obliged to pay it, and say "
+    "which retention bracket it prices — but the database has not been given one of those columns "
+    "yet: migration 1180 or 1186 is written and not applied. Nothing was saved, because saving a "
+    "rung or a bracket the table cannot store would overwrite the one beside it instead of sitting "
+    "next to it. Apply the migrations and this works.")
 
 #: The availability declaration's key, same rule.
 AVAILABILITY_KEY_FIELDS = ("org_id", "carrier_id", "product_key")
