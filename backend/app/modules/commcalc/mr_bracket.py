@@ -143,6 +143,42 @@ def application_window(policy, *, year, quarter):
     return begins, ends
 
 
+def governing_quarter(policy, *, on):
+    """THE INVERSE: which measured quarter's bracket prices an activation on this date.
+
+    Screen 3 exists because of this direction. The bracket attaches to the ACTIVATION, not to the
+    payment, so one payment month carries trailing rungs from several activation months and those
+    months can have been priced by different quarters' brackets. Answering that needs the inverse of
+    `application_window`, and deriving it at the surface would be a SECOND copy of a convention that
+    already has a home — the trap `commission_legs` already avoided by giving one measured
+    convention two named directions (`period_of_leg` and `leg_month_from_dates`) instead of letting a
+    report compute the other way round. The tests prove the two are mutual inverses over every
+    quarter of two years, which is the only thing that keeps them from drifting apart.
+
+    Derived entirely from the declaration: the offset is the tenant's, and the quarter boundaries are
+    facts about the calendar.
+    """
+    if not policy:
+        raise NotDeclared("no window policy was declared, so no quarter prices this activation")
+    offset = _int(policy.get("apply_offset_days"), "apply_offset_days")
+    # The band that contains `on` begins at some quarter end plus the offset. Step back from the
+    # quarter `on` falls in until the band that starts there is not in the future, and no further:
+    # the offset is declared in days and can be longer than a quarter, so this walks rather than
+    # assuming it lands one quarter back.
+    y, q = on.year, (on.month - 1) // 3 + 1
+    while True:
+        begins, ends = application_window(policy, year=y, quarter=q)
+        if begins > on:
+            q -= 1
+            if q < 1:
+                y, q = y - 1, 4
+            continue
+        if ends < on:
+            y, q = _next_quarter(y, q)
+            continue
+        return y, q
+
+
 # ------------------------------------------------------------------ the measurement
 
 def _rows_in_window(rows, months):

@@ -385,7 +385,7 @@ def ladder_is_declared(ladder):
 
 def ladder_from_rungs(rows, *, carrier_id, components, first_rung, last_rung, as_of,
                       day_convention, fixed_day=None, product=None, plan_category=None,
-                      first_rung_lag_days=None, later_rung_lag_days=None):
+                      first_rung_lag_days=None, later_rung_lag_days=None, bracket=None):
     """A STEPPED ladder, resolved rung by rung out of the declaration home, or None when no rung of it
     is declared.
 
@@ -399,12 +399,19 @@ def ladder_from_rungs(rows, *, carrier_id, components, first_rung, last_rung, as
     NOTHING IS DERIVED HERE. Every value, rate type and promise is read from
     `commcalc.carrier_expected_comp` through its own resolver; this function chooses no rate and
     invents no kind.
+
+    `bracket` is handed straight to that resolver, which has ranked rows by bracket since
+    §COMMCALC-144 — so a carrier that conditions the ladder on a retention bracket is answered by the
+    SAME precedence that answers every other dimension of the key, and this function still chooses
+    nothing. A caller that asks no bracket is answered by the rows that name none, which is how every
+    declaration made before the bracket existed keeps its meaning and how a caller that has not
+    resolved a location's bracket gets an absence instead of someone else's rate.
     """
     rungs = {}
     for n in range(int(first_rung), int(last_rung) + 1):
         for comp in components or ():
             res = cec.resolve(rows, component=comp, product=product, plan_category=plan_category,
-                              as_of=as_of, carrier_id=carrier_id, rung=n)
+                              as_of=as_of, carrier_id=carrier_id, rung=n, bracket=bracket)
             if res is None:
                 continue
             rungs[n] = {"value": _f(res.value), "rate_type": res.rate_type,

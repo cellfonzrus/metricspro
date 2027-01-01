@@ -1151,7 +1151,17 @@ def _ladders(client, org_id):
     the pure shaping that both this projection and the cohort view read their ladders through."""
     rows, err = _ladder_rows(client, org_id)
     out, incomplete = _cec.ladders_from_rows(rows)
-    return out, err, incomplete
+    # ★ A BRACKETED RATE IS SET ASIDE HERE RATHER THAN SUMMED, and the count travels so the answer can
+    # say so. This projection holds ONE set of ladders for the whole tenant and walks every one of
+    # them, so two brackets of one component — which is what a retention-bracket grid IS — would be
+    # added together and report twice what any location can earn: the same doubling
+    # `carrier_expected_comp._covering_ladders` exists to stop on the backward side, on the forward
+    # side that never had it. A tenant-wide figure cannot resolve a PER-LOCATION bracket, so the
+    # honest answer is to project the rates that name no bracket and name the rest, not to pick one.
+    # `ladders_for` is that selection's one home and applies the same NULL-means-any rule
+    # `candidates` applies to rows (§COMMCALC-145.3).
+    unbracketed = _cec.ladders_for(out, bracket=None)
+    return unbracketed, err, incomplete, len(out) - len(unbracketed)
 
 
 def _activation_feed():
@@ -1214,17 +1224,21 @@ def projected_receipts(start: str = "", end: str = "", store: str = "", market: 
     market_of = (lambda st: _market_of(mmap, st))
     store_of = _account_store_resolver(client, org_id)
 
-    ladders, lad_err, incomplete = _ladders(client, org_id)
+    ladders, lad_err, incomplete, bracketed_set_aside = _ladders(client, org_id)
     feed = _activation_feed()
     if feed is None:
         return {"declared": False, "days": [], "rows": [], "total": None, "window": win,
-                "note": NO_ACTIVATION_FEED_NOTE, "ladders": [], "spread_note": _proj.SPREAD_NOTE}
+                "note": NO_ACTIVATION_FEED_NOTE, "ladders": [], "spread_note": _proj.SPREAD_NOTE,
+                "bracketed_set_aside": bracketed_set_aside,
+                "bracketed_note": _cec.BRACKETED_SET_ASIDE_NOTE % bracketed_set_aside if bracketed_set_aside else None}
     if not ladders:
         return {"declared": False, "days": [], "rows": [], "total": None, "window": win,
                 "note": _proj.NOT_DECLARED_NOTE, "ladders": [],
                 "ladders_incomplete": incomplete, "error": lad_err,
                 "feed": {"table": feed[0], "mrc_column": feed[1], "mrc_basis": feed[2]},
-                "spread_note": _proj.SPREAD_NOTE}
+                "spread_note": _proj.SPREAD_NOTE,
+                "bracketed_set_aside": bracketed_set_aside,
+                "bracketed_note": _cec.BRACKETED_SET_ASIDE_NOTE % bracketed_set_aside if bracketed_set_aside else None}
 
     # THE ACTIVATIONS THAT CAN STILL PAY are the ones whose ladder has not run out, so the read
     # reaches back by the longest declared ladder and no further — a window chosen by the
@@ -1294,6 +1308,13 @@ def projected_receipts(start: str = "", end: str = "", store: str = "", market: 
             "ladders_incomplete": incomplete,
             "feed": {"table": feed[0], "mrc_column": feed[1], "mrc_basis": feed[2]},
             "note": None, "spread_note": _proj.SPREAD_NOTE,
+            # RATES CONDITIONED ON A RETENTION BRACKET ARE NOT IN THIS FIGURE, and a reader is told
+            # so rather than left to wonder why a declared rate is missing from it. A bracket is
+            # earned per LOCATION, which a tenant-wide walk cannot resolve; the per-location report
+            # is where those rates are answered (§COMMCALC-145.3).
+            "bracketed_set_aside": bracketed_set_aside,
+            "bracketed_note": (_cec.BRACKETED_SET_ASIDE_NOTE % bracketed_set_aside
+                               if bracketed_set_aside else None),
             "already_due_note": _proj.ALREADY_DUE_NOTE,
             "ceiling_note": _proj.CEILING_NOTE,
             "bill_paid_note": _proj.BILL_PAID_NOTE,
