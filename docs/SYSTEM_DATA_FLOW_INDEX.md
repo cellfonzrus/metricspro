@@ -76581,6 +76581,32 @@ Making a reservation possible means relaxing that gapless rule — letting a hol
 claimed — and that is a change to the register's own contract, not to a workflow trigger. It is its
 own piece of work and is NOT done here; this section records why, so nobody re-derives it.
 
+### §CORE-114.4b ★ Two gates had to MOVE, and no lock was relaxed to let them ★
+
+`harness_frontend_lint_lock` rule (d) and `harness_frontend_typecheck_lock` rule (d) each require the
+workflow that runs their gate to fire on a **push as well as a pull request**. Both went RED the
+moment `carrier-vocab-guard` lost its `push:` trigger — which is the system working: two existing
+locks had pinned the very guarantee this change touches.
+
+Neither rule was relaxed, and `carrier-vocab-guard` did not get its trigger back (it is the
+85-minute workflow and would have cost half the saving). **The two gate jobs moved to
+`module-graph-guard`**, the one workflow that still watches the merged tree, whose `pull_request` and
+`push` filters now both name `frontend/**` — not `frontend/src/**`, which would miss
+`eslint.config.mjs`, `package.json`, `package-lock.json` and `frontend/tools/`, every one of which
+can introduce or hide a finding. Nothing about either gate changed; only which workflow carries it.
+
+**This is the shape of the design**: `module-graph-guard` is the merge-time workflow, and anything
+that must see `main` belongs in it rather than in a second trigger somewhere else. The cost of the
+move is the two gate jobs now also running on a frontend merge — roughly 5 minutes each time, against
+the ~33,300 saved.
+
+★ **AND THE THING THAT MAKES THOSE TRIGGERS LOAD-BEARING AT ALL, measured 2027-01-01**: `main` is
+**not a protected branch** (`branches/main` reports `"protected": false`, no required status checks).
+Every merge here goes through a pull request by house rule, so in practice every gate runs — but
+nothing ENFORCES that, and a direct push to `main` would be ungated whatever the triggers say. The
+structural fix is branch protection with required checks, which is owner-only; it is named here
+rather than worked around, the same way CLAUDE.md names "Automatically delete head branches". ★
+
 ### §CORE-114.5 What is given up
 
 A **logic** collision — two pull requests changing the same code in ways that look fine apart and do

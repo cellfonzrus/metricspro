@@ -18,7 +18,7 @@ neither and which holds 49 jobs. Workflow filenames are not a map. This is. (§C
 |---|---|---|
 | `access-probe-rotation.yml` | 1 | `schedule`, `workflow_dispatch` |
 | `branch-base-guard.yml` | 1 | `pull_request_target`, `workflow_dispatch` |
-| `carrier-vocab-guard.yml` | 83 | `pull_request`, `workflow_dispatch` |
+| `carrier-vocab-guard.yml` | 81 | `pull_request`, `workflow_dispatch` |
 | `data-qa-guard.yml` | 4 | `pull_request`, `workflow_dispatch` |
 | `deploy-reachability.yml` | 1 | `deployment_status`, `workflow_dispatch` |
 | `deploy-website.yml` | 1 | `push`, `workflow_dispatch` |
@@ -27,7 +27,7 @@ neither and which holds 49 jobs. Workflow filenames are not a map. This is. (§C
 | `mobile-build-and-submit.yml` | 1 | `workflow_dispatch` |
 | `mobile-ota-diagnose.yml` | 1 | `workflow_dispatch` |
 | `mobile-ota-update.yml` | 1 | `push`, `workflow_dispatch` |
-| `module-graph-guard.yml` | 2 | `pull_request`, `push`, `workflow_dispatch` |
+| `module-graph-guard.yml` | 4 | `pull_request`, `push`, `workflow_dispatch` |
 | `org-scope-guard.yml` | 19 | `pull_request`, `workflow_dispatch` |
 | `privacy-guard.yml` | 1 | `pull_request`, `workflow_dispatch` |
 | `security.yml` | 25 | `pull_request`, `workflow_dispatch`, `schedule` |
@@ -324,8 +324,8 @@ the Runs on column is how you can tell.
 | `harness_flag_store_resolver.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_forwarded_tls.py` | `security.yml` | We never redirect a caller off TLS (`forwarded-tls`) | `pull_request`, `workflow_dispatch`, `schedule` |
 | `harness_frontend_dep_floor.py` | `security.yml` | A fixed dependency advisory stays fixed (frontend version floor) (`frontend-dep-floor`) | `pull_request`, `workflow_dispatch`, `schedule` |
-| `harness_frontend_lint_lock.py` | `carrier-vocab-guard.yml` | Frontend lint (eslint over the whole frontend, ratcheted) (`frontend-lint`) | `pull_request`, `workflow_dispatch` |
-| `harness_frontend_typecheck_lock.py` | `carrier-vocab-guard.yml` | Frontend type check (tsc --noEmit over the whole frontend) (`frontend-typecheck`) | `pull_request`, `workflow_dispatch` |
+| `harness_frontend_lint_lock.py` | `module-graph-guard.yml` | Frontend lint (eslint over the whole frontend, ratcheted) (`frontend-lint`) | `pull_request`, `push`, `workflow_dispatch` |
+| `harness_frontend_typecheck_lock.py` | `module-graph-guard.yml` | Frontend type check (tsc --noEmit over the whole frontend) (`frontend-typecheck`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_geo_retention_lock.py` | `tests.yml` | One GPS retention promise, kept (lock) (`geo-retention-lock`) | `pull_request`, `workflow_dispatch` |
 | `harness_goal_measure.py` | `carrier-vocab-guard.yml` | A goal type names what measures it (and dereferences the one device classifier) (`goal-measure-names-the-fact`) | `pull_request`, `workflow_dispatch` |
 | `harness_goal_rollforward.py` | `carrier-vocab-guard.yml` | Goal roll-forward is a declared policy (a met goal stretches off what was ACHIEVED) (`goal-rollforward-declared-policy`) | `pull_request`, `workflow_dispatch` |
@@ -835,13 +835,13 @@ the Runs on column is how you can tell.
 | `harness_zero_diagnosis.py` | `tests.yml` | Proof harnesses, group 4 of 4 (`harness-suite-4`) | `pull_request`, `workflow_dispatch` |
 | `harness_zero_sales.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_zero_sales_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
-| `npm:lint:gate` | `carrier-vocab-guard.yml` | Frontend lint (eslint over the whole frontend, ratcheted) (`frontend-lint`) | `pull_request`, `workflow_dispatch` |
+| `npm:lint:gate` | `module-graph-guard.yml` | Frontend lint (eslint over the whole frontend, ratcheted) (`frontend-lint`) | `pull_request`, `push`, `workflow_dispatch` |
 | `npm:test` | `mobile-build-and-submit.yml` | Build the app and (optionally) send it to testers (`build`) | `workflow_dispatch` |
 | `npm:test` | `mobile-ota-update.yml` | Publish the app's JavaScript to installed phones (`publish`) | `push`, `workflow_dispatch` |
 | `npm:test` | `tests.yml` | Frontend unit and component tests (`frontend-tests`) | `pull_request`, `workflow_dispatch` |
 | `npm:test` | `tests.yml` | Mobile unit tests (`mobile-tests`) | `pull_request`, `workflow_dispatch` |
 | `npm:test:proofs` | `tests.yml` | Frontend proofs (shrink-only register) (`frontend-proofs`) | `pull_request`, `workflow_dispatch` |
-| `npm:typecheck` | `carrier-vocab-guard.yml` | Frontend type check (tsc --noEmit over the whole frontend) (`frontend-typecheck`) | `pull_request`, `workflow_dispatch` |
+| `npm:typecheck` | `module-graph-guard.yml` | Frontend type check (tsc --noEmit over the whole frontend) (`frontend-typecheck`) | `pull_request`, `push`, `workflow_dispatch` |
 | `pytest` | `org-scope-guard.yml` | What each tenant is offered (`tenant-gates`) | `pull_request`, `workflow_dispatch` |
 | `pytest` | `org-scope-guard.yml` | The employee's reach (`employee-reach`) | `pull_request`, `workflow_dispatch` |
 | `pytest` | `security.yml` | A new table is granted by the migration that creates it, and never to the public key (Data API) (`data-api-grants`) | `pull_request`, `workflow_dispatch`, `schedule` |
