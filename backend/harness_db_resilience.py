@@ -2330,7 +2330,16 @@ _all_routes = _flatten_routes(real_app.routes)
 # and in this tree and the two LEAF ROUTE SETS differenced, not their counts (a +2/-1 would satisfy
 # a count check exactly as well as a +1/-0). ADDED exactly
 # `/api/v1/commcalc/commission-received-cohort`; REMOVED NOTHING.
-_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1929"))
+# 1930 on this tree: the 1929 above plus §COMMCALC-145's ONE read —
+# `GET /commcalc/mr-bracket-grid`, owner directive 2027-01-01 (Screen 1 of the bracket workflow).
+# It is a READ: it books nothing, pays nobody and moves no money; it returns the org's own bracket
+# declarations and dates derived from them. Org-scoped — its first statement is `require_org(org_id)`
+# and both selects are `.eq("org_id", org_id)` with no house-org fallback. VERIFIED THE HOUSE WAY,
+# never by adding the notes together: `app.main` was imported through
+# `app/core/path_redact.route_templates` in a WORKTREE OF origin/main and in this tree and the two
+# LEAF ROUTE SETS differenced, not their counts (a +2/-1 would satisfy a count check exactly as well
+# as a +1/-0). ADDED exactly `/api/v1/commcalc/mr-bracket-grid`; REMOVED NOTHING.
+_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1930"))
 print(f"   (app.main leaf route count = {len(_all_routes)}, top-level entries = "
       f"{len(real_app.routes)}, expecting {_expect_routes})")
 check(f"I0. app.main imports and exposes {_expect_routes} routes — this package adds none",

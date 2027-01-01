@@ -23,12 +23,18 @@ from app.modules.core.relation_home import schema_of
 POLICY_RELATION = "mr_bracket_policy"
 GRID_RELATION = "mr_bracket_grid"
 
-#: Shown when the declaration tables are not in the database yet. Names the migrations, because a
-#: store error nobody can act on is the failure this note exists to replace (§POS-01).
+#: Shown when the declaration tables are not in the database yet.
+#:
+#: WORDED IN THE SHAPE `SETUP_INTERNAL` RECOGNISES ("migration NNN is not applied"), so the response
+#: boundary can neutralise it into the one customer sentence rather than handing a tenant the
+#: platform's own file names — `harness_carrier_vocab_guard.py`'s setup-internals axis caught this
+#: note in its first wording and was right to: a hint that names internals in a shape the detector
+#: cannot see is a hint the boundary cannot protect. The reason the note exists at all is unchanged:
+#: an empty grid reads exactly like a tenant that has declared no brackets.
 SCHEMA_BEHIND_NOTE = (
-    "The bracket rule and its grid are not in the database yet — migrations 1184 and 1185 are "
-    "written and waiting to be applied. Nothing is shown rather than an empty grid, because an empty "
-    "grid reads exactly like a tenant that has declared no brackets at all.")
+    "The bracket rule and its grid cannot be read yet: migration 1184 is not applied, and "
+    "migration 1185 is not applied. Nothing is shown rather than an empty grid, because an empty "
+    "grid reads exactly like having declared no brackets at all.")
 
 #: Shown when the relations exist and this org has put nothing in them. A DIFFERENT sentence from the
 #: one above on purpose: "not built yet" and "nothing declared" are two facts and a reader acts on
