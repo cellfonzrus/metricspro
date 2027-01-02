@@ -140,3 +140,62 @@ def fetch_retention(client, *, org_id, months=None, carrier_id=None):
     if not rows:
         return [], NO_RETENTION_FEED_NOTE
     return rows, ""
+
+
+# ------------------------------------------------------- what an admin may declare, and how
+
+#: The fields a POLICY row is declared with, in the order an editor should present them.
+#:
+#: ★ THE ONE HOME FOR THE WRITABLE SHAPE. The writer derives its column list from this and the
+#: editor derives its controls from it, so a column added to the table by a later migration cannot
+#: be added to the reader and forgotten by the only writer — which is exactly what happened to the
+#: rate home when it gained a rung (§19.18, and §COMMCALC-141 fixed it the same way).
+#: `id`, `org_id`, `created_at` and `updated_at` are NOT here: they are the store's to set, never the
+#: caller's, and accepting an `org_id` from a payload is how one tenant writes into another's grid.
+POLICY_WRITABLE_FIELDS = (
+    "carrier_id", "metric_key", "sort_order", "replenishments_required", "lookback_months",
+    "window_months", "min_activations", "apply_offset_days", "counted_until", "measured_at",
+    "ratio_excluded_categories", "effective_date", "notes",
+)
+
+#: The fields a GRID row is declared with. `min_rate` and `rung_pct` are objects keyed by the
+#: tenant's own metric and rung names — which names exist is `mr_bracket.bracket_columns`' answer
+#: and never a list spelled here.
+GRID_WRITABLE_FIELDS = (
+    "carrier_id", "store_size_key", "store_size_label", "size_min_doors", "size_max_doors",
+    "bracket", "min_rate", "rung_pct", "ladder_total_pct", "effective_date", "notes",
+)
+
+#: The key tuples, DERIVED from the unique indexes migrations 1184 and 1185 create and passed to
+#: PostgREST as the on-conflict target. Spelled once each: a column list written at a call site is a
+#: second statement of the table's key, and the two drift.
+POLICY_ON_CONFLICT = "org_id,carrier_id,metric_key,effective_date"
+GRID_ON_CONFLICT = "org_id,carrier_id,store_size_key,bracket,effective_date"
+
+#: Every column a write may name that a database without 1184/1185 does not have. A write that
+#: cannot land is REFUSED in words naming the migration, never quietly shorn of a field: dropping a
+#: key column would overwrite the row beside it rather than sit next to it (§COMMCALC-141's
+#: `SCHEMA_MAY_LAG_COLUMNS`, the same rule for these two tables).
+SCHEMA_MAY_LAG_COLUMNS = (POLICY_RELATION, GRID_RELATION, "store_size_key", "bracket",
+                          "metric_key", "min_rate", "rung_pct", "carrier_id",
+                          "effective_date")
+#: EVERY KEY COLUMN OF BOTH TABLES IS IN THAT LIST, and the lock holds it there. A key column
+#: silently dropped from a write does not save a partial row — it overwrites the row beside it,
+#: because the two then collide on the same on-conflict target.
+
+#: Refused when an admin sends a floor against a metric this org has not declared a policy for.
+#:
+#: A floor stored against a metric the measurement never reads is a number that looks declared and
+#: does nothing — the reader believes a band is set and no location is ever judged against it. The
+#: refusal names the metrics that ARE declared, because a vocabulary an admin cannot see is a ruling
+#: they cannot make (§69.7).
+UNDECLARED_METRIC_NOTE = (
+    "A band floor can only be declared for a metric this organization has a window rule for, "
+    "otherwise the floor is stored and never read. Declared here: %s. Add the window rule first, "
+    "or correct the metric's name to match it.")
+
+#: Refused when nothing at all is declared and a grid row arrives first.
+NO_POLICY_FIRST_NOTE = (
+    "No window rule is declared for this organization yet, so there is no metric a band floor could "
+    "be set against. The rule comes first: it is what says how the ratio is measured, over which "
+    "months, and how many activations a location needs before it is measured at all.")

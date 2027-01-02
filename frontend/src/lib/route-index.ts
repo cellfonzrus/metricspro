@@ -166,6 +166,7 @@ export const ROUTES: RouteEntry[] = [
   { path: '/commcalc/mr-bracket-standing', aliases: ['where each store stands', 'retention by store', 'which bracket is each store in', 'standing by location', 'replenishment standing'] },
   { path: '/commcalc/mr-bracket-plan', aliases: ['how many payments to reach the bracket', 'how many customers to contact', 'what it costs to move up a bracket', 'replenishment target planner', 'getting to the bracket we want'] },
   { path: '/commcalc/mr-bracket-contacts', aliases: ['who to contact', 'who to call about their bill', 'which customers to contact', 'the lines behind the replenishment plan', 'why we cannot name the lines'] },
+  { path: '/commcalc/mr-bracket-setup', aliases: ['bracket setup', 'edit the bracket grid', 'change a band threshold', 'declare the window rule', 'customize the bracket grid', 'who can change the brackets'] },
   { path: '/commcalc/mr-bracket-projection', aliases: ['what will this month pay', 'projected commission for a month', 'commission by bracket', 'expected commission next month', 'projection by activation quarter'] },
   { path: '/commcalc/mr-bracket', aliases: ['replenishment bracket', 'bracket grid', 'retention bracket', 'which bracket are we in', 'mr bracket', 'bracket calendar'] },
   { path: '/commcalc/carrier-mapping' },

@@ -235,7 +235,8 @@ ck("G4 and NO page builds a grid table of its own — two tables rendering one d
 # rendering the grid, as long as two others still do. So the set is PINNED by name. A screen added
 # to it is a one-line edit in the same change that adds the screen, which is the point: the edit is
 # where somebody reads what the grid is now on.
-_GRID_SCREENS = {"mr-bracket", "mr-bracket-plan", "mr-bracket-contacts"}
+_GRID_SCREENS = {"mr-bracket", "mr-bracket-plan", "mr-bracket-contacts",
+                 "mr-bracket-setup"}          # the editor renders it too (§COMMCALC-147)
 ck("G5 exactly the screens declared to show the grid show it, so G3 is never passing over a set "
    "that quietly shrank: %r" % (sorted(p.parent.name for p in _shows),),
    {p.parent.name for p in _shows} == _GRID_SCREENS)
