@@ -585,11 +585,39 @@ def main():
     wf = os.path.join(REPO, ".github", "workflows")
     osg = open(os.path.join(wf, "org-scope-guard.yml"), encoding="utf-8").read()
     cvg = open(os.path.join(wf, "carrier-vocab-guard.yml"), encoding="utf-8").read()
-    proof_job = cvg[cvg.find("customer-master-proof:"):]
-    proof_job = proof_job[:proof_job.find("\n  closing-filter-contract-proof:")]
-    check("G3 CI runs this lock (no-deps job) and the proof (the pip job)",
-          "harness_auto_calc_lock.py" in osg and "harness_auto_calc_on_landing.py" in proof_job
-          and "pip install" in proof_job)
+    # ★ G3 ASKS THE PROPERTY, NOT THE LAYOUT (rewritten 2027-01-02, index §CORE-126). It used to
+    # slice this workflow between the literal job keys `customer-master-proof:` and
+    # `closing-filter-contract-proof:` and look inside that slice. When §CORE-126 batched 133
+    # sub-minute jobs, those keys stopped existing and the check went red although the property it
+    # guards was untouched — §CORE-119's class again: a gate anchored on a name that moved. The
+    # property is "this lock runs somewhere WITHOUT dependencies, and the proof runs in the SAME
+    # job that installs them", so that is now what it asks, of whichever job holds each.
+    def _job_running(text, needle):
+        """The YAML block of the job whose steps invoke `needle`, whatever that job is called."""
+        import re as _re
+        # Only the `jobs:` mapping — `on:`'s own keys (`pull_request:`) and `defaults: run:` sit at
+        # the same two-space indent and would otherwise be read as the first "job".
+        text = text[text.index("\njobs:\n"):]
+        # ★ AND IT READS THE YAML, NOT THE PROSE. This job deliberately installs NOTHING (it is the
+        # "bare Python in seconds" job), so it cannot import a YAML parser; instead it drops
+        # whole-line `#` comments, because THIS job's own comments say "no pip install" and a plain
+        # text search read that sentence as an install step — §CORE-53, a mention is not a call.
+        # Limit, stated: a `#` inside a quoted shell string would be dropped too; none exists here.
+        text = "\n".join("" if ln.lstrip().startswith("#") else ln for ln in text.split("\n"))
+        keys = [(m.start(), m.group(1)) for m in _re.finditer(r"\n  ([A-Za-z0-9_-]+):\n", text)]
+        for n, (pos, _key) in enumerate(keys):
+            end = keys[n + 1][0] if n + 1 < len(keys) else len(text)
+            block = text[pos:end]
+            if needle in block:
+                return block
+        return ""
+    proof_job = _job_running(cvg, "harness_auto_calc_on_landing.py")
+    lock_job = _job_running(osg, "harness_auto_calc_lock.py")
+    check("G3 CI runs this lock (no deps installed) and the proof (in a job that installs them)",
+          bool(lock_job) and "pip install" not in lock_job
+          and bool(proof_job) and "pip install" in proof_job,
+          f"lock job found={bool(lock_job)} deps-free={'pip install' not in lock_job}; "
+          f"proof job found={bool(proof_job)} installs={'pip install' in proof_job}")
     main_py = tree_src.get("app/main.py", "")
     check("G4 every boot starts the poller (a request queued before a restart still runs)",
           "start_poller" in main_py and "_auto_calc_poller_startup" in main_py)

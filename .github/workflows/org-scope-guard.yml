@@ -122,31 +122,6 @@ defaults:
     shell: bash
 
 jobs:
-  org-scope-guard:
-    name: Sensitive queries are org-scoped
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
-      - name: Run org-scope guard
-        working-directory: backend
-        run: python3 harness_org_scope_guard.py | tee "$GITHUB_STEP_SUMMARY"
-
-  undefined-names:
-    # THE #244 CLASS (index §6k): a local moved into a helper strands a sibling that still reads it — a NameError
-    # on every call that Python only finds when the line runs. stdlib `symtable`, no pip install: every scope of
-    # every module under backend/app; a read name bound nowhere fails the build. Planted controls inside.
-    name: No undefined names under backend/app
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
-      - name: Run the undefined-name lock
-        working-directory: backend
-        run: python3 harness_undefined_names_lock.py | tee -a "$GITHUB_STEP_SUMMARY"
-
   auto-calc-lock:
     # AUTO-CALCULATION ON LANDING (owner 2026-09-28, index §6l): "data landed for org X, period P" has ONE home
     # (commcalc/auto_calc.py). Stdlib + ast, no pip install: every function under backend/app that writes a table
@@ -185,200 +160,6 @@ jobs:
       - name: Run the relation-home lock
         working-directory: backend
         run: python3 harness_relation_home_lock.py | tee -a "$GITHUB_STEP_SUMMARY"
-
-  feed-read-lock:
-    # A PAGED READ IS A READ OF THE DATA (owner report 2026-10-14, index §CORE-05). `range()` paging with
-    # no ORDER BY pages an UNORDERED set: measured live on one 137,374-row feed, the platform's own
-    # "read every row" home returned 88,294 distinct rows with 49,080 duplicate copies and a third of the
-    # feed never served — and reported nothing, because the loop still ended on a short page. That is what
-    # made one subscriber account read as 27 activated lines when it carries nine. Stdlib + ast, no pip
-    # install: the one home is driven over a fake backend that permutes an unordered read (armed — the
-    # pre-fix loop fails it), its order cannot be removed or applied after the window, and every remaining
-    # unordered paged read under backend/app is COUNTED against a pin that may only shrink.
-    name: A paged read is a read of the data
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
-      - name: Run the paged-read lock
-        working-directory: backend
-        run: python3 harness_feed_read_lock.py | tee -a "$GITHUB_STEP_SUMMARY"
-
-  unique-numbers:
-    # A NUMBER NAMES ONE THING (2026-09-28): #315 and #317 were merged the same day and both took migration 1030 and
-    # index §19.32 — each branch was green against a main that lacked the other. Runs on the merged tree too (push to
-    # main). Stdlib, no pip install: two migrations or two index sections on one number fail the build; the collisions
-    # that predate this lock (already applied) are listed by exact name and may only shrink. Planted controls inside.
-    name: Migration and index numbers are claimed once
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
-      - name: Run the unique-numbers lock
-        working-directory: backend
-        run: python3 harness_unique_numbers_lock.py | tee -a "$GITHUB_STEP_SUMMARY"
-
-  actor-uid-lock:
-    # WHO DID THIS IS A UUID OR NULL (2026-09-28, index §19.34): `_caller_uid` returned 'web' for a token-less caller, and
-    # installment_category_rule.updated_by is UUID (mig 245) — every automation/agent/poller save 500'd. Stdlib + ast, no
-    # pip install: the real `_caller_uid` is exec'd and must return a UUID or None; it is the ONE home (no second copy);
-    # every actor-column write under backend/app is traced to its literals and checked against the column types READ from
-    # the migrations; the retired 'web' is written nowhere; the real save_category_rule is proven against a client that
-    # enforces the declared types (the pre-fix helper reproduces the live 500). Planted controls inside.
-    name: Actor columns get a UUID or NULL, never a sentinel
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
-      - name: Run the actor-uid lock
-        working-directory: backend
-        run: python3 harness_actor_uid_lock.py | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Run the discrepancy-appeal proof (apply_appeal stamps appealed_by — a UUID or NULL)
-        working-directory: backend
-        run: python3 harness_discrepancy_appeals.py | tee -a "$GITHUB_STEP_SUMMARY"
-      # §CORE-79 (access probe, 2026-12-12) — the same question one step further out: §19.34 made the
-      # actor a UUID-or-NULL, and this proves the uid is the REAL HUMAN the middleware verified rather
-      # than a name the browser sent or the identity an impersonation session is wearing.
-      - name: Run the audit-actor one-home lock (who did this is resolved, never claimed)
-        working-directory: backend
-        run: python3 harness_audit_actor_one_home.py | tee -a "$GITHUB_STEP_SUMMARY"
-
-  commission-withholding-locks:
-    # A CLAWBACK IS RECOGNISED BY THE MONEY'S DIRECTION, IN ONE HOME (2026-10-06, index §55). The
-    # CHARGEBACK detector asked `category == 'Chargeback'` — a category commcalc.payment_categories has
-    # never been able to contain — so in four years it fired ZERO times while the house feed carried 474
-    # 'Commission Withholding' rows worth $7,123.39 taken back, declared as `Commission` and therefore
-    # also netting into commission earnings. Stdlib + ast, no pip install. The locks: one home for the
-    # test, no second sign table, no revived category-name test (with an EXACT excuse inventory of the
-    # three money sites, so a new one fails AND a fixed one left listed fails), every caller wired, one
-    # appeal state machine across both its tables, and the mig-1060 columns matching mig 947's. The
-    # proofs carry the regression that reproduces the live shape end to end.
-    name: One clawback test, one appeal state machine
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
-      - name: Run the clawback lock (one home, no second sign table, the excuse inventory)
-        working-directory: backend
-        run: python3 harness_clawback_lock.py | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Run the appeal one-machine lock (one transition table, mig 1060 ⇄ mig 947)
-        working-directory: backend
-        run: python3 harness_appeal_one_machine_lock.py | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Run the clawback proof (the sign rule, the declarations, the live-shape regression)
-        working-directory: backend
-        run: python3 harness_clawback.py | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Run the withholding-report proof (the cutoff, the IMEI fence, the parallel leg)
-        working-directory: backend
-        run: python3 harness_withholding_report.py | tee -a "$GITHUB_STEP_SUMMARY"
-      # Owner ask 2026-10-07 ("impossible to check which item is commsison or rebate"): the pay
-      # CATEGORY got one home because commcalc.payment_categories already had NINE private readers
-      # folding its key nine ways. These two keep the tenth from appearing — index §57.
-      - name: Run the payment-category home lock (one reader, the excused nine, RULE TWO)
-        working-directory: backend
-        run: python3 harness_payment_category_home_lock.py | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Run the payment-category proof (the fold, absence kept as absence, the filter)
-        working-directory: backend
-        run: python3 harness_payment_category.py | tee -a "$GITHUB_STEP_SUMMARY"
-
-  row-save-lock:
-    # ONE ROW, ONE SAVE (2026-09-29, index §19.35): HR → Employees & Pay had one save button PER SLICE of a row; the Vzone
-    # admin typed hourly rates, pressed the Lunch button, and the pay PATCH was never sent (access log: 4x PUT lunch-config,
-    # 0x PATCH). The lock (stdlib): every employee-record write in the frontend is built in lib/employeeRowSlices.ts and
-    # planned by lib/rowSave.ts::planRowSave from a registered *_ROW_SLICES set (never a subset); users of the slices
-    # install the leave guard; one copy of the dirty comparison; the slices name only fields the backend reads; the
-    # StoreOps grids not yet migrated are a ratchet that may only shrink. The proof (Node 22 strips the real modules'
-    # TypeScript; no npm install): the reported defect reproduced, bodies unchanged, honest per-slice results.
-    name: One row, one save (employee-record editors)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
-      - uses: actions/setup-node@v4
-        with: { node-version: "22" }
-      - name: Run the row-save lock
-        working-directory: backend
-        run: python3 harness_row_save_lock.py | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Run the row-save proof (the real rowSave.ts + employeeRowSlices.ts)
-        working-directory: frontend
-        run: node prove_row_save.mjs | tee -a "$GITHUB_STEP_SUMMARY"
-
-  employee-write-locks:
-    # EMPLOYEE PAY WRITES + CHANGE-LOG IDENTITY (2026-10-03, index §19.44 / §19.45). The pay-write rule lived inline in
-    # PATCH /employees alone — the create, bulk-create, HR-create and payscale-upload paths wrote pay with no "may this
-    # caller see pay?" check. And the payroll change log took WHO from whatever its caller held: Vzone's id 237 was logged
-    # with no employee number because the business id was minted after the row was written. The locks (stdlib): every
-    # employee pay writer calls storeops.gate_pay_write before writing; only _log_payroll_change writes the log and it
-    # builds identity through payroll_log_identity.resolve_log_identity; every employees insert mints. The proof execs the
-    # real handlers against an in-memory database and reproduces both defects on the pre-fix source first.
-    name: Employee pay writes + change-log identity
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
-      - name: Run the pay-write gate lock
-        working-directory: backend
-        run: python3 harness_pay_write_gate_lock.py | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Run the change-log identity lock
-        working-directory: backend
-        run: python3 harness_payroll_log_identity_lock.py | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Run the employee-write proof (the real handlers, both defects reproduced then fixed)
-        working-directory: backend
-        run: python3 harness_employee_write_proof.py | tee -a "$GITHUB_STEP_SUMMARY"
-      # §CORE-07, the sibling of the one mint above: that gives the PERSON a business id, this makes the
-      # LOGIN point at it. A login with app_users.employee_id NULL is nobody — a blank Schedule and a
-      # closer_no_name refusal on Submit Closing — and two of the three create paths never wrote it.
-      - name: Run the login/employee link lock
-        working-directory: backend
-        run: python3 harness_app_user_employee_link.py | tee -a "$GITHUB_STEP_SUMMARY"
-
-  self-lockout:
-    # §CORE-12 — "would this administrative write take away the authority that just made it?" is ONE
-    # home (backend/app/modules/core/self_lockout.py) that every role / membership / role-permission
-    # writer in core/router.py dereferences, and the AUTHORITY ANSWER ITSELF (can_edit_setting) lives
-    # there rather than in the router, so the guard and the gate cannot drift apart. The failure mode
-    # is an ABSENT call in a NEW writer, which nothing else can see, so the lock derives its subject
-    # set from the router source. Live instance 2026-10-16: the ss@1313global.us login demoted its own
-    # Vzone membership to market_manager and no screen was left that could undo it.
-    name: A write may not lock out its own author
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
-      - name: Run the self-lockout lock (stdlib only, no deps)
-        working-directory: backend
-        run: python3 harness_self_lockout.py | tee -a "$GITHUB_STEP_SUMMARY"
-
-  hub-viewer-gate:
-    # §CORE-06 — "may THIS viewer open THIS page from a tile" is ONE home (frontend/src/lib/hub-gate.ts)
-    # that every HubTiles consumer dereferences. The two CURATED hubs (/storeops, /payroll) rendered a
-    # hand-woven tile literal with NO gate at all, so the Workforce dashboard — the only door to the
-    # tileOnly /storeops/schedule page — offered a store-scoped rep 11 of its 21 interior links and 2 of
-    # its 6 KPI tiles pointing at pages the route guard bounces. The LOCK is static on purpose: the
-    # failure mode is an ABSENT filter, so the page compiles, renders and simply offers dead links, which
-    # neither tsc nor a build can see. The PROOF re-implements the shipped predicates verbatim and runs
-    # them against the real NAV, the real tile literals and the real production role rows, reproducing
-    # the defect on the pre-fix surface before showing it closed.
-    name: Hub viewer gate
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
-      - name: Run the hub viewer-gate lock (stdlib only, no deps)
-        working-directory: backend
-        run: python3 harness_hub_viewer_gate.py | tee -a "$GITHUB_STEP_SUMMARY"
-      - uses: actions/setup-node@v4
-        with: { node-version: "22" }
-      - name: Run the hub viewer-gate proof (real NAV, real tile literals, real role rows)
-        working-directory: frontend/scratchpad
-        run: node prove_hub_gate.mjs | tee -a "$GITHUB_STEP_SUMMARY"
 
   tenant-gates:
     # §CORE-41 — INHERITANCE IS NOT A DECISION: WHAT EACH TENANT IS OFFERED.
@@ -489,74 +270,132 @@ jobs:
       - name: Run the nav proof (compiled rbac.ts; the prefix hole reproduced, then closed)
         run: node frontend/tools/rep-surface-nav-proof.mjs | tee -a "$GITHUB_STEP_SUMMARY"
 
-  assign-password-one-home:
-    # §CORE-09 — "assign this employee a password I type" is ONE home
-    # (frontend/src/components/AssignPasswordCard.tsx) that all three surfaces offering it render:
-    # Admin → Security Settings, Admin → Roles (👥 Assign people, "in config") and the Payroll hub's
-    # new Manage Employees tile (/hr/employee-password). The CAPABILITY was already correct and had one
-    # server path (POST /core/users/set-password, gated on _can_edit_setting(caller,'security')); what
-    # was missing was a door for the people who manage employees, and the patchwork answer would have
-    # been to retype the form, the fetch and the policy echo on each new surface. The LOCK is static on
-    # purpose: a surface that re-implements the card compiles and looks right, and a tile that loses a
-    # door is still a valid tile — neither tsc nor a build can see either. The PROOF runs the shipped
-    # viewer gate over the real NAV and the real tile literal and shows why the password door had to be
-    # an `hr` route: pointed at /admin/security it is dropped for every HR and market manager.
-    name: Assign-password one home
+
+  # ── BATCHED (index §CORE-126) ──────────────────────────────────────────────────────────────────
+  # Each group below was a set of JOBS OF THEIR OWN. Where one carried the note "its own job, not a
+  # step inside the long sweep, so a regression reports in two minutes instead of last", that
+  # reasoning is KEPT, not overturned: the alternative it rejected was the long sweep, and a group
+  # here is capped at six minutes of work.
+  #
+  # WHY. GitHub charges per JOB, rounded UP to the whole minute. 16 of this workflow's 19 jobs finished in under a minute, so their real work was charged at nearly twice its length. Measured 2027-01-02: 8 of the 27 charged minutes a run were pure rounding.
+  # Nothing is skipped, shortened or removed to get it.
+  #
+  # THE RULE FOR EDITING THESE. Every gate step carries `if: always()`, so ONE RED CHECK NEVER HIDES
+  # THE ONES AFTER IT — the single property batching could have cost, locked by
+  # harness_ci_job_batching.py. A dependency install is deliberately WITHOUT it: nothing after it
+  # can pass if it failed. Adding a check means adding a STEP to a group, never a new job.
+  # ─────────────────────────────────────────────────────────────────────────────────────────────
+  batch-python:
+    name: 10 checks, batched (python, ~4 min of work) — every one runs, a red one never hides the rest
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
-      - name: Run the assign-password one-home lock (stdlib only, no deps)
+      # was the job `actor-uid-lock` — actor-uid-lock
+      - name: Run the actor-uid lock
+        if: always()   # a red check must not hide the ones after it
         working-directory: backend
-        run: python3 harness_assign_password_one_home.py | tee -a "$GITHUB_STEP_SUMMARY"
-      - uses: actions/setup-node@v4
-        with: { node-version: "22" }
-      - name: Run the Manage Employees tile proof (real NAV, real tile literal, real role rows)
-        working-directory: frontend/scratchpad
-        run: node prove_manage_employees_tile.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+        run: python3 harness_actor_uid_lock.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run the discrepancy-appeal proof (apply_appeal stamps appealed_by — a UUID or NULL)
+        if: always()   # a red check must not hide the ones after it
+        working-directory: backend
+        run: python3 harness_discrepancy_appeals.py | tee -a "$GITHUB_STEP_SUMMARY"
+      # §CORE-79 (access probe, 2026-12-12) — the same question one step further out: §19.34 made the
+      # actor a UUID-or-NULL, and this proves the uid is the REAL HUMAN the middleware verified rather
+      # than a name the browser sent or the identity an impersonation session is wearing.
+      - name: Run the audit-actor one-home lock (who did this is resolved, never claimed)
+        if: always()   # a red check must not hide the ones after it
+        working-directory: backend
+        run: python3 harness_audit_actor_one_home.py | tee -a "$GITHUB_STEP_SUMMARY"
 
-  people-visibility:
-    # §14w — "whose PERSON-KEYED rows may this login READ?" is ONE declared fact (app/core/scope.py:
-    # people_visibility / visible_people_keyset) that every schedule, attendance and per-rep report
-    # read dereferences through ONE gate (storeops.gate_person_rows / schedule_emp_ids), plus the
-    # store-span half: a MARKET pin no longer widens a scope-'store' reporting span, which is what
-    # made the sales report company-wide for a rep. The lock fails the build if the ruling is copied,
-    # the wiring re-derived, a wired read stops asking, a NEW person-keyed GET lands unwired, the
-    # market-grant refusal is undone, the flags queue grows its own rep predicate, or the frontend
-    # mirror drifts. The PROOF runs the real endpoints and reproduces both reported leaks on the
-    # PRE-FIX gate before showing them closed.
-    name: People visibility
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
-        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
-      - name: Run the people-visibility lock (stdlib only, no deps)
+      # was the job `commission-withholding-locks` — commission-withholding-locks
+      - name: Run the clawback lock (one home, no second sign table, the excuse inventory)
+        if: always()   # a red check must not hide the ones after it
         working-directory: backend
-        run: python3 harness_people_visibility_lock.py | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Install backend deps (the proof execs the real endpoints)
-        run: pip install -r backend/requirements.txt
-      - name: Run the people-visibility proof (real endpoints, both leaks reproduced)
+        run: python3 harness_clawback_lock.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run the appeal one-machine lock (one transition table, mig 1060 ⇄ mig 947)
+        if: always()   # a red check must not hide the ones after it
         working-directory: backend
-        run: python3 harness_people_visibility.py | tee -a "$GITHUB_STEP_SUMMARY"
+        run: python3 harness_appeal_one_machine_lock.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run the clawback proof (the sign rule, the declarations, the live-shape regression)
+        if: always()   # a red check must not hide the ones after it
+        working-directory: backend
+        run: python3 harness_clawback.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run the withholding-report proof (the cutoff, the IMEI fence, the parallel leg)
+        if: always()   # a red check must not hide the ones after it
+        working-directory: backend
+        run: python3 harness_withholding_report.py | tee -a "$GITHUB_STEP_SUMMARY"
+      # Owner ask 2026-10-07 ("impossible to check which item is commsison or rebate"): the pay
+      # CATEGORY got one home because commcalc.payment_categories already had NINE private readers
+      # folding its key nine ways. These two keep the tenth from appearing — index §57.
+      - name: Run the payment-category home lock (one reader, the excused nine, RULE TWO)
+        if: always()   # a red check must not hide the ones after it
+        working-directory: backend
+        run: python3 harness_payment_category_home_lock.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run the payment-category proof (the fold, absence kept as absence, the filter)
+        if: always()   # a red check must not hide the ones after it
+        working-directory: backend
+        run: python3 harness_payment_category.py | tee -a "$GITHUB_STEP_SUMMARY"
 
-  inner-component-inputs-lock:
-    # TYPE STABILITY (owner report 2026-10-21, index §19.56): the marketing create form declared `Field`
-    # INSIDE the page component, so every keystroke gave React a new element TYPE, which remounts the
-    # subtree and destroys the focused <input> — "the user cannot type freely only letter at a time is
-    # entered". The lock (stdlib, DB-free) fails the build if any .tsx under frontend/src declares a
-    # component inside another component that reaches a control a user types into, directly or through
-    # one it renders; it also holds the marketing controls to their one home (src/lib/marketingForm.tsx)
-    # and checks it is itself run by a workflow. Planted controls inside, including the pre-fix shapes
-    # and the near-misses (a checkbox, a display-only Tile) that must NOT fail.
-    name: Nothing a user types into is declared inside another component
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
+      # was the job `employee-write-locks` — employee-write-locks
+      - name: Run the pay-write gate lock
+        if: always()   # a red check must not hide the ones after it
+        working-directory: backend
+        run: python3 harness_pay_write_gate_lock.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run the change-log identity lock
+        if: always()   # a red check must not hide the ones after it
+        working-directory: backend
+        run: python3 harness_payroll_log_identity_lock.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run the employee-write proof (the real handlers, both defects reproduced then fixed)
+        if: always()   # a red check must not hide the ones after it
+        working-directory: backend
+        run: python3 harness_employee_write_proof.py | tee -a "$GITHUB_STEP_SUMMARY"
+      # §CORE-07, the sibling of the one mint above: that gives the PERSON a business id, this makes the
+      # LOGIN point at it. A login with app_users.employee_id NULL is nobody — a blank Schedule and a
+      # closer_no_name refusal on Submit Closing — and two of the three create paths never wrote it.
+      - name: Run the login/employee link lock
+        if: always()   # a red check must not hide the ones after it
+        working-directory: backend
+        run: python3 harness_app_user_employee_link.py | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # was the job `feed-read-lock` — feed-read-lock
+      - name: Run the paged-read lock
+        if: always()   # a red check must not hide the ones after it
+        working-directory: backend
+        run: python3 harness_feed_read_lock.py | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # was the job `round-trip-ratchet` — Round-trip ratchet (no page load queries once per item; the backlog only shrinks)
+      - name: Run the round-trip ratchet (index CORE-22)
+        if: always()   # a red check must not hide the ones after it
+        working-directory: backend
+        shell: bash
+        run: python3 harness_round_trip_ratchet.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # §STOREOPS-02 — a card for many stores costs a fixed number of reads. Drives the real storeops
+  # functions against a counting PostgREST double, and fails the build if any caller goes back to
+  # the one-store call inside a loop. Imports app, so it needs the backend's dependencies. DB-free.
+      # was the job `undefined-names` — undefined-names
+      - name: Run the undefined-name lock
+        if: always()   # a red check must not hide the ones after it
+        working-directory: backend
+        run: python3 harness_undefined_names_lock.py | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # was the job `unique-numbers` — unique-numbers
+      - name: Run the unique-numbers lock
+        if: always()   # a red check must not hide the ones after it
+        working-directory: backend
+        run: python3 harness_unique_numbers_lock.py | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # was the job `self-lockout` — self-lockout
+      - name: Run the self-lockout lock (stdlib only, no deps)
+        if: always()   # a red check must not hide the ones after it
+        working-directory: backend
+        run: python3 harness_self_lockout.py | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # was the job `inner-component-inputs-lock` — inner-component-inputs-lock
       - name: Run the inner-component-inputs lock
+        if: always()   # a red check must not hide the ones after it
         run: python3 backend/harness_inner_component_inputs.py | tee -a "$GITHUB_STEP_SUMMARY"
 
   # THE BOUNDED-CACHE LOCK (index §CORE-19, found by the 1,000-user load test 2026-10-28). The
@@ -569,16 +408,71 @@ jobs:
   # being the one home, if the identity cache can grow past its cap, if a bound turns into a cache
   # that never hits, or if a NEW bare dict appears beside a TTL constant anywhere under app/core.
   # Imports app/core, so it needs the backend's dependencies. DB-free; no network.
-  ttl-cache-bounded:
-    name: Bounded-cache lock (a cache keyed by something a client can mint cannot grow)
+      # was the job `org-scope-guard` — Sensitive queries are org-scoped
+      - name: Run org-scope guard
+        if: always()   # a red check must not hide the ones after it
+        working-directory: backend
+        run: python3 harness_org_scope_guard.py | tee "$GITHUB_STEP_SUMMARY"
+
+
+  batch-python-and-node:
+    name: 3 checks, batched (python-and-node, ~1 min of work) — every one runs, a red one never hides the rest
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.11" }
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      # was the job `hub-viewer-gate` — hub-viewer-gate
+      - name: Run the hub viewer-gate lock (stdlib only, no deps)
+        if: always()   # a red check must not hide the ones after it
+        working-directory: backend
+        run: python3 harness_hub_viewer_gate.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run the hub viewer-gate proof (real NAV, real tile literals, real role rows)
+        if: always()   # a red check must not hide the ones after it
+        working-directory: frontend/scratchpad
+        run: node prove_hub_gate.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # was the job `assign-password-one-home` — assign-password-one-home
+      - name: Run the assign-password one-home lock (stdlib only, no deps)
+        if: always()   # a red check must not hide the ones after it
+        working-directory: backend
+        run: python3 harness_assign_password_one_home.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run the Manage Employees tile proof (real NAV, real tile literal, real role rows)
+        if: always()   # a red check must not hide the ones after it
+        working-directory: frontend/scratchpad
+        run: node prove_manage_employees_tile.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # was the job `row-save-lock` — row-save-lock
+      - name: Run the row-save lock
+        if: always()   # a red check must not hide the ones after it
+        working-directory: backend
+        run: python3 harness_row_save_lock.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run the row-save proof (the real rowSave.ts + employeeRowSlices.ts)
+        if: always()   # a red check must not hide the ones after it
+        working-directory: frontend
+        run: node prove_row_save.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+
+
+  batch-python-dev:
+    name: 3 checks, batched (python, ~2 min of work) — every one runs, a red one never hides the rest
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
         with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
+      # one install for the whole group; deliberately NOT `if: always()` — nothing after
+      # it can pass if it failed, so hiding its failure would hide every check below.
       - name: Install the backend's dependencies
         run: pip install -r backend/requirements.txt
+      # one install for the whole group; deliberately NOT `if: always()` — nothing after
+      # it can pass if it failed, so hiding its failure would hide every check below.
+      - name: Install backend deps (the proof execs the real endpoints)
+        run: pip install -r backend/requirements.txt
+      # was the job `ttl-cache-bounded` — Bounded-cache lock (a cache keyed by something a client can mint cannot grow)
       - name: Run the bounded-cache lock (an in-process cache keyed by something a client can mint is bounded by construction - index CORE-19)
+        if: always()   # a red check must not hide the ones after it
         working-directory: backend
         shell: bash
         run: python3 harness_ttl_cache_bounded.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
@@ -586,31 +480,19 @@ jobs:
   # §CORE-22 — a page load never queries once per item. GET handlers are gated at exactly zero;
   # every other per-item query is pinned per file and the pin may only SHRINK. Pure AST over the
   # source, so it needs no dependencies and no network.
-  round-trip-ratchet:
-    name: Round-trip ratchet (no page load queries once per item; the backlog only shrinks)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
-      - name: Run the round-trip ratchet (index CORE-22)
+      # was the job `people-visibility` — people-visibility
+      - name: Run the people-visibility lock (stdlib only, no deps)
+        if: always()   # a red check must not hide the ones after it
         working-directory: backend
-        shell: bash
-        run: python3 harness_round_trip_ratchet.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
+        run: python3 harness_people_visibility_lock.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run the people-visibility proof (real endpoints, both leaks reproduced)
+        if: always()   # a red check must not hide the ones after it
+        working-directory: backend
+        run: python3 harness_people_visibility.py | tee -a "$GITHUB_STEP_SUMMARY"
 
-  # §STOREOPS-02 — a card for many stores costs a fixed number of reads. Drives the real storeops
-  # functions against a counting PostgREST double, and fails the build if any caller goes back to
-  # the one-store call inside a loop. Imports app, so it needs the backend's dependencies. DB-free.
-  store-card-set-read:
-    name: Store-card set read (many stores cost a fixed number of reads, not one set each)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
-        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
-      - name: Install the backend's dependencies
-        run: pip install -r backend/requirements.txt
+      # was the job `store-card-set-read` — Store-card set read (many stores cost a fixed number of reads, not one set each)
       - name: Run the store-card set-read lock (index STOREOPS-02)
+        if: always()   # a red check must not hide the ones after it
         working-directory: backend
         shell: bash
         run: python3 harness_store_card_set_read.py | tail -45 | tee -a "$GITHUB_STEP_SUMMARY"
