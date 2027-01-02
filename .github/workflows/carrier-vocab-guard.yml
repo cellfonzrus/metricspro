@@ -3079,7 +3079,7 @@ jobs:
   # /api/v1 and /health rewrites point at the backend; the CSP carries no backend host. It needs Next itself, so it
   # runs in its own job with the frontend's dependencies (Node 22 strips the TypeScript of the two homes natively).
 
-  # ── BATCHED (index §CORE-125) ──────────────────────────────────────────────────────────────────
+  # ── BATCHED (index §CORE-126) ──────────────────────────────────────────────────────────────────
   # Each group below was a set of JOBS OF THEIR OWN. Where one carried the note "its own job, not a
   # step inside the long sweep, so a regression reports in two minutes instead of last", that
   # reasoning is KEPT, not overturned: the alternative it rejected was the long sweep, and a group

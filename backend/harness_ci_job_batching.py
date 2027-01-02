@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A BATCHED CHECK STILL REPORTS ITS OWN FAILURE — one red step never hides the ones after it (index §CORE-125).
+"""A BATCHED CHECK STILL REPORTS ITS OWN FAILURE — one red step never hides the ones after it (index §CORE-126).
 
 GitHub charges Actions per JOB, rounded UP to the whole minute. On 2027-01-02, 148 of the 188 jobs
 in four guard workflows finished in UNDER A MINUTE, so 94.8 minutes of real work was charged as 148.
@@ -34,7 +34,6 @@ import os
 import re
 import sys
 
-import yaml
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -62,6 +61,171 @@ BATCHED_WORKFLOWS = {
 PASS, FAIL = [], []
 
 
+# ── A STDLIB READER FOR THE NARROW SHAPE OF THESE WORKFLOWS (index §CORE-126) ──────────────────
+# ★ WHY THIS EXISTS INSTEAD OF `import yaml`. This lock is wired as a STEP of the existing
+# `module-graph-guard` job, which is the whole reason it costs no metered minute — and that job
+# deliberately installs NOTHING, so PyYAML is not importable there. The first version of this file
+# imported it and went red on CI while passing locally; every sibling CI harness in this house
+# (`ci_gates`, `harness_ci_dependency_cache`) is stdlib-only for the same reason. Adding a pip
+# install to that job to satisfy one import would spend real minutes in a PR that exists to save
+# them, so the reader is the fix, not the install.
+# The shape read is the one GitHub Actions workflows have here: two-space job keys under `jobs:`,
+# four-space job keys, a `steps:` list of six-space `- ` items with eight-space keys, flow maps for
+# `with:`, and `|`/`>` block scalars for multi-line `run:`. Anything richer is not parsed, and
+# `_PARSER_AGREES_WITH_PYYAML` below proves the reading against PyYAML wherever PyYAML exists
+# (locally, and in any job that does install), so the reader can never silently drift from it.
+def _scalar(v):
+    """A YAML scalar as this house writes them: quoted string, flow map, bool, or bare text."""
+    v = v.strip()
+    if v.startswith("{") and v.endswith("}"):
+        out = {}
+        for part in _split_flow(v[1:-1]):
+            if ":" in part:
+                k, _, val = part.partition(":")
+                out[k.strip()] = _scalar(val)
+        return out
+    if len(v) >= 2 and v[0] == v[-1] and v[0] in "\"'":
+        return v[1:-1]
+    # A trailing ` # ...` is a YAML comment on a bare scalar, and PyYAML drops it: every
+    # `if: always()   # a red check must not hide the ones after it` in these files carries one.
+    cut, q = None, ""
+    for n, ch in enumerate(v):
+        if q:
+            if ch == q:
+                q = ""
+        elif ch in "\"'":
+            q = ch
+        elif ch == "#" and n and v[n - 1] in " \t":
+            cut = n
+            break
+    if cut is not None:
+        v = v[:cut].strip()
+    if v in ("true", "false"):
+        return v == "true"
+    return v
+
+
+def _split_flow(body):
+    """Split a flow map's body on commas that are not inside quotes or braces."""
+    parts, buf, q, depth = [], "", "", 0
+    for ch in body:
+        if q:
+            if ch == q:
+                q = ""
+        elif ch in "\"'":
+            q = ch
+        elif ch in "{[":
+            depth += 1
+        elif ch in "}]":
+            depth -= 1
+        elif ch == "," and depth == 0:
+            parts.append(buf)
+            buf = ""
+            continue
+        buf += ch
+    if buf.strip():
+        parts.append(buf)
+    return parts
+
+
+def _nested(lines, i, indent):
+    """A nested mapping written as indented `key: value` lines, e.g. a block-form `with:`."""
+    out = {}
+    while i < len(lines):
+        ln = lines[i]
+        if not ln.strip() or ln.strip().startswith("#"):
+            i += 1
+            continue
+        if (len(ln) - len(ln.lstrip())) <= indent:
+            break
+        key, _, val = ln.strip().partition(":")
+        out[key.strip()] = _scalar(val)
+        i += 1
+    return out, i
+
+
+def _block(lines, i, indent):
+    """Collect a `|`/`>` block scalar's body, returning (text, next index)."""
+    body = []
+    while i < len(lines):
+        ln = lines[i]
+        if ln.strip() and (len(ln) - len(ln.lstrip())) <= indent:
+            break
+        body.append(ln[indent + 2:] if len(ln) > indent + 2 else ln.strip())
+        i += 1
+    return "\n".join(body).rstrip(), i
+
+
+def parse_workflow(text):
+    """`{"jobs": {key: {..job keys.., "steps": [{..step keys..}]}}}` — stdlib only."""
+    lines = text.split("\n")
+    jobs, i, in_jobs = {}, 0, False
+    while i < len(lines):
+        ln = lines[i]
+        stripped = ln.strip()
+        if not stripped or stripped.startswith("#"):
+            i += 1
+            continue
+        ind = len(ln) - len(ln.lstrip())
+        if ind == 0:
+            in_jobs = stripped == "jobs:"
+            i += 1
+            continue
+        if not in_jobs:
+            i += 1
+            continue
+        if ind == 2 and stripped.endswith(":"):
+            job, cur, steps = stripped[:-1], None, None
+            jobs[job] = {}
+            i += 1
+            while i < len(lines):
+                ln2 = lines[i]
+                s2 = ln2.strip()
+                if not s2 or s2.startswith("#"):
+                    i += 1
+                    continue
+                ind2 = len(ln2) - len(ln2.lstrip())
+                if ind2 <= 2:
+                    break
+                if ind2 == 4:
+                    key, _, val = s2.partition(":")
+                    if key == "steps":
+                        steps = jobs[job]["steps"] = []
+                    elif val.strip() in ("|", ">", "|-", ">-"):
+                        jobs[job][key], i = _block(lines, i + 1, 4)
+                        continue
+                    else:
+                        jobs[job][key] = _scalar(val)
+                    i += 1
+                    continue
+                if steps is not None and ind2 == 6 and s2.startswith("- "):
+                    cur = {}
+                    steps.append(cur)
+                    key, _, val = s2[2:].partition(":")
+                    if val.strip() in ("|", ">", "|-", ">-"):
+                        cur[key], i = _block(lines, i + 1, 8)
+                        continue
+                    cur[key] = _scalar(val)
+                    i += 1
+                    continue
+                if cur is not None and ind2 == 8:
+                    key, _, val = s2.partition(":")
+                    if not val.strip() and i + 1 < len(lines) and (
+                            len(lines[i + 1]) - len(lines[i + 1].lstrip())) > 8:
+                        cur[key], i = _nested(lines, i + 1, 8)
+                        continue
+                    if val.strip() in ("|", ">", "|-", ">-"):
+                        cur[key], i = _block(lines, i + 1, 8)
+                        continue
+                    cur[key] = _scalar(val)
+                    i += 1
+                    continue
+                i += 1
+            continue
+        i += 1
+    return {"jobs": jobs}
+
+
 def check(label, ok, detail=""):
     (PASS if ok else FAIL).append(label)
     print(f"  {'PASS' if ok else 'FAIL'}  {label}" + (f"   [{detail}]" if detail else ""))
@@ -77,7 +241,7 @@ def workflows():
             text = fh.read()
         if "\n  batch-" not in text:
             continue
-        out[n] = yaml.safe_load(text)
+        out[n] = parse_workflow(text)
     return out
 
 
@@ -223,6 +387,52 @@ def main() -> int:
     check("D4 control: a count that is wrong is seen",
           int(re.match(r"^(\d+) checks", "2 checks, batched (python)").group(1)) != 3,
           "the C1 predicate with a planted miscount")
+
+    print("── F. the stdlib reader agrees with PyYAML, wherever PyYAML exists ───────────────────")
+    # ★ THE READER CANNOT SILENTLY DRIFT. This file parses workflows with its own stdlib reader
+    # because the job that runs it installs nothing (see the reader's own note). That is a second
+    # implementation of "what does this workflow say", which is exactly the duplicate the house
+    # rules forbid — so wherever the real parser IS importable (here, and in any job with deps) the
+    # two readings are compared field for field and a disagreement fails the build. Where PyYAML is
+    # absent the check reports itself as not run, loudly, instead of passing vacuously.
+    try:
+        import yaml  # noqa: PLC0415 — deliberately optional; absent in the job that runs this lock
+    except ImportError:
+        yaml = None
+    if yaml is None:
+        print("  SKIP  F1 PyYAML is not installed here, so the readings cannot be compared")
+    else:
+        diffs = []
+        for n in sorted(os.listdir(WFDIR)):
+            if not n.endswith((".yml", ".yaml")):
+                continue
+            with open(os.path.join(WFDIR, n), encoding="utf-8") as fh:
+                t = fh.read()
+            ref = (yaml.safe_load(t) or {}).get("jobs") or {}
+            got = parse_workflow(t)["jobs"]
+            if set(ref) != set(got):
+                diffs.append(f"{n}: job keys {set(ref) ^ set(got)}")
+                continue
+            for k in ref:
+                rs, gs = ref[k].get("steps") or [], got[k].get("steps") or []
+                if len(rs) != len(gs):
+                    diffs.append(f"{n}/{k}: {len(rs)} steps vs {len(gs)}")
+                    continue
+                for a, b in zip(rs, gs):
+                    for key in ("run", "name", "uses", "if", "working-directory", "with", "env"):
+                        av, bv = a.get(key), b.get(key)
+                        if (av is None) != (bv is None):
+                            diffs.append(f"{n}/{k}: `{key}` present in only one reading")
+                        elif av is None:
+                            continue
+                        elif isinstance(av, dict):
+                            if {x: str(y) for x, y in av.items()} != {
+                                    x: str(y) for x, y in (bv or {}).items()}:
+                                diffs.append(f"{n}/{k}: `{key}` {av} vs {bv}")
+                        elif str(av).strip() != str(bv).strip():
+                            diffs.append(f"{n}/{k}: `{key}` {av!r} vs {bv!r}")
+        check("F1 every workflow reads the same through the stdlib reader and PyYAML",
+              not diffs, "; ".join(diffs[:3]) or f"{len(os.listdir(WFDIR))} files, field for field")
 
     print("-" * 100)
     print(f"RESULT  {len(PASS)} passed, {len(FAIL)} failed")

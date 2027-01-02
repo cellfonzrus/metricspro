@@ -1178,6 +1178,10 @@ jobs:
         working-directory: backend
         if: always()   # a red harness must not hide the 60 after it
         run: python3 harness_wizard_feedback_guard.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: harness_workbook_sheets_are_said
+        working-directory: backend
+        if: always()   # a red harness must not hide the 60 after it
+        run: python3 harness_workbook_sheets_are_said.py | tee -a "$GITHUB_STEP_SUMMARY"
       - name: harness_xlsx_tolerant
         working-directory: backend
         if: always()   # a red harness must not hide the 60 after it
@@ -1422,7 +1426,7 @@ jobs:
         run: python3 harness_zero_diagnosis.py | tee -a "$GITHUB_STEP_SUMMARY"
 
 
-  # ── BATCHED (index §CORE-125) ──────────────────────────────────────────────────────────────────
+  # ── BATCHED (index §CORE-126) ──────────────────────────────────────────────────────────────────
   # Each group below was a set of JOBS OF THEIR OWN. Where one carried the note "its own job, not a
   # step inside the long sweep, so a regression reports in two minutes instead of last", that
   # reasoning is KEPT, not overturned: the alternative it rejected was the long sweep, and a group

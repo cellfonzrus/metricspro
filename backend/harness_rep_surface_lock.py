@@ -772,6 +772,98 @@ check("6k4 …and nothing a request runs re-derives it — the census is a measu
       "a gate, so no shipped module outside its own home calls it",
       not _CENSUS_CALLERS, _CENSUS_CALLERS)
 
+print("\n6l a universal grant is never an administrator's operation (§CORE-125)")
+# WHAT THIS STOPS COMING BACK (owner directive 2027-01-02: *"No employee see import health"*).
+# `GET /api/v1/commcalc/setup-documents/gate` sat in UNIVERSAL_OPS as "the setup confinement the
+# shell asks about". It was never the shell: `setup-gate.setupGateApplies` answers
+# `isCompanyAdmin && !isPlatformAdmin`, so a confined employee's browser never made the call, while
+# the handler asks `import_health._gate`, which refuses anyone who is not a company admin. The
+# DECLARATION and the HANDLER'S OWN GATE disagreed, and nothing compared them — the access probe
+# reported the disagreement on every `commcalc` run from 2026-12-08 (§CORE-42.11) and it took a
+# ruling, not a control, to close it.
+#
+# ★ THE CLASS, not the instance: a universal grant means "every signed-in person must reach this",
+# so an operation whose handler asks an administrator-only gate cannot be one — whatever the grant's
+# prose says. This is DERIVED from the shipped handlers (pure AST through `route_authority`, the one
+# home for "how does this route ask who is calling"), never from a list of paths, so the next grant
+# added over an admin-gated operation fails the build on the day it is written.
+#
+# The gate vocabulary is declared per module WITH ITS REASON, exactly as `classify_routes` requires
+# of every caller (owner directive 2026-10-30 — a module that has not declared its own vocabulary
+# gets no answer rather than another module's).
+from app.core import route_authority as _ra                   # noqa: E402  (stdlib-only: ast/os/re)
+
+_ADMIN_GATES = {
+    "commcalc": (("_gate", "import_health._gate — the import-health gate: company admins only"),
+                 ("_require_import_admin", "the same authority, named directly"),
+                 ("_require_super_admin", "platform authority — narrower still than a company admin")),
+    "core": (("_require_super_admin", "platform authority — the operator console's own gate"),),
+    "storeops": (("_require_super_admin", "platform authority over every tenant's stores"),),
+}
+_MODULES_ROOT = os.path.join(_APP_DIR, "modules")
+_UNIV_GRANTED = sorted({
+    (m, _rs._norm(o["path"]))
+    for o in _rs.UNIVERSAL_OPS
+    for m in (("GET", "POST", "PUT", "PATCH", "DELETE")
+              if _rs.ANY_METHOD in o["methods"] else o["methods"])})
+_ADMIN_HITS = []
+_PER_MODULE = {}
+for _mod, _vocab in sorted(_ADMIN_GATES.items()):
+    _dir = os.path.join(_MODULES_ROOT, _mod)
+    if not os.path.isdir(_dir):
+        continue
+    _rows = _ra.classify_routes(_dir, gates=tuple(g for g, _why in _vocab), secret_gates=())
+    _PER_MODULE[_mod] = len(_rows)
+    for _r in _rows:
+        _full = _rs._norm(f"/api/v1/{_mod}{_r['path']}")
+        if not _rs.api_allowed(_full, _r["method"]):
+            continue                       # refused today: the grant does not reach it
+        if (_r["method"], _full) not in _UNIV_GRANTED:
+            continue                       # a per-surface grant, ruled on by §6k and §H
+        if _r["gates"]:
+            _ADMIN_HITS.append(f"{_r['method']} {_full} asks {','.join(_r['gates'])} "
+                               f"({_r['file']}:{_r['line']})")
+# Anti-vacuity, in NAMES and not in a count (§CORE-106's lesson, enforced by
+# `harness_subject_set_lock.py` §B1): a bare lower bound on a derived set goes quietly blind when the
+# set shrinks, so the shell calls the rule MUST have judged are declared here by hand.
+_MUST_JUDGE = {
+    ("GET", "/api/v1/core/me"),
+    ("GET", "/api/v1/core/bootstrap"),
+    ("GET", "/api/v1/commcalc/nav-config"),
+    ("GET", "/api/v1/storeops/payroll/clock-gate"),
+}
+check("6l0 the handlers could be swept at all and the shell's own calls were among them — a rule "
+      "asked of no route is not a rule, so this never passes by finding nothing to look at",
+      all(n > 0 for n in _PER_MODULE.values()) and sorted(_PER_MODULE) == sorted(_ADMIN_GATES)
+      and _MUST_JUDGE <= set(_UNIV_GRANTED),
+      (_PER_MODULE, sorted(_MUST_JUDGE - set(_UNIV_GRANTED))))
+check("6l1 ★ no universal grant reaches an operation whose own handler asks an administrator-only "
+      "gate — the declaration and the handler cannot disagree again",
+      not _ADMIN_HITS, _ADMIN_HITS)
+check("6l2 …and the one the owner withdrew is refused, by path and by method",
+      not _rs.api_allowed("/api/v1/commcalc/setup-documents/gate", "GET")
+      and not _rs.api_allowed("/api/v1/commcalc/setup-documents/gate", "HEAD")
+      and _rs.universal_for("/api/v1/commcalc/setup-documents/gate", "GET") is None)
+check("6l3 ★ NO LOCKOUT ★ the shell calls the rest of the universal list still answer, and the "
+      "wizard's own reader is a company admin's — which is why withdrawing the grant takes nothing "
+      "from anybody",
+      all(_rs.api_allowed(p, m) for m, p in (
+          ("GET", "/api/v1/commcalc/nav-config"), ("GET", "/api/v1/core/me"),
+          ("GET", "/api/v1/core/bootstrap"),
+          ("GET", "/api/v1/storeops/payroll/clock-gate"), ("GET", "/api/v1/health")))
+      and "isCompanyAdmin && !isPlatformAdmin"
+          in read("frontend", "src", "lib", "setup-gate.ts").replace("\n", " "))
+check("6l4 the gate vocabulary every sweep above used is DECLARED with its reason, never a bare "
+      "name list",
+      all(_vocab and all(isinstance(w, str) and len(w) > 20 for _g, w in _vocab)
+          for _vocab in _ADMIN_GATES.values()))
+ctl("6l1 can go red — restoring the withdrawn grant puts an admin-gated operation back inside the "
+    "universal list",
+    any(r["gates"] for r in _ra.classify_routes(
+        os.path.join(_MODULES_ROOT, "commcalc"),
+        gates=tuple(g for g, _w in _ADMIN_GATES["commcalc"]), secret_gates=())
+        if _rs._norm(f"/api/v1/commcalc{r['path']}") == "/api/v1/commcalc/setup-documents/gate"))
+
 print("\n7. house policy, not a tenant's words")
 check("7a the declaration's executing lines name no tenant, carrier or product",
       not any(w in code_only(RS).lower() for w in ("cellfonz", "luxelink", "vzone", "boost")))

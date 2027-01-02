@@ -35,7 +35,7 @@ neither and which holds 49 jobs. Workflow filenames are not a map. This is. (§C
 | `vision-health-guard.yml` | 1 | `pull_request`, `workflow_dispatch` |
 | `watchdog-guard.yml` | 1 | `pull_request`, `workflow_dispatch` |
 
-## Gated — 805 gates
+## Gated — 806 gates
 
 A gate whose workflow does not run on `pull_request` is **not** gating your PR, and
 the Runs on column is how you can tell.
@@ -839,6 +839,7 @@ the Runs on column is how you can tell.
 | `harness_withholding_report.py` | `org-scope-guard.yml` | 10 checks, batched (python, ~4 min of work) — every one runs, a red one never hides the rest (`batch-python`) | `pull_request`, `workflow_dispatch` |
 | `harness_wizard_feedback_guard.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_work_week.py` | `carrier-vocab-guard.yml` | 5 checks, batched (python, ~3 min of work) — every one runs, a red one never hides the rest (`batch-python-5`) | `pull_request`, `workflow_dispatch` |
+| `harness_workbook_sheets_are_said.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_workflow_index.py` | `carrier-vocab-guard.yml` | 5 checks, batched (python, ~3 min of work) — every one runs, a red one never hides the rest (`batch-python-5`) | `pull_request`, `workflow_dispatch` |
 | `harness_workflow_tiles.py` | `carrier-vocab-guard.yml` | 10 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_workforce_report_registry.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |

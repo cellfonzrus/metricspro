@@ -185,3 +185,27 @@ def read_rows(contents: bytes, *, sheet=0) -> list:
                 row.append(str(cell).strip())
         out.append(row)
     return out
+
+
+#: What to SAY when a workbook carried tables this read did not take. One home, because the upload
+#: response, the sweep's status line and the import trace must all report it in the same words — and
+#: because the number of tabs is the only thing that tells the reader how much was left behind.
+SHEETS_DROPPED_NOTE = (
+    "this workbook has {count} sheets, of which {kept_n} was read ({kept}), so {dropped} were not "
+    "imported: {names}. A file with one table per location or month has to be flattened onto one "
+    "sheet, with that dimension in a column, before it can be imported.")
+
+
+def sheets_dropped_note(kept, dropped) -> str:
+    """The ONE sentence for "this file held more tables than the read took".
+
+    `kept` is the sheet, or sheets, whose rows are in the frame — one door stitches continuation
+    pages and the other does not, and a sentence that assumed one of those would be wrong at the
+    other door. `dropped` is every sheet whose rows are NOT in the frame.
+    """
+    keep = [str(k) for k in ([kept] if isinstance(kept, str) else list(kept or ()))]
+    names = [str(n) for n in (dropped or ())]
+    shown = ", ".join(names[:5]) + (", and %d more" % (len(names) - 5) if len(names) > 5 else "")
+    return SHEETS_DROPPED_NOTE.format(
+        count=len(names) + len(keep), kept_n=len(keep), kept=", ".join(keep),
+        dropped=len(names), names=shown)

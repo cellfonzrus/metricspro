@@ -271,7 +271,7 @@ jobs:
         run: node frontend/tools/rep-surface-nav-proof.mjs | tee -a "$GITHUB_STEP_SUMMARY"
 
 
-  # ── BATCHED (index §CORE-125) ──────────────────────────────────────────────────────────────────
+  # ── BATCHED (index §CORE-126) ──────────────────────────────────────────────────────────────────
   # Each group below was a set of JOBS OF THEIR OWN. Where one carried the note "its own job, not a
   # step inside the long sweep, so a regression reports in two minutes instead of last", that
   # reasoning is KEPT, not overturned: the alternative it rejected was the long sweep, and a group

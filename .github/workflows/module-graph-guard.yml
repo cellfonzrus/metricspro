@@ -123,8 +123,8 @@ jobs:
         working-directory: backend
         run: python3 harness_ci_dependency_cache.py | tee -a "$GITHUB_STEP_SUMMARY"
       # Same workflow, same job, no new minutes: this asks the four batched guard workflows a
-      # question only their YAML can answer. Index §CORE-125.
-      - name: A batched check still reports its own failure (index §CORE-125)
+      # question only their YAML can answer. Index §CORE-126.
+      - name: A batched check still reports its own failure (index §CORE-126)
         working-directory: backend
         run: python3 harness_ci_job_batching.py | tee -a "$GITHUB_STEP_SUMMARY"
       - name: A sweep is due from its own state, not a stored clock (the real production config row on 2026-10-29, where thirteen consecutive PARTIAL runs each waited a full day; the stale-attempt trap that would have made the floor on contact vacuous; and the router read as SOURCE, since the defect was eight callers each comparing a clock — index §COMMCALC-45)

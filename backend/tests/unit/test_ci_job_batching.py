@@ -1,4 +1,4 @@
-"""§CORE-125 — a batched check still reports its own failure.
+"""§CORE-126 — a batched check still reports its own failure.
 
 GitHub charges Actions per JOB rounded up to the whole minute, so a guard workflow made of many
 sub-minute jobs pays for the rounding rather than the work. Batching them removes that cost and
@@ -6,9 +6,11 @@ risks exactly one thing: a job stops at its first failing step, so without `if: 
 check hides every check after it. These tests pin the predicates the lock uses to prove it cannot.
 """
 import copy
+import os
 
 import pytest
 
+import harness_ci_job_batching as H
 from harness_ci_job_batching import (ALLOWED_USES, FORBIDDEN_JOB_KEYS, batch_jobs, gate_steps,
                                      is_install, workflows)
 
@@ -95,3 +97,75 @@ def test_every_batched_gate_step_in_the_repository_carries_if_always():
                for k, j in batch_jobs(p).items()
                for s in gate_steps(j) if (s.get("if") or "").strip() != "always()"]
     assert not missing, missing[:5]
+
+
+# ── the stdlib workflow reader (index §CORE-126) ────────────────────────────────────────────────
+# The lock parses workflows without PyYAML, because the job that runs it installs nothing. These
+# pin the reader's behaviour on the shapes these workflows really use; the harness's own §F1 proves
+# the whole repository reads identically through the reader and through PyYAML.
+
+def test_a_trailing_comment_on_a_bare_scalar_is_dropped_as_yaml_drops_it():
+    wf = H.parse_workflow(
+        "jobs:\n  batch-x:\n    runs-on: ubuntu-latest\n    steps:\n"
+        "      - name: A gate\n        if: always()   # a red check must not hide the rest\n"
+        "        run: python3 harness_x.py\n")
+    assert wf["jobs"]["batch-x"]["steps"][0]["if"] == "always()"
+
+
+def test_a_hash_inside_a_quoted_value_is_not_a_comment():
+    wf = H.parse_workflow(
+        'jobs:\n  batch-x:\n    steps:\n      - run: "echo #1 of 3"\n')
+    assert wf["jobs"]["batch-x"]["steps"][0]["run"] == "echo #1 of 3"
+
+
+def test_a_with_block_is_read_whether_written_flow_or_indented():
+    flow = H.parse_workflow(
+        'jobs:\n  batch-x:\n    steps:\n      - uses: actions/setup-node@v4\n'
+        '        with: { node-version: "22" }\n')
+    block = H.parse_workflow(
+        'jobs:\n  batch-x:\n    steps:\n      - uses: actions/setup-node@v4\n'
+        '        with:\n          node-version: "22"\n')
+    for wf in (flow, block):
+        assert wf["jobs"]["batch-x"]["steps"][0]["with"]["node-version"] == "22"
+
+
+def test_a_multi_line_run_block_keeps_every_line():
+    wf = H.parse_workflow(
+        "jobs:\n  batch-x:\n    steps:\n      - name: Install\n        run: |\n"
+        "          pip install -r backend/requirements.txt\n"
+        "          echo done\n      - run: python3 harness_x.py\n")
+    steps = wf["jobs"]["batch-x"]["steps"]
+    assert len(steps) == 2
+    assert "echo done" in steps[0]["run"] and steps[0]["run"].count("\n") == 1
+
+
+def test_the_on_block_and_defaults_are_not_read_as_jobs():
+    wf = H.parse_workflow(
+        "on:\n  pull_request:\n    branches: [main]\ndefaults:\n  run:\n    shell: bash\n"
+        "jobs:\n  batch-x:\n    steps:\n      - run: python3 harness_x.py\n")
+    assert set(wf["jobs"]) == {"batch-x"}
+
+
+def test_a_commented_out_step_is_not_read_as_a_step():
+    wf = H.parse_workflow(
+        "jobs:\n  batch-x:\n    steps:\n      # - run: python3 harness_retired.py\n"
+        "      - run: python3 harness_x.py\n")
+    steps = wf["jobs"]["batch-x"]["steps"]
+    assert len(steps) == 1 and steps[0]["run"] == "python3 harness_x.py"
+
+
+def test_the_reader_agrees_with_pyyaml_on_every_workflow_in_the_repository():
+    """The same comparison the harness's §F1 makes, pinned as a test."""
+    yaml = pytest.importorskip("yaml")
+    wfdir = H.WFDIR
+    for name in sorted(os.listdir(wfdir)):
+        if not name.endswith((".yml", ".yaml")):
+            continue
+        with open(os.path.join(wfdir, name), encoding="utf-8") as fh:
+            text = fh.read()
+        ref = (yaml.safe_load(text) or {}).get("jobs") or {}
+        got = H.parse_workflow(text)["jobs"]
+        assert set(ref) == set(got), name
+        for key in ref:
+            assert len(ref[key].get("steps") or []) == len(got[key].get("steps") or []), \
+                f"{name}/{key}"

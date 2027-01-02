@@ -436,8 +436,15 @@ def _flatten_grouped_sales(df):
     return pd.DataFrame(rows) if rows else df
 
 
-def _read_excel_all_sheets(contents):
+def _read_excel_all_sheets(contents, filename: str = "workbook"):
     """Read an uploaded workbook INCLUDING continuation worksheets (2026-09-01 fix).
+
+    ★ THIS IS THE ONE HOME FOR "READ AN UPLOADED WORKBOOK" (§COMMCALC-07.10, 2027-01-02). It was
+    not: `_read_upload_df` had its own `pd.read_excel` with no `sheet_name`, which returns THE
+    FIRST SHEET — so the nine doors reading through it never got the 2026-09-01 fix, and a
+    twenty-tab workbook landed one tab with no error and no warning. Two paths answering "what is
+    in this workbook" is the duplicate defect; one of them fixed and the other not is the same
+    defect wearing a hat. Both doors now read here.
 
     B2B Soft splits a large export (the month-to-date 'Sales Transaction Details (Legacy)'
     file) across several worksheets, each repeating the same header row. The old
@@ -448,8 +455,8 @@ def _read_excel_all_sheets(contents):
     sheet_names — summary/notes tabs with different columns are excluded, preserving the old
     behavior for them) and drops repeated header-echo rows (multisheet.is_header_echo). A
     single-sheet workbook returns byte-identically to the old path."""
-    book, _act = _xlsx_read(contents, "workbook", dtype=str, sheet_name=None)
-    _note_xlsx_repair("workbook", _act)
+    book, _act = _xlsx_read(contents, filename or "workbook", dtype=str, sheet_name=None)
+    _note_xlsx_repair(filename or "workbook", _act)
     frames = list(book.values())
     if not frames:
         return pd.DataFrame()
@@ -464,6 +471,27 @@ def _read_excel_all_sheets(contents):
         echo = df.apply(lambda r: multisheet.is_header_echo(list(r), hdr), axis=1)
         if echo.any():
             df = df[~echo].reset_index(drop=True)
+    # ★ AND WHAT IT DID NOT READ IS SAID OUT LOUD. A sheet whose header does not match the first
+    # is correctly NOT stitched (a summary tab is not more rows of the same table) — but it was
+    # dropped in silence, and a file with one table per location or month is exactly that shape.
+    # Measured on the carrier's own retention file: 10 tabs, one per selling location, 70 rows, of
+    # which a clean-looking success landed 7. The unread locations then read as locations that
+    # sold nothing, which is a plausible-looking answer and is why the class hides.
+    _kept = [names[0]] + [n for n in names[1:] if n in keep]
+    _dropped = [n for n in names if n not in _kept]
+    if _dropped:
+        # Saying what was left can never be what stops a file importing: a feed that lands today
+        # must still land if the SENTENCE raises.
+        try:
+            _note_sheets_dropped(filename, _kept, _dropped)
+        except Exception as _se:
+            print(f"WARN could not record the unread sheets of {filename!r}: {_se}", flush=True)
+    # The repair action rides the FRAME, not a thread-local peek: a caller that wants it gets this
+    # file's action and can never pick up a previous file's note left unread on the same thread.
+    try:
+        df.attrs["xlsx_repair"] = _act
+    except Exception:
+        pass
     return df
 
 
@@ -1050,6 +1078,11 @@ def _sweep_ingest_outcome(res, *, upload_type=None):
 
     # (b) Rows landed → done. A caveat marker keeps its shipped wording in `detail`.
     if rows_saved > 0:
+        # ★ A WORKBOOK WHOSE OTHER SHEETS WENT UNREAD IS A CAVEAT ON A SUCCESS, and that is exactly
+        # why it needs saying here: rows landed, so every branch below would have reported a clean
+        # ✓ and the locations in the unread tabs would read as locations that sold nothing.
+        if res.get('sheets_dropped'):
+            return _out('ok', (res['sheets_dropped'] or {}).get('note') or note, True)
         detail = None
         if marker in SWEEP_CAVEAT_MARKERS:
             _gd = res.get('guarded_dates') or []
@@ -1333,6 +1366,13 @@ async def upload_file(
 
         _res = await _upload_file_impl(file_type, file, period, force, close_date, org_id,
                                        trace_source, store_code)
+        # A file that landed rows from its FIRST sheet while other sheets went unread is the
+        # dangerous case, not the harmless one: the import reads as a clean success and the missing
+        # locations look like locations that sold nothing. So the caveat travels on the RESULT, which
+        # is what the sweep's status line, the upload response and the import trace all read.
+        _drop = _take_sheets_dropped()
+        if _drop and isinstance(_res, dict):
+            _res = {**_res, "sheets_dropped": _drop, "note": _res.get("note") or _drop["note"]}
         # Return a clean copy WITHOUT the internal `_trace` payload; `_write_upload_trace` (finally) still
         # sees the rich `_trace` because it reads `_res`, not the returned copy.
         return {k: v for k, v in _res.items() if k != "_trace"} if isinstance(_res, dict) else _res
@@ -5247,6 +5287,27 @@ def _take_xlsx_repair():
     return v
 
 
+def _note_sheets_dropped(filename, kept, dropped):
+    """A workbook whose OTHER sheets were not read is put on the record here, never left silent.
+
+    Deliberately the same shape as the repair note above — one thread-local, set by the reader and
+    taken once by the caller — because it answers the same kind of question ("what did reading this
+    file cost us") at the same moment, and a second mechanism for it would be a second thing to
+    remember to read. `harness_workbook_sheets_are_said` holds the two together.
+    """
+    if dropped:
+        print(f"WARN {len(dropped)} sheet(s) not read from {filename!r}: {dropped}", flush=True)
+        _XLSX_REPAIR.sheets = {"filename": filename, "kept": kept, "dropped": list(dropped),
+                               "note": _xlsx.sheets_dropped_note(kept, dropped)}
+
+
+def _take_sheets_dropped():
+    """The last dropped-sheet note on this thread, or None — cleared on read."""
+    v = getattr(_XLSX_REPAIR, "sheets", None)
+    _XLSX_REPAIR.sheets = None
+    return v
+
+
 def _xlsx_read(contents, filename, **kw):
     """The tolerant read, with ONE more honesty rule at the call site: pandas refuses a non-workbook
     BEFORE openpyxl sees it ("Excel file format cannot be determined"), which is a stack-trace
@@ -5312,8 +5373,13 @@ def _read_upload_df(contents: bytes, filename: str):
     # signature to test, and the upload wizard advertises CSV.
     if fname.endswith((".csv", ".txt")) and not _xlr.looks_like_workbook(raw):
         return _read_upload_csv(contents).fillna("")
-    df, action = _xlsx_read(contents, filename, dtype=str)
-    _note_xlsx_repair(filename, action)
+    # ONE READER FOR A WORKBOOK, AT EVERY DOOR (§COMMCALC-07.10). This used to be its own
+    # `pd.read_excel` with no `sheet_name`, i.e. the first sheet alone — so the continuation-page
+    # fix of 2026-09-01 reached `/upload/{file_type}` and none of the nine doors reading here,
+    # including the mapped upload every tenant-declared feed lands through. It now dereferences
+    # the same reader, which also says which sheets it did not take.
+    df = _read_excel_all_sheets(contents, filename)
+    action = (getattr(df, "attrs", None) or {}).get("xlsx_repair") or "ok"
     df = df.fillna("")
     try:
         df.attrs["xlsx_repair"] = action
