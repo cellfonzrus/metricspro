@@ -692,8 +692,12 @@ check("G1 ★ every operation served inside a universal grant is RULED ON — gr
       "grant's not_mine. A route mounted under a grant tomorrow fails this check, which is the "
       "whole point of it",
       not _UNRULED, _UNRULED)
-check("G2 the neighbourhood is the one the fix measured — 26 granted of 39 served",
-      (sum(1 for v in _HOOD.values() if v), len(_HOOD)) == (26, 39),
+# ★ RE-PINNED 2027-01-02 (§CORE-125), from 26 granted of 39 served: OWNER DIRECTIVE 2027-01-02 withdrew
+# `GET /api/v1/commcalc/setup-documents/gate` from the universal list, which is ONE operation and
+# therefore one fewer served and one fewer granted. A pin that moves is the instrument working; say so
+# in the PR rather than re-pinning quietly.
+check("G2 the neighbourhood is the one the fix measured — 25 granted of 38 served",
+      (sum(1 for v in _HOOD.values() if v), len(_HOOD)) == (25, 38),
       (sum(1 for v in _HOOD.values() if v), len(_HOOD)))
 check("G3 an exclusion cannot go stale into a lie — every not_mine entry is really served, and "
       "really refused",
