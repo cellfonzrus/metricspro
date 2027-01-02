@@ -2364,7 +2364,21 @@ _all_routes = _flatten_routes(real_app.routes)
 # LEAF ROUTE SETS differenced, not their counts. ADDED exactly the three reads of this stack
 # (`mr-bracket-grid`, `mr-bracket-standing`, `mr-bracket-projection`), of which this branch
 # contributes the last; REMOVED NOTHING.
-_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1932"))
+#
+# 1933 on this tree: the 1932 above plus §COMMCALC-145.4's ONE read —
+# `GET /commcalc/mr-bracket-plan`, owner directive 2027-01-01 (Screen 4 of the bracket workflow).
+# It is a READ: it books nothing, pays nobody and moves no money; it counts how many replenishment
+# payments each location is short of a band the CALLER names, out of the lines that location already
+# holds one or more payments short, and says which of them the remaining months can still reach.
+# Org-scoped — its first statement is `require_org(org_id)`, every select is `.eq("org_id", org_id)`
+# with no house-org fallback, and the pure side refuses rows spanning more than one org rather than
+# folding them, because another tenant's lines in a funnel would be spent to close this tenant's gap.
+# VERIFIED THE HOUSE WAY, never by adding the notes together: `app.main` was imported through
+# `app/core/path_redact.route_templates` in a WORKTREE OF origin/main and in this tree and the two
+# LEAF ROUTE SETS differenced, not their counts. ADDED exactly the four reads of this stack
+# (`mr-bracket-grid`, `mr-bracket-standing`, `mr-bracket-projection`, `mr-bracket-plan`), of which
+# this branch contributes the last; REMOVED NOTHING.
+_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1933"))
 print(f"   (app.main leaf route count = {len(_all_routes)}, top-level entries = "
       f"{len(real_app.routes)}, expecting {_expect_routes})")
 check(f"I0. app.main imports and exposes {_expect_routes} routes — this package adds none",
