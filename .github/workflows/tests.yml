@@ -1615,7 +1615,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
-        with: { node-version: "20", cache: npm, cache-dependency-path: mobile/package-lock.json }
+        with: { node-version: "22", cache: npm, cache-dependency-path: mobile/package-lock.json }
       # one install for the whole group; deliberately NOT `if: always()` — nothing after
       # it can pass if it failed, so hiding its failure would hide every check below.
       - name: install

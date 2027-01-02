@@ -22,6 +22,9 @@ on every gate step is what keeps them all reporting, and nothing in YAML require
      the reasons a check was left in a job of its own, and a batch must not quietly acquire one.
 - C  every batch group's name states how many checks it holds, and the count is TRUE — a group that
      grows without its name changing is how "six minutes of work" becomes twenty.
+- E  every batch group declares its runtime EXPLICITLY and only one version of each — the defect
+     found on this change's own first CI run, where node-22 proofs were grouped with node-20 ones
+     and silently run on node 20.
 - D  ARMED CONTROLS: the sweep really goes red when `if: always()` is dropped, when a batch job
      gains a condition, and when a count is wrong. Without these the checks can pass vacuously.
 
@@ -148,6 +151,32 @@ def main() -> int:
                             sins.append(f"{wf}:{key} step has `{k}`")
     check("B1 no batch job carries a condition, matrix, service or third-party action",
           not sins, f"{len(sins)}: {sins[:4]}")
+
+    print("E. a group declares its runtime, and declares only one of each")
+    # ★ THE DEFECT THIS EXISTS FOR, found on this change's FIRST CI run. carrier-vocab-guard runs
+    # node 20 jobs AND node 22 jobs. The first batching pass grouped by the action (`setup-node@v4`)
+    # and not by the VERSION it declares, then wrote `node-version: "20"` while adding the cache —
+    # so two node-22 proofs ran on node 20 and went red. The runtime a check needs is part of what
+    # a group IS. A version left undeclared is the same defect with nothing to see.
+    runtime = []
+    for wf, parsed in wfs.items():
+        for key, job in batch_jobs(parsed).items():
+            seen_keys = {}
+            for s in (job.get("steps") or []):
+                u = s.get("uses") or ""
+                if not u.startswith(("actions/setup-python", "actions/setup-node")):
+                    continue
+                want = "python-version" if "setup-python" in u else "node-version"
+                got = (s.get("with") or {}).get(want)
+                if got in (None, ""):
+                    runtime.append(f"{wf}:{key} {u} declares no {want}")
+                seen_keys.setdefault(want, set()).add(str(got))
+            for want, vals in seen_keys.items():
+                if len(vals) > 1:
+                    runtime.append(f"{wf}:{key} mixes {want} {sorted(vals)}")
+    check("E1 every batch group declares its runtime explicitly, and only one version of each",
+          not runtime, f"{len(runtime)}: {runtime[:4]}" if runtime
+          else "node 20 and node 22 checks can never share a job")
 
     print("C. a group's name states how many checks it holds, and says the truth")
     wrong = []

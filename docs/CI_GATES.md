@@ -18,7 +18,7 @@ neither and which holds 49 jobs. Workflow filenames are not a map. This is. (§C
 |---|---|---|
 | `access-probe-rotation.yml` | 1 | `schedule`, `workflow_dispatch` |
 | `branch-base-guard.yml` | 1 | `pull_request_target`, `workflow_dispatch` |
-| `carrier-vocab-guard.yml` | 11 | `pull_request`, `workflow_dispatch` |
+| `carrier-vocab-guard.yml` | 12 | `pull_request`, `workflow_dispatch` |
 | `data-qa-guard.yml` | 4 | `pull_request`, `workflow_dispatch` |
 | `deploy-reachability.yml` | 1 | `deployment_status`, `workflow_dispatch` |
 | `deploy-website.yml` | 1 | `push`, `workflow_dispatch` |
@@ -241,7 +241,7 @@ the Runs on column is how you can tell.
 | `harness_declared_category_honourable.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_declared_feed_recon.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_declared_report_capture.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
-| `harness_declared_sign_every_landing.py` | `carrier-vocab-guard.yml` | 3 checks, batched (python-and-node, ~2 min of work) — every one runs, a red one never hides the rest (`batch-python-and-node`) | `pull_request`, `workflow_dispatch` |
+| `harness_declared_sign_every_landing.py` | `carrier-vocab-guard.yml` | 2 checks, batched (python-and-node, ~2 min of work) — every one runs, a red one never hides the rest (`batch-python-and-node`) | `pull_request`, `workflow_dispatch` |
 | `harness_declared_tender_legs.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_delivered_report_door.py` | `tests.yml` | 1 checks, batched (python, ~1 min of work) — every one runs, a red one never hides the rest (`batch-python-dev`) | `pull_request`, `workflow_dispatch` |
 | `harness_demand_projection.py` | `carrier-vocab-guard.yml` | 15 checks, batched (python, ~3 min of work) — every one runs, a red one never hides the rest (`batch-python`) | `pull_request`, `workflow_dispatch` |
@@ -249,7 +249,7 @@ the Runs on column is how you can tell.
 | `harness_deposit_recon.py` | `carrier-vocab-guard.yml` | 7 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_derived_build_lock.py` | `org-scope-guard.yml` | One post-landing hook, one calculation trigger (`auto-calc-lock`) | `pull_request`, `workflow_dispatch` |
 | `harness_derived_builds.py` | `org-scope-guard.yml` | One post-landing hook, one calculation trigger (`auto-calc-lock`) | `pull_request`, `workflow_dispatch` |
-| `harness_device_aging_policy.py` | `carrier-vocab-guard.yml` | 3 checks, batched (python-and-node, ~2 min of work) — every one runs, a red one never hides the rest (`batch-python-and-node`) | `pull_request`, `workflow_dispatch` |
+| `harness_device_aging_policy.py` | `carrier-vocab-guard.yml` | 2 checks, batched (python-and-node, ~2 min of work) — every one runs, a red one never hides the rest (`batch-python-and-node`) | `pull_request`, `workflow_dispatch` |
 | `harness_device_forecast_store_filter.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_device_inventory_cogs.py` | `carrier-vocab-guard.yml` | 9 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-2`) | `pull_request`, `workflow_dispatch` |
 | `harness_device_line_reimbursement.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
@@ -280,7 +280,7 @@ the Runs on column is how you can tell.
 | `harness_employee_dashboard_access.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_employee_target_share.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_employee_write_proof.py` | `org-scope-guard.yml` | 10 checks, batched (python, ~4 min of work) — every one runs, a red one never hides the rest (`batch-python`) | `pull_request`, `workflow_dispatch` |
-| `harness_empty_pull_verdict.py` | `carrier-vocab-guard.yml` | 3 checks, batched (python-and-node, ~2 min of work) — every one runs, a red one never hides the rest (`batch-python-and-node`) | `pull_request`, `workflow_dispatch` |
+| `harness_empty_pull_verdict.py` | `carrier-vocab-guard.yml` | 1 checks, batched (python-and-node, ~1 min of work) — every one runs, a red one never hides the rest (`batch-python-and-node-dev`) | `pull_request`, `workflow_dispatch` |
 | `harness_encryption_backfill_coverage.py` | `carrier-vocab-guard.yml` | 9 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-2`) | `pull_request`, `workflow_dispatch` |
 | `harness_envelope_algorithm.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_envelope_count_basis.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
@@ -309,13 +309,13 @@ the Runs on column is how you can tell.
 | `harness_feature_gate.py` | `org-scope-guard.yml` | What each tenant is offered (`tenant-gates`) | `pull_request`, `workflow_dispatch` |
 | `harness_feature_gate_lock.py` | `org-scope-guard.yml` | What each tenant is offered (`tenant-gates`) | `pull_request`, `workflow_dispatch` |
 | `harness_feed_day_coverage.py` | `tests.yml` | 3 checks, batched (python, ~5 min of work) — every one runs, a red one never hides the rest (`batch-python-1`) | `pull_request`, `workflow_dispatch` |
-| `harness_feed_day_grain.py` | `carrier-vocab-guard.yml` | 3 checks, batched (python-and-node, ~2 min of work) — every one runs, a red one never hides the rest (`batch-python-and-node`) | `pull_request`, `workflow_dispatch` |
+| `harness_feed_day_grain.py` | `carrier-vocab-guard.yml` | 1 checks, batched (python-and-node, ~1 min of work) — every one runs, a red one never hides the rest (`batch-python-and-node-dev`) | `pull_request`, `workflow_dispatch` |
 | `harness_feed_declared_metrics_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_feed_gap_days.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_feed_period_coverage.py` | `tests.yml` | 3 checks, batched (python, ~5 min of work) — every one runs, a red one never hides the rest (`batch-python-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_feed_read_lock.py` | `org-scope-guard.yml` | 10 checks, batched (python, ~4 min of work) — every one runs, a red one never hides the rest (`batch-python`) | `pull_request`, `workflow_dispatch` |
 | `harness_feed_watchdog.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
-| `harness_feed_window_tenant_day.py` | `carrier-vocab-guard.yml` | 3 checks, batched (python-and-node, ~2 min of work) — every one runs, a red one never hides the rest (`batch-python-and-node`) | `pull_request`, `workflow_dispatch` |
+| `harness_feed_window_tenant_day.py` | `carrier-vocab-guard.yml` | 1 checks, batched (python-and-node, ~1 min of work) — every one runs, a red one never hides the rest (`batch-python-and-node-dev`) | `pull_request`, `workflow_dispatch` |
 | `harness_field_encryption.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_filing_span.py` | `carrier-vocab-guard.yml` | 1 checks, batched (python, ~1 min of work) — every one runs, a red one never hides the rest (`batch-python-dev`) | `pull_request`, `workflow_dispatch` |
 | `harness_finance_entity_enumeration.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `workflow_dispatch` |
@@ -375,8 +375,8 @@ the Runs on column is how you can tell.
 | `harness_inventory_integrity.py` | `carrier-vocab-guard.yml` | 10 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_inventory_integrity_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_inventory_sold_recon.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
-| `harness_inventory_stock_age.py` | `carrier-vocab-guard.yml` | 3 checks, batched (python-and-node, ~2 min of work) — every one runs, a red one never hides the rest (`batch-python-and-node`) | `pull_request`, `workflow_dispatch` |
-| `harness_inventory_stock_age_guard.py` | `carrier-vocab-guard.yml` | 3 checks, batched (python-and-node, ~2 min of work) — every one runs, a red one never hides the rest (`batch-python-and-node`) | `pull_request`, `workflow_dispatch` |
+| `harness_inventory_stock_age.py` | `carrier-vocab-guard.yml` | 2 checks, batched (python-and-node, ~2 min of work) — every one runs, a red one never hides the rest (`batch-python-and-node`) | `pull_request`, `workflow_dispatch` |
+| `harness_inventory_stock_age_guard.py` | `carrier-vocab-guard.yml` | 2 checks, batched (python-and-node, ~2 min of work) — every one runs, a red one never hides the rest (`batch-python-and-node`) | `pull_request`, `workflow_dispatch` |
 | `harness_item_setup_flow.py` | `carrier-vocab-guard.yml` | 5 checks, batched (python, ~3 min of work) — every one runs, a red one never hides the rest (`batch-python-5`) | `pull_request`, `workflow_dispatch` |
 | `harness_kpi_assessment_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_kpi_dated_declaration.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
@@ -434,7 +434,7 @@ the Runs on column is how you can tell.
 | `harness_manager_filter.py` | `carrier-vocab-guard.yml` | 1 checks, batched (python, ~1 min of work) — every one runs, a red one never hides the rest (`batch-python-dev`) | `pull_request`, `workflow_dispatch` |
 | `harness_manager_followup.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_manager_report_card.py` | `carrier-vocab-guard.yml` | 7 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-1`) | `pull_request`, `workflow_dispatch` |
-| `harness_mapping_diagnosis.py` | `carrier-vocab-guard.yml` | 3 checks, batched (python-and-node, ~2 min of work) — every one runs, a red one never hides the rest (`batch-python-and-node`) | `pull_request`, `workflow_dispatch` |
+| `harness_mapping_diagnosis.py` | `carrier-vocab-guard.yml` | 2 checks, batched (python-and-node, ~2 min of work) — every one runs, a red one never hides the rest (`batch-python-and-node`) | `pull_request`, `workflow_dispatch` |
 | `harness_mapping_key_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_market_resolution_guard.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_market_vocabulary_truth.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
@@ -520,11 +520,11 @@ the Runs on column is how you can tell.
 | `harness_payable_attributes.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_payable_carrier_declared.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_payable_rebuild_preflight.py` | `carrier-vocab-guard.yml` | 10 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-4`) | `pull_request`, `workflow_dispatch` |
-| `harness_payables_declared_source.py` | `carrier-vocab-guard.yml` | 3 checks, batched (python-and-node, ~2 min of work) — every one runs, a red one never hides the rest (`batch-python-and-node`) | `pull_request`, `workflow_dispatch` |
-| `harness_payables_device_rows.py` | `carrier-vocab-guard.yml` | 3 checks, batched (python-and-node, ~2 min of work) — every one runs, a red one never hides the rest (`batch-python-and-node`) | `pull_request`, `workflow_dispatch` |
-| `harness_payables_filter_scope.py` | `carrier-vocab-guard.yml` | 3 checks, batched (python-and-node, ~2 min of work) — every one runs, a red one never hides the rest (`batch-python-and-node`) | `pull_request`, `workflow_dispatch` |
+| `harness_payables_declared_source.py` | `carrier-vocab-guard.yml` | 2 checks, batched (python-and-node, ~2 min of work) — every one runs, a red one never hides the rest (`batch-python-and-node`) | `pull_request`, `workflow_dispatch` |
+| `harness_payables_device_rows.py` | `carrier-vocab-guard.yml` | 2 checks, batched (python-and-node, ~2 min of work) — every one runs, a red one never hides the rest (`batch-python-and-node`) | `pull_request`, `workflow_dispatch` |
+| `harness_payables_filter_scope.py` | `carrier-vocab-guard.yml` | 2 checks, batched (python-and-node, ~2 min of work) — every one runs, a red one never hides the rest (`batch-python-and-node`) | `pull_request`, `workflow_dispatch` |
 | `harness_payables_market_filter.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `workflow_dispatch` |
-| `harness_payables_recovered_amount.py` | `carrier-vocab-guard.yml` | 3 checks, batched (python-and-node, ~2 min of work) — every one runs, a red one never hides the rest (`batch-python-and-node`) | `pull_request`, `workflow_dispatch` |
+| `harness_payables_recovered_amount.py` | `carrier-vocab-guard.yml` | 2 checks, batched (python-and-node, ~2 min of work) — every one runs, a red one never hides the rest (`batch-python-and-node`) | `pull_request`, `workflow_dispatch` |
 | `harness_payload_bounds.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_payment_category.py` | `org-scope-guard.yml` | 10 checks, batched (python, ~4 min of work) — every one runs, a red one never hides the rest (`batch-python`) | `pull_request`, `workflow_dispatch` |
 | `harness_payment_category_home_lock.py` | `org-scope-guard.yml` | 10 checks, batched (python, ~4 min of work) — every one runs, a red one never hides the rest (`batch-python`) | `pull_request`, `workflow_dispatch` |
@@ -625,9 +625,9 @@ the Runs on column is how you can tell.
 | `harness_profit_by_store.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_projected_receipts.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_projection_engine.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
-| `harness_prospect_eval.py` | `carrier-vocab-guard.yml` | 3 checks, batched (python-and-node, ~2 min of work) — every one runs, a red one never hides the rest (`batch-python-and-node`) | `pull_request`, `workflow_dispatch` |
+| `harness_prospect_eval.py` | `carrier-vocab-guard.yml` | 2 checks, batched (python-and-node, ~2 min of work) — every one runs, a red one never hides the rest (`batch-python-and-node`) | `pull_request`, `workflow_dispatch` |
 | `harness_prospect_feed_tally.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
-| `harness_prospect_pl_trend.py` | `carrier-vocab-guard.yml` | 3 checks, batched (python-and-node, ~2 min of work) — every one runs, a red one never hides the rest (`batch-python-and-node`) | `pull_request`, `workflow_dispatch` |
+| `harness_prospect_pl_trend.py` | `carrier-vocab-guard.yml` | 2 checks, batched (python-and-node, ~2 min of work) — every one runs, a red one never hides the rest (`batch-python-and-node`) | `pull_request`, `workflow_dispatch` |
 | `harness_pto_accrual.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_pto_router_integration.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_public_allowlist_lock.py` | `security.yml` | 7 checks, batched (python, ~5 min of work) — every one runs, a red one never hides the rest (`batch-python-2`) | `pull_request`, `workflow_dispatch`, `schedule` |
@@ -806,7 +806,7 @@ the Runs on column is how you can tell.
 | `harness_upload_gate_reach.py` | `org-scope-guard.yml` | What each tenant is offered (`tenant-gates`) | `pull_request`, `workflow_dispatch` |
 | `harness_upload_reach.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_upload_reach_integration.py` | `carrier-vocab-guard.yml` | 7 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-1`) | `pull_request`, `workflow_dispatch` |
-| `harness_upload_trace_coverage.py` | `carrier-vocab-guard.yml` | 3 checks, batched (python-and-node, ~2 min of work) — every one runs, a red one never hides the rest (`batch-python-and-node`) | `pull_request`, `workflow_dispatch` |
+| `harness_upload_trace_coverage.py` | `carrier-vocab-guard.yml` | 2 checks, batched (python-and-node, ~2 min of work) — every one runs, a red one never hides the rest (`batch-python-and-node`) | `pull_request`, `workflow_dispatch` |
 | `harness_upstream_refusal.py` | `security.yml` | 4 checks, batched (python, ~5 min of work) — every one runs, a red one never hides the rest (`batch-python-1`) | `pull_request`, `workflow_dispatch`, `schedule` |
 | `harness_user_ui_pref.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_valuation.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
@@ -815,7 +815,7 @@ the Runs on column is how you can tell.
 | `harness_vendor_rebate_report.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_verified_cash_bs.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `workflow_dispatch` |
 | `harness_verified_overlay.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
-| `harness_vip_invoice_filter.py` | `carrier-vocab-guard.yml` | 3 checks, batched (python-and-node, ~2 min of work) — every one runs, a red one never hides the rest (`batch-python-and-node`) | `pull_request`, `workflow_dispatch` |
+| `harness_vip_invoice_filter.py` | `carrier-vocab-guard.yml` | 2 checks, batched (python-and-node, ~2 min of work) — every one runs, a red one never hides the rest (`batch-python-and-node`) | `pull_request`, `workflow_dispatch` |
 | `harness_vision_activity.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_vision_behavior.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_vision_busy.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |

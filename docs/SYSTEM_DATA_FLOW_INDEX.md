@@ -77867,10 +77867,10 @@ time out of jobs that still round up to a whole minute does not save 49 metered 
 post-cut exposure was reported as ~$571/month by subtracting from the meter; rebuilding from the
 runs gives **~$870**. Rebuild from runs, never subtract from a meter. ★
 
-**THE FIX.** 148 sub-minute jobs become 23 batch groups, each capped at five or six minutes of work.
-`carrier-vocab-guard` 81 -> 11 jobs, `org-scope-guard` 19 -> 6, `security` 25 -> 10, `tests` 23 -> 11.
-**Charged minutes per run: 96 -> 61, 27 -> 19, 31 -> 25, 43 -> 38 — 54 minutes a run, ~34,600 a
-month, ~$208/month.** NOTHING is skipped, shortened, disabled or removed: proved per workflow that
+**THE FIX.** 133 sub-minute jobs become 24 batch groups, each capped at five or six minutes of work.
+`carrier-vocab-guard` 81 -> 12 jobs, `org-scope-guard` 19 -> 6, `security` 25 -> 10, `tests` 23 -> 11.
+**Charged minutes per run: 96 -> 63, 27 -> 19, 31 -> 25, 43 -> 38 — 52 minutes a run, ~33,300 a
+month, ~$200/month.** NOTHING is skipped, shortened, disabled or removed: proved per workflow that
 the set of gates `ci_gates.gate_index` derives is IDENTICAL (372, 41, 26, 340 — none lost, none
 gained) and that every step NAME survives; the only commands that disappear are DUPLICATE dependency
 installs, one per group instead of one per job.
@@ -77910,14 +77910,34 @@ TWO files — both forms were first misread as gates and given `if: always()`. J
 multi-line `cache-dependency-path`, which is why multi-file jobs are excused rather than reshaped.
 (4) `git checkout origin/main -- .github/workflows/` to re-run a generator **silently reverted the
 step that wires this lock into CI** — `harness_ci_pipefail_lock` caught it.
+★ (5) **THE ONE THAT REACHED CI.** `carrier-vocab-guard` runs node 20 jobs AND node 22 jobs. The
+first pass grouped by the ACTION (`setup-node@v4`) and not by the VERSION it declares, and then
+wrote `node-version: "20"` while adding the cache — so two node-22 proofs ran on node 20 and went
+red. **The runtime a check needs is part of what a group IS**, and a version must be PRESERVED, never
+re-stated. §E now forbids a group that mixes versions or leaves one undeclared; the proof also
+compares every step's declared runtime against `main`'s, step by step, and requires zero changes.
+★ **The batching showed its own worth here**: `if: always()` meant all eleven checks in that group
+ran, so the two failures were visible beside nine passes instead of nine reading "did not run". ★
+(6) One job (`feed-window-tenant-day`) declared **no `node-version` at all** and ran on whatever the
+runner shipped — a pre-existing gap §E surfaced, now pinned to 20, which is what `ubuntu-latest`
+ships, so nothing moves.
 
 **COST OF THE CHANGE ITSELF:** one new STEP in the existing `module-graph-guard` job, never a new
 job, so it adds no metered minute. 27 unit tests in `backend/tests/unit/test_ci_job_batching.py`.
 
-**REPORTED, NOT FIXED HERE:** `branch-base-guard` has concluded `startup_failure` on **all 2,068 runs
-since the day it was written (2026-10-14)** — zero jobs created, no logs, and the file is valid YAML
-and passes actionlint, so the cause is a repository Actions policy this container cannot read (the
-`actions/permissions*` endpoints are proxy-refused). It costs nothing and **guards nothing**, and it
+★ **REPORTED, NOT FIXED HERE — and the first diagnosis of it was WRONG, which is the lesson.**
+`branch-base-guard` has concluded `startup_failure` on its last **1,078 runs**, but it did **NOT**
+fail from birth: paging all 2,071 runs, it **worked for six weeks** (with ~45 ordinary failures,
+a gate doing its job), its **last success is 2026-12-02T22:38:04Z** and the unbroken streak begins
+**2026-12-02T23:00:08Z**. Reading only the first few pages of `/runs` and generalising produced
+"never ran once since 2026-10-14" — **a `/runs` listing is ordered newest-first, so a long tail of
+one conclusion looks like the whole history.** Page it all, or say how far you read.
+That date matters because **nothing in the repository changed then**: the workflow file has exactly
+one edit ever (2026-12-16, a fortnight later) and no commit touched `.github` between 1 and 3
+December. So it is not the file — it is valid YAML and passes actionlint — and not the script, which
+is present. A setting OUTSIDE the repository changed that day; being the only `pull_request_target`
+workflow is consistent with an Actions policy, which this container cannot read (the
+`actions/permissions*` endpoints are proxy-refused). ★ It costs nothing and **guards nothing**, and it
 is the gate §CORE-10 relies on to stop a stale-base branch deleting newer CI jobs.
 
 Cross-references: §CORE-113 (the cost rule and the cache gate) · §CORE-115 (the push-to-main suite) ·
