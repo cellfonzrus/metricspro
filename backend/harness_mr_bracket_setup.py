@@ -31,6 +31,13 @@ import pathlib
 import re
 
 from app.core import data_grant as dg
+# â THE ONE HOME for "what source text produced this node". The first draft sliced it with the
+# stdlib call directly and `harness_source_segment_one_home` §A2 went red: a file that so much as
+# NAMES that call outside the home is a second copy waiting to drift from the three traps the home
+# exists for (a form feed, a non-ASCII column, a node with no position information). This helper is
+# byte-identical to it, proved so node by node, and imports nothing but `ast` and `re` — so it costs
+# this import-free lock nothing.
+from app.core.source_segment import source_segment
 from app.modules.commcalc import mr_bracket as mrb
 from app.modules.commcalc import mr_bracket_store as mrbs
 
@@ -75,7 +82,7 @@ def _fn(name):
     """One function's own source, read off the file — never a character window of it, which cuts
     before the last line and reds a correct check (§COMMCALC-145.5 §E8 was red for that reason)."""
     node = _ROUTER_FNS[name]
-    return ast.get_source_segment(_ROUTER_SRC, node) or ""
+    return source_segment(_ROUTER_SRC, node) or ""
 
 
 _POLICY_EP = _fn("upsert_mr_bracket_policy")
@@ -215,6 +222,14 @@ ck("C7 a role an admin granted the key to holds it, so it really is delegable an
 ck("C8 holding ANOTHER key is not holding this one",
    dg.holds({"role": "employee", "perms": {"data": {_FINANCE_KEY: True}}},
             _KEY) is False)
+ck("C9a both deletes refuse an id the uuid column could not hold BEFORE the store is asked, and "
+   "with the SAME refusal a foreign id gets \u2014 a masked 500 is a gate that did not answer, and a "
+   "different status for 'malformed' is an oracle for which ids exist (\u00a7CORE-71)",
+   all("_stored_id.refuse_if_unstorable(row_id," in src for src in (_DEL_POLICY, _DEL_GRID)))
+ck("C9b the shape refusal comes AFTER the grant, so a caller holding nothing cannot use it to learn "
+   "anything at all",
+   all(src.index("_mrb_require_declare") < src.index("refuse_if_unstorable")
+       for src in (_DEL_POLICY, _DEL_GRID)))
 ck("C9 the READ is not gated by it — a band threshold is a target a manager must be able to read "
    "to chase, and gating the read would hide the target from the people chasing it",
    "_mrb_require_declare" not in _SCREEN1)

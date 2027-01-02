@@ -29512,6 +29512,13 @@ def delete_mr_bracket_policy(row_id: str, authorization: str = Header(default=""
     """Withdraw one window rule. Org-scoped, so no tenant can reach another's declaration."""
     require_org(org_id)
     _mrb_require_declare(authorization)
+    # §CORE-71: refuse a row id the `uuid` column could not hold BEFORE the store is asked. Without
+    # this the filter is refused by PostgREST, the client raises, and the hardening middleware masks
+    # it as "a system error occurred" — the caller is still kept out, but the GATE DID NOT ANSWER, and
+    # the answer a probe sees stops matching the one the harnesses prove. Same 404 an id belonging to
+    # another company gets, on purpose: malformed and not-yours must stay indistinguishable, or the
+    # status code becomes an oracle for which ids exist.
+    _stored_id.refuse_if_unstorable(row_id, "That declaration was not found for this company.")
     (sb().schema("commcalc").table(mrbs.POLICY_RELATION)
      .delete().eq("org_id", org_id).eq("id", row_id).execute())
     return {"status": "ok"}
@@ -29523,6 +29530,13 @@ def delete_mr_bracket_grid_row(row_id: str, authorization: str = Header(default=
     """Withdraw one band. Org-scoped, so no tenant can reach another's grid."""
     require_org(org_id)
     _mrb_require_declare(authorization)
+    # §CORE-71: refuse a row id the `uuid` column could not hold BEFORE the store is asked. Without
+    # this the filter is refused by PostgREST, the client raises, and the hardening middleware masks
+    # it as "a system error occurred" — the caller is still kept out, but the GATE DID NOT ANSWER, and
+    # the answer a probe sees stops matching the one the harnesses prove. Same 404 an id belonging to
+    # another company gets, on purpose: malformed and not-yours must stay indistinguishable, or the
+    # status code becomes an oracle for which ids exist.
+    _stored_id.refuse_if_unstorable(row_id, "That declaration was not found for this company.")
     (sb().schema("commcalc").table(mrbs.GRID_RELATION)
      .delete().eq("org_id", org_id).eq("id", row_id).execute())
     return {"status": "ok"}

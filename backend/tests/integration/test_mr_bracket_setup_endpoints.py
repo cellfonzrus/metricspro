@@ -20,22 +20,32 @@ READ = "/api/v1/commcalc/mr-bracket-grid"
 POLICY = "/api/v1/commcalc/mr-bracket-policy"
 BAND = "/api/v1/commcalc/mr-bracket-grid-row"
 
+# ★ THE ROW IDS ARE REAL UUIDS BECAUSE THE COLUMN IS ONE. Both migrations declare
+# `id uuid primary key`, and §CORE-71 has the deletes refuse an id that column could not hold
+# before the store is asked — so a fixture id like "g1" is not a shorter name for the same thing,
+# it is a value production could never hold, and a test written against it proves a path no caller
+# can take. These ids are spelled once and dereferenced.
+P1 = "aaaaaaaa-0000-4000-8000-000000000001"
+P2 = "aaaaaaaa-0000-4000-8000-000000000002"
+P3 = "aaaaaaaa-0000-4000-8000-000000000003"
+G1 = "bbbbbbbb-0000-4000-8000-000000000001"
+
 POLICIES = [
-    {"id": "p1", "org_id": ORG_DECLARED, "carrier_id": None, "metric_key": "deep",
+    {"id": P1, "org_id": ORG_DECLARED, "carrier_id": None, "metric_key": "deep",
      "sort_order": 1, "replenishments_required": 7, "lookback_months": 8, "window_months": 3,
      "min_activations": 15, "apply_offset_days": 14, "measured_at": "location",
      "effective_date": "2026-11-20"},
-    {"id": "p2", "org_id": ORG_DECLARED, "carrier_id": None, "metric_key": "shallow",
+    {"id": P2, "org_id": ORG_DECLARED, "carrier_id": None, "metric_key": "shallow",
      "sort_order": 2, "replenishments_required": 4, "lookback_months": 5, "window_months": 3,
      "min_activations": 15, "apply_offset_days": 14, "measured_at": "location",
      "effective_date": "2026-11-20"},
-    {"id": "p3", "org_id": ORG_RULE_ONLY, "carrier_id": None, "metric_key": "other",
+    {"id": P3, "org_id": ORG_RULE_ONLY, "carrier_id": None, "metric_key": "other",
      "sort_order": 1, "replenishments_required": 6, "lookback_months": 7, "window_months": 3,
      "min_activations": 10, "apply_offset_days": 0, "measured_at": "location",
      "effective_date": "2026-11-20"},
 ]
 GRID = [
-    {"id": "g1", "org_id": ORG_DECLARED, "carrier_id": None, "store_size_key": "seven-to-twenty",
+    {"id": G1, "org_id": ORG_DECLARED, "carrier_id": None, "store_size_key": "seven-to-twenty",
      "bracket": "Top", "min_rate": {"deep": 0.57}, "rung_pct": {},
      "effective_date": "2026-11-20"},
 ]
@@ -122,7 +132,7 @@ def test_the_api_refuses_a_write_from_a_caller_without_the_grant(wired, api_clie
 
 
 def test_the_api_refuses_a_delete_from_a_caller_without_the_grant(wired, api_client, as_plain):
-    r = api_client.delete(POLICY + "/p1", params={"org_id": ORG_DECLARED})
+    r = api_client.delete(POLICY + "/" + P1, params={"org_id": ORG_DECLARED})
     assert r.status_code == 403, r.text
 
 
@@ -208,13 +218,33 @@ def test_an_org_id_in_the_payload_is_ignored_so_no_tenant_writes_into_anothers_g
 
 def test_a_delete_cannot_reach_another_tenants_row_by_guessing_its_id(
         wired, api_client, as_admin):
-    r = api_client.delete(BAND + "/g1", params={"org_id": ORG_SILENT})
+    r = api_client.delete(BAND + "/" + G1, params={"org_id": ORG_SILENT})
     assert r.status_code == 200, r.text
-    assert [g for g in _read(api_client, ORG_DECLARED)["grid"] if g["id"] == "g1"], \
+    assert [g for g in _read(api_client, ORG_DECLARED)["grid"] if g["id"] == G1], \
         "another org's delete must not have removed it"
 
 
 def test_an_administrator_can_withdraw_their_own_band(wired, api_client, as_admin):
-    r = api_client.delete(BAND + "/g1", params={"org_id": ORG_DECLARED})
+    r = api_client.delete(BAND + "/" + G1, params={"org_id": ORG_DECLARED})
     assert r.status_code == 200, r.text
-    assert not [g for g in _read(api_client, ORG_DECLARED)["grid"] if g["id"] == "g1"]
+    assert not [g for g in _read(api_client, ORG_DECLARED)["grid"] if g["id"] == G1]
+
+
+def test_a_row_id_the_column_could_not_hold_gets_the_SAME_refusal_a_foreign_id_gets(
+        wired, api_client, as_admin):
+    """§CORE-71. Handed "g1", PostgREST refuses the uuid filter, the client raises and the hardening
+    middleware masks it as a 500 — the caller is still kept out, but the GATE DID NOT ANSWER, and a
+    status that differs from the one an unknown id gets is an oracle for which ids exist. Same 404,
+    same sentence, checked on both deletes."""
+    for url in (POLICY + "/g1", BAND + "/not-a-uuid"):
+        r = api_client.delete(url, params={"org_id": ORG_DECLARED})
+        assert r.status_code == 404, (url, r.status_code, r.text)
+        assert "not found for this company" in r.text
+
+
+def test_the_grant_is_checked_before_the_id_shape_so_it_leaks_nothing(
+        wired, api_client, as_plain):
+    """A caller holding nothing must not be able to tell a malformed id from a real one: the grant
+    refusal comes first, so both answer 403 and neither answers 404."""
+    for url in (POLICY + "/" + P1, POLICY + "/g1"):
+        assert api_client.delete(url, params={"org_id": ORG_DECLARED}).status_code == 403

@@ -2,6 +2,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { api } from '@/lib/client'
 import BracketGrid from '@/components/commcalc/BracketGrid'
+// The one home for "how does a person pick a date here": a bare `<input type="date">` opens its
+// calendar only from the glyph at the right edge, so a click anywhere else makes the person type the
+// date digit by digit. `prove_date_field` ratchets on that and caught this page.
+import DateField from '@/components/DateField'
 
 // THE BRACKET RULE AND GRID, DECLARED (index §COMMCALC-147).
 //
@@ -332,7 +336,8 @@ export default function MrBracketSetupPage() {
                 </div>
                 <div>
                   <span className={label}>Effective from</span>
-                  <input className={input} type="date" value={rule.effective_date || ''}
+                  <DateField className={input} aria-label="Rule effective from"
+                    value={rule.effective_date || ''}
                     onChange={e => setRule({ ...rule, effective_date: e.target.value })} />
                 </div>
                 <div className="col-span-2 md:col-span-3">
@@ -399,7 +404,8 @@ export default function MrBracketSetupPage() {
               ))}
               <div>
                 <span className={label}>Effective from</span>
-                <input className={input} type="date" value={band.effective_date || ''}
+                <DateField className={input} aria-label="Band effective from"
+                  value={band.effective_date || ''}
                   onChange={e => setBand({ ...band, effective_date: e.target.value })} />
               </div>
               <div className="col-span-2 md:col-span-3">
