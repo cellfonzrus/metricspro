@@ -75432,8 +75432,10 @@ with one explicit, shrink-only, staleness-checked allowance (`market` on `/store
 open since 2026-12-17 and stated rather than hidden). Proved red by renaming the new panel's kind.
 
 **THE KIND.** `email_mailbox`, keyed by `account` because the table has no id column, with four
-steps: name the mail server · name the files and the report each one feeds · switch it on · let it
-run once and read what it says. **No step names a secret**, so neither password column is in
+steps: name the mail server · name the reports and what each one feeds · switch it on · let it
+run once and read what it says. That second step's wording is shared with **§COMMCALC-07.13** (a
+report printed in the email body becomes a named part routed by the SAME rules): one registry entry
+says both, rather than the screen carrying a second explanation beside it. **No step names a secret**, so neither password column is in
 `own_row_spec`'s field list and neither can reach a response; "is the password right" is answered by
 the mail-server test, which the first-run step sends a person to. The panel on this screen is
 **standing, not after-add** (`hideWhenComplete`): what a mailbox is missing is worth asking every time

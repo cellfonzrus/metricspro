@@ -272,17 +272,18 @@ KINDS = (
                   screen="/commcalc/email-imports",
                   probe=_probe(OWN_FIELD, field="imap_host"),
                   missing="No mail server is saved, so this mailbox cannot be opened."),
-            _step("rules", "Name the files, and the report each one feeds",
-                  why="The sweep takes an attachment only when its FILENAME matches a rule, and it "
-                      "can only import it when that rule also names the report it belongs to. A rule "
-                      "missing either half is a rule that imports nothing, with no error to read. "
-                      "Check the sender filter too: while it is set, mail from anybody else is not "
-                      "even looked at, however well a rule matches the attachment.",
+            _step("rules", "Name the reports, and what each one feeds",
+                  why="The sweep takes a report only when its NAME matches a rule — the attachment's "
+                      "filename, or the subject line when the report is printed in the mail itself "
+                      "rather than attached — and it can only import it when that rule also names "
+                      "what the report feeds. A rule missing either half is a rule that imports "
+                      "nothing, with no error to read. Check the sender filter too: while it is set, "
+                      "mail from anybody else is not looked at at all, however well a rule matches.",
                   screen="/commcalc/email-imports",
                   probe=_probe(LIST_FIELD, field="patterns",
                                entry_fields=("pattern", "upload_type")),
-                  missing="No complete filename rule, so nothing will ever import from here. A rule "
-                          "needs both the file name to match and the report it feeds."),
+                  missing="No complete rule, so nothing will ever import from here. A rule needs "
+                          "both the name to match and what the report feeds."),
             _step("enabled", "Switch it on",
                   why="A mailbox is saved switched off, so that half-entered credentials never "
                       "start fetching. Nothing runs on the schedule until it is on.",
