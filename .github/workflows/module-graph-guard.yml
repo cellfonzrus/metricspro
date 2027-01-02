@@ -81,7 +81,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       - name: Run the module-graph guard
         working-directory: backend
@@ -138,7 +138,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with: { fetch-depth: 0 }
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       - name: Connected pieces for the files this pull request changes
         working-directory: backend
@@ -179,7 +179,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v4
         with: { node-version: "22", cache: npm, cache-dependency-path: frontend/package-lock.json }
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       - name: "Run the frontend lint gate lock (index §CORE-02): the linter has ONE home, a workflow runs it with node_modules installed, its path filter covers frontend/**, and the config's rule sets, the ignores, the suppression ceiling and the pinned register cannot be relaxed to reach green"
         working-directory: backend
@@ -218,7 +218,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v4
         with: { node-version: "22", cache: npm, cache-dependency-path: frontend/package-lock.json }
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       # The lock lives in THIS job, beside the gate it guards, rather than in the dependency-free
       # carrier-vocab-guard job above: a lock belongs with the thing it guards, and in a 94-step job

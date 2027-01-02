@@ -63,7 +63,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - name: install
         working-directory: backend
@@ -88,7 +88,7 @@ jobs:
         # 2026-11-04 while passing locally, which is why the suite fetches history rather than
         # declaring nine working proofs dead (index §CORE-35).
         with: { fetch-depth: 0 }
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - name: install
         working-directory: backend
@@ -374,7 +374,7 @@ jobs:
         # 2026-11-04 while passing locally, which is why the suite fetches history rather than
         # declaring nine working proofs dead (index §CORE-35).
         with: { fetch-depth: 0 }
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - name: install
         working-directory: backend
@@ -584,7 +584,7 @@ jobs:
         # 2026-11-04 while passing locally, which is why the suite fetches history rather than
         # declaring nine working proofs dead (index §CORE-35).
         with: { fetch-depth: 0 }
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - name: install
         working-directory: backend
@@ -1199,7 +1199,7 @@ jobs:
         # 2026-11-04 while passing locally, which is why the suite fetches history rather than
         # declaring nine working proofs dead (index §CORE-35).
         with: { fetch-depth: 0 }
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - name: install
         working-directory: backend
@@ -1445,7 +1445,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       # was the job `ci-gate-index` — ci-gate-index
       - name: harness_ci_gate_index
@@ -1516,7 +1516,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements-dev.txt }
       # one install for the whole group; deliberately NOT `if: always()` — nothing after
       # it can pass if it failed, so hiding its failure would hide every check below.
@@ -1562,7 +1562,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements-dev.txt }
       # one install for the whole group; deliberately NOT `if: always()` — nothing after
       # it can pass if it failed, so hiding its failure would hide every check below.
@@ -1637,7 +1637,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       # one install for the whole group; deliberately NOT `if: always()` — nothing after
       # it can pass if it failed, so hiding its failure would hide every check below.
