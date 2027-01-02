@@ -498,6 +498,16 @@ jobs:
         working-directory: backend
         if: always()   # a red harness must not hide the 60 after it
         run: python3 harness_device_forecast_store_filter.py | tee -a "$GITHUB_STEP_SUMMARY"
+      # ON GROUP 1 ON PURPOSE (2027-01-02). GitHub charges a job by the whole minute, so a 3-second
+      # step costs nothing until its job crosses a minute boundary — and then it adds a FULL metered
+      # minute to every run of this workflow. Measured on run 53304464769: group 2 ran 162s (18s of
+      # headroom), group 3 163s (17s), group 4 172s (8s), group 1 377s (43s). This step went where
+      # the headroom is, and the next one should be measured the same way rather than appended to
+      # whichever group a sibling happens to sit on.
+      - name: harness_entity_tabs_are_rows
+        working-directory: backend
+        if: always()   # a red harness must not hide the 60 after it
+        run: python3 harness_entity_tabs_are_rows.py | tee -a "$GITHUB_STEP_SUMMARY"
       - name: harness_email_feed_flow
         working-directory: backend
         if: always()   # a red harness must not hide the 60 after it
@@ -1503,10 +1513,6 @@ jobs:
         working-directory: backend
         if: always()   # a red harness must not hide the 60 after it
         run: python3 harness_wizard_feedback_guard.py | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: harness_entity_tabs_are_rows
-        working-directory: backend
-        if: always()   # a red harness must not hide the 60 after it
-        run: python3 harness_entity_tabs_are_rows.py | tee -a "$GITHUB_STEP_SUMMARY"
       - name: harness_workbook_sheets_are_said
         working-directory: backend
         if: always()   # a red harness must not hide the 60 after it

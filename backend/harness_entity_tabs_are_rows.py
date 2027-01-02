@@ -256,6 +256,70 @@ ck("G3 and a tenant that declared NOTHING gets no entity column at all, not anot
    "Account ID" not in list(R._read_upload_df(book(["A", "B"]), "f.xlsx").columns))
 R._take_sheets_dropped()
 
+print("\n§I  a period-less mapped feed must prove its slice, or its replace is org-wide")
+# WHY THIS IS A RATCHET AND NOT A ONE-LINE ASSERTION. The mapped ingest deletes before it inserts,
+# scoped by org AND period. A table with NO period column therefore narrows to the ORG ALONE — and
+# where two companies feed one org, the file covering one clears the other's rows and reports a clean
+# success. That is the 2026-09-02 two-portal incident (raw_ma_commission August 824 -> 364). The
+# defence is `ingest_slice.INGEST_PARTITION`, so every such feed needs an entry in it.
+from app.modules.commcalc import data_lineage_registry as _dlr     # noqa: E402
+from app.modules.commcalc import ingest_slice as _isl              # noqa: E402
+
+_NO_MONTH = set(getattr(_dlr, "NO_MONTH_COLUMN_REASONS", {}) or {})
+_MAPPED = set(cm.TABLE_MAP.values())
+_EXPOSED = sorted((_NO_MONTH & _MAPPED) - set(_isl.INGEST_PARTITION))
+# SHRINK-ONLY, and every name here is REPORTED rather than excused. raw_epay_daily_tx was found by
+# this check on the day it was written: it is a period-less mapped feed with no partition, so its
+# replace is org-wide today. Whether that is a live exposure depends on whether two sources feed it
+# for one org, which has NOT been measured — so it is named here and reported, never quietly fixed
+# by code that would narrow its delete on a guess. Removing a name requires measuring it.
+_ALLOWED = ["raw_epay_daily_tx"]
+ck("I1 no NEW period-less mapped feed lands without a provable slice (allowed, shrink-only: %s)"
+   % ", ".join(_ALLOWED), set(_EXPOSED) <= set(_ALLOWED), _EXPOSED)
+ck("I2 the allowance is not stale — every name in it is still a period-less mapped feed",
+   all(a in (_NO_MONTH & _MAPPED) for a in _ALLOWED),
+   [a for a in _ALLOWED if a not in (_NO_MONTH & _MAPPED)])
+ck("I3 this feed itself declares one", "raw_mr_retention" in _isl.INGEST_PARTITION)
+_spec = _isl.INGEST_PARTITION.get("raw_mr_retention") or {}
+ck("I4 …partitioned by the ACCOUNT the tab name carries", _spec.get("partition") == "account_id")
+ck("I5 …with no date dimension, because the sheet is a full restatement per location",
+   _spec.get("date") is None)
+_rows = [{"account_id": "170078"}, {"account_id": "170085"}]
+_sc = _isl.replace_scope("raw_mr_retention", _rows)
+ck("I6 the slice it proves is the accounts in the file and nothing else",
+   _sc and _sc["values"] == ["170078", "170085"] and _sc["date_col"] is None, _sc)
+ck("I7 ★ one blank account and the slice is NOT provable — the legacy wide delete stands rather "
+   "than a narrowing on a guess",
+   _isl.replace_scope("raw_mr_retention", _rows + [{"account_id": ""}]) is None)
+
+
+class _Q:
+    def __init__(self):
+        self.f = []
+
+    def in_(self, c, v):
+        self.f.append(("in", c, len(v)))
+        return self
+
+    def gte(self, c, v):
+        self.f.append(("gte", c, v))
+        return self
+
+    def lte(self, c, v):
+        self.f.append(("lte", c, v))
+        return self
+
+
+ck("I8 a dateless scope adds the entity filter ALONE — a filter on a column the table lacks would "
+   "make the store refuse the delete, and a refused delete there is a failed import",
+   _isl.apply_scope(_Q(), _sc).f == [("in", "account_id", 2)], _isl.apply_scope(_Q(), _sc).f)
+_dated = _isl.replace_scope("raw_ma_daily_tx", [{"account_id": "1", "tx_date": "2026-07-01"},
+                                                {"account_id": "1", "tx_date": "2026-07-09"}])
+ck("I9 (control) a DATED partition still gets its date filters, so §I8 measures the new shape rather "
+   "than a filter that stopped working",
+   [t[0] for t in _isl.apply_scope(_Q(), _dated).f] == ["in", "gte", "lte"],
+   _isl.apply_scope(_Q(), _dated).f)
+
 print("\n§H  negative controls — the checks can go red")
 def _a1(payload):
     wb = openpyxl.load_workbook(io.BytesIO(payload), read_only=True)
