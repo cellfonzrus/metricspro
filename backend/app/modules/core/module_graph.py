@@ -3085,6 +3085,10 @@ FACTS: dict[str, dict] = {
             'app/modules/account/statement_filter.py': ('_per',),
             'app/modules/commcalc/auto_calc.py': ('_pd',),
             'app/modules/commcalc/boost_terms.py': ('_pd',),
+            'app/modules/commcalc/column_mapping.py': ('_pp',),   # hand-added 2027-01-02, not blessed:
+            #   the `period_year` / `period_month` transforms (§COMMCALC-07.12) read a month name out
+            #   of ONE cell for a feed that stores the year and month in separate columns, and they
+            #   dereference this fact's home rather than re-deriving the spelling rules.
             'app/modules/commcalc/commission_ledger.py': ('_pd',),
             'app/modules/commcalc/discrepancy_appeals.py': ('_pd',),
             'app/modules/commcalc/labour_actuals.py': ('_pk',),

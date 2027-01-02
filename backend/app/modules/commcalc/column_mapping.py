@@ -57,11 +57,39 @@ def _t_category_leaf(v):
     return category_path(v)[1]
 
 
+def _t_period_year(v):
+    """'July 2026' -> '2026'. A period with no YEAR answers '' (§CORE-66).
+
+    A per-entity workbook keys its rows by a month NAME in one cell, so a feed that stores the year
+    and the month as separate columns has to read both out of it. The rule itself is not re-derived
+    here: `account/_period.parse_period` is the canonical parser (index §19.47 / §30.15), and it
+    already accepts the abbreviated and numeric spellings this would otherwise miss. An unparseable
+    or year-less cell returns EMPTY rather than a guessed year — the month-with-no-year defect of
+    §CORE-66 is exactly a reader dating a period nobody stated, and where the field is required the
+    row is then refused instead of landing under an invented year.
+    """
+    from app.modules.account._period import parse_period as _pp
+    _m, y = _pp(str(v or ""))
+    return str(y) if y else ""
+
+
+def _t_period_month(v):
+    """'July 2026' -> '7'. A cell naming no month answers '' (see `_t_period_year`).
+
+    A month WITHOUT a year still answers its month here, because this transform states only what it
+    read; it is the year's absence that refuses the row, through the required field it leaves empty.
+    """
+    from app.modules.account._period import parse_period as _pp
+    m, _y = _pp(str(v or ""))
+    return str(m) if m else ""
+
+
 TRANSFORMS = {
     "text": _t_text, "number": _t_number, "int": _t_int, "date10": _t_date10,
     "mdn": _t_mdn, "upper": _t_upper, "lower": _t_lower, "bool": _t_bool,
     "date_auto": _t_date_auto, "category_top": _t_category_top,
     "category_leaf": _t_category_leaf,
+    "period_year": _t_period_year, "period_month": _t_period_month,
 }
 TRANSFORM_KEYS = list(TRANSFORMS.keys())
 
@@ -1102,6 +1130,42 @@ def identity_fields(report_key, client=None, org_id=None):
     defs = _registry_overlay(report_key, client, org_id)
     ident = [tf for (tf, _l, transform, _r, _d, _a) in defs if (transform or "") != "number"]
     return ident or [tf for (tf, _l, _t, req, _d, _a) in defs if req]
+
+
+def split_incomplete_rows(mapped, report_key, client=None, org_id=None, base=None):
+    """Set aside the mapped rows that are missing a REQUIRED field. Returns (kept, set_aside, columns).
+
+    §COMMCALC-97 generalised from one column to every required one, 2027-01-02. That section already
+    established the principle on the period column — *"the database is the right LAST line of defence
+    and the wrong first one: it names no column and it fires only after the whole file has been
+    read"* — and a row with an empty required cell is the same failure: Postgres answers 23502, the
+    whole batch dies, and the operator is shown a generic "something went wrong".
+
+    It is a SET-ASIDE, not a refusal, and the count is REPORTED — the shape `split_footer_rows` above
+    already uses. A file's good rows still land; what must never happen is that the incomplete ones
+    vanish without a number, because an unreported drop is how a partial import reads as a complete
+    one.
+
+    Which fields are required is the REPORT'S OWN declaration (`required_fields`), never a list here,
+    so this asks each tenant's registry rather than holding one tenant's idea of a complete row. A
+    report declaring nothing required sets nothing aside.
+    """
+    req = [f for f in (required_fields(report_key, client, org_id) or ()) if f]
+    if not req:
+        return list(mapped or ()), [], []
+    keys = set((base or {}).keys())
+    req = [f for f in req if f not in keys]      # a field the caller supplies is never the row's to carry
+    if not req:
+        return list(mapped or ()), [], []
+    kept, aside, cols = [], [], set()
+    for row in mapped or ():
+        missing = [f for f in req if str((row or {}).get(f) or "").strip() == ""]
+        if missing:
+            aside.append(row)
+            cols.update(missing)
+        else:
+            kept.append(row)
+    return kept, aside, sorted(cols)
 
 
 def split_footer_rows(mapped, report_key, base=None, client=None, org_id=None, fields=None):

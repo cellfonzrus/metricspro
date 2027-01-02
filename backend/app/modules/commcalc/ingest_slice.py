@@ -40,6 +40,13 @@ not carrier/tenant policy — same standing as the DATE_KEYED date-column map, s
 """
 
 INGEST_PARTITION = {
+    # A FULL-RESTATEMENT FEED, partitioned by entity with NO date dimension (2027-01-02). The
+    # carrier's retention sheet states every month it knows for each location and a newer statement
+    # replaces an older one outright (§1.26: the ratio can only RISE until the quarter closes, so the
+    # latest statement is the true one). Both companies of org 854f6d7b feed this ONE table, and the
+    # file that arrives covers one of them — without this entry the wide delete would clear the
+    # other's rows, which is the 2026-09-02 two-portal incident exactly.
+    "raw_mr_retention":   {"partition": "account_id",          "date": None},
     "raw_ma_daily_tx":    {"partition": "account_id",          "date": "tx_date"},
     "raw_ma_commission":  {"partition": "merchant_account_id", "date": "tx_date"},
     # tspid = the dealer's account on the fulfillment marketplace (mig 083). Added 2026-09-02 with
@@ -81,6 +88,16 @@ def replace_scope(table, mapped):
     # Every row must carry the partition value; one blank row means the file's slice is not provable.
     if any(r.get(pcol) is None or str(r.get(pcol)).strip() == "" for r in mapped):
         return None
+    # A PARTITION WITHOUT A DATE DIMENSION (2027-01-02, §COMMCALC-07.12). A feed whose file is a FULL
+    # RESTATEMENT per entity has no date range to narrow on — the carrier's retention sheet states
+    # every month it knows for each location, and a later statement is meant to REPLACE an earlier
+    # one outright. Declaring `date: None` narrows the delete to the accounts the file proves it
+    # carries and to nothing else, which is the whole of the 2026-09-02 exposure for such a feed:
+    # TWO COMPANIES SHARE ONE ORG HERE, so a file covering one of them must not clear the other's
+    # rows. The partition guard above still applies — one blank account and the slice is not
+    # provable, so the legacy wide delete stands rather than a narrowing on a guess.
+    if dcol is None:
+        return {"partition_col": pcol, "values": vals, "date_col": None, "lo": None, "hi": None}
     dates = sorted({str(r.get(dcol))[:10] for r in mapped
                     if r.get(dcol) and str(r.get(dcol))[:10]})
     if not dates:
@@ -94,8 +111,13 @@ def apply_scope(q, scope):
     covers a different slice than the delete is worse than no restore at all."""
     if not scope:
         return q
-    return (q.in_(scope["partition_col"], scope["values"])
-             .gte(scope["date_col"], scope["lo"]).lte(scope["date_col"], scope["hi"]))
+    q = q.in_(scope["partition_col"], scope["values"])
+    # A dateless partition narrows by entity ALONE — see `replace_scope`. Adding a date filter here
+    # against a column the table does not have would make PostgREST refuse the delete, and a refused
+    # delete on this path is a failed import, not a wide one.
+    if scope.get("date_col") and scope.get("lo") and scope.get("hi"):
+        q = q.gte(scope["date_col"], scope["lo"]).lte(scope["date_col"], scope["hi"])
+    return q
 
 
 def day_replace_filters(table, mapped, day_col, feed_dates):

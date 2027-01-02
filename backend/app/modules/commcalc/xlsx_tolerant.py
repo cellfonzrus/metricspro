@@ -196,6 +196,31 @@ SHEETS_DROPPED_NOTE = (
     "sheet, with that dimension in a column, before it can be imported.")
 
 
+SHEETS_STACKED_NOTE = (
+    "this workbook's {kept_n} per-location tabs were combined into one table ({kept}), with the tab "
+    "name carried into the declared column. {rest}")
+SHEETS_STACKED_REST_NONE = "Every sheet matched that shape."
+SHEETS_STACKED_REST_SOME = "{n} sheet(s) did not match that shape and were left out: {names}."
+
+
+def sheets_stacked_note(kept, left) -> str:
+    """The sentence for "this workbook's per-entity tabs were folded into rows" (§COMMCALC-07.12).
+
+    Beside `sheets_dropped_note` because they answer the same kind of question about the same read,
+    and a sentence spelled in the router would be a second home for the wording — which the sibling's
+    own lock forbids, and which caught this sentence on its first draft.
+
+    Not a caveat: it is a correct read of a declared shape. It is said because each row's entity came
+    from the TAB NAME rather than from a cell, which anyone checking an import should be able to see.
+    """
+    keep = [str(k) for k in (kept or ())]
+    out = [str(n) for n in (left or ())]
+    shown = ", ".join(keep[:5]) + (", and %d more" % (len(keep) - 5) if len(keep) > 5 else "")
+    rest = (SHEETS_STACKED_REST_SOME.format(n=len(out), names=", ".join(out[:5]))
+            if out else SHEETS_STACKED_REST_NONE)
+    return SHEETS_STACKED_NOTE.format(kept_n=len(keep), kept=shown, rest=rest)
+
+
 def sheets_dropped_note(kept, dropped) -> str:
     """The ONE sentence for "this file held more tables than the read took".
 
