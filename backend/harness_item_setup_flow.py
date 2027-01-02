@@ -184,6 +184,48 @@ for route in screens:
     ok(f"kind=" in src or "kind={" in src,
        f"§C4 {route} tells the panel WHICH kind it added")
 
+# ── §C5 PER KIND, NOT PER SCREEN — the gap that let a whole kind go un-wired in silence ───────────
+#
+# §C3 and §C4 above ask whether the SCREEN renders the panel and names a kind. A screen that adds
+# TWO kinds satisfies both of those with ONE of them, and that is not a hypothetical: on 2027-01-02
+# `/commcalc/email-imports` rendered the panel for the portal login it adds and nothing at all for
+# the MAILBOX it also adds, while every check in this section was green. Somebody added a mailbox,
+# read "✅ Saved." and had to ask what to do next — the exact dead end this whole package abolishes,
+# on the screen that proves it is wired.
+#
+# So the question is asked once per (kind, screen): does that page name THIS kind's key. A page that
+# chooses the kind at runtime (`kind={added.kind}`) cannot be read literally and is accepted on the
+# dynamic spelling — which is why the allowance below exists rather than a blanket exemption.
+#
+# THE ALLOWANCE IS EXPLICIT, SHRINK-ONLY AND CHECKED FOR STALENESS. A kind listed here is registered
+# and NOT triggered from the named screen; it is debt stated out loud, not a check turned off. Taking
+# one out is the fix. Adding one needs this comment read first.
+C5_ALLOWED = {
+    # A market is not added by a button: it is TYPED into a store's form, so there is no moment the
+    # page could call an add-point with a market id. Closing it is a change to the market field
+    # itself, and it has been open since §CORE-99 shipped (2026-12-17) — named, not hidden.
+    ("market", "/storeops/setup/stores"),
+}
+_c5_unused = set(C5_ALLOWED)
+for key in isf.kinds():
+    for route in (isf.kind(key).get("added_at") or ()):
+        f = page_file(route)
+        if not f:
+            continue            # §C2 already failed for this route
+        src = code(read(f))
+        literal = f'kind="{key}"' in src or f"kind='{key}'" in src
+        dynamic = "kind={" in src and f'kind="' not in src.replace(f'kind="{key}"', "")
+        # `dynamic` is deliberately narrow: a page that names SOME kinds literally and also has a
+        # dynamic one does not get to cover an unnamed kind with the dynamic spelling.
+        wired = literal or dynamic
+        if not wired and (key, route) in C5_ALLOWED:
+            _c5_unused.discard((key, route))
+            print(f"  ALLOWED  §C5 {key} is registered but not triggered from {route} (stated debt)")
+            continue
+        ok(wired, f"§C5 {route} names kind '{key}' — the kind it adds there, not just some kind")
+ok(not _c5_unused,
+   f"§C5z every allowance is still needed — stale: {sorted(_c5_unused)}")
+
 
 # ══════════════════════════════════════════════════════════════════════════════════════════════════
 print("\n§D THE PANEL IS THE ONE PANEL, AND IT ASKS THE ONE REGISTRY")
@@ -305,6 +347,49 @@ ok(isf.link_value_for("store", isf.count_specs("store")[0], item={"store_code": 
 
 ok(code("// a line mentioning /* here */ must not open a block\nREAL_TOKEN").find("REAL_TOKEN") >= 0,
    "§Z8 the comment stripper drops line comments BEFORE blocks, so prose cannot swallow the file")
+
+# ── The controls for what this change added. Each one is the exact defect it was written for. ────
+_MB = "email_mailbox"
+
+
+def _mb(**over):
+    """One mailbox row in the shape the data API hands back, overridden per control."""
+    row = {"account": "a", "label": "A mailbox", "imap_host": "imap.example.net",
+           "enabled": True, "last_run_at": "2027-01-02T12:00:00+00:00",
+           "patterns": [{"pattern": "*Report*", "upload_type": "daily_sales"}]}
+    row.update(over)
+    return row
+
+
+def _status(row, step):
+    p = isf.plan(_MB, item_id="a", item=row)
+    return next(r["status"] for r in p["steps"] if r["key"] == step)
+
+
+ok(isf.plan(_MB, item_id="a", item=_mb())["complete"],
+   "§Z9 a mailbox with a server, a complete rule, switched on and run once reads as finished")
+ok(_status(_mb(enabled=False), "enabled") not in gw.SETTLED_STATUSES,
+   "§Z10 a switch that is OFF is not a step that is DONE — str(False) is truthy and was read as set")
+ok(_status(_mb(enabled=True), "enabled") in gw.SETTLED_STATUSES,
+   "§Z10a and a switch that is ON still reads as done, so the fix did not invert it")
+ok(_status(_mb(patterns=[]), "rules") not in gw.SETTLED_STATUSES,
+   "§Z11 an EMPTY list of rules is not done — a jsonb [] is a value, and 'carries something' said yes")
+ok(_status(_mb(patterns="[]"), "rules") not in gw.SETTLED_STATUSES,
+   "§Z11a an empty list that arrived as JSON TEXT is not done either")
+ok(_status(_mb(patterns=[{"pattern": "", "upload_type": "x"}]), "rules") not in gw.SETTLED_STATUSES,
+   "§Z12 a rule naming a report but NO FILE is not a rule — measured on a live mailbox 2027-01-02")
+ok(_status(_mb(patterns=[{"pattern": "*X*"}]), "rules") not in gw.SETTLED_STATUSES,
+   "§Z12a a rule naming a file but no report is not a rule either")
+ok(_status(_mb(patterns=[{"pattern": "*X*", "upload_type": "x"}, {"pattern": ""}]), "rules")
+   in gw.SETTLED_STATUSES,
+   "§Z12b one complete rule beside a half-written one still satisfies the minimum")
+ok(_status(_mb(patterns=["*X*"]), "rules") not in gw.SETTLED_STATUSES,
+   "§Z13 a list of bare strings is not a list of rules, and answers 'not done' rather than raising")
+# No secret may be reachable through this kind: the password column is named by no step, so it is
+# not in the field list the caller reads. A probe added over it would show up here.
+_mb_fields = isf.own_row_spec(_MB)["fields"]
+ok(not any("password" in f for f in _mb_fields),
+   f"§Z14 no password column is read for a mailbox — fields are {list(_mb_fields)}")
 
 print(f"\n{PASS} passed, {FAIL} failed")
 sys.exit(1 if FAIL else 0)

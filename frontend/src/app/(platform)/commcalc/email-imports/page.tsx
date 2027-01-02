@@ -154,6 +154,9 @@ export default function EmailImportsPage() {
   // operator the guided 'getting a report emailed in' flow for it — the owner's "give a link to set
   // up the email import path". The steps are the flow's own, read through the registry.
   const [addedSource, setAddedSource] = useState('')
+  // Bumped by every mailbox action that can change what its setup still needs, so the standing
+  // next-steps panel re-reads rather than showing the state before the button was pressed.
+  const [mailboxChecked, setMailboxChecked] = useState(0)
   // PASTE-ONCE LOGIN IMPORT (§COMMCALC-83). A per-store portal credential may not travel through a
   // file, a commit or a chat message, so a tenant with 29 stores pastes its block HERE, once, and
   // the backend seals each password as it stores it. The paste never leaves this component.
@@ -236,6 +239,9 @@ export default function EmailImportsPage() {
 
   // Load all of the tenant's mailboxes (multi-mailbox = mig 075); keep or select one in the editor.
   const refresh = useCallback((keepAccount?: string) => {
+    // Every reload of a mailbox is a moment its setup answer may have changed — a save, a run, a
+    // switch. One bump here rather than one at each call site, so a new action cannot forget it.
+    setMailboxChecked(n => n + 1)
     api('/api/v1/commcalc/email-sweep/accounts').then((r: any) => {
       const list: any[] = r.accounts || []
       setAccounts(list)
@@ -1137,6 +1143,22 @@ export default function EmailImportsPage() {
           {cfg.last_status && <span style={{ fontSize: 12, color: 'var(--text3)' }}>Last: {cfg.last_status} {cfg.last_run_at ? `· ${new Date(cfg.last_run_at).toLocaleString()}` : ''}</span>}
           {msg && <span style={{ fontSize: 13 }}>{msg}</span>}
         </div>
+
+        {/* WHAT THIS MAILBOX STILL NEEDS (§CORE-99, kind `email_mailbox`).
+          *
+          * A MAILBOX AND A PORTAL LOGIN ARE TWO DIFFERENT THINGS, and this screen adds both. The
+          * panel below the logins further down answers for a LOGIN; until now nothing answered for
+          * a mailbox, so saving one ended at "✅ Saved." — the exact dead end §CORE-99 exists to
+          * abolish, on the screen that renders its panel. The steps, their wording and their order
+          * are the registry's, never this page's.
+          *
+          * STANDING, not after-add: the question "what is this mailbox still missing" is worth
+          * asking every time one is opened, not only in the minute after it is created. It hides
+          * itself once nothing is left, so a finished mailbox adds no furniture. `refreshKey` is
+          * bumped by every action that could change an answer — saving, testing, running — so the
+          * chart is never the state before the button. */}
+        {cfg.account ? <SetupNextSteps kind="email_mailbox" itemId={String(cfg.account)}
+          refreshKey={mailboxChecked} hideWhenComplete /> : null}
       </div>
 
       <div className="card" style={{ padding: 16, marginBottom: 14 }}>
