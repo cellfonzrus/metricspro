@@ -2245,7 +2245,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       - name: Run carrier vocabulary guard (+ the POS vocabulary axis, index §26.10, + the setup-internals axis, §19.36, + the infra-names axis, §19.39)
         working-directory: backend
@@ -3098,7 +3098,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       # one install for the whole group; deliberately NOT `if: always()` — nothing after
       # it can pass if it failed, so hiding its failure would hide every check below.
@@ -3428,7 +3428,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       # one install for the whole group; deliberately NOT `if: always()` — nothing after
       # it can pass if it failed, so hiding its failure would hide every check below.
@@ -3605,7 +3605,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       # one install for the whole group; deliberately NOT `if: always()` — nothing after
       # it can pass if it failed, so hiding its failure would hide every check below.
@@ -3748,7 +3748,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       # This proof drives the REAL `_exec_mtd` over a fake client, so it imports the commcalc router
       # and therefore fastapi. A no-deps job would die with ModuleNotFoundError before check one —
@@ -3885,7 +3885,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       # one install for the whole group; deliberately NOT `if: always()` — nothing after
       # it can pass if it failed, so hiding its failure would hide every check below.
@@ -3966,7 +3966,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       # was the job `email-send-record-proof` — Every email is recorded and its delivery is visible (DB-free, the real module)
       - name: Run the send-record proof (an outbound email is recorded by the transport, and a bounce lands on that record — index §NOTIFY-02)
@@ -4431,7 +4431,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - uses: actions/setup-node@v4
         with: { node-version: "20" }
@@ -4592,7 +4592,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       # was the job `manager-filter-lock` — manager-filter-lock
       - name: Run the manager-filter lock
@@ -4627,7 +4627,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       # PRE-EXISTING GAP CLOSED: the job this group holds (`feed-window-tenant-day`) declared
       # NO node-version at all, so it ran on whatever the runner happened to ship. That is the

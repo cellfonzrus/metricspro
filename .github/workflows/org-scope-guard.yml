@@ -132,7 +132,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       - name: Run the auto-calc-on-landing lock
         working-directory: backend
@@ -175,7 +175,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - name: Run the tenant-gate lock (stdlib only, no deps)
         working-directory: backend
@@ -218,7 +218,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - name: Run the employee-reach lock (stdlib only, no deps)
         working-directory: backend
@@ -290,7 +290,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       # was the job `actor-uid-lock` — actor-uid-lock
       - name: Run the actor-uid lock
@@ -420,7 +420,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       - uses: actions/setup-node@v4
         with: { node-version: "22" }
@@ -460,7 +460,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       # one install for the whole group; deliberately NOT `if: always()` — nothing after
       # it can pass if it failed, so hiding its failure would hide every check below.
