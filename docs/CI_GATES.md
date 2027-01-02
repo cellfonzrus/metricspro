@@ -35,7 +35,7 @@ neither and which holds 49 jobs. Workflow filenames are not a map. This is. (§C
 | `vision-health-guard.yml` | 1 | `pull_request`, `workflow_dispatch` |
 | `watchdog-guard.yml` | 1 | `pull_request`, `workflow_dispatch` |
 
-## Gated — 805 gates
+## Gated — 806 gates
 
 A gate whose workflow does not run on `pull_request` is **not** gating your PR, and
 the Runs on column is how you can tell.
@@ -281,6 +281,7 @@ the Runs on column is how you can tell.
 | `harness_employee_write_proof.py` | `org-scope-guard.yml` | Employee pay writes + change-log identity (`employee-write-locks`) | `pull_request`, `workflow_dispatch` |
 | `harness_empty_pull_verdict.py` | `carrier-vocab-guard.yml` | A feed window asks for the tenant's own day (one home, required at every caller) (`feed-window-tenant-day`) | `pull_request`, `workflow_dispatch` |
 | `harness_encryption_backfill_coverage.py` | `carrier-vocab-guard.yml` | Encryption backfill coverage (DB-free, a real key on a fake database) (`encryption-backfill-coverage`) | `pull_request`, `workflow_dispatch` |
+| `harness_entity_tabs_are_rows.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_envelope_algorithm.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_envelope_count_basis.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_envelope_outstanding.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `workflow_dispatch` |

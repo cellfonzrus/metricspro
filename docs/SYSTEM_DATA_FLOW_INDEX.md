@@ -64254,6 +64254,90 @@ earlier); and its one filename rule is `KPI performance` with **no wildcards**, 
 guessed from a filename) § §CORE-67 (the payload ceilings this reader inherits) § §CORE-57 (the
 declared-ledger pattern §C uses).
 
+### §COMMCALC-07.12 A WORKBOOK SPLIT ONE TAB PER ENTITY BECOMES ROWS — on the tenant's declaration (2027-01-02)
+
+**The shape, measured on two real carrier workbooks.** 20 tabs between them, one per selling location.
+In every tab columns 2..N are **byte-identical** (`Total Activations`, `Port In Mix`, `2MR`..`12MR`);
+column 1 differs, and that is the whole story: in one workbook it is the account number, in the other
+the literal `Sheet 1`. So the **tab name is the only reliable link from a tab to its location**, and
+each tab's rows are keyed by a month name in that first column.
+
+**TWO defects, and the second is worse than the first.**
+- Where the first cells differ the tabs are not continuation pages, so only the first tab imported —
+  7 rows of 70. §COMMCALC-07.10 made that *said* rather than silent.
+- ★ Where every tab's first cell reads the same literal, the headers match **exactly**, so all ten
+  tabs stitched as continuation pages and **81 rows LANDED with no column saying which location any
+  row belonged to**. Data that lands wrong is worse than data that does not land, and nothing in
+  either path could tell the two workbooks apart.
+
+**THE DECLARATION IS A REQUIRED ARGUMENT WITH NO HOUSE DEFAULT** (OWNER DIRECTIVE 2026-10-30). What
+the tab name means and what the first column holds are the tenant's own words, so they are read from
+**that tenant's own `column_mapping` rows** — two sentinel rows beside the dataset-binding sentinel
+that already lives there (`__sheet_name_column__`, `__first_column__`), read in the same query, so
+there is no second declaration to find, no new table and no new screen. **Nothing declared means
+nothing stacked**: the workbook is read exactly as it is read today and its unread tabs are reported.
+**Half a declaration stacks nothing** — a tab name with nowhere to go is not a rule.
+
+**The entity is the SHEET NAME, never the first column's header.** A tab whose first cell reads
+`Sheet 1` still knows which location it is. Migration 1187's own note says a tab name is not something
+an upload can be trusted to *read* — so it is not trusted: it is carried into a declared column where
+the mapping and the report's own account resolution judge it like any other value.
+
+**Where each piece lives.** Pure rules in `commcalc/multisheet.py` beside the continuation rule they
+narrow — `entity_sheet_names` (matches from the **second** column on; a one-column sheet can never
+qualify, since with column 1 ignored everything would match everything) and `stack_entity_sheets`
+(both header names **required keywords**, raising on half a rule; header echoes dropped through the
+**existing** `is_header_echo`; a row with no row key dropped, because a month-less retention row names
+no month). The frame side is `router._stack_entity_sheets_frame`, which dereferences both and returns
+**None when the workbook is not that shape** — a declaration is permission to stack this shape, never
+an instruction to stack whatever arrived. Both sentences (dropped, stacked) live in `xlsx_tolerant`;
+the router spells neither, which its sibling's §B8 lock enforces and which caught this sentence on its
+first draft.
+
+**A month in ONE cell becomes a year and a month.** Two transforms in the shared mapping registry,
+`period_year` and `period_month`, dereferencing the canonical parser (§19.47 / §30.15) rather than
+re-deriving the spellings — so abbreviated (`Sept 2026`) and numeric (`2026-08`) forms answer too.
+★ **A month with no year answers NO YEAR** (§CORE-66): dating a period nobody stated is the defect
+that section exists for, and where the field is required the row is then set aside rather than landing
+under an invented year.
+
+**★ AND THE GAP STACKING EXPOSED, FIXED IN THE SAME CHANGE.** Every tab carries a **Grand Total** row,
+and once stacked its identity column is *present* (the tab name), so `split_footer_rows` cannot see
+it: 20 such rows would have taken 151 good ones down with them via a Postgres 23502. New
+`column_mapping.split_incomplete_rows` sets aside any mapped row missing a **required** field, names
+the columns and **counts** it, before the insert — §COMMCALC-97's own principle (*"the database is the
+right LAST line of defence and the wrong first one"*) applied to every required column instead of the
+period alone. It is a set-aside, not a refusal, in the shape `split_footer_rows` already uses: a
+file's good rows still land, and **an unreported drop is how a partial import reads as a complete
+one**. Which fields are required is each report's own declaration.
+
+**MEASURED END TO END, on the carrier's raw workbooks with no manual step:** 81 + 70 rows read →
+**131 storable rows and 20 set aside** (named: `activation_year`, `activation_month`) — *row for row
+the hand-flattened file this replaces* — and those rows reproduce every published figure through the
+platform's own conversion: **Novawave 7MR Feb–Apr 411/730 = 56.3%**, **LuxeLink 4MR July
+417/632 = 66.0%**, and per location 168872 67.8% · 168874 57.1% · 168876 56.9% · 168873 50.0% ·
+169288 43.6%.
+
+**Duplicate check (the build gate).** Searched the index for stack / tab / sheet / flatten / entity.
+The continuation rule (§2, 2026-09-01) answers the *length* split and is **narrowed, not copied** —
+both rules sit in one module and share `norm_header` and `is_header_echo`. The sweep→mapped bridge
+(`_ingest_custom_report` → `_ingest_mapped_df`) is **extended by one argument**, not duplicated. The
+month parser, the footer rule, the thread-local recorder and the mapping registry are all existing
+homes; nothing new was created but the two pure rules, the two transforms, the set-aside and the lock.
+
+**Locked.** `backend/harness_entity_tabs_are_rows.py` — **61 checks, 6 negative controls**, a real CI
+step on an installing job. §G asserts **three different tenant shapes each stack under their own
+declared names** and that one tenant's words never appear in another's read. 25 unit tests, every one
+red before the change.
+
+**CI cost:** one step on an existing installing job, ~3 seconds; no new job, no new `schedule:`.
+Reported to the project's Actions cost thread (OWNER DIRECTIVE 2027-01-01).
+
+**See also:** §COMMCALC-07.10 (one reader at every door, which made the silence visible) § §2 (the
+continuation split this narrows) § §COMMCALC-97 (the principle the set-aside generalises) § §CORE-66
+(a month with no year) § §COMMCALC-145.2 (the feed whose file surfaced it) § §19.47 / §30.15 (the
+month parser dereferenced).
+
 ### §COMMCALC-07.10 A WORKBOOK CARRYING MORE TABLES THAN THE READER TOOK SAYS SO (measured 2027-01-02)
 
 **What was measured, on the carrier's own file.** `MR_12_22_2026.xlsx` holds **10 sheets and 70 data

@@ -436,7 +436,41 @@ def _flatten_grouped_sales(df):
     return pd.DataFrame(rows) if rows else df
 
 
-def _read_excel_all_sheets(contents, filename: str = "workbook"):
+def _stack_entity_sheets_frame(book, filename, stacking):
+    """Fold a per-entity workbook into one frame, or None when it is not that shape.
+
+    The SHAPE TEST is the pure rule's, not a guess: every tab whose header matches the first from the
+    SECOND column onward is the same table for another entity (`multisheet.entity_sheet_names`). If no
+    tab qualifies there is nothing to stack and the caller reads the workbook exactly as before — a
+    declaration is permission to stack this shape, never an instruction to stack whatever arrived.
+
+    What it stacked is RECORDED, because a row's entity now comes from a tab name rather than from a
+    cell, and that is a fact about the read the person looking at the import should be able to see.
+    """
+    names = list(book.keys())
+    frames = list(book.values())
+    if len(names) < 2:
+        return None
+    kept = set(multisheet.entity_sheet_names(
+        frames[0].columns, [(n, f.columns) for n, f in zip(names[1:], frames[1:])]))
+    if not kept:
+        return None
+    sheets, used = [], []
+    for n, f in zip(names, frames):
+        if n != names[0] and n not in kept:
+            continue
+        used.append(n)
+        sheets.append((n, list(f.columns), f.fillna("").astype(str).values.tolist()))
+    header, rows = multisheet.stack_entity_sheets(
+        sheets, entity_header=stacking["entity_header"], row_key_header=stacking["row_key_header"])
+    if not header:
+        return None
+    df = pd.DataFrame(rows, columns=list(header), dtype=str)
+    _note_sheets_stacked(filename, used, [n for n in names if n not in used])
+    return df
+
+
+def _read_excel_all_sheets(contents, filename: str = "workbook", stacking: dict = None):
     """Read an uploaded workbook INCLUDING continuation worksheets (2026-09-01 fix).
 
     ★ THIS IS THE ONE HOME FOR "READ AN UPLOADED WORKBOOK" (§COMMCALC-07.10, 2027-01-02). It was
@@ -460,6 +494,15 @@ def _read_excel_all_sheets(contents, filename: str = "workbook"):
     frames = list(book.values())
     if not frames:
         return pd.DataFrame()
+    # ★ A WORKBOOK SPLIT ONE TAB PER ENTITY, stacked only on the tenant's own declaration
+    # (§COMMCALC-07.12). `stacking` arrives from `column_mapping`, never from a default: these are the
+    # tenant's column names and a caller that has not asked the tenant must not be able to answer
+    # (OWNER DIRECTIVE 2026-10-30). With nothing declared this block does nothing at all and the
+    # unread tabs are reported as before, so no existing feed can change shape under anyone.
+    if stacking and (stacking.get("entity_header") and stacking.get("row_key_header")):
+        _stacked = _stack_entity_sheets_frame(book, filename, stacking)
+        if _stacked is not None:
+            return _stacked
     primary = frames[0]
     names = list(book.keys())
     keep = set(multisheet.continuation_sheet_names(
@@ -1212,6 +1255,12 @@ CUSTOM_IMPORT_TABLE = "raw_custom_import"
 # the rest are ordinary source_header→canonical-field rules. Reusing column_mapping means NO new table/migration
 # and the same mapping editor — the single-source rule (migs 208/923), not a parallel store.
 CUSTOM_BINDING_SENTINEL = "__dataset__"
+# A WORKBOOK SPLIT ONE TAB PER ENTITY is stacked only once the tenant says what its tabs and its first
+# column MEAN (§COMMCALC-07.12). Same sentinel shape as the dataset binding above — a row of the
+# tenant's own column_mapping, read at the same moment, so there is no second declaration to find and
+# no new table. Both are required together: a tab name with nowhere to go is not a stacking rule.
+SHEET_ENTITY_SENTINEL = "__sheet_name_column__"     # the column the TAB NAME is written into
+SHEET_ROW_KEY_SENTINEL = "__first_column__"         # what each tab's first column actually holds
 
 
 def _custom_report_def(client, org_id, report_key):
@@ -1240,8 +1289,13 @@ async def _ingest_custom_report(report_key, file, period, org_id, rdef=None):
     client = sb()
     contents = await file.read()
     fname = getattr(file, "filename", "") or ""
+    # The SAME declaration row-set that carries the dataset binding below also says whether this
+    # report's workbook is split one tab per entity (§COMMCALC-07.12) — read once, here, because the
+    # answer has to reach the READ rather than the mapping that follows it. No declaration, or half a
+    # one, reads the workbook exactly as it is read today.
+    _binding = _custom_report_binding(client, org_id, report_key)
     try:
-        df = _read_upload_df(contents, fname)
+        df = _read_upload_df(contents, fname, _binding.get("stacking"))
     except Exception as e:
         raise HTTPException(400, f"Could not read file for '{report_key}': {e}")
     # BACK-COMPAT SAFETY NET: if a B2B Soft export arrives in the GROUPED layout (Store / Trans ID as
@@ -1300,7 +1354,7 @@ async def _ingest_custom_report(report_key, file, period, org_id, rdef=None):
     # best-effort — capture already succeeded above, a binding failure can never fail the capture, and NO
     # binding reproduces today's behaviour byte-for-byte.
     try:
-        binding = _custom_report_binding(client, org_id, report_key)
+        binding = _binding
         ds, brules = binding.get("target_dataset"), binding.get("rules") or []
         table = column_mapping.TABLE_MAP.get(ds) if ds else None
         if ds and brules and table:
@@ -4889,6 +4943,17 @@ def _ingest_mapped_df(org_id, report_key, table, rules, df, *, period="", carrie
     # delegates to the same `split_footer_rows`.
     mapped, _footers = column_mapping.split_footer_rows(mapped, report_key, base, sb(), org_id)
     footer_rows = len(_footers)
+    # (a2) A ROW MISSING A REQUIRED FIELD IS NOT A ROW — §COMMCALC-97's principle, on every required
+    #      column rather than on the period alone. Postgres answers 23502 and kills the whole batch,
+    #      naming no column, after the entire file has been read; the operator sees a generic
+    #      "something went wrong". Set aside and COUNTED here instead, before the insert, with the
+    #      columns named — a drop nobody counts is how a partial import reads as a complete one.
+    #      Measured on a carrier retention workbook whose every tab carries a Grand Total row: its
+    #      identity column is present (the tab name), so the footer rule above cannot see it, and
+    #      20 such rows would have taken 151 good ones down with them.
+    mapped, _incomplete, _incomplete_cols = column_mapping.split_incomplete_rows(
+        mapped, report_key, sb(), org_id, base)
+    incomplete_rows = len(_incomplete)
     undated_rows = 0
     dated_n = 0
     if not period:
@@ -5166,6 +5231,9 @@ def _ingest_mapped_df(org_id, report_key, table, rules, df, *, period="", carrie
             + (f"; dropped {len(dropped_columns)} unknown column(s): {', '.join(dropped_columns)}" if dropped_columns else "")
             + (f"; skipped {footer_rows} footer/totals row(s) (no identity column — would have "
                f"double-counted every total)" if footer_rows else "")
+            + (f"; set aside {incomplete_rows} row(s) with nothing in "
+               f"{', '.join(_incomplete_cols)} — a row missing a required field is not a row"
+               if incomplete_rows else "")
             + (f"; derived each row's period from its own date" if not period and mapped else "")
             + (f"; ⚠️ {undated_rows} row(s) carry no parseable date and were left unstamped — "
                f"they are NOT booked to a guessed month" if undated_rows else ""))
@@ -5189,6 +5257,7 @@ def _ingest_mapped_df(org_id, report_key, table, rules, df, *, period="", carrie
             "no_rows_reason": (no_rows or {}).get("reason"), "no_rows_note": (no_rows or {}).get("sentence"),
             "rules_used": len(rules), "used_defaults": used_defaults, "mapped": len(mapped),
             "footer_rows_skipped": footer_rows, "undated_rows": undated_rows,
+            "incomplete_rows": incomplete_rows, "incomplete_columns": _incomplete_cols,
             # The clock feed's own receipt: the trailer tie-out, whether the filename's claimed day
             # range agrees with the rows' own dates, and what was excluded and why (the back-office
             # login's hours are SURFACED here rather than silently missing).
@@ -5287,6 +5356,18 @@ def _take_xlsx_repair():
     return v
 
 
+def _note_sheets_stacked(filename, used, left):
+    """A per-entity stack is put on the record, on the SAME thread-local as its two siblings.
+
+    Not a caveat and not a warning — it is a correct read of a declared shape. It is recorded because
+    the rows' entity came from the TAB NAME, so anyone checking an import should be able to see which
+    tabs answered and which the declaration did not cover."""
+    _XLSX_REPAIR.sheets = {
+        "filename": filename, "kept": list(used), "dropped": list(left), "stacked": True,
+        "note": _xlsx.sheets_stacked_note(used, left),
+    }
+
+
 def _note_sheets_dropped(filename, kept, dropped):
     """A workbook whose OTHER sheets were not read is put on the record here, never left silent.
 
@@ -5326,7 +5407,7 @@ def _xlsx_read(contents, filename, **kw):
         raise
 
 
-def _read_upload_df(contents: bytes, filename: str):
+def _read_upload_df(contents: bytes, filename: str, stacking: dict = None):
     """Read an uploaded sheet into a string DataFrame — CSV, workbook or PDF.
 
     ★ THE CONTAINER IS ASKED OF THE BYTES, AND OF THE ONE HOME (owner 2026-12-03, §COMMCALC-07.9). ★
@@ -5378,7 +5459,7 @@ def _read_upload_df(contents: bytes, filename: str):
     # fix of 2026-09-01 reached `/upload/{file_type}` and none of the nine doors reading here,
     # including the mapped upload every tenant-declared feed lands through. It now dereferences
     # the same reader, which also says which sheets it did not take.
-    df = _read_excel_all_sheets(contents, filename)
+    df = _read_excel_all_sheets(contents, filename, stacking)
     action = (getattr(df, "attrs", None) or {}).get("xlsx_repair") or "ok"
     df = df.fillna("")
     try:
@@ -13385,15 +13466,22 @@ def _custom_report_binding(client, org_id, report_key):
         rows = (client.schema("commcalc").table("column_mapping").select("*")
                 .eq("org_id", org_id).eq("report_key", report_key).eq("is_active", True).execute().data) or []
     except Exception:
-        return {"target_dataset": None, "rules": []}
-    ds, rules = None, []
+        return {"target_dataset": None, "rules": [], "stacking": None}
+    ds, rules, ent, rk = None, [], None, None
     for r in rows:
         if r.get("target_field") == CUSTOM_BINDING_SENTINEL:
             ds = (r.get("source_header") or "").strip() or None
+        elif r.get("target_field") == SHEET_ENTITY_SENTINEL:
+            ent = (r.get("source_header") or "").strip() or None
+        elif r.get("target_field") == SHEET_ROW_KEY_SENTINEL:
+            rk = (r.get("source_header") or "").strip() or None
         elif r.get("source_header") and r.get("target_field"):
             rules.append({"target_field": r["target_field"], "source_header": r["source_header"],
                           "transform": r.get("transform") or "text"})
-    return {"target_dataset": ds, "rules": rules}
+    # BOTH or NEITHER. Half a stacking rule cannot stack anything, and acting on half of it would put
+    # one tenant's tabs under a column name nobody declared.
+    stacking = {"entity_header": ent, "row_key_header": rk} if (ent and rk) else None
+    return {"target_dataset": ds, "rules": rules, "stacking": stacking}
 
 
 def _custom_binding_datasets(client, org_id):

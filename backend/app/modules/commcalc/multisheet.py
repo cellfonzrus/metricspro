@@ -13,7 +13,8 @@ are repeated header echoes, so the router can concatenate exactly the right shee
 Registered in docs/SYSTEM_DATA_FLOW_INDEX.md §2 (universal upload).
 """
 
-__all__ = ["norm_header", "same_header", "continuation_sheet_names", "is_header_echo"]
+__all__ = ["norm_header", "same_header", "continuation_sheet_names", "is_header_echo",
+           "entity_sheet_names", "stack_entity_sheets"]
 
 
 def norm_header(cols):
@@ -41,6 +42,83 @@ def continuation_sheet_names(primary_cols, other_sheets):
     primary = norm_header(primary_cols)
     return [name for name, cols in other_sheets
             if len(norm_header(cols)) == len(primary) and norm_header(cols) == primary]
+
+
+# ── A WORKBOOK SPLIT BY ENTITY, NOT BY LENGTH (§COMMCALC-07.12, measured 2027-01-02) ─────────────
+# The split above is by LENGTH: the same table continued, so the headers match exactly. A carrier's
+# retention workbook splits by ENTITY instead — one tab per selling location, each tab's FIRST column
+# headed with that location's own account number and its rows keyed by month. Measured on two real
+# workbooks: 20 tabs, and in every one of them columns 2..N are byte-identical
+# ("Total Activations", "Port In Mix", "2MR".."12MR") while column 1 differs — it is the account
+# number on one workbook and the literal "Sheet 1" on the other, which is why the TAB NAME is the only
+# reliable link from a tab to its location.
+#
+# These tabs are correctly NOT continuation pages: stacking them raw would give one column per tab
+# instead of one month column. They are stackable only once the tenant DECLARES what the tab name is
+# and what the first column holds — a required argument with no house default, because those are the
+# tenant's own words (OWNER DIRECTIVE 2026-10-30). Nothing declared means nothing stacked, and the
+# reader says which tabs it left (§COMMCALC-07.10).
+
+
+def entity_sheet_names(primary_cols, other_sheets):
+    """Which extra sheets are the SAME table for a different entity?
+
+    Same shape of argument as `continuation_sheet_names`, and the same kind of answer — but the
+    comparison ignores the FIRST column, because that is where a per-entity export writes the
+    entity's own label. Every other column must match exactly, in order, so a summary tab is still
+    excluded: this is a narrower tolerance, not a looser rule.
+
+    A one-column sheet can never qualify — with the first column ignored there would be nothing left
+    to compare, and every such tab would match every other.
+    """
+    primary = norm_header(primary_cols)
+    if len(primary) < 2:
+        return []
+    out = []
+    for name, cols in other_sheets:
+        c = norm_header(cols)
+        if len(c) == len(primary) and c[1:] == primary[1:]:
+            out.append(name)
+    return out
+
+
+def stack_entity_sheets(sheets, *, entity_header, row_key_header):
+    """Fold per-entity tabs into ONE table of rows, keyed by the entity AND the row key.
+
+    `sheets` is an iterable of (sheet_name, header_cols, rows) in workbook order, where `rows` is a
+    list of cell lists. Both header arguments are REQUIRED KEYWORDS and must be non-empty: they are
+    the tenant's own column names, and a caller that has not asked the tenant must not be able to
+    answer (OWNER DIRECTIVE 2026-10-30). Returns (header, rows).
+
+    The entity is the SHEET NAME, never the first column's header — a tab whose first cell reads
+    "Sheet 1" still knows which location it is, and migration 1187's own note says a tab name is not
+    something an upload can be trusted to READ. So it is not trusted: it is carried into a declared
+    column, where the mapping and the report's own account resolution judge it like any other value.
+
+    A row shorter than the header is padded and a longer one is cut to the header, because a trailing
+    blank cell is not a missing column; a row with no cell in the row-key position is dropped, since a
+    month-less retention row names no month and a plausible-looking blank is worse than an absence.
+    """
+    eh = str(entity_header or "").strip()
+    rk = str(row_key_header or "").strip()
+    if not eh or not rk:
+        raise ValueError("stack_entity_sheets needs both declared column names")
+    header, out = None, []
+    for name, cols, rows in sheets:
+        c = norm_header(cols)
+        if len(c) < 2:
+            continue
+        if header is None:
+            header = (eh, rk) + tuple(c[1:])
+        width = len(c)
+        for row in rows or ():
+            vals = list(row)[:width] + [""] * max(0, width - len(list(row)))
+            if str(vals[0] if vals else "").strip() == "":
+                continue
+            if is_header_echo(vals, c):
+                continue
+            out.append([str(name), vals[0]] + vals[1:])
+    return (header or ()), out
 
 
 def is_header_echo(row_values, header_cols):
