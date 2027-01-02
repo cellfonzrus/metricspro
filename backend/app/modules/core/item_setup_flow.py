@@ -69,17 +69,34 @@ in. Proof: `backend/harness_item_setup_flow.py` (DB-free) + `backend/tests/unit/
 """
 from __future__ import annotations
 
+import json as _json
+
 from app.modules.core import guided_workflow as _gw
 from app.modules.core import workflow_index as _wfi
 
 # ══════════════════════════════════════════════════════════════════════════════════════════════════
-# THE PROBE SHAPES. Two, and nothing may invent a third without the lock noticing.
+# THE PROBE SHAPES. Three, and nothing may invent a fourth without the lock noticing.
 # ══════════════════════════════════════════════════════════════════════════════════════════════════
 #: A column on the item's own row carries a usable value.
 OWN_FIELD = "own_field"
 #: At least `min` rows in another relation point at this item.
 RELATED = "related"
-PROBE_TYPES = (OWN_FIELD, RELATED)
+#: A LIST the item's own row carries holds at least `min` entries, and every entry of it carries
+#: each of `entry_fields`.
+#:
+#: WHY A THIRD SHAPE EXISTS, when the header said two. Some items are finished not by a row
+#: elsewhere but by a LIST OF RULES on their own row — a mailbox's filename rules, and every other
+#: sweep built in that shape. Counting that list is not `own_field`: a jsonb `[]` is a value, so
+#: "carries something" reads TRUE for an empty list, and a half-written entry (a rule that names the
+#: report it feeds but no file to match) reads true for the whole list. Both are the same failure
+#: this package exists to abolish — a plausible-looking done. Measured on a live mailbox
+#: 2027-01-02: one of its eleven rules carried `pattern: ""`, so it could never match a file, and
+#: nothing anywhere said so.
+#:
+#: It needs NO READ the other two do not already make: the list is a column of the item's own row,
+#: which `own_row_spec` already names, so the request surface does not widen by one table.
+LIST_FIELD = "list_field"
+PROBE_TYPES = (OWN_FIELD, RELATED, LIST_FIELD)
 
 #: Every relation a probe may read. A kind's own table is listed here too, because the caller reads
 #: that row through this same whitelist. Nothing outside this tuple can be reached from a request —
@@ -96,7 +113,12 @@ PROBE_RELATIONS = (
     ("commcalc", "commission_tier"),
     ("commcalc", "commission_plan_assignment"),
     ("commcalc", "data_source"),
+    ("commcalc", "email_sweep_config"),
 )
+
+
+def _s(v) -> str:
+    return str(v if v is not None else "").strip()
 
 
 def _probe(kind, **kw) -> dict:
@@ -111,6 +133,11 @@ def _probe(kind, **kw) -> dict:
             raise ValueError(f"probe names an unregistered relation {rel!r}")
         out.setdefault("min", 1)
         out.setdefault("link_value", "id")
+    if kind == LIST_FIELD:
+        if not _s(out.get("field")):
+            raise ValueError("a list probe must name the column holding the list")
+        out.setdefault("min", 1)
+        out["entry_fields"] = tuple(out.get("entry_fields") or ())
     return out
 
 
@@ -213,6 +240,65 @@ KINDS = (
         "schema": "commcalc", "table": "data_source", "id_field": "id", "label_field": "label",
         "workflow": "email_feed_setup",
     },
+    # ── THE MAILBOX ITSELF. A DIFFERENT THING FROM THE LOGIN ABOVE, AND THAT WAS THE DEFECT. ──────
+    #
+    # `email_import` above is a PORTAL LOGIN (`commcalc.data_source`) — a credential the platform
+    # signs in with. A MAILBOX (`commcalc.email_sweep_config`) is the other half of the same screen:
+    # an inbox the platform opens and takes attachments out of. Two rows, two tables, two setups —
+    # and only one of them was registered, so somebody who added a mailbox on 2027-01-02 read
+    # "✅ Saved." and nothing else, which is the exact sentence §CORE-99 was written to abolish. The
+    # screen rendered the panel, so the lock was green: §C asked whether the SCREEN renders it, and
+    # a screen that adds two kinds satisfies that with one of them. Its §C now asks per kind.
+    #
+    # Keyed by `account`, not by an id: the table has no id column. It is one row per mailbox per
+    # org, and `account` is what the add-point knows it by — so the id a request may carry is a name
+    # the tenant chose, scoped to the tenant's own rows exactly as every other kind is.
+    #
+    # NO SECRET IS EVER A PROBE. The password column is not named by any step here, so it is not in
+    # `own_row_spec`'s field list and cannot reach a response. "Is the password saved" is answered
+    # by the mail server test, which the first-run step sends a person to, not by reading it.
+    {
+        "key": "email_mailbox",
+        "title": "Mailbox the reports arrive in",
+        "subject": "this mailbox",
+        "added_at": ("/commcalc/email-imports",),
+        "schema": "commcalc", "table": "email_sweep_config",
+        "id_field": "account", "label_field": "label",
+        "steps": (
+            _step("server", "Say which mail server to open",
+                  why="Nothing can be fetched until the mailbox names a server. Picking the mail "
+                      "provider fills the server and port; the password is entered beside it and is "
+                      "never read back.",
+                  screen="/commcalc/email-imports",
+                  probe=_probe(OWN_FIELD, field="imap_host"),
+                  missing="No mail server is saved, so this mailbox cannot be opened."),
+            _step("rules", "Name the files, and the report each one feeds",
+                  why="The sweep takes an attachment only when its FILENAME matches a rule, and it "
+                      "can only import it when that rule also names the report it belongs to. A rule "
+                      "missing either half is a rule that imports nothing, with no error to read. "
+                      "Check the sender filter too: while it is set, mail from anybody else is not "
+                      "even looked at, however well a rule matches the attachment.",
+                  screen="/commcalc/email-imports",
+                  probe=_probe(LIST_FIELD, field="patterns",
+                               entry_fields=("pattern", "upload_type")),
+                  missing="No complete filename rule, so nothing will ever import from here. A rule "
+                          "needs both the file name to match and the report it feeds."),
+            _step("enabled", "Switch it on",
+                  why="A mailbox is saved switched off, so that half-entered credentials never "
+                      "start fetching. Nothing runs on the schedule until it is on.",
+                  screen="/commcalc/email-imports",
+                  probe=_probe(OWN_FIELD, field="enabled"),
+                  missing="This mailbox is saved but switched off, so its schedule will never run."),
+            _step("first_run", "Let it run once, and read what it says",
+                  why="A first run is the only thing that proves the password, the folder and the "
+                      "rules agree with what is actually arriving. Test connection lists the "
+                      "attachment names it can see; Run now imports them.",
+                  screen="/commcalc/email-imports",
+                  probe=_probe(OWN_FIELD, field="last_run_at"),
+                  missing="It has never run. Use Test connection, then Run now, and read the result "
+                          "before trusting the schedule."),
+        ),
+    },
     # ── a carrier ─────────────────────────────────────────────────────────────────────────────────
     {
         "key": "carrier",
@@ -308,10 +394,6 @@ KINDS = (
 _BY_KEY = {k["key"]: k for k in KINDS}
 
 
-def _s(v) -> str:
-    return str(v if v is not None else "").strip()
-
-
 # ══════════════════════════════════════════════════════════════════════════════════════════════════
 # THE MAP
 # ══════════════════════════════════════════════════════════════════════════════════════════════════
@@ -393,12 +475,47 @@ def _own_field_done(probe, item) -> bool:
     if item is None:
         return False
     raw = item.get(probe["field"])
+    # A BOOLEAN COLUMN IS ITS OWN ANSWER. Without this, `str(False).strip()` is the five-character
+    # word "False", which is truthy, so a switch that is OFF read as a step that is DONE — and the
+    # one step whose whole job is to say "this is not switched on yet" was the step that could not
+    # say it. Measured on a live mailbox 2027-01-02, saved and disabled.
+    if isinstance(raw, bool):
+        return raw
     if probe.get("nonzero"):
         try:
             return float(raw or 0) != 0.0
         except (TypeError, ValueError):
             return False
     return bool(_s(raw))
+
+
+def _list_field_done(probe, item) -> bool:
+    """Does the list this item's own row carries hold enough COMPLETE entries?
+
+    An entry is complete when it carries every one of `entry_fields` with something in it. A list of
+    half-written entries is not a shorter list — it is a list of rules that do nothing, and reading
+    it as done is the plausible-looking finish this module exists to refuse. The column arrives as a
+    real list from the data API and as its JSON text from anything that stringified it, so both are
+    accepted; anything else is NOT done, never an exception into a person's setup panel.
+    """
+    if item is None:
+        return False
+    raw = item.get(probe["field"])
+    if isinstance(raw, str):
+        try:
+            raw = _json.loads(raw or "[]")
+        except ValueError:
+            return False
+    if not isinstance(raw, (list, tuple)):
+        return False
+    want = tuple(probe.get("entry_fields") or ())
+    good = 0
+    for entry in raw:
+        if not isinstance(entry, dict):
+            continue
+        if all(_s(entry.get(f)) for f in want):
+            good += 1
+    return good >= int(probe.get("min") or 1)
 
 
 def verdicts(key, *, item=None, counts=None) -> dict:
@@ -418,6 +535,8 @@ def verdicts(key, *, item=None, counts=None) -> dict:
             continue
         if p["type"] == OWN_FIELD:
             done = _own_field_done(p, item)
+        elif p["type"] == LIST_FIELD:
+            done = _list_field_done(p, item)
         else:
             n = cs.get(s["key"])
             done = isinstance(n, int) and n >= int(p.get("min") or 1)
@@ -483,7 +602,7 @@ def own_row_spec(key) -> dict | None:
         fields.append(lab)
     for s in steps_of(key):
         p = s.get("probe") or {}
-        if p.get("type") == OWN_FIELD and p["field"] not in fields:
+        if p.get("type") in (OWN_FIELD, LIST_FIELD) and p["field"] not in fields:
             fields.append(p["field"])
         if p.get("type") == RELATED:
             lv = _s(p.get("link_value")) or "id"

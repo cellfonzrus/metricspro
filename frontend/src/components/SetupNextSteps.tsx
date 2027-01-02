@@ -38,10 +38,18 @@ type Props = {
   refreshKey?: string | number
   /** Hide the panel. The add-point owns this: the chart belongs to the thing just added. */
   onDismiss?: () => void
+  /** Render nothing once every required step is settled.
+   *
+   *  WHY A SURFACE WOULD WANT THAT. After an add, a finished chart is the answer — "there is
+   *  nothing else to do" is worth reading once. But where the panel STANDS on a screen beside the
+   *  thing it describes, rather than appearing after a save, a permanently green chart is furniture
+   *  that teaches people to look past it — and the one time it turns amber they look past it then
+   *  too. A standing panel asks for this; an after-add panel does not. */
+  hideWhenComplete?: boolean
 }
 
 
-export default function SetupNextSteps({ kind, itemId, refreshKey, onDismiss }: Props) {
+export default function SetupNextSteps({ kind, itemId, refreshKey, onDismiss, hideWhenComplete }: Props) {
   // Held WITH the question it answers, so a panel never shows the previous item's chart while the
   // next one loads — the same shape WorkflowStepBar uses, for the same reason.
   const asked = `${kind}|${itemId}|${refreshKey ?? ''}`
@@ -61,6 +69,7 @@ export default function SetupNextSteps({ kind, itemId, refreshKey, onDismiss }: 
   const plan = held?.asked === asked ? held.plan : null
   if (!worthShowing(plan)) return null
   const p = plan as SetupPlan
+  if (hideWhenComplete && p.complete) return null
 
   const c = chart(p.steps, { perRow: 4 })
   const board = boardHref(p)

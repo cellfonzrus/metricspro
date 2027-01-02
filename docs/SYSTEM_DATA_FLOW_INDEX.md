@@ -75395,14 +75395,14 @@ because an empty chart reads as "fully set up".
 
 ### §CORE-99.5 The lock, and what makes it a lock rather than a claim
 
-`backend/harness_item_setup_flow.py` (**238 checks**, own CI job). **§C is the un-wire check:** it
+`backend/harness_item_setup_flow.py` (**284 checks**, own CI job). **§C is the un-wire check:** it
 derives the add-point screens *from the registry itself* and fails the build when a screen that adds
 a kind stops rendering the panel — the quiet failure that has happened to three other registries here
 (§19.18). It caught exactly that twice during this change, on `/commcalc/commission-plans` and on a
 screen the registry wrongly claimed adds a portal login. §D forbids any page asking the endpoint
 behind the panel's back; §E forbids a second copy of §CORE-51's five status words in the browser; §F
 proves every step's screen is a page this app serves; §G is RULE TWO over the copy a person reads;
-§Z is the eight controls, without which the sweep could pass vacuously.
+§Z is the twenty-one controls, without which the sweep could pass vacuously.
 
 `frontend/prove_item_setup_flow.mjs` (**34 checks**) executes the REAL transpiled module.
 
@@ -75415,6 +75415,50 @@ failed count reading as zero, the query string's `org_id` being trusted, and a `
 item's own row.
 
 No migration, no schema change, no permission row, no money moved, and nothing written to production.
+
+### §CORE-99.7 A MAILBOX IS A KIND TOO — and a per-screen lock could not see that it was missing (2027-01-02)
+
+**THE INSTANCE.** Somebody added a mailbox on `/commcalc/email-imports`, read `✅ Saved.` and asked
+what to do next. The row they had saved carried a correct mail server, a password, six filename rules
+and `enabled = false`: nothing would ever have run, and nothing anywhere said so.
+
+**THE CLASS.** `/commcalc/email-imports` adds TWO different things — a **portal login**
+(`commcalc.data_source`, registered as `email_import`: a credential the platform signs in with) and a
+**mailbox** (`commcalc.email_sweep_config`: an inbox it opens and takes attachments out of). One was
+registered. And §C of the lock asked whether *the screen* renders the panel and names *a* kind, which
+a screen that adds two kinds satisfies with one of them — so the gap was green from the day §CORE-99
+shipped. **A per-screen question cannot find a missing kind.** §C5 now asks once per *(kind, screen)*,
+with one explicit, shrink-only, staleness-checked allowance (`market` on `/storeops/setup/stores`,
+open since 2026-12-17 and stated rather than hidden). Proved red by renaming the new panel's kind.
+
+**THE KIND.** `email_mailbox`, keyed by `account` because the table has no id column, with four
+steps: name the mail server · name the files and the report each one feeds · switch it on · let it
+run once and read what it says. **No step names a secret**, so neither password column is in
+`own_row_spec`'s field list and neither can reach a response; "is the password right" is answered by
+the mail-server test, which the first-run step sends a person to. The panel on this screen is
+**standing, not after-add** (`hideWhenComplete`): what a mailbox is missing is worth asking every time
+one is opened, and a permanently green chart is furniture that teaches people to look past it.
+
+**TWO DEFECTS IN THE PROBE SHAPES, BOTH FOUND BY WRITING THIS AND BOTH FIXED FOR EVERY KIND:**
+
+- **A boolean column read as DONE when it was FALSE.** `own_field` asked whether
+  `str(value).strip()` was non-empty, and `str(False)` is the five-character word `False`, which is
+  truthy — so the one step whose whole job was to say *this is not switched on yet* was the step that
+  could not say it. A boolean is now its own answer. Controls §Z10/§Z10a, both directions.
+- **A LIST on the item's own row had no honest probe.** A jsonb `[]` is a value, so "carries
+  something" said yes to an empty rule list; and a half-written rule (one that names the report it
+  feeds but no file to match, measured live that day) counted as a rule. The third probe shape
+  **`LIST_FIELD`** counts only entries carrying every one of `entry_fields`, and it needs no read the
+  other two did not already make — the list is a column of the item's own row. Controls §Z11–§Z13.
+
+**Proof:** `harness_item_setup_flow.py` 284/284 with 21 controls · `prove_item_setup_flow.mjs` 34/34 ·
+`tests/unit/test_a_mailbox_says_what_it_still_needs.py` (**18**) ·
+`tests/integration/test_a_mailbox_leads_into_its_setup.py` (**10**, two tenants whose mailboxes share
+one account key, proving neither can see the other's and that no password column is ever selected).
+
+No migration, no new endpoint, no new table, no new CI job, no money moved, nothing written to
+production, and **no change to GitHub Actions minutes** — the harness and the job that runs it both
+already existed.
 
 ---
 
