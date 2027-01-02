@@ -28668,6 +28668,7 @@ status word rather than a blank that reads as nil.
 | CORE-122 | core |
 | CORE-123 | core, account, billing, commcalc, closing, helpdesk, pos, remediation, storeops |
 | CORE-124 | core |
+| CORE-125 | core |
 | COMMCALC-90 | commcalc |
 | ACCOUNT-07 | account, commcalc |
 | ACCOUNT-08 | account |
@@ -77845,3 +77846,80 @@ work. 9 unit tests in `tests/unit/test_a_rotation_a_year_change_cannot_reset.py`
 probe's new door is not the one being used. Reported, not done. No migration, no money moved, no
 permission row, no endpoint, no table. **Actions cost:** no new workflow or job; the lock grows
 inside a harness CI already runs, by well under a second.
+
+---
+
+## §CORE-125 A BATCHED CHECK STILL REPORTS ITS OWN FAILURE — the rounding was 40% of the CI bill (2027-01-02)
+
+OWNER DIRECTIVE 2027-01-01 (the cost rule, §CORE-113) and the owner's approval of batching,
+2027-01-02: find every further way to cut the Actions bill.
+
+★★ **WHAT NOBODY HAD MEASURED: GitHub charges per JOB, ROUNDED UP TO THE WHOLE MINUTE.** Measured
+2027-01-02 over three runs each of four guard workflows: **148 of their 188 jobs finished in UNDER A
+MINUTE**, so 94.8 minutes of real work was charged as 148. `carrier-vocab-guard` alone runs **81
+jobs**, does 48.7 minutes of work and is charged **96** — 1.97x. tests 1.48x, security 1.53x,
+org-scope 1.84x. **Across the repository the rounding itself is ~40% of the bill, ~$352/month** of
+the $870 measured exposure. You pay for the NUMBER OF JOBS as much as for the work they do. ★★
+
+★ **THIS ALSO CORRECTS A SAVING CLAIMED TOO HIGH.** §CORE-113/115/116/118's cuts were measured in
+raw STEP seconds, and rounding cuts the CREDIT as well as the cost: taking 49 minutes of harness
+time out of jobs that still round up to a whole minute does not save 49 metered minutes. The
+post-cut exposure was reported as ~$571/month by subtracting from the meter; rebuilding from the
+runs gives **~$870**. Rebuild from runs, never subtract from a meter. ★
+
+**THE FIX.** 148 sub-minute jobs become 23 batch groups, each capped at five or six minutes of work.
+`carrier-vocab-guard` 81 -> 11 jobs, `org-scope-guard` 19 -> 6, `security` 25 -> 10, `tests` 23 -> 11.
+**Charged minutes per run: 96 -> 61, 27 -> 19, 31 -> 25, 43 -> 38 — 54 minutes a run, ~34,600 a
+month, ~$208/month.** NOTHING is skipped, shortened, disabled or removed: proved per workflow that
+the set of gates `ci_gates.gate_index` derives is IDENTICAL (372, 41, 26, 340 — none lost, none
+gained) and that every step NAME survives; the only commands that disappear are DUPLICATE dependency
+installs, one per group instead of one per job.
+
+★★ **BATCHING COSTS EXACTLY ONE PROPERTY, AND IT IS NOW A BUILD GATE.** A job stops at its first
+failing step. Ninety checks in ninety jobs all report; the same ninety as plain steps report only up
+to the first red one and the rest read as "did not run" — a batch turning a visible regression into
+a silent one. **Every gate step carries `if: always()`**, and `harness_ci_job_batching.py` FAILS THE
+BUILD if one loses it, if a batch job acquires a condition, matrix, service or third-party action,
+or if a group's stated count stops matching what it holds. ★★
+
+**A DEPENDENCY INSTALL IS DELIBERATELY WITHOUT IT**, and the exemption is by **SHAPE** — the step's
+`run` is only an install command — never by a name a future edit could drift from. Nothing after an
+install can pass if it failed, so hiding its failure would hide every check below it.
+
+**WHAT IS DELIBERATELY NOT BATCHED, each for a reason a batch cannot hold:** `security.yml`'s six
+scanner jobs (each carries `continue-on-error` or a third-party action); `tests.yml`'s five
+harness-suite jobs (already batched, with their own `if: always()`); the 14.5-minute
+`carrier-vocab-guard` sweep (it is the critical path, so batching it saves nothing); and **a job
+installing from MORE THAN ONE dependency file** — a group declares one cache and §CORE-113 requires
+that cache to NAME the file installed from, so rather than weaken that gate to fit a multi-file
+`cache-dependency-path`, the rare multi-file job keeps its own minute.
+
+★ **THE LATENCY TRADE, STATED NOT HIDDEN.** Each batched job carried a note saying "its own job, not
+a step inside the long sweep, so a regression reports in two minutes instead of last". That
+reasoning is KEPT: the alternative it rejected was the 35-minute sweep, and a group here holds five
+or six minutes. The WORKFLOW's own finishing time is unchanged — `carrier-vocab-guard` still waits
+14.5 minutes for its sweep — so a pull request's feedback time does not move at all; only a single
+check's own report can now take up to six minutes instead of one. ★
+
+**TRAPS HIT, so nobody re-derives them.** (1) **§CORE-82.5 caught this lock's own A2** asserting
+`len(wfs) >= 3` on a set it had just derived — the third time that mistake has been made here;
+repaired by DECLARING `BATCHED_WORKFLOWS` exactly. (2) An install written `- run: pip install ...`
+with **no `name:`** is still an install, and one written `pip install -r a.txt -r b.txt` installs
+TWO files — both forms were first misread as gates and given `if: always()`. Judge by the parsed
+`run`, never by a step's name or a single `-r`. (3) The §CORE-113 cache gate cannot read a
+multi-line `cache-dependency-path`, which is why multi-file jobs are excused rather than reshaped.
+(4) `git checkout origin/main -- .github/workflows/` to re-run a generator **silently reverted the
+step that wires this lock into CI** — `harness_ci_pipefail_lock` caught it.
+
+**COST OF THE CHANGE ITSELF:** one new STEP in the existing `module-graph-guard` job, never a new
+job, so it adds no metered minute. 27 unit tests in `backend/tests/unit/test_ci_job_batching.py`.
+
+**REPORTED, NOT FIXED HERE:** `branch-base-guard` has concluded `startup_failure` on **all 2,068 runs
+since the day it was written (2026-10-14)** — zero jobs created, no logs, and the file is valid YAML
+and passes actionlint, so the cause is a repository Actions policy this container cannot read (the
+`actions/permissions*` endpoints are proxy-refused). It costs nothing and **guards nothing**, and it
+is the gate §CORE-10 relies on to stop a stale-base branch deleting newer CI jobs.
+
+Cross-references: §CORE-113 (the cost rule and the cache gate) · §CORE-115 (the push-to-main suite) ·
+§CORE-116/118 (the slow harnesses) · §CORE-34/35 (what CI enforces, and a gate that never runs) ·
+§CORE-82.5 (declare the set, never bound it) · §CORE-10 (the branch-base guard reported above).

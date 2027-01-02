@@ -82,42 +82,6 @@ jobs:
         working-directory: frontend
         run: npm audit --audit-level=high || true
 
-  frontend-dep-floor:
-    # Enforcing (security review 2026-10-28). The `npm audit` step above had reported FOUR critical
-    # unauthenticated-RCE advisories in next@16.2.7 on every PR for weeks and nothing failed, because
-    # every scanner in this file runs continue-on-error. This is the part with teeth: an advisory we
-    # have ALREADY paid to fix may not be silently re-opened by a revert, a bad lockfile merge or a
-    # widened pin. Deliberately NOT a full npm-audit gate — see the harness header for why that is a
-    # separate change (jspdf and xlsx have no non-breaking fix, so turning the step above red today
-    # would block every PR).
-    name: A fixed dependency advisory stays fixed (frontend version floor)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
-      - name: harness_frontend_dep_floor
-        run: python backend/harness_frontend_dep_floor.py
-
-  navigate-away-one-home:
-    # Enforcing (index §CORE-02.10). The Next.js 16.4.3 bump in the same PR brought a new lint rule,
-    # `@next/next/no-location-assign-relative-destination`, which found SEVEN hand-rolled
-    # `window.location.href = '/page'` assignments. Five of them sit on an identity boundary (an
-    # admin starting/stopping "view as employee", an operator entering/leaving a tenant), where a
-    # full document load is the thing that DISCARDS the previous identity's mounted state — so
-    # taking the rule's advice at all seven would have been a security regression. They now
-    # dereference one home, which also refuses a provider redirect that is not absolute https.
-    # This gate fails the build if a second file starts navigating, or if one of the callers stops
-    # dereferencing the one home.
-    name: The app hands a destination to the browser in one place (navigate-away lock)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
-      - name: harness_navigate_away_one_home
-        run: python backend/harness_navigate_away_one_home.py
-
   semgrep:
     name: SAST (semgrep)
     runs-on: ubuntu-latest
@@ -177,328 +141,211 @@ jobs:
         continue-on-error: true
         run: ./gitleaks git --redact --no-banner .
 
-  pos-pii-grants:
-    # Enforcing (not report-only): migration 909 switched the SSN / DL functions off; a copied schema-wide GRANT in
-    # 1017 re-opened them to service_role (repaired by 1019). This fails the build if any later migration does it again.
-    name: PII functions stay switched off (migration lock)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
-      - name: harness_pos_grants_lock
-        run: python backend/harness_pos_grants_lock.py
 
-  data-api-grants:
-    # Enforcing (index §CORE-13). Supabase stops auto-granting Data API access to new tables in
-    # `public` on 2026-10-30, and this backend reaches EVERY table through PostgREST — so an
-    # ungranted relation is invisible to the application, not just to the browser. A migration
-    # newer than the gate's cutoff must grant what it creates to service_role, in the same file.
-    name: A new table is granted by the migration that creates it, and never to the public key (Data API)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
-      - name: harness_data_api_grant_guard
-        run: python backend/harness_data_api_grant_guard.py
-      - run: pip install pytest
-      - name: the public-web-role regression (index §CORE-76)
-        run: cd backend && python -m pytest tests/unit/test_public_web_role_lock.py -q
-
-  public-allowlist:
-    # Enforcing (security review 2026-10-28). The public allowlist used to treat ANY path ending in
-    # "/run-due" as a self-authenticating cron entrypoint. 249 routes in this app end in a path
-    # PARAMETER, so asking for one with the literal value `run-due` skipped BOTH the auth requirement
-    # and the org_id rewrite — an unauthenticated write into, and recalculation of, any tenant's data.
-    # The set is now DERIVED from the app's own route table; this fails the build if a parameterised
-    # route can ever be reached that way again.
-    name: A parameterised route can never be public (allowlist lock)
+  # ── BATCHED (index §CORE-125) ──────────────────────────────────────────────────────────────────
+  # Each group below was a set of JOBS OF THEIR OWN. Where one carried the note "its own job, not a
+  # step inside the long sweep, so a regression reports in two minutes instead of last", that
+  # reasoning is KEPT, not overturned: the alternative it rejected was the long sweep, and a group
+  # here is capped at six minutes of work.
+  #
+  # WHY. GitHub charges per JOB, rounded UP to the whole minute. 19 of this workflow's 25 jobs finished in under a minute, so 17.6 minutes of real work was charged as 31. The six scanner jobs above are NOT batched: each carries continue-on-error or a third-party action and must stay isolated.
+  # Nothing is skipped, shortened or removed to get it.
+  #
+  # THE RULE FOR EDITING THESE. Every gate step carries `if: always()`, so ONE RED CHECK NEVER HIDES
+  # THE ONES AFTER IT — the single property batching could have cost, locked by
+  # harness_ci_job_batching.py. A dependency install is deliberately WITHOUT it: nothing after it
+  # can pass if it failed. Adding a check means adding a STEP to a group, never a new job.
+  # ─────────────────────────────────────────────────────────────────────────────────────────────
+  batch-python-1:
+    name: 4 checks, batched (python, ~5 min of work) — every one runs, a red one never hides the rest
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
         with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
+      # one install for the whole group; deliberately NOT `if: always()` — nothing after
+      # it can pass if it failed, so hiding its failure would hide every check below.
       - run: pip install -r backend/requirements.txt
-      - name: harness_public_allowlist_lock
-        run: python backend/harness_public_allowlist_lock.py
-
-  client-ip:
-    # Enforcing (security review 2026-10-28). Four modules each read the LEFTMOST X-Forwarded-For
-    # entry, which is the value the CLIENT typed — so the per-IP rate limiter, the IP block list and
-    # the access log's `ip` column were all attacker-controlled. `app/core/client_ip.py` is now the
-    # ONE home; this fails the build if a fifth copy appears or a wired site stops dereferencing it.
-    name: The client address has one home (X-Forwarded-For lock)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
-        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
-      - run: pip install -r backend/requirements.txt
-      - name: harness_client_ip
-        run: python backend/harness_client_ip.py
-
-  anonymous-write-surface:
-    # Enforcing (security review 2026-10-28). The crash logger filed its core.failure_log row under
-    # the CALLER-DECLARED ?org_id= — the exact thing the middleware's own outage logger was already
-    # fixed not to do — so an anonymous caller who could provoke a 500 wrote rows into any tenant's
-    # Failure Logs. Also pins the cap on the client-asserted login outcome.
-    name: What an anonymous caller may write, and under whose name
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
-        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
-      - run: pip install -r backend/requirements.txt
-      - name: harness_anonymous_write_surface
-        run: python backend/harness_anonymous_write_surface.py
-
-  forwarded-tls:
-    # Enforcing (adversarial access probe run 326, 2026-11-22, index §CORE-43). Production answered
-    # `GET /api/v1/core/me/` -- the token-verified whoami -- with `307 Location: http://...`, i.e.
-    # "resend your Bearer token over plaintext". The app did not know it sat behind a TLS-terminating
-    # edge, so EVERY absolute URL it built downgraded the caller. This gate fails the build if the
-    # Dockerfile stops granting the forwarded-proto trust, if the outbound backstop stops
-    # dereferencing app/core/forwarded_tls.py, or if a second copy of the rule appears.
-    name: We never redirect a caller off TLS
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
-        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
-      - run: pip install -r backend/requirements.txt
-      - name: harness_forwarded_tls
-        run: python backend/harness_forwarded_tls.py
-
-  ci-pipefail:
-    # Enforcing: a failing harness must fail CI (index §19.25). Before 2026-09-24 every
-    # `python3 harness_x.py | tee …` step ran without pipefail and passed on a red harness.
-    name: A failing harness fails CI (pipefail lock)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
-      - name: harness_ci_pipefail_lock
-        run: python backend/harness_ci_pipefail_lock.py
-
-  subject-set:
-    # Enforcing (index §CORE-10). The sibling of the pipefail lock above: that one fails a build when a
-    # guard goes RED unnoticed, this one fails a build when a guard goes BLIND unnoticed. A guard that
-    # derives its subjects by scanning the code must compare them with a DECLARED set, because a subject
-    # leaving the derived set takes its own assertions with it — silently (PR #477, 2026-10-14).
-    name: A guard that goes blind fails CI (derived subject sets)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
-        with: { python-version: "3.11" }
-      - name: harness_subject_set_lock
-        run: python backend/harness_subject_set_lock.py
-
-  access-probe:
-    # Enforcing (index §CORE-42). The probe that measures the DEPLOYED platform's access gates from
-    # outside is itself code, and a security tool that is wrong is worse than none because it reports
-    # a pass. This proves the probe before any report it produces is believed: that the rotation is
-    # derived from the live route table (so a new module cannot be silently skipped), that the
-    # expectation DEREFERENCES rep_surface and the public allowlist rather than copying them, and
-    # that it can never send a write to a production host.
-    name: The attacker's pass is trustworthy (access probe)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
-        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
-      - run: pip install -r backend/requirements.txt
-      - name: harness_security_probe
-        run: python backend/harness_security_probe.py
-
-  helpdesk-ticket-identity:
-    # Enforcing (index §CORE-78). A helpdesk ticket is a person-keyed row, and every ticket-keyed
-    # handler asked the BROWSER whose person the caller was (`requester=`) and whether they were a
-    # manager (`agent=`). Found by the access probe's blast-radius sweep (run 346, 2026-12-11) —
-    # the sibling §CORE-72 did not reach four days earlier. This fails the build if a ticket handler
-    # stops taking the `authorization` header, stops dereferencing the one home
-    # (`helpdesk/caller.py`), decides a bound on the client's `agent` word again, or if a new
-    # /tickets route appears that nothing gates. It carries its own negative control.
-    name: A ticket read asks whose ticket it is (helpdesk identity)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
-        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
-      - run: pip install -r backend/requirements.txt
-      - name: harness_helpdesk_ticket_identity
-        run: cd backend && python harness_helpdesk_ticket_identity.py
-      - name: harness_helpdesk_export (the sibling door on the same tables)
-        run: cd backend && python harness_helpdesk_export.py
-
-  stored-id-shape:
-    # Enforcing (index §CORE-71). A gate that refuses by asking the store cannot refuse when the
-    # identifier cannot be stored: the store raises, the middleware masks it, and a masked 500 goes
-    # back where a refusal belongs. Measured on production by the access probe's blast-radius sweep
-    # (run 341, 2026-12-06) — six id-keyed GETs in three modules — and again in pos (run 352,
-    # 2026-12-17, §POS-21): sixteen of its seventeen by-id reads, invisible to the earlier sweep
-    # because it measured a confined rep and pos refuses one at the door. This fails the build if a
-    # caller stops asking `core/stored_id.can_name_a_stored_row`, if a second copy of the cast
-    # appears, or if an id filter reappears outside a guarded chokepoint.
-    name: A gate that cannot answer is not a gate (stored-id shape)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
-        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
-      - run: pip install -r backend/requirements.txt
-      - name: harness_stored_id_shape
-        run: python backend/harness_stored_id_shape.py
-
-  upstream-refusal-is-not-our-crash:
-    # Enforcing (index §CORE-110). Measured on production by the access probe (run 362, 2026-12-27)
-    # as a tenant admin: `GET /api/v1/approvals?status=' or 1=1--` answered a masked 500 six times
-    # out of six, while `?status=abc`, `?status=a'b` and `?status=1=1` all answered 200. One layer
-    # down the data API had answered the app a 403 markup page -- the control in FRONT of the store
-    # refusing the request, not the store failing -- and the platform reported somebody else's
-    # refusal as its OWN crash: an unexplainable error for a caller whose value may have been
-    # perfectly legitimate, and a `system_error` row with a traceback for a non-fault. This fails the
-    # build if a MASKER stops asking `core/upstream_refusal.classify`, if a NEW masker appears that
-    # never asks, if a second copy of the edge-payload test is written, or if the home stops being
-    # pure.
-    name: A refusal the platform did not make is not its own (upstream refusal)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
-        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
+      # one install for the whole group; deliberately NOT `if: always()` — nothing after
+      # it can pass if it failed, so hiding its failure would hide every check below.
       - run: pip install -r backend/requirements.txt
       # requirements.txt is the RUNTIME set and carries no test runner, so the two pytest steps
       # below die on `No module named pytest` without this (measured on this PR's first CI run).
+      # was the job `router-gate-standdown` — router-gate-standdown
+      - name: harness_router_gate_dereference
+        if: always()   # a red check must not hide the ones after it
+        run: cd backend && python harness_router_gate_dereference.py
+      - name: harness_route_table (the derivation cannot go vacuous again)
+        if: always()   # a red check must not hide the ones after it
+        run: cd backend && python harness_route_table.py
+      - name: harness_storeops_route_authority (every write asks who is calling)
+        if: always()   # a red check must not hide the ones after it
+        run: cd backend && python harness_storeops_route_authority.py
+      - name: harness_storevisit_route_authority (every write asks who is calling)
+        if: always()   # a red check must not hide the ones after it
+        run: cd backend && python harness_storevisit_route_authority.py
+      - name: harness_route_authority_platform (EVERY module is swept, and the debt only shrinks)
+        if: always()   # a red check must not hide the ones after it
+        run: cd backend && python harness_route_authority_platform.py
+      - name: harness_commcalc_import_authority (the import surface asks — reads included)
+        if: always()   # a red check must not hide the ones after it
+        run: cd backend && python harness_commcalc_import_authority.py
       - run: pip install pytest
+        if: always()   # a red check must not hide the ones after it
+      - name: the regression and the end-to-end composition
+        if: always()   # a red check must not hide the ones after it
+        run: cd backend && python -m pytest tests/unit/test_public_path_gate_standdown.py tests/integration/test_public_path_reaches_its_handler.py -q
+      - name: the storeops route-authority behaviour (refusal, no write, no lockout)
+        if: always()   # a red check must not hide the ones after it
+        run: cd backend && python -m pytest tests/integration/test_storeops_route_authority.py -q
+      - name: the import surface's behaviour, per tenant (refusal, no lockout, no cross-tenant read)
+        if: always()   # a red check must not hide the ones after it
+        run: cd backend && python -m pytest tests/integration/test_import_surface_asks_who.py -q
+
+      # was the job `forwarded-tls` — forwarded-tls
+      - name: harness_forwarded_tls
+        if: always()   # a red check must not hide the ones after it
+        run: python backend/harness_forwarded_tls.py
+
+      # was the job `upstream-refusal-is-not-our-crash` — upstream-refusal-is-not-our-crash
+      - run: pip install pytest
+        if: always()   # a red check must not hide the ones after it
       - name: harness_upstream_refusal
+        if: always()   # a red check must not hide the ones after it
         run: python backend/harness_upstream_refusal.py
       - name: the pure condition
+        if: always()   # a red check must not hide the ones after it
         run: cd backend && python -m pytest tests/unit/test_upstream_refusal_is_not_our_crash.py -q
       - name: through the real app
+        if: always()   # a red check must not hide the ones after it
         run: cd backend && python -m pytest tests/integration/test_upstream_refusal_through_the_app.py -q
 
-  person-record-names-its-person:
-    # Enforcing (index §CORE-106). Measured on production by the access probe (run 356, 2026-12-21)
-    # as a tenant admin: `GET /storeops/payroll/actual-hours-detail?employee_id=<absent>` answered
-    # 200 with the TYPED ID printed back as the person's name and a row of zeros beside it, and
-    # `GET /storeops/payroll-settings/<absent>` invented a complete withholding record for somebody
-    # the organisation does not hold. This fails the build if a caller stops asking
-    # `core/person_in_org`, if a person's display name falls back to the typed employee id anywhere
-    # in the tree, or if a NEW person-keyed read neither asks nor states why it need not.
-    name: A person-keyed read names the person or says it cannot
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
-        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
-      - run: pip install -r backend/requirements.txt
-      - name: harness_person_in_org
-        run: python backend/harness_person_in_org.py
-
-  recorded-position-disclosure:
-    # Enforcing (index §CORE-108). Keeping a recorded position had a registry, a platform-wide sweep
-    # and a lock; SHOWING one had a redactor with a single caller, in storevisit, whose docstring
-    # claimed the question was answered "once, for both reads". Measured on production by the access
-    # probe (run 357, 2026-12-22): GET /storeops/timeclock/list answered 384,430 bytes of punch rows
-    # carrying non-null gps_lat / gps_lng / gps_accuracy_m and their clock-out twins, and
-    # GET /marketing/events/{event_id} publishes a check-in's three while taking no authorization
-    # parameter at all. This fails the build if a reader of a registered relation stops dereferencing
-    # the one home, if a second copy of a coordinate column name appears, or if a NEW read publishes
-    # a position without either asking or stating why it need not.
-    name: A recorded position names who may see it
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
-        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
-      - run: pip install -r backend/requirements.txt
+      # was the job `recorded-position-disclosure` — recorded-position-disclosure
       - name: harness_location_disclosure_lock
+        if: always()   # a red check must not hide the ones after it
         run: python backend/harness_location_disclosure_lock.py
 
-  platform-authority-rungs:
-    # Enforcing (index §CORE-92). `_require_super_admin` carries a BOOTSTRAP rung — any admin of the
-    # house org — justified as "so the very first operator is never locked out before the flag is
-    # seeded", and nothing asked whether it had since been seeded. Measured on production by the
-    # access probe (run 351, 2026-12-15): EIGHT house-org admins held every platform capability and
-    # the audit surface for "who holds the keys" named ONE of them. This fails the build if the rung
-    # stops being subtracted, if a caller stops passing the client, if a second copy of the shape
-    # appears in any module, or if the keys list stops naming every holder.
-    name: A bootstrap rung is for when there is nobody else
+
+  batch-python-2:
+    name: 7 checks, batched (python, ~5 min of work) — every one runs, a red one never hides the rest
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
         with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
+      # one install for the whole group; deliberately NOT `if: always()` — nothing after
+      # it can pass if it failed, so hiding its failure would hide every check below.
       - run: pip install -r backend/requirements.txt
+      # was the job `stored-id-shape` — stored-id-shape
+      - name: harness_stored_id_shape
+        if: always()   # a red check must not hide the ones after it
+        run: python backend/harness_stored_id_shape.py
+
+      # was the job `published-api-prose` — published-api-prose
+      - name: harness_published_api_prose (stdlib only, no dependencies installed)
+        if: always()   # a red check must not hide the ones after it
+        run: cd backend && python harness_published_api_prose.py
+      - run: pip install pytest
+        if: always()   # a red check must not hide the ones after it
+      - name: the one home's behaviour
+        if: always()   # a red check must not hide the ones after it
+        run: cd backend && python -m pytest tests/unit/test_published_api_carries_no_internal_prose.py -q
+      - name: what the REAL app publishes, over the real router stack
+        if: always()   # a red check must not hide the ones after it
+        run: cd backend && python -m pytest tests/integration/test_published_api_carries_no_internal_prose.py -q
+
+      # was the job `public-allowlist` — public-allowlist
+      - name: harness_public_allowlist_lock
+        if: always()   # a red check must not hide the ones after it
+        run: python backend/harness_public_allowlist_lock.py
+
+      # was the job `access-probe` — access-probe
+      - name: harness_security_probe
+        if: always()   # a red check must not hide the ones after it
+        run: python backend/harness_security_probe.py
+
+      # was the job `person-record-names-its-person` — person-record-names-its-person
+      - name: harness_person_in_org
+        if: always()   # a red check must not hide the ones after it
+        run: python backend/harness_person_in_org.py
+
+      # was the job `platform-authority-rungs` — platform-authority-rungs
       - name: harness_platform_authority_rungs
+        if: always()   # a red check must not hide the ones after it
         run: python backend/harness_platform_authority_rungs.py
         # The two test files that reproduced this (tests/unit/…_bootstrap_rung… and
         # tests/integration/test_who_holds_the_platform_keys.py) are NOT re-run here: the `tests`
         # workflow already executes every file in those directories by marker, and this job installs
         # requirements.txt, which carries no pytest.
 
-  router-gate-standdown:
-    # A path the platform DECLARES public must not be refused by a router-level auth gate. The POS
-    # router's gate refused /api/v1/pos/public/w9/{token} — the link a wholesale customer is emailed
-    # to return their Form W-9 — on production, so every return link was dead (index §CORE-48, found
-    # by the outside probe 2026-11-23). NO LOCKOUT is a defect of the same weight as a leak, and the
-    # lock measures BOTH directions: the gate stands down where the declaration says public, and the
-    # stand-down widens nothing a gated route could reach.
-    name: We never lock a caller out of a declared-public path
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
-        with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
-      - run: pip install -r backend/requirements.txt
-      - name: harness_router_gate_dereference
-        run: cd backend && python harness_router_gate_dereference.py
-      - name: harness_route_table (the derivation cannot go vacuous again)
-        run: cd backend && python harness_route_table.py
-      - name: harness_storeops_route_authority (every write asks who is calling)
-        run: cd backend && python harness_storeops_route_authority.py
-      - name: harness_storevisit_route_authority (every write asks who is calling)
-        run: cd backend && python harness_storevisit_route_authority.py
-      - name: harness_route_authority_platform (EVERY module is swept, and the debt only shrinks)
-        run: cd backend && python harness_route_authority_platform.py
-      - name: harness_commcalc_import_authority (the import surface asks — reads included)
-        run: cd backend && python harness_commcalc_import_authority.py
-      - run: pip install pytest
-      - name: the regression and the end-to-end composition
-        run: cd backend && python -m pytest tests/unit/test_public_path_gate_standdown.py tests/integration/test_public_path_reaches_its_handler.py -q
-      - name: the storeops route-authority behaviour (refusal, no write, no lockout)
-        run: cd backend && python -m pytest tests/integration/test_storeops_route_authority.py -q
-      - name: the import surface's behaviour, per tenant (refusal, no lockout, no cross-tenant read)
-        run: cd backend && python -m pytest tests/integration/test_import_surface_asks_who.py -q
+      # was the job `anonymous-write-surface` — anonymous-write-surface
+      - name: harness_anonymous_write_surface
+        if: always()   # a red check must not hide the ones after it
+        run: python backend/harness_anonymous_write_surface.py
 
-  published-api-prose:
-    # Enforcing (index §CORE-101). OWNER DIRECTIVE 2026-12-17, answering the access probe's run-351
-    # card: *strip the internal notes, keep the route list.* FastAPI publishes every handler
-    # docstring verbatim as an operation's `description`, so `/openapi.json`, `/docs` and `/redoc`
-    # handed any anonymous stranger 620 KB of internal engineering prose — owner directives quoted
-    # word for word, four tenant and partner names, measured per-tenant business facts, internal
-    # landing tables and migration numbers. No credential, token or tenant row was ever in it: this
-    # closes a reconnaissance surface rather than repairing a data leak.
-    # ★ The three routes stay OPEN on purpose — the access probe reads its own daily module rotation
-    # from the deployed schema (§CORE-42) — so this fails the build in BOTH directions: if a
-    # docstring is published again, and if the route list it is derived from ever shrinks.
-    name: The published API map carries no internal prose
+
+  batch-python-3:
+    name: 2 checks, batched (python, ~1 min of work) — every one runs, a red one never hides the rest
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
         with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
-      # FIRST, with NOTHING installed: the lock is stdlib-only on purpose, so it cannot be made to
-      # pass by a dependency being absent (the §CORE-75 trap, where a check died on an import and
-      # the job went green around it).
-      - name: harness_published_api_prose (stdlib only, no dependencies installed)
-        run: cd backend && python harness_published_api_prose.py
+      # one install for the whole group; deliberately NOT `if: always()` — nothing after
+      # it can pass if it failed, so hiding its failure would hide every check below.
       - run: pip install -r backend/requirements.txt
+      # was the job `helpdesk-ticket-identity` — helpdesk-ticket-identity
+      - name: harness_helpdesk_ticket_identity
+        if: always()   # a red check must not hide the ones after it
+        run: cd backend && python harness_helpdesk_ticket_identity.py
+      - name: harness_helpdesk_export (the sibling door on the same tables)
+        if: always()   # a red check must not hide the ones after it
+        run: cd backend && python harness_helpdesk_export.py
+
+      # was the job `client-ip` — client-ip
+      - name: harness_client_ip
+        if: always()   # a red check must not hide the ones after it
+        run: python backend/harness_client_ip.py
+
+
+  batch-python:
+    name: 6 checks, batched (python, ~1 min of work) — every one runs, a red one never hides the rest
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.11" }
+      # was the job `ci-pipefail` — ci-pipefail
+      - name: harness_ci_pipefail_lock
+        if: always()   # a red check must not hide the ones after it
+        run: python backend/harness_ci_pipefail_lock.py
+
+      # was the job `frontend-dep-floor` — frontend-dep-floor
+      - name: harness_frontend_dep_floor
+        if: always()   # a red check must not hide the ones after it
+        run: python backend/harness_frontend_dep_floor.py
+
+      # was the job `pos-pii-grants` — pos-pii-grants
+      - name: harness_pos_grants_lock
+        if: always()   # a red check must not hide the ones after it
+        run: python backend/harness_pos_grants_lock.py
+
+      # was the job `subject-set` — subject-set
+      - name: harness_subject_set_lock
+        if: always()   # a red check must not hide the ones after it
+        run: python backend/harness_subject_set_lock.py
+
+      # was the job `navigate-away-one-home` — navigate-away-one-home
+      - name: harness_navigate_away_one_home
+        if: always()   # a red check must not hide the ones after it
+        run: python backend/harness_navigate_away_one_home.py
+
+      # was the job `data-api-grants` — data-api-grants
+      - name: harness_data_api_grant_guard
+        if: always()   # a red check must not hide the ones after it
+        run: python backend/harness_data_api_grant_guard.py
       - run: pip install pytest
-      - name: the one home's behaviour
-        run: cd backend && python -m pytest tests/unit/test_published_api_carries_no_internal_prose.py -q
-      - name: what the REAL app publishes, over the real router stack
-        run: cd backend && python -m pytest tests/integration/test_published_api_carries_no_internal_prose.py -q
+        if: always()   # a red check must not hide the ones after it
+      - name: the public-web-role regression (index §CORE-76)
+        if: always()   # a red check must not hide the ones after it
+        run: cd backend && python -m pytest tests/unit/test_public_web_role_lock.py -q

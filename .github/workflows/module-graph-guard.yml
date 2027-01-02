@@ -122,6 +122,11 @@ jobs:
       - name: A CI job that installs dependencies declares the cache that makes the install cheap (December 2026 ran 169,444 Actions minutes and carrier-vocab-guard alone installed backend/requirements.txt in 43 separate jobs of one run at 24.9s each — 17.8 minutes per run re-downloading wheels the previous job had already fetched. The cache is required only of a job that really installs, and its cache-dependency-path must NAME the file that job installs from, because a cache keyed on the wrong file is present and useless. Owner directive 2027-01-01, index §CORE-113)
         working-directory: backend
         run: python3 harness_ci_dependency_cache.py | tee -a "$GITHUB_STEP_SUMMARY"
+      # Same workflow, same job, no new minutes: this asks the four batched guard workflows a
+      # question only their YAML can answer. Index §CORE-125.
+      - name: A batched check still reports its own failure (index §CORE-125)
+        working-directory: backend
+        run: python3 harness_ci_job_batching.py | tee -a "$GITHUB_STEP_SUMMARY"
       - name: A sweep is due from its own state, not a stored clock (the real production config row on 2026-10-29, where thirteen consecutive PARTIAL runs each waited a full day; the stale-attempt trap that would have made the floor on contact vacuous; and the router read as SOURCE, since the defect was eight callers each comparing a clock — index §COMMCALC-45)
         working-directory: backend
         run: python3 harness_sweep_due.py | tee -a "$GITHUB_STEP_SUMMARY"

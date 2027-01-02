@@ -18,7 +18,7 @@ neither and which holds 49 jobs. Workflow filenames are not a map. This is. (§C
 |---|---|---|
 | `access-probe-rotation.yml` | 1 | `schedule`, `workflow_dispatch` |
 | `branch-base-guard.yml` | 1 | `pull_request_target`, `workflow_dispatch` |
-| `carrier-vocab-guard.yml` | 81 | `pull_request`, `workflow_dispatch` |
+| `carrier-vocab-guard.yml` | 11 | `pull_request`, `workflow_dispatch` |
 | `data-qa-guard.yml` | 4 | `pull_request`, `workflow_dispatch` |
 | `deploy-reachability.yml` | 1 | `deployment_status`, `workflow_dispatch` |
 | `deploy-website.yml` | 1 | `push`, `workflow_dispatch` |
@@ -28,35 +28,35 @@ neither and which holds 49 jobs. Workflow filenames are not a map. This is. (§C
 | `mobile-ota-diagnose.yml` | 1 | `workflow_dispatch` |
 | `mobile-ota-update.yml` | 1 | `push`, `workflow_dispatch` |
 | `module-graph-guard.yml` | 4 | `pull_request`, `push`, `workflow_dispatch` |
-| `org-scope-guard.yml` | 19 | `pull_request`, `workflow_dispatch` |
+| `org-scope-guard.yml` | 6 | `pull_request`, `workflow_dispatch` |
 | `privacy-guard.yml` | 1 | `pull_request`, `workflow_dispatch` |
-| `security.yml` | 25 | `pull_request`, `workflow_dispatch`, `schedule` |
-| `tests.yml` | 23 | `pull_request`, `workflow_dispatch` |
+| `security.yml` | 10 | `pull_request`, `workflow_dispatch`, `schedule` |
+| `tests.yml` | 11 | `pull_request`, `workflow_dispatch` |
 | `vision-health-guard.yml` | 1 | `pull_request`, `workflow_dispatch` |
 | `watchdog-guard.yml` | 1 | `pull_request`, `workflow_dispatch` |
 
-## Gated — 804 gates
+## Gated — 805 gates
 
 A gate whose workflow does not run on `pull_request` is **not** gating your PR, and
 the Runs on column is how you can tell.
 
 | Gate | Workflow | Job | Runs on |
 |---|---|---|---|
-| `harness_accessory_definition_live_month.py` | `carrier-vocab-guard.yml` | Accessory vocabulary / live-month detector (DB-free, the real functions) (`accessory-vocabulary-live-month-proof`) | `pull_request`, `workflow_dispatch` |
-| `harness_accessory_order_grid.py` | `carrier-vocab-guard.yml` | Accessory order grid lock (one phone, one row; the catalog is not the classifier) (`accessory-order-grid-one-home`) | `pull_request`, `workflow_dispatch` |
-| `harness_accessory_target_plan.py` | `carrier-vocab-guard.yml` | Customer master proof (DB-free, the real functions) (`customer-master-proof`) | `pull_request`, `workflow_dispatch` |
+| `harness_accessory_definition_live_month.py` | `carrier-vocab-guard.yml` | 9 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-2`) | `pull_request`, `workflow_dispatch` |
+| `harness_accessory_order_grid.py` | `carrier-vocab-guard.yml` | 15 checks, batched (python, ~3 min of work) — every one runs, a red one never hides the rest (`batch-python`) | `pull_request`, `workflow_dispatch` |
+| `harness_accessory_target_plan.py` | `carrier-vocab-guard.yml` | 7 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_account_expenses_one_home.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_accountability_chain.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_achievement_bonus.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_acting_org_default.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
-| `harness_action_plan_tiles.py` | `tests.yml` | One tile fold, the tenant's own metrics (lock) (`action-plan-tiles-lock`) | `pull_request`, `workflow_dispatch` |
+| `harness_action_plan_tiles.py` | `tests.yml` | 8 checks, batched (python, ~1 min of work) — every one runs, a red one never hides the rest (`batch-python`) | `pull_request`, `workflow_dispatch` |
 | `harness_activation_basis_policy.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_activation_bucketing.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_activation_cross_bucket.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_activation_details_payment.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
-| `harness_activation_event.py` | `carrier-vocab-guard.yml` | Customer master proof (DB-free, the real functions) (`customer-master-proof`) | `pull_request`, `workflow_dispatch` |
+| `harness_activation_event.py` | `carrier-vocab-guard.yml` | 7 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_activation_event_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
-| `harness_actor_uid_lock.py` | `org-scope-guard.yml` | Actor columns get a UUID or NULL, never a sentinel (`actor-uid-lock`) | `pull_request`, `workflow_dispatch` |
+| `harness_actor_uid_lock.py` | `org-scope-guard.yml` | 10 checks, batched (python, ~4 min of work) — every one runs, a red one never hides the rest (`batch-python`) | `pull_request`, `workflow_dispatch` |
 | `harness_agency_ocr_async.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_ai_answer_bought_once.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_ai_assist_async.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `workflow_dispatch` |
@@ -67,36 +67,36 @@ the Runs on column is how you can tell.
 | `harness_ai_usage.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_alert_autofix.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_alert_channel_record.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
-| `harness_ambiguous_tenant.py` | `carrier-vocab-guard.yml` | An internal self-call carries the tenant it is acting as (`internal-self-call-tenant`) | `pull_request`, `workflow_dispatch` |
+| `harness_ambiguous_tenant.py` | `carrier-vocab-guard.yml` | 10 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_annual_goal.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
-| `harness_anonymous_write_surface.py` | `security.yml` | What an anonymous caller may write, and under whose name (`anonymous-write-surface`) | `pull_request`, `workflow_dispatch`, `schedule` |
+| `harness_anonymous_write_surface.py` | `security.yml` | 7 checks, batched (python, ~5 min of work) — every one runs, a red one never hides the rest (`batch-python-2`) | `pull_request`, `workflow_dispatch`, `schedule` |
 | `harness_any_columns.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `workflow_dispatch` |
 | `harness_any_columns_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
-| `harness_app_user_employee_link.py` | `org-scope-guard.yml` | Employee pay writes + change-log identity (`employee-write-locks`) | `pull_request`, `workflow_dispatch` |
-| `harness_appeal_one_machine_lock.py` | `org-scope-guard.yml` | One clawback test, one appeal state machine (`commission-withholding-locks`) | `pull_request`, `workflow_dispatch` |
+| `harness_app_user_employee_link.py` | `org-scope-guard.yml` | 10 checks, batched (python, ~4 min of work) — every one runs, a red one never hides the rest (`batch-python`) | `pull_request`, `workflow_dispatch` |
+| `harness_appeal_one_machine_lock.py` | `org-scope-guard.yml` | 10 checks, batched (python, ~4 min of work) — every one runs, a red one never hides the rest (`batch-python`) | `pull_request`, `workflow_dispatch` |
 | `harness_approval_pay_cycle.py` | `tests.yml` | Proof harnesses, group 4 of 4 (`harness-suite-4`) | `pull_request`, `workflow_dispatch` |
 | `harness_approvals_adapters.py` | `tests.yml` | Proof harnesses, group 4 of 4 (`harness-suite-4`) | `pull_request`, `workflow_dispatch` |
 | `harness_approvals_engine.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_approvals_gate.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `workflow_dispatch` |
 | `harness_approved_hours.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `workflow_dispatch` |
-| `harness_archive_read.py` | `tests.yml` | An invoice we cannot read is not an empty invoice (lock) (`supplier-invoice-ingest-lock`) | `pull_request`, `workflow_dispatch` |
+| `harness_archive_read.py` | `tests.yml` | 1 checks, batched (python, ~1 min of work) — every one runs, a red one never hides the rest (`batch-python-dev`) | `pull_request`, `workflow_dispatch` |
 | `harness_asset_b2b_inventory_value.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_asset_filter_options_aggregate.py` | `tests.yml` | Proof harnesses, group 4 of 4 (`harness-suite-4`) | `pull_request`, `workflow_dispatch` |
 | `harness_asset_market_filter.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_asset_no_market_dedupe_byteid.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_asset_oninv_3way_recon.py` | `tests.yml` | Proof harnesses, group 4 of 4 (`harness-suite-4`) | `pull_request`, `workflow_dispatch` |
 | `harness_asset_settings_audit.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
-| `harness_assign_password_one_home.py` | `org-scope-guard.yml` | Assign-password one home (`assign-password-one-home`) | `pull_request`, `workflow_dispatch` |
+| `harness_assign_password_one_home.py` | `org-scope-guard.yml` | 3 checks, batched (python-and-node, ~1 min of work) — every one runs, a red one never hides the rest (`batch-python-and-node`) | `pull_request`, `workflow_dispatch` |
 | `harness_attach_qualifier.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_attendance_exceptions.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `workflow_dispatch` |
 | `harness_attention_clears.py` | `tests.yml` | Proof harnesses, group 4 of 4 (`harness-suite-4`) | `pull_request`, `workflow_dispatch` |
 | `harness_atu_opportunity.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
-| `harness_audit_actor_one_home.py` | `org-scope-guard.yml` | Actor columns get a UUID or NULL, never a sentinel (`actor-uid-lock`) | `pull_request`, `workflow_dispatch` |
+| `harness_audit_actor_one_home.py` | `org-scope-guard.yml` | 10 checks, batched (python, ~4 min of work) — every one runs, a red one never hides the rest (`batch-python`) | `pull_request`, `workflow_dispatch` |
 | `harness_auto_calc_lock.py` | `org-scope-guard.yml` | One post-landing hook, one calculation trigger (`auto-calc-lock`) | `pull_request`, `workflow_dispatch` |
-| `harness_auto_calc_on_landing.py` | `carrier-vocab-guard.yml` | Customer master proof (DB-free, the real functions) (`customer-master-proof`) | `pull_request`, `workflow_dispatch` |
+| `harness_auto_calc_on_landing.py` | `carrier-vocab-guard.yml` | 7 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_backfill_idempotent.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_balance_sheet_truths.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
-| `harness_base_url.py` | `carrier-vocab-guard.yml` | Service address lock (DB-free, the real functions) (`base-url-proof`) | `pull_request`, `workflow_dispatch` |
+| `harness_base_url.py` | `carrier-vocab-guard.yml` | 7 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_batch10_drilldown.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_batch11_drilldown.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_batch12_drilldown.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
@@ -121,20 +121,20 @@ the Runs on column is how you can tell.
 | `harness_billing_period.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_billpay_declaration_alerts.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_billpay_fee_basis.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
-| `harness_billpay_fee_not_activation.py` | `carrier-vocab-guard.yml` | Bill-pay fee / activation-candidate proof (DB-free, the real functions) (`billpay-fee-activation-proof`) | `pull_request`, `workflow_dispatch` |
+| `harness_billpay_fee_not_activation.py` | `carrier-vocab-guard.yml` | 10 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_billpay_fee_one_home_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_billpay_netting.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `workflow_dispatch` |
 | `harness_billpay_settlement_gap.py` | `watchdog-guard.yml` | One registry, one severity scale, and both detectors proved (`watchdog-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_billpay_threeway.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_boost_neutralization.py` | `tests.yml` | Proof harnesses, group 4 of 4 (`harness-suite-4`) | `pull_request`, `workflow_dispatch` |
-| `harness_boost_terms.py` | `carrier-vocab-guard.yml` | Boost payout terms — one home for the rates, and the employee PDF prints them (DB-free) (`boost-payout-terms`) | `pull_request`, `workflow_dispatch` |
+| `harness_boost_terms.py` | `carrier-vocab-guard.yml` | 7 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_boost_terms_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_box_gate.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_browser_sweep_kinds.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
-| `harness_byod_upgrade_day.py` | `carrier-vocab-guard.yml` | Brought device then upgrade on one number (DB-free, the real detector and the real wiring) (`byod-upgrade-same-number-lock`) | `pull_request`, `workflow_dispatch` |
-| `harness_byod_upgrade_wiring.py` | `carrier-vocab-guard.yml` | Brought device then upgrade on one number (DB-free, the real detector and the real wiring) (`byod-upgrade-same-number-lock`) | `pull_request`, `workflow_dispatch` |
+| `harness_byod_upgrade_day.py` | `carrier-vocab-guard.yml` | 9 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-2`) | `pull_request`, `workflow_dispatch` |
+| `harness_byod_upgrade_wiring.py` | `carrier-vocab-guard.yml` | 9 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-2`) | `pull_request`, `workflow_dispatch` |
 | `harness_carrier_claim_value.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
-| `harness_carrier_device_money.py` | `carrier-vocab-guard.yml` | Brought device then upgrade on one number (DB-free, the real detector and the real wiring) (`byod-upgrade-same-number-lock`) | `pull_request`, `workflow_dispatch` |
+| `harness_carrier_device_money.py` | `carrier-vocab-guard.yml` | 9 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-2`) | `pull_request`, `workflow_dispatch` |
 | `harness_carrier_dollar_class.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_carrier_engine_mode.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_carrier_expected_comp.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
@@ -145,7 +145,7 @@ the Runs on column is how you can tell.
 | `harness_cash_calendar.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_cash_count_revision.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_cash_on_hand_pickup.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
-| `harness_cash_pickup_who_worked.py` | `carrier-vocab-guard.yml` | Closing filter contract (imports the closing router) (`closing-filter-contract-proof`) | `pull_request`, `workflow_dispatch` |
+| `harness_cash_pickup_who_worked.py` | `carrier-vocab-guard.yml` | 7 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_cash_recon_drilldown.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_cash_variance.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_cash_watchdog.py` | `watchdog-guard.yml` | One registry, one severity scale, and both detectors proved (`watchdog-guard`) | `pull_request`, `workflow_dispatch` |
@@ -153,41 +153,42 @@ the Runs on column is how you can tell.
 | `harness_chargeback_flags_span_store.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_chat.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_ci_dependency_cache.py` | `module-graph-guard.yml` | The graph is complete, current and interlinked (`module-graph-guard`) | `pull_request`, `push`, `workflow_dispatch` |
-| `harness_ci_gate_index.py` | `tests.yml` | The gate index is current (lock) (`ci-gate-index`) | `pull_request`, `workflow_dispatch` |
+| `harness_ci_gate_index.py` | `tests.yml` | 8 checks, batched (python, ~1 min of work) — every one runs, a red one never hides the rest (`batch-python`) | `pull_request`, `workflow_dispatch` |
+| `harness_ci_job_batching.py` | `module-graph-guard.yml` | The graph is complete, current and interlinked (`module-graph-guard`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_ci_merge_watch.py` | `module-graph-guard.yml` | The graph is complete, current and interlinked (`module-graph-guard`) | `pull_request`, `push`, `workflow_dispatch` |
-| `harness_ci_pipefail_lock.py` | `security.yml` | A failing harness fails CI (pipefail lock) (`ci-pipefail`) | `pull_request`, `workflow_dispatch`, `schedule` |
+| `harness_ci_pipefail_lock.py` | `security.yml` | 6 checks, batched (python, ~1 min of work) — every one runs, a red one never hides the rest (`batch-python`) | `pull_request`, `workflow_dispatch`, `schedule` |
 | `harness_claim_export_layout.py` | `watchdog-guard.yml` | One registry, one severity scale, and both detectors proved (`watchdog-guard`) | `pull_request`, `workflow_dispatch` |
-| `harness_clawback.py` | `org-scope-guard.yml` | One clawback test, one appeal state machine (`commission-withholding-locks`) | `pull_request`, `workflow_dispatch` |
-| `harness_clawback_lock.py` | `org-scope-guard.yml` | One clawback test, one appeal state machine (`commission-withholding-locks`) | `pull_request`, `workflow_dispatch` |
-| `harness_client_ip.py` | `security.yml` | The client address has one home (X-Forwarded-For lock) (`client-ip`) | `pull_request`, `workflow_dispatch`, `schedule` |
+| `harness_clawback.py` | `org-scope-guard.yml` | 10 checks, batched (python, ~4 min of work) — every one runs, a red one never hides the rest (`batch-python`) | `pull_request`, `workflow_dispatch` |
+| `harness_clawback_lock.py` | `org-scope-guard.yml` | 10 checks, batched (python, ~4 min of work) — every one runs, a red one never hides the rest (`batch-python`) | `pull_request`, `workflow_dispatch` |
+| `harness_client_ip.py` | `security.yml` | 2 checks, batched (python, ~1 min of work) — every one runs, a red one never hides the rest (`batch-python-3`) | `pull_request`, `workflow_dispatch`, `schedule` |
 | `harness_clock_feed.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
-| `harness_clock_in_policy.py` | `tests.yml` | One answer to whether a tap opens a punch (lock) (`unscheduled-tap-held-lock`) | `pull_request`, `workflow_dispatch` |
+| `harness_clock_in_policy.py` | `tests.yml` | 8 checks, batched (python, ~1 min of work) — every one runs, a red one never hides the rest (`batch-python`) | `pull_request`, `workflow_dispatch` |
 | `harness_clock_variance.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
-| `harness_clock_variance_api.py` | `carrier-vocab-guard.yml` | Customer master proof (DB-free, the real functions) (`customer-master-proof`) | `pull_request`, `workflow_dispatch` |
+| `harness_clock_variance_api.py` | `carrier-vocab-guard.yml` | 7 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_clockin_evidence.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_closer_chargebacks.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_closer_resolution.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_closing_closer_pick.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_closing_config_active.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_closing_entry_quality.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
-| `harness_closing_filter_contract.py` | `carrier-vocab-guard.yml` | Closing filter contract (imports the closing router) (`closing-filter-contract-proof`) | `pull_request`, `workflow_dispatch` |
+| `harness_closing_filter_contract.py` | `carrier-vocab-guard.yml` | 7 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_closing_ocr_async.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_closing_pos_billpay.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
-| `harness_closing_refile.py` | `carrier-vocab-guard.yml` | Closing re-file lock (a closing moves whole, or not at all) (`closing-refile-lock`) | `pull_request`, `workflow_dispatch` |
+| `harness_closing_refile.py` | `carrier-vocab-guard.yml` | 10 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-4`) | `pull_request`, `workflow_dispatch` |
 | `harness_closing_source.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
-| `harness_closing_source_backfill.py` | `carrier-vocab-guard.yml` | Customer master proof (DB-free, the real functions) (`customer-master-proof`) | `pull_request`, `workflow_dispatch` |
+| `harness_closing_source_backfill.py` | `carrier-vocab-guard.yml` | 7 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_closing_source_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
-| `harness_closing_source_multistore.py` | `carrier-vocab-guard.yml` | Customer master proof (DB-free, the real functions) (`customer-master-proof`) | `pull_request`, `workflow_dispatch` |
-| `harness_closing_source_sweep.py` | `carrier-vocab-guard.yml` | Customer master proof (DB-free, the real functions) (`customer-master-proof`) | `pull_request`, `workflow_dispatch` |
-| `harness_closing_store_day_grain.py` | `carrier-vocab-guard.yml` | Closing store-day grain lock (one store-day, one closing) (`closing-store-day-grain-lock`) | `pull_request`, `workflow_dispatch` |
+| `harness_closing_source_multistore.py` | `carrier-vocab-guard.yml` | 7 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-1`) | `pull_request`, `workflow_dispatch` |
+| `harness_closing_source_sweep.py` | `carrier-vocab-guard.yml` | 7 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-1`) | `pull_request`, `workflow_dispatch` |
+| `harness_closing_store_day_grain.py` | `carrier-vocab-guard.yml` | 10 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_closing_store_resolver.py` | `tests.yml` | Proof harnesses, group 4 of 4 (`harness-suite-4`) | `pull_request`, `workflow_dispatch` |
-| `harness_closing_submit_refusal.py` | `carrier-vocab-guard.yml` | Closing refusal lock (a refused closing leaves a record) (`closing-refusal-lock`) | `pull_request`, `workflow_dispatch` |
+| `harness_closing_submit_refusal.py` | `carrier-vocab-guard.yml` | 7 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_closing_summary_keyerror.py` | `tests.yml` | Proof harnesses, group 4 of 4 (`harness-suite-4`) | `pull_request`, `workflow_dispatch` |
-| `harness_closing_unfinished_day.py` | `carrier-vocab-guard.yml` | Unfinished closing day lock (a started day is never blank, and never money) (`closing-unfinished-day-lock`) | `pull_request`, `workflow_dispatch` |
+| `harness_closing_unfinished_day.py` | `carrier-vocab-guard.yml` | 10 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-4`) | `pull_request`, `workflow_dispatch` |
 | `harness_code128.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_column_mapping_save.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `workflow_dispatch` |
 | `harness_column_render_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
-| `harness_commcalc_import_authority.py` | `security.yml` | We never lock a caller out of a declared-public path (`router-gate-standdown`) | `pull_request`, `workflow_dispatch`, `schedule` |
+| `harness_commcalc_import_authority.py` | `security.yml` | 4 checks, batched (python, ~5 min of work) — every one runs, a red one never hides the rest (`batch-python-1`) | `pull_request`, `workflow_dispatch`, `schedule` |
 | `harness_commcalc_market_dropdown.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_commcalc_recompute_guard.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_commission_backoffice_recon.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
@@ -221,11 +222,11 @@ the Runs on column is how you can tell.
 | `harness_crm_pipeline.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_cron_registrar_schema.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_cross_tenant_isolation.py` | `tests.yml` | Proof harnesses, group 4 of 4 (`harness-suite-4`) | `pull_request`, `workflow_dispatch` |
-| `harness_customer_master.py` | `carrier-vocab-guard.yml` | Customer master proof (DB-free, the real functions) (`customer-master-proof`) | `pull_request`, `workflow_dispatch` |
+| `harness_customer_master.py` | `carrier-vocab-guard.yml` | 7 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_customer_master_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_daily_incentive.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_dashboard_shortover_fields.py` | `tests.yml` | Proof harnesses, group 4 of 4 (`harness-suite-4`) | `pull_request`, `workflow_dispatch` |
-| `harness_data_api_grant_guard.py` | `security.yml` | A new table is granted by the migration that creates it, and never to the public key (Data API) (`data-api-grants`) | `pull_request`, `workflow_dispatch`, `schedule` |
+| `harness_data_api_grant_guard.py` | `security.yml` | 6 checks, batched (python, ~1 min of work) — every one runs, a red one never hides the rest (`batch-python`) | `pull_request`, `workflow_dispatch`, `schedule` |
 | `harness_data_lineage_guard.py` | `lineage-guard.yml` | Data-lineage registry ↔ seed ↔ code (`lineage-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_data_qa_catalog.py` | `data-qa-guard.yml` | Data assistant — routes resolve, and the design lock (`data-qa-routes`) | `pull_request`, `workflow_dispatch` |
 | `harness_data_qa_compute.py` | `data-qa-guard.yml` | Data assistant — semantic layer, arithmetic, design lock (`data-qa-guard`) | `pull_request`, `workflow_dispatch` |
@@ -235,28 +236,28 @@ the Runs on column is how you can tell.
 | `harness_data_sources_dispatch.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_dated_feed_one_home.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_day_recon_drilldown.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
-| `harness_db_resilience.py` | `carrier-vocab-guard.yml` | Database resilience (the real transport, a socket that really drops) (`db-resilience-proof`) | `pull_request`, `workflow_dispatch` |
+| `harness_db_resilience.py` | `carrier-vocab-guard.yml` | 9 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-2`) | `pull_request`, `workflow_dispatch` |
 | `harness_db_singleton.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `workflow_dispatch` |
 | `harness_declared_category_honourable.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_declared_feed_recon.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_declared_report_capture.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
-| `harness_declared_sign_every_landing.py` | `carrier-vocab-guard.yml` | Store-takeover evaluation proof (DB-free, the real booking homes) (`store-takeover-eval-proof`) | `pull_request`, `workflow_dispatch` |
+| `harness_declared_sign_every_landing.py` | `carrier-vocab-guard.yml` | 3 checks, batched (python-and-node, ~2 min of work) — every one runs, a red one never hides the rest (`batch-python-and-node`) | `pull_request`, `workflow_dispatch` |
 | `harness_declared_tender_legs.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
-| `harness_delivered_report_door.py` | `tests.yml` | An invoice we cannot read is not an empty invoice (lock) (`supplier-invoice-ingest-lock`) | `pull_request`, `workflow_dispatch` |
-| `harness_demand_projection.py` | `carrier-vocab-guard.yml` | Demand-projection one-home lock (one answer to "how many will sell next") (`demand-projection-one-home`) | `pull_request`, `workflow_dispatch` |
+| `harness_delivered_report_door.py` | `tests.yml` | 1 checks, batched (python, ~1 min of work) — every one runs, a red one never hides the rest (`batch-python-dev`) | `pull_request`, `workflow_dispatch` |
+| `harness_demand_projection.py` | `carrier-vocab-guard.yml` | 15 checks, batched (python, ~3 min of work) — every one runs, a red one never hides the rest (`batch-python`) | `pull_request`, `workflow_dispatch` |
 | `harness_deposit_accountability.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
-| `harness_deposit_recon.py` | `carrier-vocab-guard.yml` | Closing filter contract (imports the closing router) (`closing-filter-contract-proof`) | `pull_request`, `workflow_dispatch` |
+| `harness_deposit_recon.py` | `carrier-vocab-guard.yml` | 7 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_derived_build_lock.py` | `org-scope-guard.yml` | One post-landing hook, one calculation trigger (`auto-calc-lock`) | `pull_request`, `workflow_dispatch` |
 | `harness_derived_builds.py` | `org-scope-guard.yml` | One post-landing hook, one calculation trigger (`auto-calc-lock`) | `pull_request`, `workflow_dispatch` |
-| `harness_device_aging_policy.py` | `carrier-vocab-guard.yml` | Distributor invoices — one selector, one store vocabulary (DB-free) (`vip-invoice-filter`) | `pull_request`, `workflow_dispatch` |
+| `harness_device_aging_policy.py` | `carrier-vocab-guard.yml` | 3 checks, batched (python-and-node, ~2 min of work) — every one runs, a red one never hides the rest (`batch-python-and-node`) | `pull_request`, `workflow_dispatch` |
 | `harness_device_forecast_store_filter.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
-| `harness_device_inventory_cogs.py` | `carrier-vocab-guard.yml` | Franchise royalty P&L proof (DB-free, the real engine) (`finance-royalty-proof`) | `pull_request`, `workflow_dispatch` |
+| `harness_device_inventory_cogs.py` | `carrier-vocab-guard.yml` | 9 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-2`) | `pull_request`, `workflow_dispatch` |
 | `harness_device_line_reimbursement.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_device_margin_block.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_device_payable.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `workflow_dispatch` |
 | `harness_device_purchases.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_device_reimb_recon.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
-| `harness_discrepancy_appeals.py` | `org-scope-guard.yml` | Actor columns get a UUID or NULL, never a sentinel (`actor-uid-lock`) | `pull_request`, `workflow_dispatch` |
+| `harness_discrepancy_appeals.py` | `org-scope-guard.yml` | 10 checks, batched (python, ~4 min of work) — every one runs, a red one never hides the rest (`batch-python`) | `pull_request`, `workflow_dispatch` |
 | `harness_distributor_chargebacks.py` | `tests.yml` | Proof harnesses, group 4 of 4 (`harness-suite-4`) | `pull_request`, `workflow_dispatch` |
 | `harness_dlar_metric_catalog.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_dlar_vs_platform.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
@@ -265,22 +266,22 @@ the Runs on column is how you can tell.
 | `harness_dm_verification_audit.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_dm_verify_range_cost.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_dm_visit_plan.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
-| `harness_dmverify_parity.py` | `carrier-vocab-guard.yml` | Closing filter contract (imports the closing router) (`closing-filter-contract-proof`) | `pull_request`, `workflow_dispatch` |
+| `harness_dmverify_parity.py` | `carrier-vocab-guard.yml` | 7 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_doc_intel.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_drill_narrow_fixtures.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_drilldown_coverage.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_dropoff_label.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
-| `harness_earnings_as_declared.py` | `carrier-vocab-guard.yml` | A rep's earnings are laid out exactly as the plan declares them (index §COMMCALC-117) (`earnings-as-declared`) | `pull_request`, `workflow_dispatch` |
-| `harness_earnings_as_declared_lock.py` | `carrier-vocab-guard.yml` | A rep's earnings are laid out exactly as the plan declares them (index §COMMCALC-117) (`earnings-as-declared`) | `pull_request`, `workflow_dispatch` |
+| `harness_earnings_as_declared.py` | `carrier-vocab-guard.yml` | 15 checks, batched (python, ~3 min of work) — every one runs, a red one never hides the rest (`batch-python`) | `pull_request`, `workflow_dispatch` |
+| `harness_earnings_as_declared_lock.py` | `carrier-vocab-guard.yml` | 15 checks, batched (python, ~3 min of work) — every one runs, a red one never hides the rest (`batch-python`) | `pull_request`, `workflow_dispatch` |
 | `harness_eep_retail_ops.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_email_feed_flow.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
-| `harness_email_send_record.py` | `carrier-vocab-guard.yml` | Every email is recorded and its delivery is visible (DB-free, the real module) (`email-send-record-proof`) | `pull_request`, `workflow_dispatch` |
+| `harness_email_send_record.py` | `carrier-vocab-guard.yml` | 15 checks, batched (python, ~3 min of work) — every one runs, a red one never hides the rest (`batch-python`) | `pull_request`, `workflow_dispatch` |
 | `harness_email_sweep_dispatch.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_employee_dashboard_access.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_employee_target_share.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
-| `harness_employee_write_proof.py` | `org-scope-guard.yml` | Employee pay writes + change-log identity (`employee-write-locks`) | `pull_request`, `workflow_dispatch` |
-| `harness_empty_pull_verdict.py` | `carrier-vocab-guard.yml` | A feed window asks for the tenant's own day (one home, required at every caller) (`feed-window-tenant-day`) | `pull_request`, `workflow_dispatch` |
-| `harness_encryption_backfill_coverage.py` | `carrier-vocab-guard.yml` | Encryption backfill coverage (DB-free, a real key on a fake database) (`encryption-backfill-coverage`) | `pull_request`, `workflow_dispatch` |
+| `harness_employee_write_proof.py` | `org-scope-guard.yml` | 10 checks, batched (python, ~4 min of work) — every one runs, a red one never hides the rest (`batch-python`) | `pull_request`, `workflow_dispatch` |
+| `harness_empty_pull_verdict.py` | `carrier-vocab-guard.yml` | 3 checks, batched (python-and-node, ~2 min of work) — every one runs, a red one never hides the rest (`batch-python-and-node`) | `pull_request`, `workflow_dispatch` |
+| `harness_encryption_backfill_coverage.py` | `carrier-vocab-guard.yml` | 9 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-2`) | `pull_request`, `workflow_dispatch` |
 | `harness_envelope_algorithm.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_envelope_count_basis.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_envelope_outstanding.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `workflow_dispatch` |
@@ -293,7 +294,7 @@ the Runs on column is how you can tell.
 | `harness_epay_sweep_dtd.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `workflow_dispatch` |
 | `harness_exec_metric_defs.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_exec_mtd_date_range.py` | `tests.yml` | Proof harnesses, group 4 of 4 (`harness-suite-4`) | `pull_request`, `workflow_dispatch` |
-| `harness_exec_mtd_device_rates.py` | `carrier-vocab-guard.yml` | Customer master proof (DB-free, the real functions) (`customer-master-proof`) | `pull_request`, `workflow_dispatch` |
+| `harness_exec_mtd_device_rates.py` | `carrier-vocab-guard.yml` | 7 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_exec_mtd_device_rates_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_exec_mtd_name_join.py` | `tests.yml` | Proof harnesses, group 4 of 4 (`harness-suite-4`) | `pull_request`, `workflow_dispatch` |
 | `harness_expense_one_path.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
@@ -307,31 +308,31 @@ the Runs on column is how you can tell.
 | `harness_fakedb.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_feature_gate.py` | `org-scope-guard.yml` | What each tenant is offered (`tenant-gates`) | `pull_request`, `workflow_dispatch` |
 | `harness_feature_gate_lock.py` | `org-scope-guard.yml` | What each tenant is offered (`tenant-gates`) | `pull_request`, `workflow_dispatch` |
-| `harness_feed_day_coverage.py` | `tests.yml` | An unreadable feed is not an empty one (lock) (`feed-day-coverage-lock`) | `pull_request`, `workflow_dispatch` |
-| `harness_feed_day_grain.py` | `carrier-vocab-guard.yml` | A feed window asks for the tenant's own day (one home, required at every caller) (`feed-window-tenant-day`) | `pull_request`, `workflow_dispatch` |
+| `harness_feed_day_coverage.py` | `tests.yml` | 3 checks, batched (python, ~5 min of work) — every one runs, a red one never hides the rest (`batch-python-1`) | `pull_request`, `workflow_dispatch` |
+| `harness_feed_day_grain.py` | `carrier-vocab-guard.yml` | 3 checks, batched (python-and-node, ~2 min of work) — every one runs, a red one never hides the rest (`batch-python-and-node`) | `pull_request`, `workflow_dispatch` |
 | `harness_feed_declared_metrics_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_feed_gap_days.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
-| `harness_feed_period_coverage.py` | `tests.yml` | An unreadable feed is not an empty one (lock) (`feed-day-coverage-lock`) | `pull_request`, `workflow_dispatch` |
-| `harness_feed_read_lock.py` | `org-scope-guard.yml` | A paged read is a read of the data (`feed-read-lock`) | `pull_request`, `workflow_dispatch` |
+| `harness_feed_period_coverage.py` | `tests.yml` | 3 checks, batched (python, ~5 min of work) — every one runs, a red one never hides the rest (`batch-python-1`) | `pull_request`, `workflow_dispatch` |
+| `harness_feed_read_lock.py` | `org-scope-guard.yml` | 10 checks, batched (python, ~4 min of work) — every one runs, a red one never hides the rest (`batch-python`) | `pull_request`, `workflow_dispatch` |
 | `harness_feed_watchdog.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
-| `harness_feed_window_tenant_day.py` | `carrier-vocab-guard.yml` | A feed window asks for the tenant's own day (one home, required at every caller) (`feed-window-tenant-day`) | `pull_request`, `workflow_dispatch` |
+| `harness_feed_window_tenant_day.py` | `carrier-vocab-guard.yml` | 3 checks, batched (python-and-node, ~2 min of work) — every one runs, a red one never hides the rest (`batch-python-and-node`) | `pull_request`, `workflow_dispatch` |
 | `harness_field_encryption.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
-| `harness_filing_span.py` | `carrier-vocab-guard.yml` | Manager filter lock (the assignment, never the placement; the bound, never its truthiness) (`manager-filter-lock`) | `pull_request`, `workflow_dispatch` |
+| `harness_filing_span.py` | `carrier-vocab-guard.yml` | 1 checks, batched (python, ~1 min of work) — every one runs, a red one never hides the rest (`batch-python-dev`) | `pull_request`, `workflow_dispatch` |
 | `harness_finance_entity_enumeration.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `workflow_dispatch` |
-| `harness_finance_read_needs_a_grant.py` | `carrier-vocab-guard.yml` | A finance read needs a finance permission (and a reporting scope is not one) (`finance-read-needs-a-grant`) | `pull_request`, `workflow_dispatch` |
+| `harness_finance_read_needs_a_grant.py` | `carrier-vocab-guard.yml` | 10 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-4`) | `pull_request`, `workflow_dispatch` |
 | `harness_finance_sync_in_async.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `workflow_dispatch` |
 | `harness_financial_analysis.py` | `tests.yml` | Proof harnesses, group 4 of 4 (`harness-suite-4`) | `pull_request`, `workflow_dispatch` |
 | `harness_fix_pipeline.py` | `tests.yml` | Proof harnesses, group 4 of 4 (`harness-suite-4`) | `pull_request`, `workflow_dispatch` |
 | `harness_flag_label_one_home.py` | `watchdog-guard.yml` | One registry, one severity scale, and both detectors proved (`watchdog-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_flag_registry_lock.py` | `watchdog-guard.yml` | One registry, one severity scale, and both detectors proved (`watchdog-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_flag_store_resolver.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
-| `harness_forwarded_tls.py` | `security.yml` | We never redirect a caller off TLS (`forwarded-tls`) | `pull_request`, `workflow_dispatch`, `schedule` |
-| `harness_frontend_dep_floor.py` | `security.yml` | A fixed dependency advisory stays fixed (frontend version floor) (`frontend-dep-floor`) | `pull_request`, `workflow_dispatch`, `schedule` |
+| `harness_forwarded_tls.py` | `security.yml` | 4 checks, batched (python, ~5 min of work) — every one runs, a red one never hides the rest (`batch-python-1`) | `pull_request`, `workflow_dispatch`, `schedule` |
+| `harness_frontend_dep_floor.py` | `security.yml` | 6 checks, batched (python, ~1 min of work) — every one runs, a red one never hides the rest (`batch-python`) | `pull_request`, `workflow_dispatch`, `schedule` |
 | `harness_frontend_lint_lock.py` | `module-graph-guard.yml` | Frontend lint (eslint over the whole frontend, ratcheted) (`frontend-lint`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_frontend_typecheck_lock.py` | `module-graph-guard.yml` | Frontend type check (tsc --noEmit over the whole frontend) (`frontend-typecheck`) | `pull_request`, `push`, `workflow_dispatch` |
-| `harness_geo_retention_lock.py` | `tests.yml` | One GPS retention promise, kept (lock) (`geo-retention-lock`) | `pull_request`, `workflow_dispatch` |
-| `harness_goal_measure.py` | `carrier-vocab-guard.yml` | A goal type names what measures it (and dereferences the one device classifier) (`goal-measure-names-the-fact`) | `pull_request`, `workflow_dispatch` |
-| `harness_goal_rollforward.py` | `carrier-vocab-guard.yml` | Goal roll-forward is a declared policy (a met goal stretches off what was ACHIEVED) (`goal-rollforward-declared-policy`) | `pull_request`, `workflow_dispatch` |
+| `harness_geo_retention_lock.py` | `tests.yml` | 8 checks, batched (python, ~1 min of work) — every one runs, a red one never hides the rest (`batch-python`) | `pull_request`, `workflow_dispatch` |
+| `harness_goal_measure.py` | `carrier-vocab-guard.yml` | 10 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-4`) | `pull_request`, `workflow_dispatch` |
+| `harness_goal_rollforward.py` | `carrier-vocab-guard.yml` | 10 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_gp_acc_basis.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_gp_carrier_class_dereference.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_gp_item_category.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `workflow_dispatch` |
@@ -340,10 +341,10 @@ the Runs on column is how you can tell.
 | `harness_gp_store_identity.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_gp_totals_reconcile.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_grant_model.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
-| `harness_guided_workflow.py` | `carrier-vocab-guard.yml` | Guided workflow lock (one home for a resumable flow; Employee Setup dereferences it) (`guided-workflow-lock`) | `pull_request`, `workflow_dispatch` |
-| `harness_helpdesk_export.py` | `security.yml` | A ticket read asks whose ticket it is (helpdesk identity) (`helpdesk-ticket-identity`) | `pull_request`, `workflow_dispatch`, `schedule` |
+| `harness_guided_workflow.py` | `carrier-vocab-guard.yml` | 9 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-2`) | `pull_request`, `workflow_dispatch` |
+| `harness_helpdesk_export.py` | `security.yml` | 2 checks, batched (python, ~1 min of work) — every one runs, a red one never hides the rest (`batch-python-3`) | `pull_request`, `workflow_dispatch`, `schedule` |
 | `harness_helpdesk_export.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
-| `harness_helpdesk_ticket_identity.py` | `security.yml` | A ticket read asks whose ticket it is (helpdesk identity) (`helpdesk-ticket-identity`) | `pull_request`, `workflow_dispatch`, `schedule` |
+| `harness_helpdesk_ticket_identity.py` | `security.yml` | 2 checks, batched (python, ~1 min of work) — every one runs, a red one never hides the rest (`batch-python-3`) | `pull_request`, `workflow_dispatch`, `schedule` |
 | `harness_hours_correction_reaches_figure.py` | `tests.yml` | Proof harnesses, group 4 of 4 (`harness-suite-4`) | `pull_request`, `workflow_dispatch` |
 | `harness_hours_correction_wiring.py` | `tests.yml` | Proof harnesses, group 4 of 4 (`harness-suite-4`) | `pull_request`, `workflow_dispatch` |
 | `harness_hr_compensation_span_worked_store.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
@@ -352,7 +353,7 @@ the Runs on column is how you can tell.
 | `harness_hr_letters.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_hr_letters_logic.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_hub_cross_module_tiles.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
-| `harness_hub_viewer_gate.py` | `org-scope-guard.yml` | Hub viewer gate (`hub-viewer-gate`) | `pull_request`, `workflow_dispatch` |
+| `harness_hub_viewer_gate.py` | `org-scope-guard.yml` | 3 checks, batched (python-and-node, ~1 min of work) — every one runs, a red one never hides the rest (`batch-python-and-node`) | `pull_request`, `workflow_dispatch` |
 | `harness_human_check_kind.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_identity_backend_503.py` | `tests.yml` | Proof harnesses, group 4 of 4 (`harness-suite-4`) | `pull_request`, `workflow_dispatch` |
 | `harness_identity_resolver.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
@@ -365,25 +366,25 @@ the Runs on column is how you can tell.
 | `harness_index_section_register.py` | `module-graph-guard.yml` | The graph is complete, current and interlinked (`module-graph-guard`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_ingest_freshness.py` | `lineage-guard.yml` | Data-lineage registry ↔ seed ↔ code (`lineage-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_ingest_partition_replace.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
-| `harness_inner_component_inputs.py` | `org-scope-guard.yml` | Nothing a user types into is declared inside another component (`inner-component-inputs-lock`) | `pull_request`, `workflow_dispatch` |
+| `harness_inner_component_inputs.py` | `org-scope-guard.yml` | 10 checks, batched (python, ~4 min of work) — every one runs, a red one never hides the rest (`batch-python`) | `pull_request`, `workflow_dispatch` |
 | `harness_installment_exclusion_basis.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_installment_month_anchor.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_intake_fakes.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_intake_partial_save.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
-| `harness_internal_self_call.py` | `carrier-vocab-guard.yml` | An internal self-call carries the tenant it is acting as (`internal-self-call-tenant`) | `pull_request`, `workflow_dispatch` |
-| `harness_inventory_integrity.py` | `carrier-vocab-guard.yml` | Inventory integrity proof (DB-free, the real functions) (`inventory-integrity-proof`) | `pull_request`, `workflow_dispatch` |
+| `harness_internal_self_call.py` | `carrier-vocab-guard.yml` | 10 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-3`) | `pull_request`, `workflow_dispatch` |
+| `harness_inventory_integrity.py` | `carrier-vocab-guard.yml` | 10 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_inventory_integrity_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_inventory_sold_recon.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
-| `harness_inventory_stock_age.py` | `carrier-vocab-guard.yml` | Distributor invoices — one selector, one store vocabulary (DB-free) (`vip-invoice-filter`) | `pull_request`, `workflow_dispatch` |
-| `harness_inventory_stock_age_guard.py` | `carrier-vocab-guard.yml` | Distributor invoices — one selector, one store vocabulary (DB-free) (`vip-invoice-filter`) | `pull_request`, `workflow_dispatch` |
-| `harness_item_setup_flow.py` | `carrier-vocab-guard.yml` | Item setup flow lock (every add-point says what the new item still needs; no page answers it on its own) (`item-setup-flow-lock`) | `pull_request`, `workflow_dispatch` |
+| `harness_inventory_stock_age.py` | `carrier-vocab-guard.yml` | 3 checks, batched (python-and-node, ~2 min of work) — every one runs, a red one never hides the rest (`batch-python-and-node`) | `pull_request`, `workflow_dispatch` |
+| `harness_inventory_stock_age_guard.py` | `carrier-vocab-guard.yml` | 3 checks, batched (python-and-node, ~2 min of work) — every one runs, a red one never hides the rest (`batch-python-and-node`) | `pull_request`, `workflow_dispatch` |
+| `harness_item_setup_flow.py` | `carrier-vocab-guard.yml` | 5 checks, batched (python, ~3 min of work) — every one runs, a red one never hides the rest (`batch-python-5`) | `pull_request`, `workflow_dispatch` |
 | `harness_kpi_assessment_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_kpi_dated_declaration.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_kpi_failing.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_kpi_gate.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_kpi_gate_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_kpi_registry_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
-| `harness_kpi_vintage.py` | `carrier-vocab-guard.yml` | Customer master proof (DB-free, the real functions) (`customer-master-proof`) | `pull_request`, `workflow_dispatch` |
+| `harness_kpi_vintage.py` | `carrier-vocab-guard.yml` | 7 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_labour_actuals.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_labour_cost_one_home.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_labour_coverage.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
@@ -392,13 +393,13 @@ the Runs on column is how you can tell.
 | `harness_landing_identity.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_landing_identity_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_landing_tiles_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
-| `harness_ledger_batch.py` | `carrier-vocab-guard.yml` | Multi-month ledger upload proof (DB-free, the real endpoints) (`ledger-batch-proof`) | `pull_request`, `workflow_dispatch` |
+| `harness_ledger_batch.py` | `carrier-vocab-guard.yml` | 7 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_ledger_batch_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_ledger_identity_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_ledger_ma_sync.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `workflow_dispatch` |
 | `harness_ledger_statement_identity.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_liabilities_due.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
-| `harness_line_class.py` | `carrier-vocab-guard.yml` | Customer master proof (DB-free, the real functions) (`customer-master-proof`) | `pull_request`, `workflow_dispatch` |
+| `harness_line_class.py` | `carrier-vocab-guard.yml` | 7 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_line_class_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_live_frame.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_live_input_latency.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
@@ -406,7 +407,7 @@ the Runs on column is how you can tell.
 | `harness_live_login_progress.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_live_session_blocker.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_live_session_host.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
-| `harness_location_disclosure_lock.py` | `security.yml` | A recorded position names who may see it (`recorded-position-disclosure`) | `pull_request`, `workflow_dispatch`, `schedule` |
+| `harness_location_disclosure_lock.py` | `security.yml` | 4 checks, batched (python, ~5 min of work) — every one runs, a red one never hides the rest (`batch-python-1`) | `pull_request`, `workflow_dispatch`, `schedule` |
 | `harness_login_outcome.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_login_progressive.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_lunch_deduction.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
@@ -430,10 +431,10 @@ the Runs on column is how you can tell.
 | `harness_management_incentive_chicago.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_management_recon_expected.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_manager_coverage_allocation.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
-| `harness_manager_filter.py` | `carrier-vocab-guard.yml` | Manager filter lock (the assignment, never the placement; the bound, never its truthiness) (`manager-filter-lock`) | `pull_request`, `workflow_dispatch` |
+| `harness_manager_filter.py` | `carrier-vocab-guard.yml` | 1 checks, batched (python, ~1 min of work) — every one runs, a red one never hides the rest (`batch-python-dev`) | `pull_request`, `workflow_dispatch` |
 | `harness_manager_followup.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
-| `harness_manager_report_card.py` | `carrier-vocab-guard.yml` | Customer master proof (DB-free, the real functions) (`customer-master-proof`) | `pull_request`, `workflow_dispatch` |
-| `harness_mapping_diagnosis.py` | `carrier-vocab-guard.yml` | Store-takeover evaluation proof (DB-free, the real booking homes) (`store-takeover-eval-proof`) | `pull_request`, `workflow_dispatch` |
+| `harness_manager_report_card.py` | `carrier-vocab-guard.yml` | 7 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-1`) | `pull_request`, `workflow_dispatch` |
+| `harness_mapping_diagnosis.py` | `carrier-vocab-guard.yml` | 3 checks, batched (python-and-node, ~2 min of work) — every one runs, a red one never hides the rest (`batch-python-and-node`) | `pull_request`, `workflow_dispatch` |
 | `harness_mapping_key_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_market_resolution_guard.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_market_vocabulary_truth.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
@@ -451,11 +452,11 @@ the Runs on column is how you can tell.
 | `harness_module_graph_guard.py` | `data-qa-guard.yml` | Data assistant — semantic layer, arithmetic, design lock (`data-qa-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_module_graph_guard.py` | `module-graph-guard.yml` | The graph is complete, current and interlinked (`module-graph-guard`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_module_graph_guard.py` | `module-graph-guard.yml` | What else answers this question? (`impact`) | `pull_request`, `push`, `workflow_dispatch` |
-| `harness_money_path_inputs_one_home.py` | `carrier-vocab-guard.yml` | Customer master proof (DB-free, the real functions) (`customer-master-proof`) | `pull_request`, `workflow_dispatch` |
-| `harness_month_focus.py` | `carrier-vocab-guard.yml` | Customer master proof (DB-free, the real functions) (`customer-master-proof`) | `pull_request`, `workflow_dispatch` |
+| `harness_money_path_inputs_one_home.py` | `carrier-vocab-guard.yml` | 7 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-1`) | `pull_request`, `workflow_dispatch` |
+| `harness_month_focus.py` | `carrier-vocab-guard.yml` | 7 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_month_leg_resolution.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
-| `harness_month_review.py` | `carrier-vocab-guard.yml` | Month Review pack — the comparability floors, and an absence is never a zero (DB-free, the real renderer) (`month-review-pack-proof`) | `pull_request`, `workflow_dispatch` |
-| `harness_month_trend_one_home.py` | `tests.yml` | One month-end projection, one outlier rule (lock) (`month-trend-one-home-lock`) | `pull_request`, `workflow_dispatch` |
+| `harness_month_review.py` | `carrier-vocab-guard.yml` | 10 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-3`) | `pull_request`, `workflow_dispatch` |
+| `harness_month_trend_one_home.py` | `tests.yml` | 8 checks, batched (python, ~1 min of work) — every one runs, a red one never hides the rest (`batch-python`) | `pull_request`, `workflow_dispatch` |
 | `harness_mpc_confirm_creates.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `workflow_dispatch` |
 | `harness_mr_bracket.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_mr_bracket_plan.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
@@ -463,48 +464,48 @@ the Runs on column is how you can tell.
 | `harness_mr_bracket_setup.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_mr_contact_list.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_mr_retention_feed.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
-| `harness_multi_handset_day.py` | `carrier-vocab-guard.yml` | Several handsets to one buyer lock (DB-free, the real detector) (`multi-handset-one-buyer-lock`) | `pull_request`, `workflow_dispatch` |
+| `harness_multi_handset_day.py` | `carrier-vocab-guard.yml` | 9 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-2`) | `pull_request`, `workflow_dispatch` |
 | `harness_multifile_docs.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
-| `harness_multimonth_offer.py` | `carrier-vocab-guard.yml` | Customer master proof (DB-free, the real functions) (`customer-master-proof`) | `pull_request`, `workflow_dispatch` |
+| `harness_multimonth_offer.py` | `carrier-vocab-guard.yml` | 7 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_multimonth_offer_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_multisheet_ingest.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_my_schedule.py` | `org-scope-guard.yml` | The employee's reach (`employee-reach`) | `pull_request`, `workflow_dispatch` |
-| `harness_my_surface_is_mine.py` | `carrier-vocab-guard.yml` | Customer master proof (DB-free, the real functions) (`customer-master-proof`) | `pull_request`, `workflow_dispatch` |
+| `harness_my_surface_is_mine.py` | `carrier-vocab-guard.yml` | 7 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_my_tenants_allowlist.py` | `tests.yml` | Proof harnesses, group 4 of 4 (`harness-suite-4`) | `pull_request`, `workflow_dispatch` |
 | `harness_nav_deep_link_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_nav_label_one_home.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_nav_perf.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_nav_reachability.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
-| `harness_navigate_away_one_home.py` | `security.yml` | The app hands a destination to the browser in one place (navigate-away lock) (`navigate-away-one-home`) | `pull_request`, `workflow_dispatch`, `schedule` |
-| `harness_net_income_completeness.py` | `carrier-vocab-guard.yml` | A net income says how complete it is (the statement's own verdict reaches all three screens) (`net-income-completeness`) | `pull_request`, `workflow_dispatch` |
+| `harness_navigate_away_one_home.py` | `security.yml` | 6 checks, batched (python, ~1 min of work) — every one runs, a red one never hides the rest (`batch-python`) | `pull_request`, `workflow_dispatch`, `schedule` |
+| `harness_net_income_completeness.py` | `carrier-vocab-guard.yml` | 15 checks, batched (python, ~3 min of work) — every one runs, a red one never hides the rest (`batch-python`) | `pull_request`, `workflow_dispatch` |
 | `harness_never_paid_months.py` | `watchdog-guard.yml` | One registry, one severity scale, and both detectors proved (`watchdog-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_no_store_expense.py` | `tests.yml` | Proof harnesses, group 4 of 4 (`harness-suite-4`) | `pull_request`, `workflow_dispatch` |
 | `harness_notification_inbox.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_notify_failure_leads.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
-| `harness_notify_send_identity.py` | `carrier-vocab-guard.yml` | Notify history names the report sent (DB-free, the real module) (`notify-send-identity-proof`) | `pull_request`, `workflow_dispatch` |
-| `harness_notify_send_outcome.py` | `carrier-vocab-guard.yml` | A failed send names who, why and the fix (DB-free, the real module) (`notify-send-outcome-proof`) | `pull_request`, `workflow_dispatch` |
+| `harness_notify_send_identity.py` | `carrier-vocab-guard.yml` | 15 checks, batched (python, ~3 min of work) — every one runs, a red one never hides the rest (`batch-python`) | `pull_request`, `workflow_dispatch` |
+| `harness_notify_send_outcome.py` | `carrier-vocab-guard.yml` | 15 checks, batched (python, ~3 min of work) — every one runs, a red one never hides the rest (`batch-python`) | `pull_request`, `workflow_dispatch` |
 | `harness_number_claims_one_home.py` | `module-graph-guard.yml` | The graph is complete, current and interlinked (`module-graph-guard`) | `pull_request`, `push`, `workflow_dispatch` |
 | `harness_ny_plan_activation_accessory.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
-| `harness_offerable_options.py` | `carrier-vocab-guard.yml` | Manager filter lock (the assignment, never the placement; the bound, never its truthiness) (`manager-filter-lock`) | `pull_request`, `workflow_dispatch` |
+| `harness_offerable_options.py` | `carrier-vocab-guard.yml` | 1 checks, batched (python, ~1 min of work) — every one runs, a red one never hides the rest (`batch-python-dev`) | `pull_request`, `workflow_dispatch` |
 | `harness_onboarding_intake_b.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `workflow_dispatch` |
 | `harness_onboarding_intake_c.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `workflow_dispatch` |
 | `harness_onboarding_intake_d.py` | `tests.yml` | Proof harnesses, group 4 of 4 (`harness-suite-4`) | `pull_request`, `workflow_dispatch` |
 | `harness_one_domain_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
-| `harness_one_net_income.py` | `carrier-vocab-guard.yml` | One net income on every screen (the books' figure is quoted, never re-derived) (`one-net-income`) | `pull_request`, `workflow_dispatch` |
+| `harness_one_net_income.py` | `carrier-vocab-guard.yml` | 15 checks, batched (python, ~3 min of work) — every one runs, a red one never hides the rest (`batch-python`) | `pull_request`, `workflow_dispatch` |
 | `harness_oob_code.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_operator_console.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_operator_console_door.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_operator_entry_enforcement.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_operator_scope_enforcement.py` | `tests.yml` | Proof harnesses, group 4 of 4 (`harness-suite-4`) | `pull_request`, `workflow_dispatch` |
 | `harness_ops_chargebacks_perf.py` | `tests.yml` | Proof harnesses, group 4 of 4 (`harness-suite-4`) | `pull_request`, `workflow_dispatch` |
-| `harness_order_transport.py` | `carrier-vocab-guard.yml` | Customer master proof (DB-free, the real functions) (`customer-master-proof`) | `pull_request`, `workflow_dispatch` |
+| `harness_order_transport.py` | `carrier-vocab-guard.yml` | 7 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_org_chain.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_org_is_never_a_form_field.py` | `org-scope-guard.yml` | What each tenant is offered (`tenant-gates`) | `pull_request`, `workflow_dispatch` |
-| `harness_org_scope_guard.py` | `org-scope-guard.yml` | Sensitive queries are org-scoped (`org-scope-guard`) | `pull_request`, `workflow_dispatch` |
+| `harness_org_scope_guard.py` | `org-scope-guard.yml` | 10 checks, batched (python, ~4 min of work) — every one runs, a red one never hides the rest (`batch-python`) | `pull_request`, `workflow_dispatch` |
 | `harness_ota_config_parity.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_overhead_allocation.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `workflow_dispatch` |
 | `harness_overhead_level_lines.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `workflow_dispatch` |
-| `harness_owner_name_not_in_declarations.py` | `carrier-vocab-guard.yml` | A person literal is not published (index §CORE-73) (`owner-name-not-in-declarations`) | `pull_request`, `workflow_dispatch` |
+| `harness_owner_name_not_in_declarations.py` | `carrier-vocab-guard.yml` | 15 checks, batched (python, ~3 min of work) — every one runs, a red one never hides the rest (`batch-python`) | `pull_request`, `workflow_dispatch` |
 | `harness_pa_roster_names.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `workflow_dispatch` |
 | `harness_paramount_kpi_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_path_redact.py` | `tests.yml` | Proof harnesses, group 4 of 4 (`harness-suite-4`) | `pull_request`, `workflow_dispatch` |
@@ -515,52 +516,52 @@ the Runs on column is how you can tell.
 | `harness_pay_sim_actuals_basis.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_pay_simulator.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_pay_visibility.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `workflow_dispatch` |
-| `harness_pay_write_gate_lock.py` | `org-scope-guard.yml` | Employee pay writes + change-log identity (`employee-write-locks`) | `pull_request`, `workflow_dispatch` |
+| `harness_pay_write_gate_lock.py` | `org-scope-guard.yml` | 10 checks, batched (python, ~4 min of work) — every one runs, a red one never hides the rest (`batch-python`) | `pull_request`, `workflow_dispatch` |
 | `harness_payable_attributes.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_payable_carrier_declared.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
-| `harness_payable_rebuild_preflight.py` | `carrier-vocab-guard.yml` | Payable rebuild write-preflight proof (a rebuild never deletes what it cannot replace) (`payable-rebuild-preflight-proof`) | `pull_request`, `workflow_dispatch` |
-| `harness_payables_declared_source.py` | `carrier-vocab-guard.yml` | Distributor invoices — one selector, one store vocabulary (DB-free) (`vip-invoice-filter`) | `pull_request`, `workflow_dispatch` |
-| `harness_payables_device_rows.py` | `carrier-vocab-guard.yml` | Distributor invoices — one selector, one store vocabulary (DB-free) (`vip-invoice-filter`) | `pull_request`, `workflow_dispatch` |
-| `harness_payables_filter_scope.py` | `carrier-vocab-guard.yml` | Distributor invoices — one selector, one store vocabulary (DB-free) (`vip-invoice-filter`) | `pull_request`, `workflow_dispatch` |
+| `harness_payable_rebuild_preflight.py` | `carrier-vocab-guard.yml` | 10 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-4`) | `pull_request`, `workflow_dispatch` |
+| `harness_payables_declared_source.py` | `carrier-vocab-guard.yml` | 3 checks, batched (python-and-node, ~2 min of work) — every one runs, a red one never hides the rest (`batch-python-and-node`) | `pull_request`, `workflow_dispatch` |
+| `harness_payables_device_rows.py` | `carrier-vocab-guard.yml` | 3 checks, batched (python-and-node, ~2 min of work) — every one runs, a red one never hides the rest (`batch-python-and-node`) | `pull_request`, `workflow_dispatch` |
+| `harness_payables_filter_scope.py` | `carrier-vocab-guard.yml` | 3 checks, batched (python-and-node, ~2 min of work) — every one runs, a red one never hides the rest (`batch-python-and-node`) | `pull_request`, `workflow_dispatch` |
 | `harness_payables_market_filter.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `workflow_dispatch` |
-| `harness_payables_recovered_amount.py` | `carrier-vocab-guard.yml` | Distributor invoices — one selector, one store vocabulary (DB-free) (`vip-invoice-filter`) | `pull_request`, `workflow_dispatch` |
+| `harness_payables_recovered_amount.py` | `carrier-vocab-guard.yml` | 3 checks, batched (python-and-node, ~2 min of work) — every one runs, a red one never hides the rest (`batch-python-and-node`) | `pull_request`, `workflow_dispatch` |
 | `harness_payload_bounds.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
-| `harness_payment_category.py` | `org-scope-guard.yml` | One clawback test, one appeal state machine (`commission-withholding-locks`) | `pull_request`, `workflow_dispatch` |
-| `harness_payment_category_home_lock.py` | `org-scope-guard.yml` | One clawback test, one appeal state machine (`commission-withholding-locks`) | `pull_request`, `workflow_dispatch` |
-| `harness_payout_audience.py` | `carrier-vocab-guard.yml` | Customer master proof (DB-free, the real functions) (`customer-master-proof`) | `pull_request`, `workflow_dispatch` |
+| `harness_payment_category.py` | `org-scope-guard.yml` | 10 checks, batched (python, ~4 min of work) — every one runs, a red one never hides the rest (`batch-python`) | `pull_request`, `workflow_dispatch` |
+| `harness_payment_category_home_lock.py` | `org-scope-guard.yml` | 10 checks, batched (python, ~4 min of work) — every one runs, a red one never hides the rest (`batch-python`) | `pull_request`, `workflow_dispatch` |
+| `harness_payout_audience.py` | `carrier-vocab-guard.yml` | 7 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_payout_audience_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_payout_config_in_force.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_payout_slice_evidence.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
-| `harness_payout_structure.py` | `carrier-vocab-guard.yml` | Boost payout terms — one home for the rates, and the employee PDF prints them (DB-free) (`boost-payout-terms`) | `pull_request`, `workflow_dispatch` |
-| `harness_payroll_approval_save.py` | `carrier-vocab-guard.yml` | Closing filter contract (imports the closing router) (`closing-filter-contract-proof`) | `pull_request`, `workflow_dispatch` |
+| `harness_payout_structure.py` | `carrier-vocab-guard.yml` | 7 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-1`) | `pull_request`, `workflow_dispatch` |
+| `harness_payroll_approval_save.py` | `carrier-vocab-guard.yml` | 7 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_payroll_data_flow.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
-| `harness_payroll_dispatch_set.py` | `carrier-vocab-guard.yml` | Closing filter contract (imports the closing router) (`closing-filter-contract-proof`) | `pull_request`, `workflow_dispatch` |
+| `harness_payroll_dispatch_set.py` | `carrier-vocab-guard.yml` | 7 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_payroll_employer_cost.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_payroll_expenses.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_payroll_expenses_router_integration.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `workflow_dispatch` |
 | `harness_payroll_hours_basis.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_payroll_hours_basis_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
-| `harness_payroll_ledger_shape.py` | `carrier-vocab-guard.yml` | Payroll ledger shape lock (a run record's columns have one home, and a failed read says what failed) (`payroll-ledger-shape-lock`) | `pull_request`, `workflow_dispatch` |
-| `harness_payroll_log_identity_lock.py` | `org-scope-guard.yml` | Employee pay writes + change-log identity (`employee-write-locks`) | `pull_request`, `workflow_dispatch` |
+| `harness_payroll_ledger_shape.py` | `carrier-vocab-guard.yml` | 10 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-4`) | `pull_request`, `workflow_dispatch` |
+| `harness_payroll_log_identity_lock.py` | `org-scope-guard.yml` | 10 checks, batched (python, ~4 min of work) — every one runs, a red one never hides the rest (`batch-python`) | `pull_request`, `workflow_dispatch` |
 | `harness_payroll_lunch_adjustment.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_payroll_row_merge.py` | `tests.yml` | Proof harnesses, group 4 of 4 (`harness-suite-4`) | `pull_request`, `workflow_dispatch` |
-| `harness_payroll_run_flow.py` | `carrier-vocab-guard.yml` | Payroll run workflow lock (a pay period picks up where it was left; the gate is asked, the money is gated) (`payroll-run-workflow-lock`) | `pull_request`, `workflow_dispatch` |
+| `harness_payroll_run_flow.py` | `carrier-vocab-guard.yml` | 5 checks, batched (python, ~3 min of work) — every one runs, a red one never hides the rest (`batch-python-5`) | `pull_request`, `workflow_dispatch` |
 | `harness_payroll_salary.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_payroll_salary_router_integration.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_pct_earned_installments.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_pdf_table.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
-| `harness_peer_comparison.py` | `carrier-vocab-guard.yml` | Customer master proof (DB-free, the real functions) (`customer-master-proof`) | `pull_request`, `workflow_dispatch` |
+| `harness_peer_comparison.py` | `carrier-vocab-guard.yml` | 7 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_pending_clockin.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `workflow_dispatch` |
 | `harness_people_async_await_drop.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_people_attention.py` | `tests.yml` | Proof harnesses, group 4 of 4 (`harness-suite-4`) | `pull_request`, `workflow_dispatch` |
 | `harness_people_failure_leads.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `workflow_dispatch` |
 | `harness_people_google_reviews.py` | `tests.yml` | Proof harnesses, group 4 of 4 (`harness-suite-4`) | `pull_request`, `workflow_dispatch` |
-| `harness_people_visibility.py` | `org-scope-guard.yml` | People visibility (`people-visibility`) | `pull_request`, `workflow_dispatch` |
-| `harness_people_visibility_lock.py` | `org-scope-guard.yml` | People visibility (`people-visibility`) | `pull_request`, `workflow_dispatch` |
-| `harness_period_gate_integration.py` | `carrier-vocab-guard.yml` | Customer master proof (DB-free, the real functions) (`customer-master-proof`) | `pull_request`, `workflow_dispatch` |
+| `harness_people_visibility.py` | `org-scope-guard.yml` | 3 checks, batched (python, ~2 min of work) — every one runs, a red one never hides the rest (`batch-python-dev`) | `pull_request`, `workflow_dispatch` |
+| `harness_people_visibility_lock.py` | `org-scope-guard.yml` | 3 checks, batched (python, ~2 min of work) — every one runs, a red one never hides the rest (`batch-python-dev`) | `pull_request`, `workflow_dispatch` |
+| `harness_period_gate_integration.py` | `carrier-vocab-guard.yml` | 7 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_period_one_spelling.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_person_identity.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
-| `harness_person_in_org.py` | `security.yml` | A person-keyed read names the person or says it cannot (`person-record-names-its-person`) | `pull_request`, `workflow_dispatch`, `schedule` |
+| `harness_person_in_org.py` | `security.yml` | 7 checks, batched (python, ~5 min of work) — every one runs, a red one never hides the rest (`batch-python-2`) | `pull_request`, `workflow_dispatch`, `schedule` |
 | `harness_pickup_entered_work.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_pickup_market_span.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_pivot.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
@@ -568,105 +569,105 @@ the Runs on column is how you can tell.
 | `harness_pl_commission_source_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_pl_drill_detail.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_pl_filter_semantics.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
-| `harness_pl_range.py` | `carrier-vocab-guard.yml` | Franchise royalty P&L proof (DB-free, the real engine) (`finance-royalty-proof`) | `pull_request`, `workflow_dispatch` |
+| `harness_pl_range.py` | `carrier-vocab-guard.yml` | 9 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-2`) | `pull_request`, `workflow_dispatch` |
 | `harness_pl_range_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
-| `harness_plan_assignment_remove.py` | `carrier-vocab-guard.yml` | Customer master proof (DB-free, the real functions) (`customer-master-proof`) | `pull_request`, `workflow_dispatch` |
-| `harness_plan_dates_every_selection_path.py` | `carrier-vocab-guard.yml` | A plan's end date binds every path that picks a plan (index §COMMCALC-113) (`plan-dates-every-selection-path`) | `pull_request`, `workflow_dispatch` |
+| `harness_plan_assignment_remove.py` | `carrier-vocab-guard.yml` | 7 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-1`) | `pull_request`, `workflow_dispatch` |
+| `harness_plan_dates_every_selection_path.py` | `carrier-vocab-guard.yml` | 15 checks, batched (python, ~3 min of work) — every one runs, a red one never hides the rest (`batch-python`) | `pull_request`, `workflow_dispatch` |
 | `harness_plan_ratio_tiers.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_plan_ratio_tiers_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_plan_save_activation_source.py` | `tests.yml` | Proof harnesses, group 4 of 4 (`harness-suite-4`) | `pull_request`, `workflow_dispatch` |
 | `harness_plan_scoped_activation_source.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `workflow_dispatch` |
-| `harness_plan_sources_lock.py` | `carrier-vocab-guard.yml` | Customer master proof (DB-free, the real functions) (`customer-master-proof`) | `pull_request`, `workflow_dispatch` |
+| `harness_plan_sources_lock.py` | `carrier-vocab-guard.yml` | 7 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_plan_workflow_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
-| `harness_platform_authority_rungs.py` | `security.yml` | A bootstrap rung is for when there is nobody else (`platform-authority-rungs`) | `pull_request`, `workflow_dispatch`, `schedule` |
-| `harness_portal_backfill.py` | `tests.yml` | One home for the span a pull owes (lock) (`portal-backfill-lock`) | `pull_request`, `workflow_dispatch` |
+| `harness_platform_authority_rungs.py` | `security.yml` | 7 checks, batched (python, ~5 min of work) — every one runs, a red one never hides the rest (`batch-python-2`) | `pull_request`, `workflow_dispatch`, `schedule` |
+| `harness_portal_backfill.py` | `tests.yml` | 3 checks, batched (python, ~3 min of work) — every one runs, a red one never hides the rest (`batch-python-2`) | `pull_request`, `workflow_dispatch` |
 | `harness_portal_cell.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
-| `harness_portal_login_import.py` | `tests.yml` | A pasted credential reaches the sealed column and nothing else (lock) (`portal-login-import-lock`) | `pull_request`, `workflow_dispatch` |
+| `harness_portal_login_import.py` | `tests.yml` | 3 checks, batched (python, ~3 min of work) — every one runs, a red one never hides the rest (`batch-python-2`) | `pull_request`, `workflow_dispatch` |
 | `harness_portal_page_verdict.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_portal_report_pull.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
-| `harness_portal_secret_lock.py` | `carrier-vocab-guard.yml` | Stored-credential lock (DB-free, the real encryption) (`stored-credential-lock`) | `pull_request`, `workflow_dispatch` |
+| `harness_portal_secret_lock.py` | `carrier-vocab-guard.yml` | 10 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_portal_session_health.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_portal_totp.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_portout_fraud.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
-| `harness_pos_checkout_contract.py` | `carrier-vocab-guard.yml` | POS receipts — one renderer, one declared format (DB-free, the real router) (`pos-receipt-render-proof`) | `pull_request`, `workflow_dispatch` |
-| `harness_pos_grants_lock.py` | `security.yml` | PII functions stay switched off (migration lock) (`pos-pii-grants`) | `pull_request`, `workflow_dispatch`, `schedule` |
+| `harness_pos_checkout_contract.py` | `carrier-vocab-guard.yml` | 10 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-3`) | `pull_request`, `workflow_dispatch` |
+| `harness_pos_grants_lock.py` | `security.yml` | 6 checks, batched (python, ~1 min of work) — every one runs, a red one never hides the rest (`batch-python`) | `pull_request`, `workflow_dispatch`, `schedule` |
 | `harness_pos_held_sale.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_pos_module_bar.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_pos_onboarding.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `workflow_dispatch` |
 | `harness_pos_product_code.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
-| `harness_pos_product_filters.py` | `carrier-vocab-guard.yml` | Customer master proof (DB-free, the real functions) (`customer-master-proof`) | `pull_request`, `workflow_dispatch` |
+| `harness_pos_product_filters.py` | `carrier-vocab-guard.yml` | 7 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_pos_product_filters_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_pos_product_form_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_pos_product_search_code.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
-| `harness_pos_receipt_document.py` | `carrier-vocab-guard.yml` | POS receipts — one renderer, one declared format (DB-free, the real router) (`pos-receipt-render-proof`) | `pull_request`, `workflow_dispatch` |
+| `harness_pos_receipt_document.py` | `carrier-vocab-guard.yml` | 10 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_pos_receipt_parse.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
-| `harness_pos_receipt_render.py` | `carrier-vocab-guard.yml` | POS receipts — one renderer, one declared format (DB-free, the real router) (`pos-receipt-render-proof`) | `pull_request`, `workflow_dispatch` |
-| `harness_pos_receivable.py` | `carrier-vocab-guard.yml` | Closing filter contract (imports the closing router) (`closing-filter-contract-proof`) | `pull_request`, `workflow_dispatch` |
-| `harness_pos_register_count.py` | `carrier-vocab-guard.yml` | POS receipts — one renderer, one declared format (DB-free, the real router) (`pos-receipt-render-proof`) | `pull_request`, `workflow_dispatch` |
+| `harness_pos_receipt_render.py` | `carrier-vocab-guard.yml` | 10 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-3`) | `pull_request`, `workflow_dispatch` |
+| `harness_pos_receivable.py` | `carrier-vocab-guard.yml` | 7 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-1`) | `pull_request`, `workflow_dispatch` |
+| `harness_pos_register_count.py` | `carrier-vocab-guard.yml` | 10 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_pos_register_report.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_pos_report_feed.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_pos_sale_amendment.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
-| `harness_pos_sale_settlement.py` | `carrier-vocab-guard.yml` | Closing filter contract (imports the closing router) (`closing-filter-contract-proof`) | `pull_request`, `workflow_dispatch` |
+| `harness_pos_sale_settlement.py` | `carrier-vocab-guard.yml` | 7 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_pos_sales_from_reports.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_pos_sales_from_reports_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_pos_serial_sale.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_pos_special_order.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `workflow_dispatch` |
 | `harness_pos_stock_landing.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_pos_store_bound.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
-| `harness_pos_tender_vocabulary.py` | `carrier-vocab-guard.yml` | POS receipts — one renderer, one declared format (DB-free, the real router) (`pos-receipt-render-proof`) | `pull_request`, `workflow_dispatch` |
-| `harness_pos_wholesale_w9.py` | `carrier-vocab-guard.yml` | POS receipts — one renderer, one declared format (DB-free, the real router) (`pos-receipt-render-proof`) | `pull_request`, `workflow_dispatch` |
-| `harness_pos_working_store.py` | `carrier-vocab-guard.yml` | POS working store + sales-tax precedence (DB-free, the real router and the real pages) (`pos-working-store-proof`) | `pull_request`, `workflow_dispatch` |
+| `harness_pos_tender_vocabulary.py` | `carrier-vocab-guard.yml` | 10 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-3`) | `pull_request`, `workflow_dispatch` |
+| `harness_pos_wholesale_w9.py` | `carrier-vocab-guard.yml` | 10 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-3`) | `pull_request`, `workflow_dispatch` |
+| `harness_pos_working_store.py` | `carrier-vocab-guard.yml` | 9 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-2`) | `pull_request`, `workflow_dispatch` |
 | `harness_privacy_guard.py` | `privacy-guard.yml` | No tracker without consent and GPC (`privacy-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_privesc_rbac_gates.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_processor_ledger.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
-| `harness_product_mix.py` | `carrier-vocab-guard.yml` | Customer master proof (DB-free, the real functions) (`customer-master-proof`) | `pull_request`, `workflow_dispatch` |
+| `harness_product_mix.py` | `carrier-vocab-guard.yml` | 7 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_product_pay_vs_event.py` | `watchdog-guard.yml` | One registry, one severity scale, and both detectors proved (`watchdog-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_profit_by_store.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_projected_receipts.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_projection_engine.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
-| `harness_prospect_eval.py` | `carrier-vocab-guard.yml` | Store-takeover evaluation proof (DB-free, the real booking homes) (`store-takeover-eval-proof`) | `pull_request`, `workflow_dispatch` |
+| `harness_prospect_eval.py` | `carrier-vocab-guard.yml` | 3 checks, batched (python-and-node, ~2 min of work) — every one runs, a red one never hides the rest (`batch-python-and-node`) | `pull_request`, `workflow_dispatch` |
 | `harness_prospect_feed_tally.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
-| `harness_prospect_pl_trend.py` | `carrier-vocab-guard.yml` | Store-takeover evaluation proof (DB-free, the real booking homes) (`store-takeover-eval-proof`) | `pull_request`, `workflow_dispatch` |
+| `harness_prospect_pl_trend.py` | `carrier-vocab-guard.yml` | 3 checks, batched (python-and-node, ~2 min of work) — every one runs, a red one never hides the rest (`batch-python-and-node`) | `pull_request`, `workflow_dispatch` |
 | `harness_pto_accrual.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_pto_router_integration.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
-| `harness_public_allowlist_lock.py` | `security.yml` | A parameterised route can never be public (allowlist lock) (`public-allowlist`) | `pull_request`, `workflow_dispatch`, `schedule` |
-| `harness_published_api_prose.py` | `security.yml` | The published API map carries no internal prose (`published-api-prose`) | `pull_request`, `workflow_dispatch`, `schedule` |
+| `harness_public_allowlist_lock.py` | `security.yml` | 7 checks, batched (python, ~5 min of work) — every one runs, a red one never hides the rest (`batch-python-2`) | `pull_request`, `workflow_dispatch`, `schedule` |
+| `harness_published_api_prose.py` | `security.yml` | 7 checks, batched (python, ~5 min of work) — every one runs, a red one never hides the rest (`batch-python-2`) | `pull_request`, `workflow_dispatch`, `schedule` |
 | `harness_punch_driven_pay.py` | `tests.yml` | Proof harnesses, group 4 of 4 (`harness-suite-4`) | `pull_request`, `workflow_dispatch` |
 | `harness_py_string_reader_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_rbac_superadmin_any_membership.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_ready_app_basis_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_ready_app_denominator.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_receipt_formats.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
-| `harness_recompute_rep_e2e.py` | `carrier-vocab-guard.yml` | Customer master proof (DB-free, the real functions) (`customer-master-proof`) | `pull_request`, `workflow_dispatch` |
-| `harness_recompute_rep_parity.py` | `carrier-vocab-guard.yml` | Customer master proof (DB-free, the real functions) (`customer-master-proof`) | `pull_request`, `workflow_dispatch` |
+| `harness_recompute_rep_e2e.py` | `carrier-vocab-guard.yml` | 7 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-1`) | `pull_request`, `workflow_dispatch` |
+| `harness_recompute_rep_parity.py` | `carrier-vocab-guard.yml` | 7 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_referral.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_relation_home_lock.py` | `org-scope-guard.yml` | One post-landing hook, one calculation trigger (`auto-calc-lock`) | `pull_request`, `workflow_dispatch` |
 | `harness_remediation_ai_async.py` | `tests.yml` | Proof harnesses, group 4 of 4 (`harness-suite-4`) | `pull_request`, `workflow_dispatch` |
-| `harness_rep_incentive_range.py` | `carrier-vocab-guard.yml` | Customer master proof (DB-free, the real functions) (`customer-master-proof`) | `pull_request`, `workflow_dispatch` |
-| `harness_rep_name_universe.py` | `carrier-vocab-guard.yml` | Manager filter lock (the assignment, never the placement; the bound, never its truthiness) (`manager-filter-lock`) | `pull_request`, `workflow_dispatch` |
+| `harness_rep_incentive_range.py` | `carrier-vocab-guard.yml` | 7 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-1`) | `pull_request`, `workflow_dispatch` |
+| `harness_rep_name_universe.py` | `carrier-vocab-guard.yml` | 1 checks, batched (python, ~1 min of work) — every one runs, a red one never hides the rest (`batch-python-dev`) | `pull_request`, `workflow_dispatch` |
 | `harness_rep_productivity_rank.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_rep_surface.py` | `org-scope-guard.yml` | The employee's reach (`employee-reach`) | `pull_request`, `workflow_dispatch` |
 | `harness_rep_surface_lock.py` | `org-scope-guard.yml` | The employee's reach (`employee-reach`) | `pull_request`, `workflow_dispatch` |
 | `harness_rep_target_breakdown.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
-| `harness_rep_tier_display.py` | `carrier-vocab-guard.yml` | A rep is shown which bands they are on, never a not-applicable printed as 100% (index §COMMCALC-116) (`rep-tier-display-lock`) | `pull_request`, `workflow_dispatch` |
-| `harness_rep_tier_display_lock.py` | `carrier-vocab-guard.yml` | A rep is shown which bands they are on, never a not-applicable printed as 100% (index §COMMCALC-116) (`rep-tier-display-lock`) | `pull_request`, `workflow_dispatch` |
+| `harness_rep_tier_display.py` | `carrier-vocab-guard.yml` | 15 checks, batched (python, ~3 min of work) — every one runs, a red one never hides the rest (`batch-python`) | `pull_request`, `workflow_dispatch` |
+| `harness_rep_tier_display_lock.py` | `carrier-vocab-guard.yml` | 15 checks, batched (python, ~3 min of work) — every one runs, a red one never hides the rest (`batch-python`) | `pull_request`, `workflow_dispatch` |
 | `harness_rep_tier_targets.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_rep_tier_targets_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
-| `harness_report_arrivals.py` | `tests.yml` | A report's landing is declared once and applied everywhere (lock) (`report-landing-lock`) | `pull_request`, `workflow_dispatch` |
+| `harness_report_arrivals.py` | `tests.yml` | 3 checks, batched (python, ~5 min of work) — every one runs, a red one never hides the rest (`batch-python-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_report_declaration.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
-| `harness_report_declaration.py` | `tests.yml` | A report's landing is declared once and applied everywhere (lock) (`report-landing-lock`) | `pull_request`, `workflow_dispatch` |
+| `harness_report_declaration.py` | `tests.yml` | 3 checks, batched (python, ~5 min of work) — every one runs, a red one never hides the rest (`batch-python-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_report_drilldown.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
-| `harness_report_filters_one_vocabulary.py` | `carrier-vocab-guard.yml` | One store vocabulary on every report (the P&L, Gross Profit and Account pickers offer the same stores) (`one-store-vocabulary`) | `pull_request`, `workflow_dispatch` |
+| `harness_report_filters_one_vocabulary.py` | `carrier-vocab-guard.yml` | 15 checks, batched (python, ~3 min of work) — every one runs, a red one never hides the rest (`batch-python`) | `pull_request`, `workflow_dispatch` |
 | `harness_report_kind_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_report_kind_posture_lock.py` | `org-scope-guard.yml` | What each tenant is offered (`tenant-gates`) | `pull_request`, `workflow_dispatch` |
 | `harness_report_kinds.py` | `tests.yml` | Proof harnesses, group 4 of 4 (`harness-suite-4`) | `pull_request`, `workflow_dispatch` |
 | `harness_report_labels.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
-| `harness_report_landing.py` | `tests.yml` | A report's landing is declared once and applied everywhere (lock) (`report-landing-lock`) | `pull_request`, `workflow_dispatch` |
+| `harness_report_landing.py` | `tests.yml` | 3 checks, batched (python, ~5 min of work) — every one runs, a red one never hides the rest (`batch-python-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_report_links.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_report_links_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_report_toolbar_coverage.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_residual_gap.py` | `watchdog-guard.yml` | One registry, one severity scale, and both detectors proved (`watchdog-guard`) | `pull_request`, `workflow_dispatch` |
-| `harness_residual_month_vintage.py` | `carrier-vocab-guard.yml` | A residual month says when it was pulled (feed vintage lock) (`residual-month-vintage`) | `pull_request`, `workflow_dispatch` |
+| `harness_residual_month_vintage.py` | `carrier-vocab-guard.yml` | 15 checks, batched (python, ~3 min of work) — every one runs, a red one never hides the rest (`batch-python`) | `pull_request`, `workflow_dispatch` |
 | `harness_residual_per_sub.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_revenue_scope.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_role_home_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
@@ -675,14 +676,14 @@ the Runs on column is how you can tell.
 | `harness_roster_reach.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_roster_visibility.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_round_once_at_the_total.py` | `tests.yml` | Proof harnesses, group 4 of 4 (`harness-suite-4`) | `pull_request`, `workflow_dispatch` |
-| `harness_round_trip_ratchet.py` | `org-scope-guard.yml` | Round-trip ratchet (no page load queries once per item; the backlog only shrinks) (`round-trip-ratchet`) | `pull_request`, `workflow_dispatch` |
-| `harness_route_authority_platform.py` | `security.yml` | We never lock a caller out of a declared-public path (`router-gate-standdown`) | `pull_request`, `workflow_dispatch`, `schedule` |
-| `harness_route_table.py` | `security.yml` | We never lock a caller out of a declared-public path (`router-gate-standdown`) | `pull_request`, `workflow_dispatch`, `schedule` |
-| `harness_router_gate_dereference.py` | `security.yml` | We never lock a caller out of a declared-public path (`router-gate-standdown`) | `pull_request`, `workflow_dispatch`, `schedule` |
-| `harness_row_save_lock.py` | `org-scope-guard.yml` | One row, one save (employee-record editors) (`row-save-lock`) | `pull_request`, `workflow_dispatch` |
+| `harness_round_trip_ratchet.py` | `org-scope-guard.yml` | 10 checks, batched (python, ~4 min of work) — every one runs, a red one never hides the rest (`batch-python`) | `pull_request`, `workflow_dispatch` |
+| `harness_route_authority_platform.py` | `security.yml` | 4 checks, batched (python, ~5 min of work) — every one runs, a red one never hides the rest (`batch-python-1`) | `pull_request`, `workflow_dispatch`, `schedule` |
+| `harness_route_table.py` | `security.yml` | 4 checks, batched (python, ~5 min of work) — every one runs, a red one never hides the rest (`batch-python-1`) | `pull_request`, `workflow_dispatch`, `schedule` |
+| `harness_router_gate_dereference.py` | `security.yml` | 4 checks, batched (python, ~5 min of work) — every one runs, a red one never hides the rest (`batch-python-1`) | `pull_request`, `workflow_dispatch`, `schedule` |
+| `harness_row_save_lock.py` | `org-scope-guard.yml` | 3 checks, batched (python-and-node, ~1 min of work) — every one runs, a red one never hides the rest (`batch-python-and-node`) | `pull_request`, `workflow_dispatch` |
 | `harness_royalty.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_royalty_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
-| `harness_royalty_pl.py` | `carrier-vocab-guard.yml` | Franchise royalty P&L proof (DB-free, the real engine) (`finance-royalty-proof`) | `pull_request`, `workflow_dispatch` |
+| `harness_royalty_pl.py` | `carrier-vocab-guard.yml` | 9 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-2`) | `pull_request`, `workflow_dispatch` |
 | `harness_rq_ingest.py` | `tests.yml` | Proof harnesses, group 4 of 4 (`harness-suite-4`) | `pull_request`, `workflow_dispatch` |
 | `harness_rule4_pii_export.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_rung_rate_and_kind.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
@@ -697,29 +698,29 @@ the Runs on column is how you can tell.
 | `harness_sales_leak_placement.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_sales_recon_basis.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_scan_truncation.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
-| `harness_schedule_from_history.py` | `carrier-vocab-guard.yml` | Schedule from work history (DB-free, the real module) (`schedule-from-history-proof`) | `pull_request`, `workflow_dispatch` |
+| `harness_schedule_from_history.py` | `carrier-vocab-guard.yml` | 15 checks, batched (python, ~3 min of work) — every one runs, a red one never hides the rest (`batch-python`) | `pull_request`, `workflow_dispatch` |
 | `harness_schedule_hours.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
-| `harness_schedule_week_flow.py` | `carrier-vocab-guard.yml` | Scheduling workflow lock (a store-week picks up where it was left; the week is the tenant's own) (`schedule-week-workflow-lock`) | `pull_request`, `workflow_dispatch` |
-| `harness_scope_is_never_a_grant.py` | `carrier-vocab-guard.yml` | A reporting scope is not a permission (every default-closed grant) (`scope-is-never-a-grant`) | `pull_request`, `workflow_dispatch` |
+| `harness_schedule_week_flow.py` | `carrier-vocab-guard.yml` | 7 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-1`) | `pull_request`, `workflow_dispatch` |
+| `harness_scope_is_never_a_grant.py` | `carrier-vocab-guard.yml` | 10 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-4`) | `pull_request`, `workflow_dispatch` |
 | `harness_scope_label.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_scope_label_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_screen_link_guard.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_security_probe.py` | `access-probe-rotation.yml` | One module, as a stranger (`probe`) | `schedule`, `workflow_dispatch` |
-| `harness_security_probe.py` | `security.yml` | The attacker's pass is trustworthy (access probe) (`access-probe`) | `pull_request`, `workflow_dispatch`, `schedule` |
+| `harness_security_probe.py` | `security.yml` | 7 checks, batched (python, ~5 min of work) — every one runs, a red one never hides the rest (`batch-python-2`) | `pull_request`, `workflow_dispatch`, `schedule` |
 | `harness_self_keyset_home_store.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
-| `harness_self_lockout.py` | `org-scope-guard.yml` | A write may not lock out its own author (`self-lockout`) | `pull_request`, `workflow_dispatch` |
+| `harness_self_lockout.py` | `org-scope-guard.yml` | 10 checks, batched (python, ~4 min of work) — every one runs, a red one never hides the rest (`batch-python`) | `pull_request`, `workflow_dispatch` |
 | `harness_service_role.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_serving_capacity.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_settings_audit.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
-| `harness_setup_documents.py` | `carrier-vocab-guard.yml` | Setup documents proof (DB-free, the real functions) (`setup-documents-proof`) | `pull_request`, `workflow_dispatch` |
+| `harness_setup_documents.py` | `carrier-vocab-guard.yml` | 5 checks, batched (python, ~3 min of work) — every one runs, a red one never hides the rest (`batch-python-5`) | `pull_request`, `workflow_dispatch` |
 | `harness_setup_fee_market_scope.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_setup_fix.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
-| `harness_shipment_authority.py` | `tests.yml` | An invoice we cannot read is not an empty invoice (lock) (`supplier-invoice-ingest-lock`) | `pull_request`, `workflow_dispatch` |
-| `harness_shipment_recon.py` | `tests.yml` | An invoice we cannot read is not an empty invoice (lock) (`supplier-invoice-ingest-lock`) | `pull_request`, `workflow_dispatch` |
+| `harness_shipment_authority.py` | `tests.yml` | 1 checks, batched (python, ~1 min of work) — every one runs, a red one never hides the rest (`batch-python-dev`) | `pull_request`, `workflow_dispatch` |
+| `harness_shipment_recon.py` | `tests.yml` | 1 checks, batched (python, ~1 min of work) — every one runs, a red one never hides the rest (`batch-python-dev`) | `pull_request`, `workflow_dispatch` |
 | `harness_signed_in_evidence.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_sim_accessory_multimonth.py` | `tests.yml` | Proof harnesses, group 4 of 4 (`harness-suite-4`) | `pull_request`, `workflow_dispatch` |
 | `harness_source_segment_one_home.py` | `module-graph-guard.yml` | The graph is complete, current and interlinked (`module-graph-guard`) | `pull_request`, `push`, `workflow_dispatch` |
-| `harness_spiff_impact.py` | `carrier-vocab-guard.yml` | Customer master proof (DB-free, the real functions) (`customer-master-proof`) | `pull_request`, `workflow_dispatch` |
+| `harness_spiff_impact.py` | `carrier-vocab-guard.yml` | 7 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_spiff_units.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_stack_ranker_placement.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_statement_crosscheck_earned.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
@@ -727,54 +728,54 @@ the Runs on column is how you can tell.
 | `harness_statement_month_coverage.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_statement_type_mapping.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_status_detail.py` | `module-graph-guard.yml` | The graph is complete, current and interlinked (`module-graph-guard`) | `pull_request`, `push`, `workflow_dispatch` |
-| `harness_store_card_set_read.py` | `org-scope-guard.yml` | Store-card set read (many stores cost a fixed number of reads, not one set each) (`store-card-set-read`) | `pull_request`, `workflow_dispatch` |
+| `harness_store_card_set_read.py` | `org-scope-guard.yml` | 3 checks, batched (python, ~2 min of work) — every one runs, a red one never hides the rest (`batch-python-dev`) | `pull_request`, `workflow_dispatch` |
 | `harness_store_cash_on_hand.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_store_cash_on_hand_range.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_store_code_capture.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_store_code_case.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
-| `harness_store_employee_summary.py` | `carrier-vocab-guard.yml` | Total boxes and how far from target (one gate, one subtraction) (`store-and-employee-summary`) | `pull_request`, `workflow_dispatch` |
-| `harness_store_geofence_lock.py` | `tests.yml` | One geofence decision, one store pin (lock) (`punch-geofence-lock`) | `pull_request`, `workflow_dispatch` |
+| `harness_store_employee_summary.py` | `carrier-vocab-guard.yml` | 10 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-4`) | `pull_request`, `workflow_dispatch` |
+| `harness_store_geofence_lock.py` | `tests.yml` | 8 checks, batched (python, ~1 min of work) — every one runs, a red one never hides the rest (`batch-python`) | `pull_request`, `workflow_dispatch` |
 | `harness_store_identity_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_store_lease.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_store_mapping_dedupe.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `workflow_dispatch` |
-| `harness_store_mapping_identity.py` | `carrier-vocab-guard.yml` | Store identity — one store, one canonical key (DB-free, the real resolver) (`store-identity-proof`) | `pull_request`, `workflow_dispatch` |
+| `harness_store_mapping_identity.py` | `carrier-vocab-guard.yml` | 10 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-4`) | `pull_request`, `workflow_dispatch` |
 | `harness_store_mapping_sync.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `workflow_dispatch` |
 | `harness_store_mapping_upsert.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_store_market_resolution.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_store_open_for_entry.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_store_open_for_entry_lock.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
-| `harness_store_option_fold.py` | `carrier-vocab-guard.yml` | Store options — each physical store offered once (DB-free, the real composer) (`store-option-fold`) | `pull_request`, `workflow_dispatch` |
+| `harness_store_option_fold.py` | `carrier-vocab-guard.yml` | 10 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-4`) | `pull_request`, `workflow_dispatch` |
 | `harness_store_postal_address.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_store_postal_address_lock.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
-| `harness_store_summary_goal.py` | `carrier-vocab-guard.yml` | A store summary reports a goal the tenant picked (and the rep row carries it) (`store-summary-reports-a-picked-goal`) | `pull_request`, `workflow_dispatch` |
+| `harness_store_summary_goal.py` | `carrier-vocab-guard.yml` | 15 checks, batched (python, ~3 min of work) — every one runs, a red one never hides the rest (`batch-python`) | `pull_request`, `workflow_dispatch` |
 | `harness_store_timezone.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
-| `harness_stored_id_shape.py` | `security.yml` | A gate that cannot answer is not a gate (stored-id shape) (`stored-id-shape`) | `pull_request`, `workflow_dispatch`, `schedule` |
+| `harness_stored_id_shape.py` | `security.yml` | 7 checks, batched (python, ~5 min of work) — every one runs, a red one never hides the rest (`batch-python-2`) | `pull_request`, `workflow_dispatch`, `schedule` |
 | `harness_storeops_market_dropdown.py` | `tests.yml` | Proof harnesses, group 4 of 4 (`harness-suite-4`) | `pull_request`, `workflow_dispatch` |
-| `harness_storeops_route_authority.py` | `security.yml` | We never lock a caller out of a declared-public path (`router-gate-standdown`) | `pull_request`, `workflow_dispatch`, `schedule` |
+| `harness_storeops_route_authority.py` | `security.yml` | 4 checks, batched (python, ~5 min of work) — every one runs, a red one never hides the rest (`batch-python-1`) | `pull_request`, `workflow_dispatch`, `schedule` |
 | `harness_storeops_scope_wiring.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_storevisit_alerts.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
-| `harness_storevisit_route_authority.py` | `security.yml` | We never lock a caller out of a declared-public path (`router-gate-standdown`) | `pull_request`, `workflow_dispatch`, `schedule` |
-| `harness_subject_set_lock.py` | `security.yml` | A guard that goes blind fails CI (derived subject sets) (`subject-set`) | `pull_request`, `workflow_dispatch`, `schedule` |
+| `harness_storevisit_route_authority.py` | `security.yml` | 4 checks, batched (python, ~5 min of work) — every one runs, a red one never hides the rest (`batch-python-1`) | `pull_request`, `workflow_dispatch`, `schedule` |
+| `harness_subject_set_lock.py` | `security.yml` | 6 checks, batched (python, ~1 min of work) — every one runs, a red one never hides the rest (`batch-python`) | `pull_request`, `workflow_dispatch`, `schedule` |
 | `harness_super_admin_toolbox.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_supplier_invoice_feed.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
-| `harness_supplier_invoice_statement.py` | `tests.yml` | An invoice we cannot read is not an empty invoice (lock) (`supplier-invoice-ingest-lock`) | `pull_request`, `workflow_dispatch` |
+| `harness_supplier_invoice_statement.py` | `tests.yml` | 1 checks, batched (python, ~1 min of work) — every one runs, a red one never hides the rest (`batch-python-dev`) | `pull_request`, `workflow_dispatch` |
 | `harness_supply_favorites_moq.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_supply_ordering.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_supply_sweep_login.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_sweep_backlog_collapse.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `workflow_dispatch` |
 | `harness_sweep_due.py` | `module-graph-guard.yml` | The graph is complete, current and interlinked (`module-graph-guard`) | `pull_request`, `push`, `workflow_dispatch` |
-| `harness_sweep_failures_visible.py` | `carrier-vocab-guard.yml` | Sweep-failure visibility proof (DB-free, the real reaper) (`sweep-failure-visibility-proof`) | `pull_request`, `workflow_dispatch` |
+| `harness_sweep_failures_visible.py` | `carrier-vocab-guard.yml` | 10 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_sweep_freshness.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_sweep_honesty.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_table_sort_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_target_axis_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_target_declared_axis.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
-| `harness_target_registry_one_read.py` | `carrier-vocab-guard.yml` | Target-registry one-read lock (a per-tenant config table is read once per tenant) (`target-registry-one-read`) | `pull_request`, `workflow_dispatch` |
+| `harness_target_registry_one_read.py` | `carrier-vocab-guard.yml` | 9 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-2`) | `pull_request`, `workflow_dispatch` |
 | `harness_target_state.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_targets_rep_name_join.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_tax_collected.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `workflow_dispatch` |
 | `harness_tech_support.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `workflow_dispatch` |
-| `harness_tenant_readiness.py` | `carrier-vocab-guard.yml` | Setup documents proof (DB-free, the real functions) (`setup-documents-proof`) | `pull_request`, `workflow_dispatch` |
+| `harness_tenant_readiness.py` | `carrier-vocab-guard.yml` | 5 checks, batched (python, ~3 min of work) — every one runs, a red one never hides the rest (`batch-python-5`) | `pull_request`, `workflow_dispatch` |
 | `harness_tenant_slug_identity.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_tenant_type_surface.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_tenant_vertical.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
@@ -783,7 +784,7 @@ the Runs on column is how you can tell.
 | `harness_tender_recon_drilldown.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_tender_vocab_lock.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_terminal_status.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
-| `harness_test_discipline.py` | `tests.yml` | The test framework stays wired (lock) (`test-discipline`) | `pull_request`, `workflow_dispatch` |
+| `harness_test_discipline.py` | `tests.yml` | 8 checks, batched (python, ~1 min of work) — every one runs, a red one never hides the rest (`batch-python`) | `pull_request`, `workflow_dispatch` |
 | `harness_tile_layout.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_tile_snapshot.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_timeclock_idempotency.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `workflow_dispatch` |
@@ -791,22 +792,22 @@ the Runs on column is how you can tell.
 | `harness_timeclock_permissions.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_timeoff_reschedule.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_trade_in_basis.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
-| `harness_trade_in_return.py` | `carrier-vocab-guard.yml` | Customer master proof (DB-free, the real functions) (`customer-master-proof`) | `pull_request`, `workflow_dispatch` |
+| `harness_trade_in_return.py` | `carrier-vocab-guard.yml` | 7 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_training_center.py` | `tests.yml` | Proof harnesses, group 4 of 4 (`harness-suite-4`) | `pull_request`, `workflow_dispatch` |
 | `harness_trends_chart_notes.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
-| `harness_ttl_cache_bounded.py` | `org-scope-guard.yml` | Bounded-cache lock (a cache keyed by something a client can mint cannot grow) (`ttl-cache-bounded`) | `pull_request`, `workflow_dispatch` |
-| `harness_undated_rows_integration.py` | `carrier-vocab-guard.yml` | Customer master proof (DB-free, the real functions) (`customer-master-proof`) | `pull_request`, `workflow_dispatch` |
+| `harness_ttl_cache_bounded.py` | `org-scope-guard.yml` | 3 checks, batched (python, ~2 min of work) — every one runs, a red one never hides the rest (`batch-python-dev`) | `pull_request`, `workflow_dispatch` |
+| `harness_undated_rows_integration.py` | `carrier-vocab-guard.yml` | 7 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_undated_rows_refused.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
-| `harness_undefined_names_lock.py` | `org-scope-guard.yml` | No undefined names under backend/app (`undefined-names`) | `pull_request`, `workflow_dispatch` |
-| `harness_unique_numbers_lock.py` | `org-scope-guard.yml` | Migration and index numbers are claimed once (`unique-numbers`) | `pull_request`, `workflow_dispatch` |
-| `harness_upload_catalog.py` | `carrier-vocab-guard.yml` | Setup documents proof (DB-free, the real functions) (`setup-documents-proof`) | `pull_request`, `workflow_dispatch` |
+| `harness_undefined_names_lock.py` | `org-scope-guard.yml` | 10 checks, batched (python, ~4 min of work) — every one runs, a red one never hides the rest (`batch-python`) | `pull_request`, `workflow_dispatch` |
+| `harness_unique_numbers_lock.py` | `org-scope-guard.yml` | 10 checks, batched (python, ~4 min of work) — every one runs, a red one never hides the rest (`batch-python`) | `pull_request`, `workflow_dispatch` |
+| `harness_upload_catalog.py` | `carrier-vocab-guard.yml` | 5 checks, batched (python, ~3 min of work) — every one runs, a red one never hides the rest (`batch-python-5`) | `pull_request`, `workflow_dispatch` |
 | `harness_upload_catalog.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_upload_container.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_upload_gate_reach.py` | `org-scope-guard.yml` | What each tenant is offered (`tenant-gates`) | `pull_request`, `workflow_dispatch` |
 | `harness_upload_reach.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
-| `harness_upload_reach_integration.py` | `carrier-vocab-guard.yml` | Customer master proof (DB-free, the real functions) (`customer-master-proof`) | `pull_request`, `workflow_dispatch` |
-| `harness_upload_trace_coverage.py` | `carrier-vocab-guard.yml` | Store-takeover evaluation proof (DB-free, the real booking homes) (`store-takeover-eval-proof`) | `pull_request`, `workflow_dispatch` |
-| `harness_upstream_refusal.py` | `security.yml` | A refusal the platform did not make is not its own (upstream refusal) (`upstream-refusal-is-not-our-crash`) | `pull_request`, `workflow_dispatch`, `schedule` |
+| `harness_upload_reach_integration.py` | `carrier-vocab-guard.yml` | 7 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-1`) | `pull_request`, `workflow_dispatch` |
+| `harness_upload_trace_coverage.py` | `carrier-vocab-guard.yml` | 3 checks, batched (python-and-node, ~2 min of work) — every one runs, a red one never hides the rest (`batch-python-and-node`) | `pull_request`, `workflow_dispatch` |
+| `harness_upstream_refusal.py` | `security.yml` | 4 checks, batched (python, ~5 min of work) — every one runs, a red one never hides the rest (`batch-python-1`) | `pull_request`, `workflow_dispatch`, `schedule` |
 | `harness_user_ui_pref.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_valuation.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_vendor_price_compare.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
@@ -814,7 +815,7 @@ the Runs on column is how you can tell.
 | `harness_vendor_rebate_report.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_verified_cash_bs.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `workflow_dispatch` |
 | `harness_verified_overlay.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
-| `harness_vip_invoice_filter.py` | `carrier-vocab-guard.yml` | Distributor invoices — one selector, one store vocabulary (DB-free) (`vip-invoice-filter`) | `pull_request`, `workflow_dispatch` |
+| `harness_vip_invoice_filter.py` | `carrier-vocab-guard.yml` | 3 checks, batched (python-and-node, ~2 min of work) — every one runs, a red one never hides the rest (`batch-python-and-node`) | `pull_request`, `workflow_dispatch` |
 | `harness_vision_activity.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_vision_behavior.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_vision_busy.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
@@ -829,17 +830,17 @@ the Runs on column is how you can tell.
 | `harness_vision_onboarding.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_vision_sdm.py` | `tests.yml` | Proof harnesses, group 4 of 4 (`harness-suite-4`) | `pull_request`, `workflow_dispatch` |
 | `harness_vision_webrtc.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
-| `harness_visit_location_required.py` | `tests.yml` | A visit has two ends, each saying where (lock) (`visit-location-required-lock`) | `pull_request`, `workflow_dispatch` |
+| `harness_visit_location_required.py` | `tests.yml` | 8 checks, batched (python, ~1 min of work) — every one runs, a red one never hides the rest (`batch-python`) | `pull_request`, `workflow_dispatch` |
 | `harness_void_watchdog.py` | `watchdog-guard.yml` | One registry, one severity scale, and both detectors proved (`watchdog-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_wages_salary_basis.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_weekly_review.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_whats_new.py` | `tests.yml` | Proof harnesses, group 4 of 4 (`harness-suite-4`) | `pull_request`, `workflow_dispatch` |
 | `harness_whatsapp_delivery_truth.py` | `tests.yml` | Proof harnesses, group 2 of 4 (`harness-suite-2`) | `pull_request`, `workflow_dispatch` |
-| `harness_withholding_report.py` | `org-scope-guard.yml` | One clawback test, one appeal state machine (`commission-withholding-locks`) | `pull_request`, `workflow_dispatch` |
+| `harness_withholding_report.py` | `org-scope-guard.yml` | 10 checks, batched (python, ~4 min of work) — every one runs, a red one never hides the rest (`batch-python`) | `pull_request`, `workflow_dispatch` |
 | `harness_wizard_feedback_guard.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
-| `harness_work_week.py` | `carrier-vocab-guard.yml` | Work week lock (one home for which seven days a week is; a market may differ from its tenant; open days are declared, never assumed) (`work-week-lock`) | `pull_request`, `workflow_dispatch` |
-| `harness_workflow_index.py` | `carrier-vocab-guard.yml` | Workflow index lock (every workflow in one index; a step screen offers Back and Next; no board links a bare screen) (`workflow-index-lock`) | `pull_request`, `workflow_dispatch` |
-| `harness_workflow_tiles.py` | `carrier-vocab-guard.yml` | Workflow tile placement lock (one home for which group a workflow lives in; both hubs read it) (`workflow-tile-placement-lock`) | `pull_request`, `workflow_dispatch` |
+| `harness_work_week.py` | `carrier-vocab-guard.yml` | 5 checks, batched (python, ~3 min of work) — every one runs, a red one never hides the rest (`batch-python-5`) | `pull_request`, `workflow_dispatch` |
+| `harness_workflow_index.py` | `carrier-vocab-guard.yml` | 5 checks, batched (python, ~3 min of work) — every one runs, a red one never hides the rest (`batch-python-5`) | `pull_request`, `workflow_dispatch` |
+| `harness_workflow_tiles.py` | `carrier-vocab-guard.yml` | 10 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest (`batch-python-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_workforce_report_registry.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
 | `harness_write_tolerant_period_replace.py` | `carrier-vocab-guard.yml` | No cross-side carrier vocabulary in page copy (`carrier-vocab-guard`) | `pull_request`, `workflow_dispatch` |
 | `harness_xlsx_tolerant.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
@@ -850,18 +851,17 @@ the Runs on column is how you can tell.
 | `npm:lint:gate` | `module-graph-guard.yml` | Frontend lint (eslint over the whole frontend, ratcheted) (`frontend-lint`) | `pull_request`, `push`, `workflow_dispatch` |
 | `npm:test` | `mobile-build-and-submit.yml` | Build the app and (optionally) send it to testers (`build`) | `workflow_dispatch` |
 | `npm:test` | `mobile-ota-update.yml` | Publish the app's JavaScript to installed phones (`publish`) | `push`, `workflow_dispatch` |
-| `npm:test` | `tests.yml` | Frontend unit and component tests (`frontend-tests`) | `pull_request`, `workflow_dispatch` |
-| `npm:test` | `tests.yml` | Mobile unit tests (`mobile-tests`) | `pull_request`, `workflow_dispatch` |
-| `npm:test:proofs` | `tests.yml` | Frontend proofs (shrink-only register) (`frontend-proofs`) | `pull_request`, `workflow_dispatch` |
+| `npm:test` | `tests.yml` | 2 checks, batched (node, ~4 min of work) — every one runs, a red one never hides the rest (`batch-node`) | `pull_request`, `workflow_dispatch` |
+| `npm:test` | `tests.yml` | 1 checks, batched (node, ~1 min of work) — every one runs, a red one never hides the rest (`batch-node-dev`) | `pull_request`, `workflow_dispatch` |
+| `npm:test:proofs` | `tests.yml` | 2 checks, batched (node, ~4 min of work) — every one runs, a red one never hides the rest (`batch-node`) | `pull_request`, `workflow_dispatch` |
 | `npm:typecheck` | `module-graph-guard.yml` | Frontend type check (tsc --noEmit over the whole frontend) (`frontend-typecheck`) | `pull_request`, `push`, `workflow_dispatch` |
 | `pytest` | `org-scope-guard.yml` | What each tenant is offered (`tenant-gates`) | `pull_request`, `workflow_dispatch` |
 | `pytest` | `org-scope-guard.yml` | The employee's reach (`employee-reach`) | `pull_request`, `workflow_dispatch` |
-| `pytest` | `security.yml` | A new table is granted by the migration that creates it, and never to the public key (Data API) (`data-api-grants`) | `pull_request`, `workflow_dispatch`, `schedule` |
-| `pytest` | `security.yml` | A refusal the platform did not make is not its own (upstream refusal) (`upstream-refusal-is-not-our-crash`) | `pull_request`, `workflow_dispatch`, `schedule` |
-| `pytest` | `security.yml` | We never lock a caller out of a declared-public path (`router-gate-standdown`) | `pull_request`, `workflow_dispatch`, `schedule` |
-| `pytest` | `security.yml` | The published API map carries no internal prose (`published-api-prose`) | `pull_request`, `workflow_dispatch`, `schedule` |
-| `pytest:integration` | `tests.yml` | Backend integration tests (`backend-integration`) | `pull_request`, `workflow_dispatch` |
-| `pytest:unit` | `tests.yml` | Backend unit tests (`backend-unit`) | `pull_request`, `workflow_dispatch` |
+| `pytest` | `security.yml` | 4 checks, batched (python, ~5 min of work) — every one runs, a red one never hides the rest (`batch-python-1`) | `pull_request`, `workflow_dispatch`, `schedule` |
+| `pytest` | `security.yml` | 7 checks, batched (python, ~5 min of work) — every one runs, a red one never hides the rest (`batch-python-2`) | `pull_request`, `workflow_dispatch`, `schedule` |
+| `pytest` | `security.yml` | 6 checks, batched (python, ~1 min of work) — every one runs, a red one never hides the rest (`batch-python`) | `pull_request`, `workflow_dispatch`, `schedule` |
+| `pytest:integration` | `tests.yml` | 3 checks, batched (python, ~3 min of work) — every one runs, a red one never hides the rest (`batch-python-2`) | `pull_request`, `workflow_dispatch` |
+| `pytest:unit` | `tests.yml` | 3 checks, batched (python, ~5 min of work) — every one runs, a red one never hides the rest (`batch-python-1`) | `pull_request`, `workflow_dispatch` |
 
 ## Declared unrun — 38 harnesses no workflow runs
 
