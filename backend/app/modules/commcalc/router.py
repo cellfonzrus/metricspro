@@ -76,8 +76,8 @@ from app.modules.commcalc import kpi_failing as _kpi_failing
 from app.modules.commcalc import kpi_gate as _kpi_gate   # 2026-12-11 — THE KPI qualification gate: does this rep qualify to be paid at all (index §COMMCALC-120; pure)
 from app.modules.commcalc import spiff_units as _spiff_units  # 2026-12-14 — WHICH RECORD counts a per-unit spiff (index §COMMCALC-125; pure)
 from app.modules.commcalc import mr_bracket as mrb  # 2027-01-01 — THE one home for WHICH RETENTION BRACKET a location is in (index §COMMCALC-144; PURE, holds no rate)
-from app.modules.commcalc import mr_bracket_store as mrbs
-from app.modules.commcalc import mr_retention_feed as mrf  # 2027-01-01 — THE one place a retention SHARE becomes a COUNT of accounts (index §COMMCALC-146; pure)  # 2027-01-01 — THE one place the bracket declarations are LOADED (index §COMMCALC-145; org-scoped, degrades in words)
+from app.modules.commcalc import mr_bracket_store as mrbs  # 2027-01-01 — THE one place the bracket declarations are LOADED (index §COMMCALC-145; org-scoped, degrades in words)
+from app.modules.commcalc import mr_retention_feed as mrf  # 2027-01-01 — THE one place a retention SHARE becomes a COUNT of accounts (index §COMMCALC-146; pure)
 from app.modules.commcalc import carrier_expected_comp as cec  # 2026-12-15 — THE one home for WHAT THE CARRIER SHOULD PAY US, per org x carrier x product x component x effective date (index §COMMCALC-130, mig 1165; pure)
 from app.modules.commcalc import achievement_bonus as _ab   # 2026-12-11 — flat awards for reaching a level on a metric (index §COMMCALC-122; pure)  # THE built-in KPI set + the feed maps (one home; pure, stdlib)
 from app.modules.commcalc import boost_terms as _bt   # 2026-10-05 — THE Boost engine's resolved terms + KPI bars (one home; pure)

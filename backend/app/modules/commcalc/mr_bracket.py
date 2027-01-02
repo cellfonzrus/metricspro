@@ -72,6 +72,16 @@ WorkedExample = namedtuple(
     "rate bracket band_floor next_bracket next_floor why",
 )
 
+# ---- Screen 1's two shapes. Both are derived; neither carries a number of its own.
+PlannedWindow = namedtuple("PlannedWindow", "metric_key months replenishments_required minimum_required")
+QuarterPlan = namedtuple("QuarterPlan", "year quarter starts ends applies_from applies_to decided windows")
+ExampleStep = namedtuple("ExampleStep", "month activations excluded counted reached")
+WorkedExample = namedtuple(
+    "WorkedExample",
+    "metric_key months steps minimum_count minimum_required meets_minimum numerator denominator "
+    "rate bracket band_floor next_bracket next_floor why",
+)
+
 
 class NotDeclared(Exception):
     """Asked for something no declaration covers. Never raised in place of a measurement."""
