@@ -55,6 +55,16 @@ Resolution = namedtuple(
     "metric_key bracket numerator denominator rate months why reading",
 )
 
+# ---- Screen 1's two shapes. Both are derived; neither carries a number of its own.
+PlannedWindow = namedtuple("PlannedWindow", "metric_key months replenishments_required minimum_required")
+QuarterPlan = namedtuple("QuarterPlan", "year quarter starts ends applies_from applies_to decided windows")
+ExampleStep = namedtuple("ExampleStep", "month activations excluded counted reached")
+WorkedExample = namedtuple(
+    "WorkedExample",
+    "metric_key months steps minimum_count minimum_required meets_minimum numerator denominator "
+    "rate bracket band_floor next_bracket next_floor why",
+)
+
 
 class NotDeclared(Exception):
     """Asked for something no declaration covers. Never raised in place of a measurement."""
@@ -234,3 +244,119 @@ def resolve_by_location(rows, *, policies, grid, year, quarter, store_size_key):
     return {loc: resolve(rs, policies=policies, grid=grid, year=year,
                          quarter=quarter, store_size_key=store_size_key)
             for loc, rs in by_location.items()}
+
+
+# ------------------------------------------------------------------ Screen 1: the calendar
+
+def calendar(*, policies, year, quarter, count, today=None):
+    """THE WINDOW CALENDAR: for each of `count` quarters from (year, quarter), what is measured and
+    when that measurement prices activations.
+
+    This is the whole reason the first screen exists. A bracket is earned in one quarter, over a
+    window that ENDED months before that quarter began, and it prices activations in a band of dates
+    that starts AFTER the quarter closes. Three different date ranges, none of them the one a reader
+    assumes, which is why it is drawn rather than described.
+
+    `decided` says whether the quarter has closed. An open quarter's ratio can still RISE — the test
+    is whether a line reaches its replenishments BY QUARTER END, not whether it is alive in some
+    month — so a figure from an open quarter is a reading, never a verdict. A screen that does not
+    distinguish the two invites someone to plan against a number that is still moving.
+
+    Every date here is derived from the declaration. Nothing is typed.
+    """
+    if not policies:
+        raise NotDeclared("no window policy was declared, so there is no calendar to draw")
+    if int(count) < 1:
+        raise NotDeclared("a calendar of no quarters shows nothing")
+
+    plans = []
+    y, q = int(year), int(quarter)
+    for _ in range(int(count)):
+        windows = []
+        for policy in policies:
+            windows.append(PlannedWindow(
+                policy.get("metric_key"),
+                window_months(policy, year=y, quarter=q),
+                _int(policy.get("replenishments_required"), "replenishments_required"),
+                _int(policy.get("min_activations"), "min_activations"),
+            ))
+        # The application band is a property of the QUARTER, so it is read off the first declared
+        # policy and asserted to agree with the rest: two policies that price different date bands
+        # for one quarter is a contradiction in the declaration, not something to average away.
+        begins, ends = application_window(policies[0], year=y, quarter=q)
+        for policy in policies[1:]:
+            if application_window(policy, year=y, quarter=q) != (begins, ends):
+                raise NotDeclared(
+                    f"the declared policies disagree about when the {y} Q{q} bracket applies; "
+                    "one quarter cannot price two different bands of dates")
+        closes = quarter_end(y, q)
+        plans.append(QuarterPlan(y, q, quarter_start(y, q), closes, begins, ends,
+                                 None if today is None else closes < today, windows))
+        y, q = _next_quarter(y, q)
+    return plans
+
+
+# ------------------------------------------------------------------ Screen 1: the worked example
+
+def worked_example(rows, *, policy, grid, year, quarter, store_size_key):
+    """THE RULE WORKED THROUGH ON THE TENANT'S OWN MEASURED ROWS — month by month, then pooled.
+
+    NOTHING HERE IS INVENTED. An example that makes up activations to illustrate the arithmetic is
+    simulated data on a page that otherwise shows measurements, and a reader cannot tell which is
+    which. So this takes the same rows `measure` takes, and when there are none it says so and shows
+    nothing rather than filling the space.
+
+    ONE PATH, NOT TWO. The totals come from `measure` and the band from `bracket_for` — the same two
+    functions every other screen reads — so this screen cannot disagree with Screen 2 about what a
+    location's ratio is. Re-deriving the arithmetic here to "show the steps" is exactly the duplicate
+    the house rules forbid: the per-month steps below are a BREAKDOWN of that one measurement, and
+    the tests assert the breakdown sums to it.
+
+    WHY POOLED IS SHOWN AS POOLED. One numerator over one denominator across the window, which is
+    the manual's own wording. Averaging the months is a different number often enough to change the
+    band, so the example shows the pooling explicitly rather than leaving a reader to assume a mean.
+    """
+    if not policy:
+        raise NotDeclared("no window policy was declared")
+    required = _int(policy.get("replenishments_required"), "replenishments_required")
+    months = window_months(policy, year=year, quarter=quarter)
+    # Asked FIRST, so a size band nobody declared is refused before any figure is shown: a tenant
+    # seeing steps and then an error has already read numbers it cannot act on.
+    bands = _bands(grid, store_size_key=store_size_key, metric_key=policy.get("metric_key"))
+
+    steps = []
+    for month in months:
+        for r in rows or ():
+            if (r.get("year"), r.get("month")) != month:
+                continue
+            acts = int(r.get("activations") or 0)
+            excluded = int(r.get("ratio_excluded") or 0)
+            reached = r.get("reached") or {}
+            steps.append(ExampleStep(
+                month, acts, excluded, acts - excluded,
+                int(reached.get(required) or reached.get(str(required)) or 0)))
+
+    reading = measure(rows, policy=policy, year=year, quarter=quarter)
+    base = dict(metric_key=reading.metric_key, months=months, steps=steps,
+                minimum_count=reading.minimum_count,
+                minimum_required=_int(policy.get("min_activations"), "min_activations"),
+                numerator=reading.numerator, denominator=reading.denominator, rate=reading.rate)
+
+    if not steps:
+        return WorkedExample(**base, meets_minimum=False, bracket=None, band_floor=None,
+                             next_bracket=None, next_floor=None,
+                             why="no activation of this tenant's falls in the window, so there is "
+                                 "nothing to work through")
+    if not reading.valid:
+        return WorkedExample(**base, meets_minimum=False, bracket=None, band_floor=None,
+                             next_bracket=None, next_floor=None, why=reading.why)
+
+    bracket = bracket_for(reading, grid=grid, store_size_key=store_size_key)
+    # `bands` is sorted floor-descending by `_bands`, so the band above is the entry before this one.
+    floors = [f for f, _ in bands]
+    here = next(i for i, (_, b) in enumerate(bands) if b == bracket)
+    above = bands[here - 1] if here > 0 else None
+    return WorkedExample(**base, meets_minimum=True, bracket=bracket, band_floor=floors[here],
+                         next_bracket=None if above is None else above[1],
+                         next_floor=None if above is None else above[0],
+                         why="")

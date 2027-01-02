@@ -163,6 +163,7 @@ export const ROUTES: RouteEntry[] = [
   { path: '/commcalc/bill-payments' },
   { path: '/commcalc/carrier-comm-file' },
   { path: '/commcalc/carrier-expected-comp', aliases: ['expected commission', 'carrier rate card', 'what the carrier should pay', 'comp rates by carrier', 'carrier products'] },
+  { path: '/commcalc/mr-bracket', aliases: ['replenishment bracket', 'bracket grid', 'retention bracket', 'which bracket are we in', 'mr bracket', 'bracket calendar'] },
   { path: '/commcalc/carrier-mapping' },
   { path: '/commcalc/carrier-recon' },
   { path: '/commcalc/carrier-vs-pay' },

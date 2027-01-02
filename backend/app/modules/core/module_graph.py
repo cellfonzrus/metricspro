@@ -3144,6 +3144,11 @@ FACTS: dict[str, dict] = {
         "callers": {
             'app/modules/commcalc/boost_terms.py': ('_relation_home',),
             'app/modules/commcalc/payout_accrual.py': ('_relation_home',),
+            # §COMMCALC-145: the bracket declarations are loaded in ONE place, and it asks this home
+            # which schema holds them rather than spelling "commcalc" at the select — so the day
+            # either relation moves, the five screens that read it move with it. Hand-added, not
+            # blessed: `--bless` regenerates this dict without the comments its siblings carry.
+            'app/modules/commcalc/mr_bracket_store.py': ('schema_of',),
             'app/modules/commcalc/router.py': ('_relation_home',),
             'app/modules/core/geo_retention.py': ('_rel',),
             'app/modules/storeops/clockin_evidence.py': ('_relation_home',),
