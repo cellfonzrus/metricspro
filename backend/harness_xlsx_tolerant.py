@@ -272,8 +272,20 @@ import re as _re
 def _body(name):
     m = _re.search(r"^(async )?def " + name + r"\(.*?(?=^(async )?def |^@router)", _router, _re.S | _re.M)
     return m.group(0) if m else ""
-for fn in ("_read_upload_df", "_read_upload_grids", "_read_excel_all_sheets", "_parse_xreport_detail", "detect_column_mapping"):
+for fn in ("_read_upload_grids", "_read_excel_all_sheets", "_parse_xreport_detail", "detect_column_mapping"):
     check(f"H3 router.{fn} dereferences _xlsx_read (the shared fact), not a copy", "_xlsx_read(" in _body(fn), fn)
+# `_read_upload_df` reads one level further out, and that IS the requirement rather than an exemption
+# from it: it used to hold its own single-sheet `_xlsx_read`, which is how the continuation-page fix of
+# 2026-09-01 reached `/upload/{file_type}` and none of the nine doors reading here (§COMMCALC-07.10).
+# It now dereferences `_read_excel_all_sheets`, which dereferences `_xlsx_read` — checked above — so
+# the shared fact still has exactly one home and this door can no longer disagree with the other.
+# That it holds NO read of its own is locked from the other side too, by
+# harness_workbook_sheets_are_said §A2, and the pandas sweep above still covers it either way.
+check("H3 router._read_upload_df dereferences the shared WORKBOOK READER (which dereferences "
+      "_xlsx_read), and holds no read of its own",
+      "_read_excel_all_sheets(" in _body("_read_upload_df")
+      and "_xlsx_read(" not in _body("_read_upload_df")
+      and "read_excel(" not in _body("_read_upload_df"))
 # ── I. WORKBOOK BYTES → A TABLE (§COMMCALC-07.7) ─────────────────────────────────────────────────
 # The one home for "these bytes are a workbook, and here is its table". Added because the portal
 # adapters' table reader said XLSX was "delegated to the call site" and no call site did it: an
