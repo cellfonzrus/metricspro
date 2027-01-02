@@ -64254,6 +64254,69 @@ earlier); and its one filename rule is `KPI performance` with **no wildcards**, 
 guessed from a filename) § §CORE-67 (the payload ceilings this reader inherits) § §CORE-57 (the
 declared-ledger pattern §C uses).
 
+### §COMMCALC-07.10 A WORKBOOK CARRYING MORE TABLES THAN THE READER TOOK SAYS SO (measured 2027-01-02)
+
+**What was measured, on the carrier's own file.** `MR_12_22_2026.xlsx` holds **10 sheets and 70 data
+rows**, one sheet per location. Read through the platform's own upload reader it returned **7 rows**,
+from the first sheet alone, **with no error and no note anywhere** — an upload of it would have
+reported a clean success and the nine unread locations would have read as locations that sold
+nothing. Zero is a plausible-looking answer, which is why this class hides (owner 2026-10-30).
+
+**THE CLASS, NOT THE INSTANCE.** The wrong general fact is not "this carrier sends tabs". It is that
+**`read_excel` without `sheet_name` answers a different question than the caller asked** — "what is in
+the first table of this file" rather than "what is in this file" — and every feed, every tenant and
+every door (hand upload, the mail sweep, a custom report type) inherited that silently. So the fix is
+not in this feed's reader: it is in the one home every caller already dereferences for workbooks.
+
+**What it does NOT do, stated.** It does not change which rows land. The first sheet is still what
+imports; what changes is that the other sheets are now **named, counted and reported**. Auto-flattening
+a one-table-per-location workbook is deliberately NOT here: each tab's first column header is the
+account number itself (on tab `170078` the month column is headed `170078`), so concatenating tabs
+yields one column per tab rather than one month column — that needs a positional rename **declaration**
+per the owner's 2026-10-30 rule, which is a design with real choices in it and a separate change.
+`xlsx_tolerant.read_every_sheet` was drafted for this PR and **deleted before committing**: a registry
+with no caller is not a fix (§19.18, which has now caught six in this area), including my own draft.
+
+**ONE FACT, ONE HOME.** `commcalc/xlsx_tolerant.sheet_names(contents)` answers "how many tables are in
+these bytes", asked **of the bytes and never of the filename**, and returns `[]` for anything that is
+not a workbook rather than raising — every caller already has its own sentence for a file it cannot
+read, and a second refusal here would put two different messages in front of one operator.
+`sheets_dropped_note(kept, dropped)` is the one sentence, naming the sheet read, counting the rest,
+listing the first five, and saying what the file needs ("flattened onto one sheet, with that dimension
+in a column"). The note rides `_XLSX_REPAIR.sheets`, the **same thread-local the repair note already
+used** — no second mechanism — and is cleared on read so one file's note can never be reported against
+the next.
+
+**EVERY DOOR AND THE SWEEP.** `_read_upload_df` records it (inside `try/except`: a file that imports
+today still imports if the count itself raises), `upload_file` returns it as `sheets_dropped` and puts
+its sentence on `note`, and `_sweep_ingest_outcome` reports it as the detail of an **`ok`** outcome —
+the branch that matters, because rows landed and every other branch there says a clean ✓.
+
+**Duplicate check (the build gate).** Searched the index for editor / flatten / sheet / workbook. The
+mail sweep already reaches a **mapped** feed (clock_punch), and `_ingest_custom_report` already has an
+opt-in dataset binding mapping captured rows into `column_mapping.TABLE_MAP[dataset]` with no
+per-report code — so the mail-sweep→mapped bridge EXISTS and is to be extended, not duplicated, when
+this feed gets a sweep rule. The workbook reader (§COMMCALC-07.7) and the container sniffer
+(§COMMCALC-07.9) are the existing homes and both were extended in place. Nothing new was created but
+the two functions above and the lock.
+
+**LOCKED SO IT CANNOT UN-WIRE.** `backend/harness_workbook_sheets_are_said.py`, **40 checks / 5
+negative controls**, run in CI as a step of *Proof harnesses, group 3 of 4* (an installing job — it
+imports the router): §A the one home exists and nothing else counts sheets, §B the sentence says what
+the file needs, §C the reader records it — **asked of the AST for a `sheet_name` keyword on any call,
+never of the source TEXT** (§CORE-53: the first draft went red on its own comment), §D the recorder
+pair, §E every door and the sweep dereference it, §F it fires on the real multi-sheet file, §G the
+controls. 18 unit tests in `tests/unit/test_a_workbooks_unread_sheets_are_said.py`, every one red
+before the change.
+
+**CI cost:** one step on an existing installing job, ~3 seconds, no new job, no new `schedule:`,
+reported to the project's Actions cost thread per the owner's 2027-01-01 directive.
+
+**See also:** §COMMCALC-07.7 (the tolerant workbook reader this extends) § §COMMCALC-07.9 (which
+container is this upload in) § §COMMCALC-08 (a file that produced no rows is told why — the sibling
+class, where the silence was a WRONG sentence rather than no sentence) § §COMMCALC-145.2 (the feed
+whose file surfaced it) § §CORE-53 (a source-text lock that passes vacuously).
+
 ## §COMMCALC-95. A LANDING REPORTS ON THE READ AS WELL AS THE WRITE (owner report 2026-12-03)
 
 Owner, after a morning spent on a P&L that read $294,771.63 of gross profit against $72,497.61 of

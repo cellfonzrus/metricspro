@@ -35,7 +35,7 @@ neither and which holds 49 jobs. Workflow filenames are not a map. This is. (§C
 | `vision-health-guard.yml` | 1 | `pull_request`, `workflow_dispatch` |
 | `watchdog-guard.yml` | 1 | `pull_request`, `workflow_dispatch` |
 
-## Gated — 804 gates
+## Gated — 805 gates
 
 A gate whose workflow does not run on `pull_request` is **not** gating your PR, and
 the Runs on column is how you can tell.
@@ -838,6 +838,7 @@ the Runs on column is how you can tell.
 | `harness_withholding_report.py` | `org-scope-guard.yml` | One clawback test, one appeal state machine (`commission-withholding-locks`) | `pull_request`, `workflow_dispatch` |
 | `harness_wizard_feedback_guard.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_work_week.py` | `carrier-vocab-guard.yml` | Work week lock (one home for which seven days a week is; a market may differ from its tenant; open days are declared, never assumed) (`work-week-lock`) | `pull_request`, `workflow_dispatch` |
+| `harness_workbook_sheets_are_said.py` | `tests.yml` | Proof harnesses, group 3 of 4 (`harness-suite-3`) | `pull_request`, `workflow_dispatch` |
 | `harness_workflow_index.py` | `carrier-vocab-guard.yml` | Workflow index lock (every workflow in one index; a step screen offers Back and Next; no board links a bare screen) (`workflow-index-lock`) | `pull_request`, `workflow_dispatch` |
 | `harness_workflow_tiles.py` | `carrier-vocab-guard.yml` | Workflow tile placement lock (one home for which group a workflow lives in; both hubs read it) (`workflow-tile-placement-lock`) | `pull_request`, `workflow_dispatch` |
 | `harness_workforce_report_registry.py` | `tests.yml` | Proof harnesses, group 1 of 4 (`harness-suite-1`) | `pull_request`, `workflow_dispatch` |
