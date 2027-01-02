@@ -7524,6 +7524,7 @@ Cross-ref §14s (the three hours states), §14y, §13d/§64 (the store resolver)
 
 ## 16. Cross-reference: by TABLE
 
+- `commcalc/email_body_table.py` (2027-01-02, PURE — no database, no network, locked as such) — THE one answer to *"what tabular data is printed in this email body"*, for BOTH shapes a body arrives in: an HTML `<table>` and the tab-separated plain-text alternative of the same report. Before it, *"what data did this message carry"* was `email_sweep._attachments` alone, which can only see MIME parts with bytes of their own, so a report printed in the body never arrived and the one report with a paste door walked the document itself and could read only its HTML copy. `align` is the NAMED alignment decision — a short row pads RIGHT so each value keeps the heading it was printed beneath, a measured blank spacer cell is dropped, and a cell under no heading at all is REPORTED rather than guessed into place; a linked cell yields its LABEL and never its URL. `body_parts` turns each table into a named CSV part so it rides the mailbox's EXISTING filename rules, journal, ceilings and backlog collapse — a routing vocabulary of its own would be a second answer to the question the globs already answer. `safe_name` is what keeps the message SUBJECT, which a stranger wrote, from being anything but a name. Read ONLY through `commcalc/email_sweep.body_table_parts` (the sweep and the Test-connection preview alike) and `commcalc/paramount_kpi.parse_paramount_mtd_kpis`. Lock: `harness_email_body_is_a_feed.py` (35, 2 controls) (§COMMCALC-07.13).
 - `storeops.shifts` / `storeops.timelog` / `storeops.manual_hours` / `storeops.employees` — these four are what a SALARY drill row names as its provenance (§STOREOPS-21): the schedule, the time clock, a hand-typed correction and the roster row the pay rate was read from. No table is guessed — a basis word the producer did not give yields a row with no evidence origin rather than a claim nothing checked, and `employees` carries the note when the roster holds no usable rate at all.
 - `commcalc/product_pay_vs_event.py` (2026-12-16, PURE) — THE one answer to *"what did the carrier total-pay us for this product, beside what we sold of it"*. **PERIOD GRAIN AND IT CANNOT BE LINE GRAIN**: measured live, the order numbers on the sale lines and on the payment lines intersect at ZERO, so `GRAIN_NOTE` says on the screen that it must never be read as a per-sale settlement and `build` returns no per-line key at all. `product_key` and the vocabulary are both REQUIRED arguments with NO house default; `declared_vocabulary` reads the org's own `ma_product_class_map` rows and returns `NOTHING_DECLARED` in words for a product nobody has declared. Holds NO feed column name and NO sign multiplication — `ma_product_class.source_def` says which column is the money (and refuses the invoice-number column) and `commission_ledger.signed_amount` says which sign is EARNED. A SALE line that carries money of its own is REPORTED as its own figure and never netted. Lock: `harness_product_pay_vs_event.py` (56) (§COMMCALC-133).
 - `commcalc/never_paid_months.py` (2026-12-16, PURE — it imports NOTHING, which is what forces the rate home to arrive as an argument) — THE months 2..7 the carrier never paid, per line. Three month states and only one is a claim: `paid`, `missing`, and `not_yet_due`, which is NEVER folded in (a line activated three months ago has no seventh month, and inventing one is six false claims per line). The window is a POLICY with a house default, per-org overridable. `price_claim` takes the resolver as an argument — the one home behind it is `carrier_expected_comp.resolve` — and returns `None`, never 0.00, for an undeclared rate. `claim_is_due` is why a checked line that does NOT qualify produces no claim WITH THE REASON rather than a claim priced at zero. `overlap` MEASURES the owner's own *"are they a part of the 1179"* on every run instead of asserting it. Lock: `harness_never_paid_months.py` (46) (§COMMCALC-133).
@@ -64257,6 +64258,90 @@ earlier); and its one filename rule is `KPI performance` with **no wildcards**, 
 **See also:** §COMMCALC-07.7 (the one home that already read PDFs) § §CORE-20.10 (a media type
 guessed from a filename) § §CORE-67 (the payload ceilings this reader inherits) § §CORE-57 (the
 declared-ledger pattern §C uses).
+
+### §COMMCALC-07.13 A REPORT PRINTED IN THE EMAIL BODY IS A REPORT (2027-01-02)
+
+OWNER, verbatim: *"the email have data in teh body of the email not the attachment for all emails
+coming from paramount which is the master agent, need a way to read those emails and then attach them
+to the proper reporting"*.
+
+**THE CLASS, named rather than the instance** (directive 2026-09-20). *"What data did this message
+carry"* was answered in exactly ONE place — `email_sweep._attachments` — and that function can only
+see MIME parts that have **bytes of their own**. A report printed INTO the body therefore never
+arrived: no mailbox rule could route it, no freshness check could call it stale, no ingest journal
+recorded it, and the only way in was a person pasting it. The mailbox this owner had just saved
+carried **six filename rules and a sender filter** and could never have matched one of these mails,
+because there is no filename to match.
+
+**The second half of the defect, and it is the one that hid.** Exactly one of these reports had a
+paste door (`paramount_kpi`, §COMMCALC-135) and its parser **walked the document itself** with
+BeautifulSoup. So it could read an HTML copy of that one report and **nothing else — not even the
+plain-text copy of the SAME report**, which is exactly what a mail client hands you when you copy one
+out. Pasting the body a person actually has to hand returned a clean `200` with **ZERO stores**: a
+successful-looking import of nothing.
+
+**FIVE REAL BODIES MEASURED, 2027-01-02** (MTD Sales Performance · Quota & Performance Targets ·
+Retention & Operational Alerts · Zulu Alert · Marketplace Exposure), and the shapes are why alignment
+is a named decision and not an accident of `zip()`:
+- an HTML `<table>`, and the tab-separated plain-text alternative of the same table;
+- **every address cell wrapped in a maps hyperlink** (HTML) or a `[label](url)` (copied out) — the
+  value is the label, never the URL;
+- **several tables in one body** (five sections in the MTD mail, four in the retention mail), told
+  apart only by the line printed above them;
+- a row that **stops mid-way** — retention Section B prints three of thirteen columns for one door;
+- a row **LONGER than its header by a BLANK spacer cell, on eight of ten rows of ONE table and not on
+  the other two**, so a single table arrives at two widths.
+
+**ONE HOME**: `commcalc/email_body_table.py` — `tables_in_body` (HTML *and* text), `align` (the named
+alignment decision: short rows pad RIGHT so each value keeps the heading it was printed beneath; blank
+spacer cells are DROPPED; a cell under no heading at all is **reported, never guessed into place**),
+`as_csv`, `safe_name`, `body_parts`. Pure: no database, no network, locked as such.
+
+**A BODY TABLE BECOMES A NAMED CSV PART, AND THAT IS THE WHOLE DESIGN.** The platform already has a
+routing vocabulary — the mailbox's filename globs (`ftp_sweep.match_upload_type`) — an ingest
+pipeline, a `(message_id, filename)` journal, payload ceilings (§CORE-67) and backlog collapse. **A
+body rule of its own would be a SECOND routing vocabulary answering the question the globs already
+answer**, which is the duplicate defect the house rules forbid. So a body table is named from the
+message **subject** and flows through the door a file flows through, unchanged — and the tenant's own
+rule is the gate: a body with no table offers nothing, and a body whose name matches no rule is
+**reported as unrouted** (now carrying `in_body`) rather than imported.
+
+**THE SUBJECT IS TEXT A STRANGER WROTE.** It names a part, so it reaches a filename comparison and an
+ingest journal: `safe_name` reduces it to characters that can only ever be a name — no separator, no
+dot run, no control character survives (security-checklist items 5 and 16).
+
+**Every caller dereferences it, and holds no reader of its own.** `paramount_kpi` lost its document
+walk (so the text copy of its report now yields the same figures as the HTML — measured: door 168874,
+acts 56, quota 103, TWP ALL 86.0%, TWP+ 84.0%, 3MR 76.4%, exactly as the mail prints them), and
+`email_sweep` gained `body_table_parts`, offered in the **sweep** and in the **Test-connection
+preview** alike — a body read only by the preview is a body no feed ever receives.
+
+**Locked.** `backend/harness_email_body_is_a_feed.py` — **35 checks, 2 negative controls**, a step on
+an existing harness suite. §F fails the build if either caller stops dereferencing the one home, if a
+second reader of a message body appears anywhere under `app/`, or if a second routing vocabulary is
+introduced; **disarm-verified** (breaking each wiring was confirmed to redden it).
+
+**Tests.** `tests/unit/test_an_email_body_is_a_feed.py` (15) + four added to
+`tests/integration/test_kpi_email_import_is_carrier_scoped.py` rather than a sibling file, so the new
+shape is proved to be **refused for another carrier too** — the new door may not be a way around the
+§COMMCALC-135 gate. One of the four was red before the change and re-proved red by reverting it.
+
+**NOT BUILT, and named rather than implied.** The four newly-readable reports now *arrive*; where each
+LANDS is a data decision the tenant makes on the Email imports screen (§COMMCALC-07.8) by declaring a
+filename rule and mapping the columns. Two facts worth recording: the **Quota & Performance Targets**
+body is a per-store TARGET (Gold/Platinum), not an actual; and the **Marketplace Exposure** body is a
+per-store SUMMARY of a line-level CSV the tenant already receives, so it is a crosscheck, not a second
+source — see §COMMCALC-105 (arrival is not an import).
+
+**No migration. No money path reads anything added here.**
+
+**CI cost:** one step on an existing harness suite, ~1 second; no new job, no new `schedule:`.
+Reported to the project's Actions cost thread (OWNER DIRECTIVE 2027-01-01).
+
+**See also:** §COMMCALC-135 (the carrier gate this door stays behind) § §COMMCALC-07.10 (one workbook
+reader at every door — the same class one delivery mechanism over) § §COMMCALC-105 (arrival is not an
+import) § §COMMCALC-102 (an archive we cannot open is not an empty archive) § §CORE-67 (the payload
+ceilings a body part inherits) § §COMMCALC-07.8 (the screen where the rule is declared).
 
 ### §COMMCALC-07.12 A WORKBOOK SPLIT ONE TAB PER ENTITY BECOMES ROWS — on the tenant's declaration (2027-01-02)
 

@@ -5,7 +5,9 @@ each through the existing /upload pipeline exactly like the FTP sweep.
 
 Extraction is deliberately tolerant (the recurring "the email arrives but the file won't come out"
 class of bug): it unwraps .zip attachments, recovers spreadsheet/CSV parts that arrive WITHOUT a
-filename (inline / octet-stream), and descends nested forwarded messages. list_messages() also returns
+filename (inline / octet-stream), descends nested forwarded messages, and — since 2027-01-02,
+§COMMCALC-07.13 — offers every TABLE PRINTED IN THE BODY as a named CSV part, because a report that
+arrives as text in the mail is a report (see `body_table_parts`). list_messages() also returns
 a full MIME part inventory so Test connection can SHOW what is inside an email even when nothing matched.
 """
 import email
@@ -18,6 +20,7 @@ from email.header import decode_header
 
 from app.core import body_limit as _bounds        # the one home for "how large may a payload be"
 from app.modules.commcalc import archive_read as _archive  # THE one home for "what is in this archive" (§COMMCALC-102)
+from app.modules.commcalc import email_body_table as _bodytab  # THE one home for "what tables are in this body" (§COMMCALC-07.13)
 from app.modules.commcalc.ftp_sweep import match_upload_type  # shared glob → upload_type logic
 from app.modules.commcalc import data_lineage_registry as _lineage  # replaces_whole_period (pure data)
 
@@ -328,6 +331,48 @@ def _attachments(msg, *, archive_password=None, problems=None):
             yield f"attachment-{idx}.csv", payload
 
 
+def body_table_parts(msg):
+    """Yield (filename, csv_bytes) for every TABLE PRINTED IN THE MESSAGE BODY.
+
+    OWNER 2027-01-02: *"the email have data in teh body of the email not the attachment for all emails
+    coming from paramount which is the master agent"*. Until this existed, `_attachments` was the only
+    answer to "what data did this message carry", and it can only see parts that have bytes of their
+    own — so a report printed into the body never arrived, could not go stale, and reached the platform
+    only when somebody pasted it by hand.
+
+    A body table becomes a NAMED CSV PART and nothing else changes: it is handed to the caller's loop
+    beside the attachments, so the tenant's own filename rules route it, the (message_id, filename)
+    journal deduplicates it, the payload ceiling bounds it and the backlog collapse applies to it. A
+    routing vocabulary of its own would be a second answer to a question the globs already answer.
+
+    THE GATE IS THE TENANT'S OWN RULE. Every email has a body, so the part is always OFFERED and only a
+    declared filename rule makes it a feed; a body with no table offers nothing, and a body whose name
+    matches no rule is REPORTED as unrouted rather than imported. The subject is text a stranger wrote
+    — `email_body_table.safe_name` is what keeps it from being anything but a name.
+    """
+    html_parts, text_parts = [], []
+    for leaf in _leaf_parts(msg):
+        if leaf["filename"]:
+            continue                      # a named part is an attachment, whatever its type
+        payload = leaf["payload"]
+        if not payload:
+            continue
+        ct = leaf["content_type"]
+        if ct not in ("text/html", "text/plain"):
+            continue
+        try:
+            txt = payload.decode("utf-8", "replace")
+        except Exception:
+            continue
+        (html_parts if ct == "text/html" else text_parts).append(txt)
+    if not html_parts and not text_parts:
+        return
+    tables = _bodytab.tables_in_body(html="\n".join(html_parts), text="\n".join(text_parts))
+    subject = _decode(msg.get("Subject")) or "message body"
+    for name, payload in _bodytab.body_parts(subject, tables):
+        yield name, payload
+
+
 def _part_inventory(msg):
     """Human-readable list of every leaf part (for Test-connection diagnostics). The email body
     (text/plain, text/html) is collapsed to a single 'body' note so the file parts stand out."""
@@ -365,6 +410,11 @@ def list_messages(cfg, limit=50):
             for fname, payload in _attachments(msg, archive_password=cfg.get("archive_password"),
                                                problems=probs):
                 atts.append({"name": fname, "size": len(payload or b""),
+                             "matches": match_upload_type(fname, patterns)})
+            # The body's own tables, on the same list and marked as such, because "the data is in the
+            # email, not in a file" is precisely what this preview is read to find out.
+            for fname, payload in body_table_parts(msg):
+                atts.append({"name": fname, "size": len(payload or b""), "in_body": True,
                              "matches": match_upload_type(fname, patterns)})
             out.append({"from": _decode(msg.get("From")), "subject": _decode(msg.get("Subject")),
                         "date": msg.get("Date") or "", "attachments": atts,
@@ -471,6 +521,12 @@ def fetch_new_attachments(cfg, already, unrouted=None, superseded=None, problems
             _sent = _msg_sent_at(msg)
             atts = list(_attachments(msg, archive_password=cfg.get("archive_password"),
                                       problems=problems))
+            # A REPORT PRINTED IN THE BODY IS A REPORT (§COMMCALC-07.13). Offered beside the files so
+            # it rides the same rules, journal, ceiling and collapse — see `body_table_parts`.
+            _body_names = set()
+            for _bn, _bp in body_table_parts(msg):
+                _body_names.add(_bn)
+                atts.append((_bn, _bp))
             # b2bsoft attaches BOTH an .xlsx (the good one) and a same-named .csv that ingests 0 rows and
             # errors on every hourly email — pure noise. When a .csv has a same-stem .xlsx/.xls sibling in
             # the SAME message, skip the .csv (the .xlsx wins). A .csv with no Excel sibling still ingests.
@@ -487,7 +543,10 @@ def fetch_new_attachments(cfg, already, unrouted=None, superseded=None, problems
                         unr_seen.add((mid, fname))
                         unrouted.append({"message_id": mid, "name": fname,
                                          "from": _decode(msg.get("From")), "subject": _decode(msg.get("Subject")),
-                                         "date": _decode(msg.get("Date"))})
+                                         "date": _decode(msg.get("Date")),
+                                         # WHERE IT ARRIVED, so "nothing matched" can say whether the
+                                         # data was attached or printed in the mail (§COMMCALC-07.13).
+                                         "in_body": fname in _body_names})
                     continue
                 if (mid, fname) in already or (mid, fname) in batch_seen:
                     continue

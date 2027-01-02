@@ -114,25 +114,28 @@ def door_column(header):
 
 
 def parse_paramount_mtd_kpis(html):
-    """HTML string -> {store_code: {metric_key: value}}. Robust to missing sections, extra columns, and
-    the Pacing-vs-Finalized / Current-vs-Prior / TWP+-vs-TWP-ALL twin columns. Column choice is
-    `resolve_columns`; this function only walks the document."""
-    from bs4 import BeautifulSoup
-    soup = BeautifulSoup(html or "", "html.parser")
+    """Report body (HTML **or** the plain-text copy of it) -> {store_code: {metric_key: value}}.
+    Robust to missing sections, extra columns, and the Pacing-vs-Finalized / Current-vs-Prior /
+    TWP+-vs-TWP-ALL twin columns. Column choice is `resolve_columns`; this function only folds rows.
+
+    IT DOES NOT WALK THE DOCUMENT ANY MORE (§COMMCALC-07.13, 2027-01-02). "What tables are in this
+    message body" is `email_body_table.tables_in_body`, the ONE home, which reads an HTML table and the
+    tab-separated plain-text alternative of the SAME report alike — so pasting the body copied out of a
+    mail client now yields the same values as forwarding the HTML, where before it yielded none at all.
+    Row alignment (the measured blank spacer cell, the row that stops mid-way) is that home's named
+    decision, not an accident of this loop."""
+    from app.modules.commcalc.email_body_table import tables_in_body
     out = {}
-    for table in soup.find_all("table"):
-        trs = table.find_all("tr")
-        if not trs:
-            continue
-        header = [_norm(c.get_text()) for c in trs[0].find_all(["th", "td"])]
+    for table in tables_in_body(html=html, text=html):
+        header = [_norm(h) for h in table["header"]]
         if not header:
             continue
         door_idx = door_column(header)
         col_for = resolve_columns(header)
         if not col_for:
             continue
-        for tr in trs[1:]:
-            cells = [_norm(c.get_text()) for c in tr.find_all(["td", "th"])]
+        for raw in table["rows"]:
+            cells = [_norm(c) for c in raw]
             if len(cells) <= door_idx:
                 continue
             code = re.sub(r"\D", "", cells[door_idx])
