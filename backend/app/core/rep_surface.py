@@ -522,8 +522,24 @@ UNIVERSAL_OPS = (
                    "who exported what, and is not the shell"),
     # ── the read-only shell calls ────────────────────────────────────────────────────────────────
     _universal("/api/v1/commcalc/nav-config", ("GET",), why="the menu itself"),
-    _universal("/api/v1/commcalc/setup-documents/gate", ("GET",),
-               why="the setup confinement the shell asks about"),
+    # ★ WITHDRAWN BY OWNER DIRECTIVE 2027-01-02: "No employee see import health". ★
+    #
+    # `GET /api/v1/commcalc/setup-documents/gate` was declared here as "the setup confinement the
+    # shell asks about", and it is NOT the shell: `setup-gate.setupGateApplies` has always answered
+    # `isCompanyAdmin && !isPlatformAdmin`, so the (platform) layout never asks it of a confined
+    # employee, and its handler asks `import_health._gate`, which refuses anyone who is not a
+    # company admin. The universal list and the handler's own gate disagreed, and for 25 days the
+    # access probe reported the disagreement every time it probed `commcalc` (run 343 onward,
+    # index §CORE-42.11). The owner ruled: drop the grant rather than widen the page.
+    #
+    # ★ NO LOCKOUT ★ — nothing is taken from anybody. A confined employee's browser never made this
+    # call, and a company admin is not confined by `RepSurfaceMiddleware` at all, so the people who
+    # use the setup wizard reach it exactly as before. What changes is what the platform would GRANT
+    # if that handler's gate were ever removed.
+    #
+    # The general fact this instance taught, locked in §6l of `harness_rep_surface_lock.py`: a
+    # universal grant is what EVERY signed-in person must reach, so an operation whose own handler
+    # asks an administrator-only gate can never be one.
     _universal("/api/v1/storeops/payroll/clock-gate", ("GET",),
                why="the clock-variance confinement the shell asks about"),
     _universal("/api/v1/core/tenant-settings", ("GET",),
