@@ -229,6 +229,7 @@ const REPORT_TREES: [string, string][] = [
   ['/commcalc/spiff-units', 'commissions'],
   ['/commcalc/carrier-expected-comp', 'commissions'],
   ['/commcalc/mr-bracket', 'commissions'],
+  ['/commcalc/mr-bracket-standing', 'commissions'],
   ['/commcalc/discrepancy', 'commissions'], ['/commcalc/sales-recon', 'commissions'],
   ['/commcalc/epay-fee-recon', 'commissions'],
   ['/commcalc/processor-ledger', 'asset'],
@@ -735,6 +736,7 @@ export const NAV: NavGroup[] = [
     { href: '/commcalc/spiff-units', label: 'Per-unit Spiffs', icon: '🎯', module: 'commissions', scopes: ['all', 'market'], tileOnly: true },
     { href: '/commcalc/carrier-expected-comp', label: 'Expected Commission by Carrier', icon: '📐', module: 'commissions', scopes: ['all', 'market'], tileOnly: true },
     { href: '/commcalc/mr-bracket', label: 'Replenishment Brackets', icon: '🪜', module: 'commissions', scopes: ['all', 'market'], tileOnly: true },
+    { href: '/commcalc/mr-bracket-standing', label: 'Replenishment Standing by Location', icon: '📍', module: 'commissions', scopes: ['all', 'market'], tileOnly: true },
     { href: '/closing/store-cash-on-hand', label: 'Store Cash on Hand', icon: '🏦', module: 'closing', scopes: ['all', 'market'], tileOnly: true },
     // NEW report (2026-09-03): owed-to-distributor + payments/payroll/rents due this week per store.
     { href: '/accounts/liabilities-due', label: 'Current Monetary Liabilities', icon: '💳', module: 'accounts', scopes: ['all', 'market'], tileOnly: true },

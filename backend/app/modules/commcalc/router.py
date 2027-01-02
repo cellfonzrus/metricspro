@@ -77,6 +77,7 @@ from app.modules.commcalc import kpi_gate as _kpi_gate   # 2026-12-11 — THE KP
 from app.modules.commcalc import spiff_units as _spiff_units  # 2026-12-14 — WHICH RECORD counts a per-unit spiff (index §COMMCALC-125; pure)
 from app.modules.commcalc import mr_bracket as mrb  # 2027-01-01 — THE one home for WHICH RETENTION BRACKET a location is in (index §COMMCALC-144; PURE, holds no rate)
 from app.modules.commcalc import mr_bracket_store as mrbs  # 2027-01-01 — THE one place the bracket declarations are LOADED (index §COMMCALC-145; org-scoped, degrades in words)
+from app.modules.commcalc import mr_retention_feed as mrf  # 2027-01-01 — THE one place a retention SHARE becomes a COUNT of accounts (index §COMMCALC-146; pure)
 from app.modules.commcalc import carrier_expected_comp as cec  # 2026-12-15 — THE one home for WHAT THE CARRIER SHOULD PAY US, per org x carrier x product x component x effective date (index §COMMCALC-130, mig 1165; pure)
 from app.modules.commcalc import achievement_bonus as _ab   # 2026-12-11 — flat awards for reaching a level on a metric (index §COMMCALC-122; pure)  # THE built-in KPI set + the feed maps (one home; pure, stdlib)
 from app.modules.commcalc import boost_terms as _bt   # 2026-10-05 — THE Boost engine's resolved terms + KPI bars (one home; pure)
@@ -28815,6 +28816,95 @@ def get_mr_bracket_grid(year: int = 0, quarter: int = 0, store_size_key: str = "
             "loaded here carries them yet: the carrier states the ratio in its own quarterly file "
             "and the residual feed names no subscriber. Nothing is estimated in its place."),
     }
+
+
+@router.get("/mr-bracket-standing")
+def get_mr_bracket_standing(year: int = 0, quarter: int = 0, store_size_key: str = "",
+                            authorization: str = Header(default=""), org_id: str = ORG_ID):
+    """SCREEN 2 — WHERE EACH LOCATION STANDS (index §COMMCALC-145.2).
+
+    OWNER ASK 2027-01-01: *"a report linking the 7mr and 4 Mr for each of the previous quarters as
+    defined in the manual to asses the projected commision for a given month"*.
+
+    ONE QUARTER PER READ, AND IT SAYS WHETHER THAT QUARTER IS SETTLED. A decided quarter and an open
+    one were shown side by side in a spreadsheet earlier in this work and were read as one figure —
+    a location's settled retention beside the payments needed in a *different*, still-open quarter —
+    so this returns ONE quarter, with `decided`, the date it closes and the dates it prices.
+
+    NO SECOND DERIVATION. The measurement is `mr_bracket.resolve_by_location`, the share-to-count
+    conversion is `mr_retention_feed.resolver_rows`, and the distance to the next band is
+    `mr_bracket.distance_to`. This endpoint arranges their answers and computes nothing of its own —
+    Screens 3, 4 and 5 read the same three, so they cannot disagree with this one about a ratio.
+
+    THE FALLBACK IS AN ORDER AND THE SCREEN SHOWS WHY. When a location's first window is too thin,
+    `tried` carries the reason it was skipped, so "measured on the second metric" is never something
+    the page asserts without evidence.
+
+    NOTHING DECLARED, AND NOTHING LOADED, ARE DIFFERENT FACTS AND GET DIFFERENT SENTENCES. A tenant
+    whose retention file has never been uploaded is told which upload answers it — NOT shown every
+    location in the bottom bracket, which is a far more alarming claim and would be a lie.
+
+    READ-ONLY. Books nothing, pays nobody, moves no money.
+    """
+    require_org(org_id)
+    client = sb()
+    policies, grid, notice = mrbs.fetch_declarations(client, org_id=org_id)
+
+    today = _date.today()
+    y = int(year) or today.year
+    q = int(quarter) or ((today.month - 1) // 3 + 1)
+    sizes = mrbs.store_sizes(grid)
+    size = store_size_key or (sizes[0] if sizes else "")
+
+    base = {"org_id": org_id, "as_of": today.isoformat(), "year": y, "quarter": q,
+            "store_size_key": size, "store_sizes": sizes, "policies": policies, "grid": grid,
+            "rows": [], "quarter_ends": "", "applies_from": "", "applies_to": "",
+            "decided": None, "notice": notice}
+    if notice or not policies or not grid:
+        return base
+
+    # The months to read: every window of every declared policy for this quarter, asked of the feed
+    # in ONE narrowed query rather than pulling a tenant's whole history to answer one quarter.
+    months = sorted({m for p in policies
+                     for m in mrb.window_months(p, year=y, quarter=q)})
+    feed_rows, feed_notice = mrbs.fetch_retention(client, org_id=org_id, months=months)
+    closes = mrb.quarter_end(y, q)
+    begins, ends = mrb.application_window(policies[0], year=y, quarter=q)
+    base.update({"quarter_ends": closes.isoformat(), "applies_from": begins.isoformat(),
+                 "applies_to": ends.isoformat(), "decided": closes < today})
+    if feed_notice:
+        base["notice"] = feed_notice
+        return base
+
+    # Every replenishment depth the tenant's own policies ask for — never a house list.
+    depths = sorted({int(p.get("replenishments_required")) for p in policies
+                     if p.get("replenishments_required") is not None})
+    resolver_rows = mrf.resolver_rows(feed_rows, replenishments=depths, org_id=org_id)
+    labels = {r.get("account_id"): r.get("location_label") for r in feed_rows}
+
+    out = []
+    for location, res in sorted(mrb.resolve_by_location(
+            resolver_rows, policies=policies, grid=grid, year=y, quarter=q,
+            store_size_key=size).items(), key=lambda kv: str(kv[0])):
+        gap = mrb.Distance(None, None, None, res.why)
+        if res.reading is not None:
+            gap = mrb.distance_to(res.reading, grid=grid, store_size_key=size)
+        out.append({
+            "location": location,
+            "location_label": labels.get(location) or location,
+            "metric_key": res.metric_key,
+            "numerator": res.numerator, "denominator": res.denominator,
+            "rate": res.rate, "bracket": res.bracket,
+            "months": [{"year": a, "month": b} for a, b in (res.months or ())],
+            "next_bracket": gap.next_bracket, "next_floor": gap.next_floor,
+            "lines_short": gap.lines_short,
+            # Why each EARLIER window was skipped, in the order they were tried. A page that says
+            # "measured on the second metric" without this is asserting something it cannot show.
+            "fallback_why": list(res.tried),
+            "why": res.why,
+        })
+    base["rows"] = out
+    return base
 
 
 @router.delete("/carrier-expected-comp/{row_id}")

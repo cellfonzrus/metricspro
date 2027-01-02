@@ -18,10 +18,14 @@ a reader conclude "we are in no bracket" from a missing table.
 READ-ONLY. Books nothing, pays nobody, moves no money.
 """
 
+from app.modules.commcalc import data_lineage_registry
 from app.modules.core.relation_home import schema_of
 
 POLICY_RELATION = "mr_bracket_policy"
 GRID_RELATION = "mr_bracket_grid"
+#: Dereferenced, never spelled: the lineage registry is where a feed's table name lives, and a
+#: second copy at this call site is the divergence that registry exists to stop (§CORE-17.3k).
+RETENTION_RELATION = data_lineage_registry.MR_RETENTION
 
 #: Shown when the declaration tables are not in the database yet.
 #:
@@ -35,6 +39,16 @@ SCHEMA_BEHIND_NOTE = (
     "The bracket rule and its grid cannot be read yet: migration 1184 is not applied, and "
     "migration 1185 is not applied. Nothing is shown rather than an empty grid, because an empty "
     "grid reads exactly like having declared no brackets at all.")
+
+#: Shown when the rule is declared but the carrier's retention file has never been loaded. A
+#: DIFFERENT fact again from the two below: the tenant has done its part and the FEED is missing, so
+#: the sentence says which upload answers it rather than implying nothing was declared.
+NO_RETENTION_FEED_NOTE = (
+    "No retention file has been loaded for this organization, so no location can be measured yet. "
+    "This is the carrier's own statement of how many of each month's activations kept paying, and "
+    "nothing in our own data can stand in for it: the residual feed names no subscriber and the "
+    "transaction feed carries no phone number. Load it through the mapped upload as report "
+    "\"mr_retention\"; nothing is estimated in the meantime.")
 
 #: Shown when the relations exist and this org has put nothing in them. A DIFFERENT sentence from the
 #: one above on purpose: "not built yet" and "nothing declared" are two facts and a reader acts on
@@ -94,3 +108,35 @@ def store_sizes(grid):
         if key and key not in seen:
             seen.append(key)
     return seen
+
+
+def fetch_retention(client, *, org_id, months=None, carrier_id=None):
+    """THE carrier's retention rows for this org, landed by the mapped upload (mig 1187).
+
+    `months` narrows to a list of (year, month) activation months when given — the windows the
+    tenant's own policies name. Narrowed in the QUERY rather than after, because a tenant with years
+    of history should not have it all crossing the wire to answer one quarter.
+
+    ORG-SCOPED, with no house-org fallback: another tenant's activations in this denominator would
+    change this tenant's bracket. Returns `(rows, notice)`; `notice` is empty when there is
+    something to measure.
+    """
+    schema = schema_of(RETENTION_RELATION)
+    try:
+        q = (client.schema(schema).table(RETENTION_RELATION)
+             .select("*").eq("org_id", org_id))
+        if carrier_id:
+            q = q.eq("carrier_id", carrier_id)
+        if months:
+            # One OR over the window's months. The years and months are integers from the tenant's
+            # own declaration, never from a request, and they go through the filter builder rather
+            # than into a string.
+            years = sorted({int(y) for y, _ in months})
+            nums = sorted({int(m) for _, m in months})
+            q = q.in_("activation_year", years).in_("activation_month", nums)
+        rows = (q.execute().data) or []
+    except Exception:
+        return [], SCHEMA_BEHIND_NOTE
+    if not rows:
+        return [], NO_RETENTION_FEED_NOTE
+    return rows, ""

@@ -79,6 +79,7 @@ SCHEMA_OF = {
     # per-carrier product availability declaration, and the product pick-list.
     "carrier_expected_comp": "commcalc",
     "mr_bracket_policy": "commcalc",
+    "raw_mr_retention": "commcalc",
     "mr_bracket_grid": "commcalc",
     "carrier_product_availability": "commcalc",
     "carrier_product_catalog": "commcalc",

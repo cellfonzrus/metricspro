@@ -156,3 +156,40 @@ def test_the_worked_example_agrees_with_measure_because_it_calls_it():
     ex = mb.worked_example(ROWS, policy=SEVEN, grid=GRID, year=2026, quarter=4, store_size_key="s3")
     assert (ex.numerator, ex.denominator, ex.rate) == (
         reading.numerator, reading.denominator, reading.rate)
+
+
+# --------------------------------------------- how far from the next band (Screen 2's last column)
+
+def test_the_distance_to_the_next_band_is_whole_lines_rounded_up():
+    """A part of a customer cannot replenish. 0.57 x 238 = 135.66, so 136 is the line to clear."""
+    reading = mb.measure([{"year": 2026, "month": 2, "location": "A", "activations": 238,
+                           "reached": {7: 130}}],
+                         policy=dict(SEVEN, lookback_months=8, window_months=1),
+                         year=2026, quarter=4)
+    d = mb.distance_to(reading, grid=GRID, store_size_key="s3")
+    assert d.next_bracket == "B1"
+    assert d.next_floor == 0.57
+    assert d.lines_short == 136 - 130
+
+
+def test_a_location_already_in_the_top_band_has_no_next_one():
+    reading = mb.measure([{"year": 2026, "month": 2, "location": "A", "activations": 100,
+                           "reached": {7: 90}}],
+                         policy=dict(SEVEN, window_months=1), year=2026, quarter=4)
+    d = mb.distance_to(reading, grid=GRID, store_size_key="s3")
+    assert d.next_bracket is None and d.lines_short is None
+
+
+def test_a_window_that_could_not_be_measured_has_no_distance_rather_than_a_zero():
+    reading = mb.measure([], policy=SEVEN, year=2026, quarter=4)
+    d = mb.distance_to(reading, grid=GRID, store_size_key="s3")
+    assert d.next_bracket is None and d.lines_short is None and d.why
+
+
+def test_the_resolution_keeps_the_reasons_the_earlier_windows_were_skipped():
+    """Screen 2 must be able to say WHY a location fell to its second metric."""
+    thin = [{"year": 2026, "month": 5, "location": "A", "activations": 60, "reached": {4: 45}}]
+    res = mb.resolve(thin, policies=[SEVEN, FOUR], grid=GRID, year=2026, quarter=4,
+                     store_size_key="s3")
+    assert res.metric_key == "4mr"
+    assert any("minimum" in t.lower() for t in res.tried)

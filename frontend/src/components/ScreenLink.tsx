@@ -49,6 +49,8 @@ export type ScreenKey =
   | 'bill_payments' | 'tax_collected' | 'inventory_sold_recon' | 'imei_recon' | 'pl_statement' | 'device_history'
   | 'inventory_recon' | 'commission_ledger' | 'carrier_vs_pay' | 'whatif' | 'closing_recon' | 'vendor_rebates'
   | 'activations' | 'pay_discrepancy' | 'kpi' | 'ma_handsets'
+  // the carrier's replenishment retention file, and the one screen that reads it (index §COMMCALC-145.2, 2027-01-01)
+  | 'mr_bracket_standing'
   // the POS sales / receipts rebuilt from the two landed sales reports (index §30.14, 2026-09-21)
   | 'pos_receipts'
   // the POS inventory page — its Integrity flags tab reads the sales lines and the commission report (index §11b, 2026-09-24)
@@ -80,6 +82,11 @@ export const SCREENS: Record<ScreenKey, ScreenDest> = {
     href: '/closing/cash-config', label: 'Cash Setup',
     blurb: 'Cash Setup: closing deadline + gate, the assigned closer per store, alert recipients, cash-aging',
     aliases: ['Cash Setup', 'Closing → Cash Setup'],
+  },
+  mr_bracket_standing: {
+    href: '/commcalc/mr-bracket-standing', label: 'Replenishment Standing by Location',
+    blurb: 'Where each location stands: which retention window governs it, what that window measured, which bracket it earns and how many lines short of the band above it is',
+    aliases: ['Replenishment Standing by Location', 'Where each location stands', 'Commissions \u2192 Replenishment Standing by Location'],
   },
   trade_in_returns: {
     href: '/commcalc/trade-in-returns', label: 'Trade-In Returns',

@@ -40,6 +40,7 @@ averages to 56.3% (the band below).
 MONEY POSTURE: this resolves. It writes nothing and moves nothing.
 """
 
+import math
 from collections import namedtuple
 from datetime import date, timedelta
 
@@ -52,7 +53,23 @@ MetricReading = namedtuple(
 
 Resolution = namedtuple(
     "Resolution",
-    "metric_key bracket numerator denominator rate months why reading",
+    "metric_key bracket numerator denominator rate months why reading tried",
+)
+# `tried` defaults to empty so every existing caller keeps working unchanged. It carries, in order,
+# the reason each EARLIER window was skipped — Screen 2 has to be able to say why a location fell to
+# its second metric, and "it just did" is not an answer a person can act on.
+Resolution.__new__.__defaults__ = ((),)
+
+Distance = namedtuple("Distance", "next_bracket next_floor lines_short why")
+
+# ---- Screen 1's two shapes. Both are derived; neither carries a number of its own.
+PlannedWindow = namedtuple("PlannedWindow", "metric_key months replenishments_required minimum_required")
+QuarterPlan = namedtuple("QuarterPlan", "year quarter starts ends applies_from applies_to decided windows")
+ExampleStep = namedtuple("ExampleStep", "month activations excluded counted reached")
+WorkedExample = namedtuple(
+    "WorkedExample",
+    "metric_key months steps minimum_count minimum_required meets_minimum numerator denominator "
+    "rate bracket band_floor next_bracket next_floor why",
 )
 
 # ---- Screen 1's two shapes. Both are derived; neither carries a number of its own.
@@ -230,10 +247,11 @@ def resolve(rows, *, policies, grid, year, quarter, store_size_key):
             return Resolution(reading.metric_key,
                               bracket_for(reading, grid=grid, store_size_key=store_size_key),
                               reading.numerator, reading.denominator, reading.rate,
-                              reading.months, "", reading)
+                              reading.months, "", reading, tuple(tried))
         tried.append(f"{reading.metric_key}: {reading.why}")
     return Resolution(None, NEW_DEALER, None, None, None, None,
-                      "no declared window could be measured — " + "; ".join(tried), None)
+                      "no declared window could be measured — " + "; ".join(tried), None,
+                      tuple(tried))
 
 
 def resolve_by_location(rows, *, policies, grid, year, quarter, store_size_key):
@@ -360,3 +378,32 @@ def worked_example(rows, *, policy, grid, year, quarter, store_size_key):
                          next_bracket=None if above is None else above[1],
                          next_floor=None if above is None else above[0],
                          why="")
+
+
+# ------------------------------------------------------------------ Screen 2: how far to the next
+
+def distance_to(reading, *, grid, store_size_key):
+    """HOW MANY MORE LINES would put this measurement in the band above — in WHOLE lines.
+
+    Rounded UP, because a part of a customer cannot replenish: at a floor of 0.57 over a denominator
+    of 238 the line to clear is 136, not 135.66, and rounding down would report a location as having
+    arrived one line before it has.
+
+    A window that could not be measured has NO distance, not a distance of zero. Zero reads as "you
+    are there", which is the opposite of what an unmeasurable window means.
+    """
+    bands = _bands(grid, store_size_key=store_size_key, metric_key=reading.metric_key)
+    if reading.rate is None or not reading.denominator:
+        return Distance(None, None, None,
+                        reading.why or "this window could not be measured, so it has no distance "
+                                       "to a band above")
+    here = None
+    for index, (floor, _bracket) in enumerate(bands):
+        if reading.rate >= floor:
+            here = index
+            break
+    if here is None or here == 0:
+        return Distance(None, None, None, "")
+    floor, bracket = bands[here - 1]
+    needed = math.ceil(floor * reading.denominator)
+    return Distance(bracket, floor, max(0, needed - reading.numerator), "")
