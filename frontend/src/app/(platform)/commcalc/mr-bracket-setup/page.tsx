@@ -1,11 +1,15 @@
 'use client'
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api } from '@/lib/client'
 import BracketGrid from '@/components/commcalc/BracketGrid'
 // The one home for "how does a person pick a date here": a bare `<input type="date">` opens its
 // calendar only from the glyph at the right edge, so a click anywhere else makes the person type the
 // date digit by digit. `prove_date_field` ratchets on that and caught this page.
 import DateField from '@/components/DateField'
+// Both tables here are data tables, so both sort. `harness_table_sort_lock` ratchets on that and
+// caught this page; the backlog it checks against is SHRINK-ONLY, so the answer is to wire the hook,
+// never to register a new page as pending debt.
+import { SortableTh, useTableSort } from '@/components/SortableTh'
 
 // THE BRACKET RULE AND GRID, DECLARED (index §COMMCALC-147).
 //
@@ -96,6 +100,10 @@ function num(text: string): number | null {
   return Number.isFinite(n) ? n : null
 }
 
+// The header padding the rest of this page's cells use, as an inline style: `SortableTh` takes the
+// caller's own <th> styling through `style` so a retrofit is a tag swap, not a restyle.
+const TH: React.CSSProperties = { padding: '8px 12px' }
+
 export default function MrBracketSetupPage() {
   const [data, setData] = useState<Payload>(EMPTY)
   const [loading, setLoading] = useState(true)
@@ -128,6 +136,33 @@ export default function MrBracketSetupPage() {
 
   const ed = data.editor
   const columns = ed.columns
+  // ★ BOTH TABLES OPEN IN THE ORDER THE DECLARATION ITSELF PRODUCED, which is what `initial = null`
+  // means to `useTableSort`. That matters more here than on most screens: the rules table's order IS
+  // the fallback order the resolver tries the windows in, so the first row is the rule that decides
+  // unless it has too few activations. A sort is something the reader asks for, never something this
+  // page imposes on a sequence that carries meaning.
+  const policyGet = useCallback((p: Policy, f: string) => {
+    if (f === 'order') return p.sort_order ?? 0
+    if (f === 'metric') return p.metric_key || ''
+    if (f === 'replenishments') return p.replenishments_required ?? 0
+    if (f === 'lookback') return p.lookback_months ?? 0
+    if (f === 'window') return p.window_months ?? 0
+    if (f === 'minimum') return p.min_activations ?? 0
+    if (f === 'offset') return p.apply_offset_days ?? 0
+    if (f === 'measured_at') return p.measured_at || ''
+    return p.effective_date || ''
+  }, [])
+  const policySort = useTableSort(data.policies, policyGet)
+  // The floor columns are the TENANT'S metrics, so the field name of a floor column is that metric's
+  // own key and the getter reads it out of the row's declared floors — no column list of our own.
+  const bandGet = useCallback((g: GridRow, f: string) => {
+    if (f === 'size') return g.store_size_label || g.store_size_key || ''
+    if (f === 'bracket') return g.bracket || ''
+    if (f === 'from') return g.effective_date || ''
+    const v = (g.min_rate || {})[f]
+    return v === null || v === undefined ? null : v
+  }, [])
+  const bandSort = useTableSort(data.grid, bandGet)
   const sizes = useMemo(
     () => Array.from(new Set(data.grid.map(g => g.store_size_key).filter(Boolean))),
     [data.grid])
@@ -243,15 +278,24 @@ export default function MrBracketSetupPage() {
             <table className="min-w-full text-sm">
               <thead className="bg-gray-50 text-left text-xs uppercase text-gray-500">
                 <tr>
-                  <th className="px-3 py-2">Order</th>
-                  <th className="px-3 py-2">Measures</th>
-                  <th className="px-3 py-2">Replenishments</th>
-                  <th className="px-3 py-2">Look-back (months)</th>
-                  <th className="px-3 py-2">Window (months)</th>
-                  <th className="px-3 py-2">Minimum activations</th>
-                  <th className="px-3 py-2">Applies after (days)</th>
-                  <th className="px-3 py-2">Measured at</th>
-                  <th className="px-3 py-2">From</th>
+                  <SortableTh field="order" sort={policySort.sort} onSort={policySort.toggle}
+                    style={TH}>Order</SortableTh>
+                  <SortableTh field="metric" sort={policySort.sort} onSort={policySort.toggle}
+                    style={TH}>Measures</SortableTh>
+                  <SortableTh field="replenishments" sort={policySort.sort} onSort={policySort.toggle}
+                    style={TH}>Replenishments</SortableTh>
+                  <SortableTh field="lookback" sort={policySort.sort} onSort={policySort.toggle}
+                    style={TH}>Look-back (months)</SortableTh>
+                  <SortableTh field="window" sort={policySort.sort} onSort={policySort.toggle}
+                    style={TH}>Window (months)</SortableTh>
+                  <SortableTh field="minimum" sort={policySort.sort} onSort={policySort.toggle}
+                    style={TH}>Minimum activations</SortableTh>
+                  <SortableTh field="offset" sort={policySort.sort} onSort={policySort.toggle}
+                    style={TH}>Applies after (days)</SortableTh>
+                  <SortableTh field="measured_at" sort={policySort.sort} onSort={policySort.toggle}
+                    style={TH}>Measured at</SortableTh>
+                  <SortableTh field="from" sort={policySort.sort} onSort={policySort.toggle}
+                    style={TH}>From</SortableTh>
                   {ed.may_declare && <th className="px-3 py-2" />}
                 </tr>
               </thead>
@@ -261,7 +305,7 @@ export default function MrBracketSetupPage() {
                     {ed.no_policy_note || 'No window rule is declared yet.'}
                   </td></tr>
                 )}
-                {data.policies.map((p, i) => (
+                {policySort.sorted.map((p, i) => (
                   <tr key={p.id || `${p.metric_key}-${i}`}>
                     <td className="px-3 py-2">{p.sort_order ?? '—'}</td>
                     <td className="px-3 py-2 font-medium">{p.metric_key}</td>
@@ -428,15 +472,21 @@ export default function MrBracketSetupPage() {
             <table className="min-w-full text-sm">
               <thead className="bg-gray-50 text-left text-xs uppercase text-gray-500">
                 <tr>
-                  <th className="px-3 py-2">Store size</th>
-                  <th className="px-3 py-2">Band</th>
-                  {columns.map(c => <th key={c} className="px-3 py-2">{c} floor</th>)}
-                  <th className="px-3 py-2">From</th>
+                  <SortableTh field="size" sort={bandSort.sort} onSort={bandSort.toggle}
+                    style={TH}>Store size</SortableTh>
+                  <SortableTh field="bracket" sort={bandSort.sort} onSort={bandSort.toggle}
+                    style={TH}>Band</SortableTh>
+                  {columns.map(c => (
+                    <SortableTh key={c} field={c} sort={bandSort.sort} onSort={bandSort.toggle}
+                      style={TH}>{c} floor</SortableTh>
+                  ))}
+                  <SortableTh field="from" sort={bandSort.sort} onSort={bandSort.toggle}
+                    style={TH}>From</SortableTh>
                   <th className="px-3 py-2" />
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
-                {data.grid.map((g, i) => (
+                {bandSort.sorted.map((g, i) => (
                   <tr key={g.id || `${g.store_size_key}-${g.bracket}-${i}`}>
                     <td className="px-3 py-2">{g.store_size_label || g.store_size_key}</td>
                     <td className="px-3 py-2 font-medium">{g.bracket}</td>
