@@ -232,6 +232,7 @@ const REPORT_TREES: [string, string][] = [
   ['/commcalc/mr-bracket-standing', 'commissions'],
   ['/commcalc/mr-bracket-projection', 'commissions'],
   ['/commcalc/mr-bracket-plan', 'commissions'],
+  ['/commcalc/mr-bracket-contacts', 'commissions'],
   ['/commcalc/discrepancy', 'commissions'], ['/commcalc/sales-recon', 'commissions'],
   ['/commcalc/epay-fee-recon', 'commissions'],
   ['/commcalc/processor-ledger', 'asset'],
@@ -741,6 +742,7 @@ export const NAV: NavGroup[] = [
     { href: '/commcalc/mr-bracket-standing', label: 'Replenishment Standing by Location', icon: '📍', module: 'commissions', scopes: ['all', 'market'], tileOnly: true },
     { href: '/commcalc/mr-bracket-projection', label: 'Projected Commission by Bracket', icon: '📈', module: 'commissions', scopes: ['all', 'market'], tileOnly: true },
     { href: '/commcalc/mr-bracket-plan', label: 'Getting to the Bracket You Want', icon: '🎯', module: 'commissions', scopes: ['all', 'market'], tileOnly: true },
+    { href: '/commcalc/mr-bracket-contacts', label: 'Who to Contact About Their Bill', icon: '📞', module: 'commissions', scopes: ['all', 'market'], tileOnly: true },
     { href: '/closing/store-cash-on-hand', label: 'Store Cash on Hand', icon: '🏦', module: 'closing', scopes: ['all', 'market'], tileOnly: true },
     // NEW report (2026-09-03): owed-to-distributor + payments/payroll/rents due this week per store.
     { href: '/accounts/liabilities-due', label: 'Current Monetary Liabilities', icon: '💳', module: 'accounts', scopes: ['all', 'market'], tileOnly: true },

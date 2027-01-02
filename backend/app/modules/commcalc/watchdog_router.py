@@ -136,24 +136,14 @@ def _page_all(client, table, cols, org_id, *, page=_RESIDUAL_PAGE):
 
 
 def _residual_evidence_shape(client, org_id: str) -> str:
-    """Which feed family answers the per-line residual question for THIS org.
+    """DEREFERENCES `residual_gap.evidence_shape` — the one home, beside the shapes it returns.
 
-    Chosen by which data EXISTS, exactly as `account/residual_subs._aggregate` chooses its source for
-    the store-grain report — so the flag and the report cannot disagree about which feed answers.
-    Never by a tenant or carrier name.
+    This used to derive the shape here from the three feed tables. That made two answers to "can this
+    company's data name a phone line", and the second surface to ask would have had a third. The
+    read now lives with the declaration and this is the call.
     """
-    from app.modules.commcalc import data_lineage_registry as _lineage
     from app.modules.commcalc import residual_gap as _rg
-    for table, shape in ((_lineage.MI_RESIDUAL, _rg.PER_NUMBER),
-                         (_lineage.MA_COMMISSION, _rg.ORDER_LINKED),
-                         (_lineage.MA_DAILY_TX, _rg.ORDER_LINKED)):
-        try:
-            if (client.schema("commcalc").table(table).select("org_id")
-                    .eq("org_id", org_id).limit(1).execute().data):
-                return shape
-        except Exception as e:                      # pragma: no cover - I/O guard
-            print(f"WARN residual-gap shape probe {table} failed: {e}")
-    return _rg.NO_FEED
+    return _rg.evidence_shape(client, org_id=org_id)
 
 
 def _residual_gap_inputs(client, org_id: str, period: str) -> tuple:

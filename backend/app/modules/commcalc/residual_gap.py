@@ -156,6 +156,43 @@ EVIDENCE_SHAPES: dict[str, dict] = _answerability.declare({
 })
 
 
+#: The tables that decide the shape, best evidence first. ORDER MATTERS and it is not a preference:
+#: a tenant can hold both families at once, and the per-line feed is the only one that ANSWERS, so it
+#: must be asked first or a tenant that holds both would be told its question is unanswerable.
+_SHAPE_BY_TABLE = (("MI_RESIDUAL", PER_NUMBER),
+                   ("MA_COMMISSION", ORDER_LINKED),
+                   ("MA_DAILY_TX", ORDER_LINKED))
+
+
+def evidence_shape(client, *, org_id: str) -> str:
+    """WHICH FEED FAMILY ANSWERS THE PER-LINE QUESTION FOR THIS ORG — the ONE home for that read.
+
+    ★ WHY IT MOVED HERE (owner directive 2026-09-20, the design-fix rule). The shapes are declared in
+    this module and the answer is a property of the FEED, so the test for which one a tenant holds
+    belongs beside them. It lived as a private helper inside one router, which meant the next surface
+    that needed to ask "can this company's data name a phone line at all" had to re-derive it from
+    the same three tables — and a second derivation of which feed answers is a second answer waiting
+    to disagree with the first about whether a tenant can be told anything.
+
+    ★ CHOSEN BY WHICH DATA EXISTS, NEVER BY A TENANT OR CARRIER NAME (RULE TWO). The declared feed
+    names come from `data_lineage_registry`, so a feed renamed there is renamed here.
+
+    ★ A READ THAT FAILED IS NOT AN ABSENT FEED. A probe that raises is reported and the next table is
+    tried; if every probe fails the answer is NO_FEED, which cannot answer and says so in words —
+    never a shape that would let a surface claim it checked.
+    """
+    from app.modules.commcalc import data_lineage_registry as _lineage
+    for name, shape in _SHAPE_BY_TABLE:
+        table = getattr(_lineage, name)
+        try:
+            if (client.schema("commcalc").table(table).select("org_id")
+                    .eq("org_id", org_id).limit(1).execute().data):
+                return shape
+        except Exception as e:                      # pragma: no cover - I/O guard
+            print(f"WARN evidence-shape probe {table} failed: {e}")
+    return NO_FEED
+
+
 def shape_answers(shape) -> bool:
     """PURE. Can this feed family answer the per-line residual question at all?
 

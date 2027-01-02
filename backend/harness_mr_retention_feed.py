@@ -179,5 +179,27 @@ ck("G4a (control) A MENTION IN PROSE NO LONGER SATISFIES F3 — the trap the fir
 ck("G5 the fixture's own depths differ, so §A and §B cannot agree by coincidence",
    len({mrf.count_at(ROW, d) for d in (3, 4, 7)}) == 3)
 
+
+# ===================================================================== §H the funnel's own depths
+print("\n§H  A FUNNEL NEEDS THE SHALLOWER COLUMNS, AND THE LIST OF THEM HAS ONE HOME")
+
+ck("H1 every stored depth below the deepest one required is carried — the pools a planner spends "
+   "are DIFFERENCES between two of the file's columns, and with only the required depth there is "
+   "nothing to subtract", set(mrf.funnel_depths([7])) >= set(d for d in mrf.STORED_DEPTHS if d < 7))
+ck("H2 the deepest required depth is itself carried", 7 in mrf.funnel_depths([7]))
+ck("H3 nothing deeper than anything required is carried — nobody asked a question it could answer",
+   not [d for d in mrf.funnel_depths([7]) if d > 7])
+ck("H4 nothing required means nothing carried, never a house list",
+   mrf.funnel_depths([]) == [] and mrf.funnel_depths(None) == [])
+ck("H5 the shallower depths are READ from STORED_DEPTHS, not spelled a second time",
+   "STORED_DEPTHS" in inspect.getsource(mrf.funnel_depths))
+_CALLERS = [pathlib.Path("app/modules/commcalc/router.py")]
+for _f in _CALLERS:
+    _src = _f.read_text()
+    ck("H6 %s asks for the funnel's depths through that home wherever it plans" % _f.name,
+       "funnel_depths(" in _src)
+ck("H7 (control) the required depth alone really is a shorter list, so §H1 is measuring something",
+   len(mrf.funnel_depths([7])) > len([7]))
+
 print("\n%d passed, %d failed" % (P, F))
 raise SystemExit(1 if F else 0)

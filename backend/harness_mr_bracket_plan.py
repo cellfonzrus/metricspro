@@ -187,6 +187,14 @@ ck("E9 ... and an absence on either side is an absence on the difference, never 
    'if now_total is None or then_total is None' in _PLAN_EP)
 
 
+ck("E10 the endpoint asks the feed for the SHALLOWER depths too, through the one home that names "
+   "them — carrying only the required depth leaves every pool absent, so every gap reads "
+   "'cannot be reached' for a location holding hundreds of lines one payment away",
+   "funnel_depths(" in _PLAN_EP)
+ck("E11 ... and it does not spell that list itself",
+   "STORED_DEPTHS" not in _PLAN_EP and "range(" not in _PLAN_EP)
+
+
 # ===================================================================== §F per location
 print("\n§F  EACH LOCATION IS PLANNED ON THE WINDOW THAT GOVERNS IT")
 
@@ -227,7 +235,7 @@ ck("G4 and NO page builds a grid table of its own — two tables rendering one d
 # rendering the grid, as long as two others still do. So the set is PINNED by name. A screen added
 # to it is a one-line edit in the same change that adds the screen, which is the point: the edit is
 # where somebody reads what the grid is now on.
-_GRID_SCREENS = {"mr-bracket", "mr-bracket-plan"}
+_GRID_SCREENS = {"mr-bracket", "mr-bracket-plan", "mr-bracket-contacts"}
 ck("G5 exactly the screens declared to show the grid show it, so G3 is never passing over a set "
    "that quietly shrank: %r" % (sorted(p.parent.name for p in _shows),),
    {p.parent.name for p in _shows} == _GRID_SCREENS)
@@ -290,6 +298,9 @@ ck("I7 (control) a planted hand-built grid table WOULD be seen by G4",
 ck("I7a (control) a composer that can take a band with NOTHING calling it would be seen by E7 — "
    "the registry-before-its-callers defect, which has shipped here three times",
    "override_bracket=" not in "got = mrp.project(acts, retention_rows=rows)")
+ck("I7b (control) the required depth ALONE really does leave the funnel empty, so E10 is measuring "
+   "the defect and not a preference",
+   not mp.funnel([dict(r, reached={7: 40}) for r in ROWS], policy=POLICY, year=2026, quarter=4))
 ck("I8 (control) the two bands of the fixture really require different numerators, so D2 is not "
    "comparing a thing with itself",
    _plan(target_bracket="mid").numerator_needed != _plan(target_bracket="top").numerator_needed)

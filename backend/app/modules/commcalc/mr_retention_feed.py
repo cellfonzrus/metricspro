@@ -105,6 +105,32 @@ def count_at(row, replenishments):
     return min(total, int(round(total * share)))
 
 
+def funnel_depths(required):
+    """EVERY DEPTH A FUNNEL CAN DRAW ON, given the depths a tenant's policies REQUIRE. PURE.
+
+    ★ THE DEFECT THIS EXISTS TO FIX, FOUND 2027-01-01 WHILE WIRING SCREEN 5 AND LIVE IN SCREEN 4.
+    A planner asks "how many lines are ONE payment short, two short, three short", and each of those
+    pools is the difference between two of the file's own columns. A caller that carries only the
+    REQUIRED depth has no shallower column to subtract, so every pool is absent, every gap is
+    unreachable, and the surface says "this band cannot be reached from here" for a location holding
+    hundreds of lines one payment away. It is the worst shape of wrong answer: a confident sentence,
+    with no error, that tells someone not to bother.
+
+    ★ ONE HOME, BECAUSE THREE SURFACES ASK IT. The required depths come from the tenant's declared
+    policies; the shallower ones are a property of the FEED and are `STORED_DEPTHS`, so they are read
+    from there and never spelled again. A depth deeper than anything required is not carried: nobody
+    asked a question it could answer.
+
+    A caller that needs only the ratio (and no funnel) still passes its required depths alone — this
+    is the FUNNEL's list, named so, so the two asks cannot be confused for one another.
+    """
+    wanted = sorted({int(d) for d in (required or ()) if d is not None})
+    if not wanted:
+        return []
+    deepest = wanted[-1]
+    return sorted(set(wanted) | {d for d in STORED_DEPTHS if d < deepest})
+
+
 def resolver_rows(rows, *, replenishments, org_id=None):
     """The feed's rows in the shape `mr_bracket.measure` takes, with COUNTS in place of shares.
 
