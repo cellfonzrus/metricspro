@@ -580,13 +580,21 @@ def ladders_from_rows(rows):
                         # (§COMMCALC-141). The rung column is carried too, so `_covering_ladders`
                         # can tell a rung declaration from the window around it.
                         rung=r.get("rung"),
+                        # WHICH RETENTION BRACKET THIS RATE PRICES, carried for the same reason the
+                        # rung is: §COMMCALC-144 put `bracket` in the key and in `candidates`, and
+                        # left it off the LADDER, so the two readers of "which declared ladder prices
+                        # rung n" could not see it. Two brackets of one component is what a bracket
+                        # grid IS, and without this they read as one declaration stated twice —
+                        # which `_covering_ladders` then resolves by precedence, silently pricing
+                        # every location at whichever bracket won. §19.18, the fourth time.
+                        bracket=r.get("bracket"),
                         commission_kind=r.get("commission_kind"),
                         spf_notice_days=r.get("spf_notice_days"),
                         spf_ends_on=r.get("spf_ends_on")))
     return out, incomplete
 
 
-def rung_expectation(ladders, rung, list_mrc, lines):
+def rung_expectation(ladders, rung, list_mrc, lines, *, bracket=None):
     """What the DECLARED contract entitles this company to for one rung of one cohort, or None with
     the reason. A two-value dereference of `rung_expectation_detail`, which is the one walk.
 
@@ -595,11 +603,45 @@ def rung_expectation(ladders, rung, list_mrc, lines):
     caller that tests the total for truthiness collapses the two and reports a declared nothing as an
     undeclared one; test `is None`.
     """
-    d = rung_expectation_detail(ladders, rung, list_mrc, lines)
+    d = rung_expectation_detail(ladders, rung, list_mrc, lines, bracket=bracket)
     return d["total"], d["why"]
 
 
-def _covering_ladders(ladders, n):
+#: Said by a TENANT-WIDE figure that has had to set bracketed rates aside. A bracket is earned per
+#: LOCATION, so a walk over one set of ladders for the whole company cannot resolve which of two
+#: brackets applies, and summing both would report twice what any location can earn. The report that
+#: CAN answer them is named, because "a declared rate is missing from this total" without saying
+#: where to read it is a dead end rather than a disclosure.
+BRACKETED_SET_ASIDE_NOTE = (
+    "%d declared rate(s) are conditioned on a retention bracket and are not in this total. A "
+    "bracket is earned per location, which a company-wide forecast cannot resolve; read those "
+    "rates on the per-location projection instead."
+)
+
+
+def ladders_for(ladders, *, bracket=None):
+    """The ladders that can price a location in `bracket` — the ONE home for that selection.
+
+    THE SAME RULE `candidates` APPLIES TO ROWS, applied to ladders, because a ladder is a row that
+    has been shaped and the rule cannot be allowed two spellings. A ladder naming no bracket answers
+    every bracket (every rate declared before §COMMCALC-144 keeps its meaning); a ladder naming one
+    answers only that bracket.
+
+    ★ AN UNASKED CALLER GETS AN ABSENCE, NEVER ANOTHER BRACKET'S RATE. `bracket=None` selects the
+    unbracketed ladders alone, so a surface that has not resolved a location's bracket reports
+    "nothing declared" in words rather than a plausible figure taken from whichever bracket happened
+    to win a precedence tie. That direction is the whole safety of the default (owner directive
+    2026-10-30: nothing declared means nothing identified, and the surface says so).
+    """
+    out = []
+    for lad in ladders or ():
+        if lad.get("bracket") is not None and lad.get("bracket") != bracket:
+            continue
+        out.append(lad)
+    return out
+
+
+def _covering_ladders(ladders, n, *, bracket=None):
     """The ladders that price rung `n`, ONE PER DECLARED COMPONENT.
 
     TWO COMPONENTS PAYING ONE RUNG ARE TWO PAYMENTS; TWO DECLARATIONS OF ONE COMPONENT ARE ONE. A
@@ -619,7 +661,7 @@ def _covering_ladders(ladders, n):
     between a doubled claim and a true one.
     """
     best = {}
-    for lad in ladders or []:
+    for lad in ladders_for(ladders, bracket=bracket):
         try:
             first, last = int(lad["first_rung"]), int(lad["last_rung"])
         except (TypeError, ValueError, KeyError):
@@ -630,13 +672,17 @@ def _covering_ladders(ladders, n):
         # A declaration that names this rung alone BEATS one that spans a window containing it.
         names_this_rung = 1 if (lad.get("rung") is not None or first == last == n
                                 or lad.get("rungs")) else 0
-        key = (str(lad.get("effective_date") or ""), names_this_rung)
+        # A declaration that names this BRACKET beats the one that covers every bracket, exactly as
+        # naming the rung beats covering the window — `_precedence` already ranks rows that way and
+        # this is the same ranking over the shaped ladders, never a second opinion about it.
+        names_this_bracket = 1 if lad.get("bracket") is not None else 0
+        key = (str(lad.get("effective_date") or ""), names_this_bracket, names_this_rung)
         if group not in best or key > best[group][0]:
             best[group] = (key, lad)
     return [lad for _, lad in best.values()]
 
 
-def rung_expectation_detail(ladders, rung, list_mrc, lines):
+def rung_expectation_detail(ladders, rung, list_mrc, lines, *, bracket=None):
     """The full answer for one rung of one cohort: what is entitled, why not when there is no figure,
     and WHICH PROMISES the figure rests on — the ONE place "which declared ladder prices rung n" is
     answered.
@@ -668,7 +714,7 @@ def rung_expectation_detail(ladders, rung, list_mrc, lines):
         return dict(blank, why=_why.WHY_NO_MONTH)
     total, matched, unpriced = None, 0, 0
     parts = {KIND_CONTRACTUAL: 0.0, KIND_SPF: 0.0, KIND_UNSTATED: 0.0}
-    for lad in _covering_ladders(ladders, n):
+    for lad in _covering_ladders(ladders, n, bracket=bracket):
         # WHAT THIS RUNG IS WORTH ON THIS LADDER is the projection's one home for the question, so a
         # ladder that steps is priced rung by rung and a flat one answers the same rate it always did
         # (§COMMCALC-141). Reading `lad["value"]` here would have been a second opinion that could

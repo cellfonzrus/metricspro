@@ -77,6 +77,7 @@ from app.modules.commcalc import kpi_gate as _kpi_gate   # 2026-12-11 — THE KP
 from app.modules.commcalc import spiff_units as _spiff_units  # 2026-12-14 — WHICH RECORD counts a per-unit spiff (index §COMMCALC-125; pure)
 from app.modules.commcalc import mr_bracket as mrb  # 2027-01-01 — THE one home for WHICH RETENTION BRACKET a location is in (index §COMMCALC-144; PURE, holds no rate)
 from app.modules.commcalc import mr_bracket_store as mrbs  # 2027-01-01 — THE one place the bracket declarations are LOADED (index §COMMCALC-145; org-scoped, degrades in words)
+from app.modules.commcalc import mr_bracket_projection as mrp  # 2027-01-01 — THE composer that prices each cohort at the bracket IT earned (index §COMMCALC-145.3; pure, adds no money path)
 from app.modules.commcalc import mr_retention_feed as mrf  # 2027-01-01 — THE one place a retention SHARE becomes a COUNT of accounts (index §COMMCALC-146; pure)
 from app.modules.commcalc import carrier_expected_comp as cec  # 2026-12-15 — THE one home for WHAT THE CARRIER SHOULD PAY US, per org x carrier x product x component x effective date (index §COMMCALC-130, mig 1165; pure)
 from app.modules.commcalc import achievement_bonus as _ab   # 2026-12-11 — flat awards for reaching a level on a metric (index §COMMCALC-122; pure)  # THE built-in KPI set + the feed maps (one home; pure, stdlib)
@@ -28904,6 +28905,206 @@ def get_mr_bracket_standing(year: int = 0, quarter: int = 0, store_size_key: str
             "why": res.why,
         })
     base["rows"] = out
+    return base
+
+
+def _mrp_month(period, today):
+    """(first day, last day) of the month this read is about — the caller's, or the current one.
+
+    A month with no year is not a period (§CORE-66), so the only accepted spelling is `YYYY-MM`;
+    anything else falls back to today's month rather than being half-parsed into a different one.
+    """
+    import calendar as _cal
+    y, m = today.year, today.month
+    text = str(period or "").strip()
+    if len(text) >= 7 and text[4] == "-":
+        try:
+            y, m = int(text[:4]), int(text[5:7])
+        except ValueError:
+            y, m = today.year, today.month
+    if not 1 <= m <= 12:
+        y, m = today.year, today.month
+    return _date(y, m, 1), _date(y, m, _cal.monthrange(y, m)[1])
+
+
+def _mrp_day_convention(ladder_rows):
+    """The payout-day convention the tenant declared, read off its OWN rows.
+
+    `ladder_from_rungs` needs one to build a ladder at all, and a convention typed here would be a
+    house default standing in for a contract term. The rows are one tenant's declaration, so the
+    first one that states a convention states this tenant's; a declaration that states none yields
+    None and the ladder then refuses, which is the correct answer rather than a guessed date.
+    """
+    for r in ladder_rows or ():
+        if r.get("payout_day_convention"):
+            return r.get("payout_day_convention")
+    return None
+
+
+def _mrp_since(ladder_rows, start):
+    """The first activation month whose ladder can still pay in a month beginning `start`, or None.
+
+    Reaches back by the LONGEST DECLARED LADDER and no further — a window chosen by the declaration
+    rather than by a number somebody picked, exactly as the tenant-wide forecast chooses it. It is
+    computed apart from the read because the quarters this month's activations were priced by follow
+    from this span, and a surface that asked the feed first would have to take the span from whatever
+    rows happened to come back.
+    """
+    longest = 0
+    for r in ladder_rows or ():
+        for field in ("duration_months", "rung", "first_month"):
+            try:
+                longest = max(longest, int(r.get(field)))
+            except (TypeError, ValueError):
+                continue
+    if longest < 1:
+        return None
+    y, m = mrb._shift(int(str(start)[:4]), int(str(start)[5:7]), -(longest - 1))
+    return "%04d-%02d-01" % (y, m)
+
+
+def _mrp_activations(client, org_id, ladder_rows, *, start, end):
+    """The activations whose ladders can still pay inside [start, end], keyed by CARRIER ACCOUNT.
+
+    ★ THE GRAIN IS THE ACCOUNT, NOT OUR STORE NAME, and that is deliberate. The bracket is earned per
+    carrier account — that is the key the retention feed states and the key the contract measures — so
+    the activation read is asked for accounts and the store name is attached afterwards for DISPLAY
+    only. Resolving the account to a store first and matching on that would put a display decision
+    inside a money key, and two accounts that resolve to one store would pool into one denominator
+    that the carrier never pools.
+
+    Returns {account: [{date, mrc, count}]}, or the sentence to show when the read failed — never an
+    empty month, which would read as "these locations activated nothing".
+    """
+    feed = _lineage.pricing_feed()
+    if feed is None:
+        return ("no feed that states a line's monthly price is registered for this company, so "
+                "there is nothing to project.")
+    since = _mrp_since(ladder_rows, start)
+    if since is None:
+        return None
+    gross_up = next((r.get("mrc_gross_up") for r in ladder_rows or ()
+                     if r.get("mrc_gross_up") is not None), None)
+    rows, meta = _ma_store_money.read_activations(
+        client, org_id, feed, gross_up=gross_up,
+        # The account IS the key here; `store_of` is the hook that would rename it, so it is the
+        # identity. See the docstring: this is a money grain, not a display choice.
+        store_of=(lambda account: account), since=since, until=end)
+    if meta.get("error"):
+        return ("the activation statement could not be read for this company, so nothing here can "
+                "be projected. The measurement itself is unaffected.")
+    out = {}
+    for r in rows or ():
+        key = str(r.get("store") or "").strip()
+        if not key:
+            continue
+        out.setdefault(key, []).append({"date": r.get("date"), "mrc": r.get("mrc"),
+                                        "count": r.get("count") or 1})
+    return out
+
+
+@router.get("/mr-bracket-projection")
+def get_mr_bracket_projection(period: str = "", store_size_key: str = "",
+                              authorization: str = Header(default=""), org_id: str = ORG_ID):
+    """SCREEN 3 — THE PROJECTED COMMISSION FOR A MONTH, each activation priced by the bracket IT
+    earned (index §COMMCALC-145.3).
+
+    OWNER ASK 2027-01-01: *"a report linking the 7mr and 4 Mr for each of the previous quarters as
+    defined in the manual to asses the projected commision for a given month"*.
+
+    ★ WHY A MONTH NEEDS SEVERAL QUARTERS, which is the fact the whole screen exists to show. The
+    bracket attaches to the ACTIVATION, not to the payment — the carrier's own worked example pays it
+    "for Activations which occur in the following calendar quarter" — so one payment month carries
+    trailing rungs from several activation months, and those months can have been priced by different
+    quarters' brackets. The answer for a month is therefore a sum over cohorts at different rates,
+    and the response names the quarter and the bracket behind every row rather than presenting one
+    blended figure a reader cannot take apart.
+
+    NOTHING IS COMPUTED HERE AND NO MONEY PATH IS ADDED. The amounts and their dates are
+    `payables.projected_receipts.project`'s, over a ladder resolved from the tenant's own rows by
+    `projected_receipts.ladder_from_rungs`; the bracket is `mr_bracket.resolve`'s, on the same
+    measurement Screen 2 reads; which quarter prices a date is `mr_bracket.governing_quarter`'s, the
+    named inverse of the window Screen 1 draws. This handler arranges their answers.
+
+    ORG-SCOPED, with no house-org fallback anywhere: another tenant's activations in a denominator
+    would change this tenant's bracket, and therefore its rate.
+
+    READ-ONLY. Books nothing, pays nobody, moves no money.
+    """
+    require_org(org_id)
+    client = sb()
+    policies, grid, notice = mrbs.fetch_declarations(client, org_id=org_id)
+
+    today = _date.today()
+    month = _mrp_month(period, today)
+    sizes = mrbs.store_sizes(grid)
+    size = store_size_key or (sizes[0] if sizes else "")
+    start, end = month[0].isoformat(), month[1].isoformat()
+
+    base = {"org_id": org_id, "as_of": today.isoformat(), "period": start[:7],
+            "start": start, "end": end, "store_size_key": size, "store_sizes": sizes,
+            "policies": policies, "grid": grid, "rows": [], "by_quarter": [], "brackets": {},
+            "total": None, "declared": False, "quarters": [], "unmeasured_locations": [],
+            "unpriced_brackets": [], "notice": notice}
+    if notice or not policies or not grid:
+        return base
+
+    ladder_rows, ladder_err = cec.fetch_ladder_rows(client, org_id=org_id)
+    if ladder_err:
+        base["notice"] = ("the declared commission rates could not be read for this company, so "
+                          "nothing here can be priced. The measurement itself is unaffected.")
+        return base
+
+    # ★ THE QUARTERS THAT PRICE THIS MONTH ARE THE QUARTERS OF ITS ACTIVATIONS, NOT OF ITS PAYMENTS,
+    # and getting that backwards is the whole defect this screen exists to correct. A payment in
+    # February can be the second rung of a January activation and the fourth of a November one, and
+    # those two activations were priced by DIFFERENT quarters' brackets. Reading the quarter off the
+    # payment month answers with ONE quarter and looks entirely reasonable.
+    since = _mrp_since(ladder_rows, start)
+    if since is None:
+        base["notice"] = ("no commission rate has been declared for this company, so there is "
+                          "nothing to project. The measurement itself is unaffected.")
+        return base
+    quarters, cursor = [], mrb.governing_quarter(policies[0], on=_date.fromisoformat(since))
+    last_q = mrb.governing_quarter(policies[0], on=month[1])
+    while True:
+        quarters.append(cursor)
+        if cursor == last_q:
+            break
+        cursor = mrb._next_quarter(*cursor)
+    base["quarters"] = ["%dQ%d" % (y, q) for y, q in quarters]
+
+    # Every window month of every declared policy for every one of those quarters, asked in ONE
+    # narrowed query rather than pulling a tenant's whole history.
+    months = sorted({m for (y, q) in quarters for p in policies
+                     for m in mrb.window_months(p, year=y, quarter=q)})
+    feed_rows, feed_notice = mrbs.fetch_retention(client, org_id=org_id, months=months)
+    if feed_notice:
+        base["notice"] = feed_notice
+        return base
+
+    depths = sorted({int(p.get("replenishments_required")) for p in policies
+                     if p.get("replenishments_required") is not None})
+    resolver_rows = mrf.resolver_rows(feed_rows, replenishments=depths, org_id=org_id)
+    labels = {r.get("account_id"): r.get("location_label") for r in feed_rows}
+
+    acts = _mrp_activations(client, org_id, ladder_rows, start=start, end=end)
+    if isinstance(acts, str):
+        base["notice"] = acts
+        return base
+
+    got = mrp.project(acts or {}, retention_rows=resolver_rows, ladder_rows=ladder_rows,
+                      policies=policies, grid=grid, store_size_key=size,
+                      start=start, end=end, as_of=today.isoformat(),
+                      day_convention=_mrp_day_convention(ladder_rows))
+    rows = [dict(r, location_label=labels.get(r.get("location")) or r.get("location"))
+            for r in got.get("rows") or ()]
+    base.update({k: got.get(k) for k in
+                 ("declared", "total", "by_quarter", "brackets", "unmeasured_locations",
+                  "unpriced_brackets", "note", "spread_note", "contractual_total",
+                  "withdrawable_total", "unstated_total")})
+    base["rows"] = rows
+    base["location_labels"] = labels
     return base
 
 
