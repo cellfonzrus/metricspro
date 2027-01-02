@@ -511,6 +511,7 @@ SCHEMA_OF = {
     "letter_template": "storeops",
     "manual_hours": "storeops",
     "market_work_week": "storeops",
+    "northstar_feed_key": "storeops",
     "onboarding_category": "storeops",
     "onboarding_event": "storeops",
     "onboarding_intake_field": "storeops",

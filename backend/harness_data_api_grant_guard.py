@@ -293,6 +293,16 @@ ANON_GRANT_LEGACY = frozenset({
     "998_connector_route_policy.sql",
 })
 
+#: The ONLY statements that may name a public web role in a new migration, spelled out in full. Each is
+#: EXECUTE on one function that refuses every caller without a 256-bit key, for another SYSTEM that
+#: holds no login here (index §CORE-127). Never a table, never a policy, never `authenticated`.
+KEYED_FUNCTION_GRANTS = {
+    "1189_northstar_store_link.sql": (
+        "grant execute on function public.northstar_store_feed(text) to anon;",
+        "grant execute on function public.northstar_store_pins(text, jsonb) to anon;",
+    ),
+}
+
 _GRANT_STMT = re.compile(r"\bgrant\b[^;]*?;", re.I | re.S)
 _POLICY_STMT = re.compile(r"\bcreate\s+policy\b[^;]*?;", re.I | re.S)
 
@@ -324,7 +334,10 @@ def public_role_violations(files):
     """files: {name: sql} -> [plain sentences]; [] means no migration opens a public door."""
     out = []
     for name in sorted(files):
-        roles = names_public_role(files[name])
+        sql = code(files[name])
+        for allowed in KEYED_FUNCTION_GRANTS.get(name, ()):
+            sql = sql.replace(allowed, "")
+        roles = names_public_role(sql)
         if roles and name not in ANON_GRANT_LEGACY:
             out.append(
                 f"{name}: grants `{', '.join(roles)}` — the role(s) behind the key that ships in "
@@ -429,6 +442,11 @@ def controls():
        "Z23: a TABLE whose name contains the word anon is read as a role")
     ok(not public_role_violations({sorted(ANON_GRANT_LEGACY)[0]: "grant select on core.w to anon;"}),
        "Z24: a pinned legacy migration is reported")
+    keyed, allowed = next(iter(KEYED_FUNCTION_GRANTS.items()))
+    ok(not public_role_violations({keyed: allowed[0]}), "Z26: a declared keyed-function grant is reported")
+    ok(public_role_violations({keyed: allowed[0] + " grant select on core.widget to anon;"}),
+       "Z27: the keyed-function exception lets another grant in the same file through")
+    ok(public_role_violations({"9999_x.sql": allowed[0]}), "Z28: the exception covers a file it does not name")
     ok(stale_public_role_pins({sorted(ANON_GRANT_LEGACY)[0]: "select 1;"}),
        "Z25: a pin that has gone stale is reported")
 
