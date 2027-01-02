@@ -62,7 +62,7 @@ jobs:
     name: A contra credit needs a cost, or the statement says so (proof + lock)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - name: install
@@ -80,7 +80,7 @@ jobs:
     name: Proof harnesses, group 1 of 4
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         # FULL HISTORY, not the default depth-1. Nine of these proofs reproduce the defect they fix
         # against a historical commit first — a live negative control, so that a proof cannot pass by
         # asserting something that was never broken. Under a shallow checkout that `git show` fails
@@ -366,7 +366,7 @@ jobs:
     name: Proof harnesses, group 2 of 4
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         # FULL HISTORY, not the default depth-1. Nine of these proofs reproduce the defect they fix
         # against a historical commit first — a live negative control, so that a proof cannot pass by
         # asserting something that was never broken. Under a shallow checkout that `git show` fails
@@ -576,7 +576,7 @@ jobs:
     name: Proof harnesses, group 3 of 4
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         # FULL HISTORY, not the default depth-1. Nine of these proofs reproduce the defect they fix
         # against a historical commit first — a live negative control, so that a proof cannot pass by
         # asserting something that was never broken. Under a shallow checkout that `git show` fails
@@ -1191,7 +1191,7 @@ jobs:
     name: Proof harnesses, group 4 of 4
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         # FULL HISTORY, not the default depth-1. Nine of these proofs reproduce the defect they fix
         # against a historical commit first — a live negative control, so that a proof cannot pass by
         # asserting something that was never broken. Under a shallow checkout that `git show` fails
@@ -1444,7 +1444,7 @@ jobs:
     name: 8 checks, batched (python, ~1 min of work) — every one runs, a red one never hides the rest
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       # was the job `ci-gate-index` — ci-gate-index
@@ -1515,7 +1515,7 @@ jobs:
     name: 3 checks, batched (python, ~5 min of work) — every one runs, a red one never hides the rest
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements-dev.txt }
       # one install for the whole group; deliberately NOT `if: always()` — nothing after
@@ -1561,7 +1561,7 @@ jobs:
     name: 3 checks, batched (python, ~3 min of work) — every one runs, a red one never hides the rest
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements-dev.txt }
       # one install for the whole group; deliberately NOT `if: always()` — nothing after
@@ -1592,7 +1592,7 @@ jobs:
     name: 2 checks, batched (node, ~4 min of work) — every one runs, a red one never hides the rest
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v5
         with: { node-version: "20", cache: npm, cache-dependency-path: frontend/package-lock.json }
       # one install for the whole group; deliberately NOT `if: always()` — nothing after
@@ -1617,7 +1617,7 @@ jobs:
     name: 1 checks, batched (node, ~1 min of work) — every one runs, a red one never hides the rest
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v5
         with: { node-version: "22", cache: npm, cache-dependency-path: mobile/package-lock.json }
       # one install for the whole group; deliberately NOT `if: always()` — nothing after
@@ -1636,7 +1636,7 @@ jobs:
     name: 1 checks, batched (python, ~1 min of work) — every one runs, a red one never hides the rest
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       # one install for the whole group; deliberately NOT `if: always()` — nothing after
