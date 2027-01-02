@@ -117,7 +117,7 @@ def _span(rows):
 
 def project(activations, *, retention_rows, ladder_rows, policies, grid, store_size_key,
             start, end, as_of=None, carrier_id=None, day_convention=None, fixed_day=None,
-            first_rung_lag_days=None, later_rung_lag_days=None):
+            first_rung_lag_days=None, later_rung_lag_days=None, override_bracket=None):
     """PURE. What is still coming in [start, end], each activation priced by the bracket it earned.
 
     `activations` is {location: [{date, mrc, count}, ...]} — the caller's read, injected, so this
@@ -127,12 +127,21 @@ def project(activations, *, retention_rows, ladder_rows, policies, grid, store_s
     by_quarter, brackets, unmeasured_locations, unpriced_brackets, note, spread_note}. `total` is
     None when there is no answer and is otherwise the sum of `rows` — never a second arithmetic over
     the same inputs (§CORE-17.3h).
+
+    ★ `override_bracket` IS A WHAT-IF AND SAYS SO ON EVERY ROW IT TOUCHES. Screen 4 needs to know
+    what a month WOULD pay at a band a location has not reached, and answering that with a second
+    composition would give the platform two figures for one question that could drift apart. So the
+    one composer takes the band as an argument instead, and `what_if` rides on every row and on the
+    answer, because a projected figure at a band nobody has reached is not a forecast and nothing
+    may present it as one. The MEASUREMENT is unaffected: `brackets` still reports where each
+    location actually stands, so the two are side by side rather than one hiding the other.
     """
     from app.modules.payables import projected_receipts as _proj
 
     blank = {"declared": False, "rows": [], "total": None, "contractual_total": None,
              "withdrawable_total": None, "unstated_total": None, "by_quarter": [],
              "brackets": {}, "unmeasured_locations": [], "unpriced_brackets": [],
+             "what_if": bool(override_bracket), "priced_at_bracket": override_bracket,
              "spread_note": _proj.SPREAD_NOTE}
     if not policies:
         return dict(blank, note=NOT_DECLARED_NOTE)
@@ -182,20 +191,23 @@ def project(activations, *, retention_rows, ladder_rows, policies, grid, store_s
             brackets.setdefault(location, {})[key] = {
                 "bracket": res.bracket, "metric_key": res.metric_key, "rate": res.rate,
                 "why": res.why, "tried": list(res.tried or ())}
+            priced_at = override_bracket or res.bracket
             lad = _proj.ladder_from_rungs(
                 ladder_rows, carrier_id=carrier_id, components=components,
                 first_rung=first_rung, last_rung=last_rung, as_of=as_of,
                 day_convention=day_convention, fixed_day=fixed_day,
                 first_rung_lag_days=first_rung_lag_days,
-                later_rung_lag_days=later_rung_lag_days, bracket=res.bracket)
+                later_rung_lag_days=later_rung_lag_days, bracket=priced_at)
             if lad is None:
-                pair = (res.bracket, key)
+                pair = (priced_at, key)
                 if pair not in unpriced:
                     unpriced.append(pair)
                 continue
             got = _proj.project(quarter_acts, ladder=lad, start=start, end=end, as_of=as_of)
             for row in got.get("rows") or ():
-                rows.append(dict(row, location=location, bracket=res.bracket,
+                rows.append(dict(row, location=location, bracket=priced_at,
+                                 standing_bracket=res.bracket,
+                                 what_if=bool(override_bracket and override_bracket != res.bracket),
                                  metric_key=res.metric_key, activation_quarter=key))
             for field in kinds:
                 kinds[field] = round(kinds[field] + (got.get(field) or 0.0), 2)
@@ -216,6 +228,8 @@ def project(activations, *, retention_rows, ladder_rows, policies, grid, store_s
         cell["count"] += int(row.get("count") or 0)
         cell["brackets"].add(row.get("bracket"))
     return {"declared": True,
+            "what_if": bool(override_bracket),
+            "priced_at_bracket": override_bracket,
             "rows": rows,
             "total": round(sum(r.get("amount") or 0.0 for r in rows), 2),
             "by_quarter": [dict(c, brackets=sorted(x for x in c["brackets"] if x))
