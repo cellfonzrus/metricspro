@@ -807,13 +807,13 @@ _UNIV_GRANTED = sorted({
     for m in (("GET", "POST", "PUT", "PATCH", "DELETE")
               if _rs.ANY_METHOD in o["methods"] else o["methods"])})
 _ADMIN_HITS = []
-_SWEPT = 0
+_PER_MODULE = {}
 for _mod, _vocab in sorted(_ADMIN_GATES.items()):
     _dir = os.path.join(_MODULES_ROOT, _mod)
     if not os.path.isdir(_dir):
         continue
     _rows = _ra.classify_routes(_dir, gates=tuple(g for g, _why in _vocab), secret_gates=())
-    _SWEPT += len(_rows)
+    _PER_MODULE[_mod] = len(_rows)
     for _r in _rows:
         _full = _rs._norm(f"/api/v1/{_mod}{_r['path']}")
         if not _rs.api_allowed(_full, _r["method"]):
@@ -823,9 +823,20 @@ for _mod, _vocab in sorted(_ADMIN_GATES.items()):
         if _r["gates"]:
             _ADMIN_HITS.append(f"{_r['method']} {_full} asks {','.join(_r['gates'])} "
                                f"({_r['file']}:{_r['line']})")
-check("6l0 the handlers could be swept at all — a rule asked of no route is not a rule, so this "
-      "never passes by finding nothing to look at",
-      _SWEPT > 200 and len(_UNIV_GRANTED) >= 15, (_SWEPT, len(_UNIV_GRANTED)))
+# Anti-vacuity, in NAMES and not in a count (§CORE-106's lesson, enforced by
+# `harness_subject_set_lock.py` §B1): a bare lower bound on a derived set goes quietly blind when the
+# set shrinks, so the shell calls the rule MUST have judged are declared here by hand.
+_MUST_JUDGE = {
+    ("GET", "/api/v1/core/me"),
+    ("GET", "/api/v1/core/bootstrap"),
+    ("GET", "/api/v1/commcalc/nav-config"),
+    ("GET", "/api/v1/storeops/payroll/clock-gate"),
+}
+check("6l0 the handlers could be swept at all and the shell's own calls were among them — a rule "
+      "asked of no route is not a rule, so this never passes by finding nothing to look at",
+      all(n > 0 for n in _PER_MODULE.values()) and sorted(_PER_MODULE) == sorted(_ADMIN_GATES)
+      and _MUST_JUDGE <= set(_UNIV_GRANTED),
+      (_PER_MODULE, sorted(_MUST_JUDGE - set(_UNIV_GRANTED))))
 check("6l1 ★ no universal grant reaches an operation whose own handler asks an administrator-only "
       "gate — the declaration and the handler cannot disagree again",
       not _ADMIN_HITS, _ADMIN_HITS)

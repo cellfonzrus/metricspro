@@ -50,9 +50,19 @@ def test_no_surface_grant_quietly_reaches_it_either():
     assert rs.surface_for_api(GATE, "GET") in (None, ())
 
 
-def test_the_universal_list_is_not_empty_and_was_really_asked():
-    ops = _universal_ops()
-    assert len(ops) >= 15, ops          # anti-vacuity: the rules below must have something to judge
+# Anti-vacuity in NAMES, never a count: a bare lower bound on a derived set goes quietly blind when
+# the set shrinks (`harness_subject_set_lock.py` §B1 fails the build for exactly this).
+MUST_JUDGE = {
+    ("GET", "/api/v1/core/me"),
+    ("GET", "/api/v1/core/bootstrap"),
+    ("GET", "/api/v1/commcalc/nav-config"),
+    ("GET", "/api/v1/storeops/payroll/clock-gate"),
+}
+
+
+def test_the_universal_list_still_holds_the_shell_the_rules_below_must_judge():
+    missing = MUST_JUDGE - _universal_ops()
+    assert not missing, missing
 
 
 def test_no_universal_grant_is_served_by_an_admin_gated_handler():
@@ -70,7 +80,7 @@ def test_no_universal_grant_is_served_by_an_admin_gated_handler():
             full = rs._norm(f"/api/v1/{mod}{r['path']}")
             if (r["method"], full) in _universal_ops() and r["gates"]:
                 offenders.append(f"{r['method']} {full} asks {','.join(r['gates'])}")
-    assert swept > 200, swept           # anti-vacuity: the sweep really read the handlers
+    assert swept and not MUST_JUDGE - _universal_ops()   # the sweep really read handlers
     assert offenders == [], offenders
 
 
