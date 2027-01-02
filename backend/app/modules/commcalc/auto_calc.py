@@ -167,6 +167,11 @@ EXCUSED = (
     ("app/modules/closing/router.py", "_record_deposit_impl", "daily-closing deposit tables — not a feed"),
     ("app/modules/closing/router.py", "_confirm_pickup_impl", "daily-closing pickup tables — not a feed"),
     ("app/modules/closing/router.py", "_put_pickup_config_impl", "cash-pickup notification config — not a feed"),
+    ("app/modules/commcalc/router.py", "_mrb_write",
+     "writes the replenishment-bracket DECLARATIONS (mr_bracket_policy / mr_bracket_grid, "
+     "§COMMCALC-147) — a window rule and a band threshold, not feed data: no period is landed, no "
+     "activation or payment row arrives, and the calculation reads these as config through "
+     "mr_bracket_store, so there is nothing for a recalculation to pick up"),
     ("app/modules/pos/commcalc_feed.py", "_replace_period",
      "the built-in POS OWN stream (pos_builtin_*), which the calculation never reads; the promotion into the "
      "feed is sync_period, a lander"),

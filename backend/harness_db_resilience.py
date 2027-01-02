@@ -2393,7 +2393,28 @@ _all_routes = _flatten_routes(real_app.routes)
 # LEAF ROUTE SETS differenced, not their counts. ADDED exactly the five reads of this stack
 # (`mr-bracket-grid`, `mr-bracket-standing`, `mr-bracket-projection`, `mr-bracket-plan`,
 # `mr-bracket-contacts`), of which this branch contributes the last; REMOVED NOTHING.
-_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1934"))
+# 1938 on this tree: the 1934 above plus §COMMCALC-147's FOUR WRITES — the bracket rule and the
+# band grid become DECLARABLE from the browser, owner directive 2027-01-01 ("the grid could be
+# customizable with admin rights"):
+#     + POST   /commcalc/mr-bracket-policy
+#     + POST   /commcalc/mr-bracket-grid-row
+#     + DELETE /commcalc/mr-bracket-policy/{row_id}
+#     + DELETE /commcalc/mr-bracket-grid-row/{row_id}
+# ★ NO FIFTH ROUTE, AND THAT IS THE DESIGN. The editor reads through `GET /commcalc/mr-bracket-grid`,
+# which already loads these two declarations for Screen 1; a read of its own would be a second
+# answer to one question and the day a column is added only one of them would grow.
+# These are WRITES, and they are the first in this workflow — the five screens before them book
+# nothing. They write only DECLARATIONS (a threshold, a window length, an activation floor), never
+# money: no payout moves and no figure on any live report changes when one is saved. Org-scoped —
+# `require_org(org_id)` first, then the platform's one default-closed grant rule, then every write
+# and delete carries `.eq("org_id", org_id)` and the row's `org_id` is set from the token and never
+# from the payload, because accepting an org from a body is how one tenant writes into another's
+# grid.
+# VERIFIED THE HOUSE WAY, never by adding the notes together: `app.main` was imported in a WORKTREE
+# OF origin/main and in this tree, both flattened with THIS FILE'S OWN `_flatten_routes`, and the two
+# LEAF ROUTE SETS differenced, not their counts (a +5/-1 would satisfy a count just as well as a
+# +4/-0). main 1934, this tree 1938, ADDED exactly the four above, REMOVED nothing.
+_expect_routes = int(os.environ.get("EXPECT_ROUTES", "1938"))
 print(f"   (app.main leaf route count = {len(_all_routes)}, top-level entries = "
       f"{len(real_app.routes)}, expecting {_expect_routes})")
 check(f"I0. app.main imports and exposes {_expect_routes} routes — this package adds none",

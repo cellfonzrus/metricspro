@@ -28818,6 +28818,22 @@ def get_mr_bracket_grid(year: int = 0, quarter: int = 0, store_size_key: str = "
             "The worked example needs per-location, per-month replenishment counts, and no feed "
             "loaded here carries them yet: the carrier states the ratio in its own quarterly file "
             "and the residual feed names no subscriber. Nothing is estimated in its place."),
+        # ★ THE EDITOR'S WHOLE READ, SERVED HERE RATHER THAN BY A SECOND ENDPOINT (§COMMCALC-147).
+        # The editor needs the same two declarations this screen already loaded; a GET of its own
+        # would be a second reader of one question, and the day a column is added only one of them
+        # would grow. `columns` is THIS ORG's metric vocabulary, never a house list — a page that
+        # invented its own column could write a floor against a metric the measurement never reads.
+        "editor": {
+            "may_declare": _mrb_may_declare(authorization),
+            "columns": list(mrb.bracket_columns(policies=policies, grid=grid)),
+            "policy_fields": list(mrbs.POLICY_WRITABLE_FIELDS),
+            "grid_fields": list(mrbs.GRID_WRITABLE_FIELDS),
+            "measured_at_options": list(mrb.MEASURED_AT),
+            "no_policy_note": mrbs.NO_POLICY_FIRST_NOTE,
+            "locked_note": (
+                "You can read the rule and the grid but not change them. Changing a band threshold "
+                "is an administrator's to do, or an administrator can grant it on your role."),
+        },
     }
 
 
@@ -29355,6 +29371,175 @@ def get_mr_bracket_contacts(year: int = 0, quarter: int = 0, store_size_key: str
         base["notice"] = got["notice"]
     return base
 
+
+
+
+# ── SCREEN 1's EDITOR: the bracket rule and grid are DECLARED here (index §COMMCALC-147) ──────────
+#
+# OWNER DIRECTIVE 2027-01-01: *"the grid could be customizable with admin rights, but prefill now
+# with current data"*.
+#
+# ★ NO SECOND READ. The editor does not get a GET of its own: `GET /commcalc/mr-bracket-grid`
+# already answers "what does this org declare", and a second read of the same two tables is the
+# duplicate the house rules forbid — the day a column is added, only one of them would grow. That
+# endpoint gained `editor`, which is the writable shape and the caller's own right to use it.
+#
+# ★ THE WRITES ARE GATED AND THE READS ARE NOT. A band threshold is a target a manager has to be
+# able to read to chase it; what needs an admin is CHANGING it. The gate is the platform's one
+# default-closed grant rule, so it is administrators until an admin grants the key on a role.
+def _mrb_may_declare(authorization):
+    """May this caller change the bracket declarations? DEGRADES CLOSED (the gate's own contract).
+
+    The KEY is the declaration's own (`mr_bracket_store.DECLARE_GRANT`); only the RULE for holding a
+    default-closed grant is shared, and `require_report_grant` is that rule's one raiser. The finance
+    module's `REPORT_LABELS` is the FINANCE registry and a commission key does not belong in it — its
+    own lock said so, in CI, the first time one was put there.
+    """
+    from app.modules.account import report_gates as _mrb_rg
+    return _mrb_rg.can_view_report(authorization, (mrbs.DECLARE_GRANT,))
+
+
+def _mrb_require_declare(authorization):
+    from app.modules.account import report_gates as _mrb_rg
+    return _mrb_rg.require_report_grant(authorization, mrbs.DECLARE_GRANT,
+                                        report=mrbs.DECLARE_GRANT_LABEL)
+
+
+def _mrb_write(client, *, relation, row, on_conflict):
+    """Upsert one declaration row, refusing in words when its migration is not applied yet.
+
+    Nothing is written when a column is missing. Quietly dropping one would not save a partial row —
+    `store_size_key` and `bracket` are in the KEY, so a write without them overwrites the row beside
+    it (§COMMCALC-141, same rule, same reason).
+    """
+    try:
+        client.schema("commcalc").table(relation).upsert(row, on_conflict=on_conflict).execute()
+    except Exception as exc:                                   # noqa: BLE001 — re-raised below
+        if any(c in str(exc) for c in mrbs.SCHEMA_MAY_LAG_COLUMNS):
+            raise HTTPException(400, mrbs.SCHEMA_BEHIND_NOTE)
+        raise
+    return {"status": "ok"}
+
+
+@router.post("/mr-bracket-policy")
+def upsert_mr_bracket_policy(payload: dict, authorization: str = Header(default=""),
+                             org_id: str = ORG_ID):
+    """Declare (or re-declare) ONE window rule: how a ratio is measured and over which months.
+
+    Send the fields of `mr_bracket_store.POLICY_WRITABLE_FIELDS`. `carrier_id` may be null, which
+    means any carrier, the same semantics every other declaration here gives a null key.
+
+    THE RULE COMES BEFORE THE GRID, and that order is not a convention — `metric_key` is what a band
+    floor is declared against, so a grid row written first would carry a floor nothing ever reads.
+    """
+    require_org(org_id)
+    _mrb_require_declare(authorization)
+    # The field list is the one home's, never typed here (§19.18).
+    row = {k: payload.get(k) for k in mrbs.POLICY_WRITABLE_FIELDS}
+    if not row.get("metric_key"):
+        raise HTTPException(400, "metric_key is required: a window rule must say WHAT it measures, "
+                                 "in the words the carrier's own statement uses")
+    for field in ("replenishments_required", "lookback_months"):
+        if row.get(field) is None:
+            raise HTTPException(400, "%s is required: nothing here has a house default, because "
+                                     "another tenant's window is not this one's" % field)
+    if not row.get("effective_date"):
+        raise HTTPException(400, "effective_date is required: a rule is a dated declaration, and a "
+                                 "quarter nobody re-declared is not a quarter with no rule "
+                                 "(index §COMMCALC-109)")
+    # `counted_until` is DELIBERATELY NOT CHECKED HERE. Migration 1184 gives it no constraint and
+    # nothing in the platform reads it yet, so a vocabulary invented at this call site would be the
+    # only definition of a rule nobody has made — and the editor would then refuse a value the
+    # database accepts. It is checked the day something reads it, in the module that reads it.
+    if row.get("measured_at") and row["measured_at"] not in mrb.MEASURED_AT:
+        raise HTTPException(400, "measured_at must be one of %s" % (mrb.MEASURED_AT,))
+    row["org_id"] = org_id
+    return _mrb_write(sb(), relation=mrbs.POLICY_RELATION, row=row,
+                      on_conflict=mrbs.POLICY_ON_CONFLICT)
+
+
+@router.post("/mr-bracket-grid-row")
+def upsert_mr_bracket_grid_row(payload: dict, authorization: str = Header(default=""),
+                               org_id: str = ORG_ID):
+    """Declare (or re-declare) ONE band of the grid: its floor per metric and what it pays.
+
+    Send the fields of `mr_bracket_store.GRID_WRITABLE_FIELDS`.
+
+    ★ A FLOOR MAY ONLY NAME A METRIC THIS ORG HAS A RULE FOR. A floor stored against a metric the
+    measurement never reads is a number that looks declared and does nothing: the reader believes a
+    band is set and no location is ever judged against it. The metrics that ARE declared are read
+    from this org's own policies — `mr_bracket.bracket_columns` — and named in the refusal, because
+    a vocabulary an admin cannot see is a ruling they cannot make.
+    """
+    require_org(org_id)
+    _mrb_require_declare(authorization)
+    client = sb()
+    row = {k: payload.get(k) for k in mrbs.GRID_WRITABLE_FIELDS}
+    if not row.get("store_size_key"):
+        raise HTTPException(400, "store_size_key is required: a band is declared per store-size "
+                                 "band, because the carrier pays a different ladder at each")
+    if not row.get("bracket"):
+        raise HTTPException(400, "bracket is required: a band needs the name this carrier calls it "
+                                 "by, so a declaration can be matched to its own statement")
+    if not row.get("effective_date"):
+        raise HTTPException(400, "effective_date is required: a grid is a dated declaration")
+    floors = row.get("min_rate")
+    if not isinstance(floors, dict) or not floors:
+        raise HTTPException(400, "min_rate is required and must name a floor per metric: a band "
+                                 "with no floor is a band no reading can fall in")
+    # ★ THREE VALUES, AND READING THEM AS ONE IS A LIVE DEFECT CLASS HERE (§CLOSING-05). This loader
+    # returns `(policies, grid, notice)`; binding it to one name yields a 3-element "policies" list
+    # whose first element is a list, and the failure surfaces a line further on, outside any guard.
+    policies, grid, declared_notice = mrbs.fetch_declarations(
+        client, org_id=org_id, carrier_id=row.get("carrier_id"))
+    columns = mrb.bracket_columns(policies=policies, grid=grid)
+    if not columns:
+        # THE SCHEMA NOTICE COMES FIRST WHEN IT APPLIES: "the table is not there" and "you have
+        # declared no rule" are two facts and an admin acts on them differently.
+        raise HTTPException(400, declared_notice if declared_notice == mrbs.SCHEMA_BEHIND_NOTE
+                            else mrbs.NO_POLICY_FIRST_NOTE)
+    unknown = [k for k in floors if k not in columns]
+    if unknown:
+        raise HTTPException(400, mrbs.UNDECLARED_METRIC_NOTE % ", ".join(columns))
+    row["org_id"] = org_id
+    return _mrb_write(client, relation=mrbs.GRID_RELATION, row=row,
+                      on_conflict=mrbs.GRID_ON_CONFLICT)
+
+
+@router.delete("/mr-bracket-policy/{row_id}")
+def delete_mr_bracket_policy(row_id: str, authorization: str = Header(default=""),
+                             org_id: str = ORG_ID):
+    """Withdraw one window rule. Org-scoped, so no tenant can reach another's declaration."""
+    require_org(org_id)
+    _mrb_require_declare(authorization)
+    # §CORE-71: refuse a row id the `uuid` column could not hold BEFORE the store is asked. Without
+    # this the filter is refused by PostgREST, the client raises, and the hardening middleware masks
+    # it as "a system error occurred" — the caller is still kept out, but the GATE DID NOT ANSWER, and
+    # the answer a probe sees stops matching the one the harnesses prove. Same 404 an id belonging to
+    # another company gets, on purpose: malformed and not-yours must stay indistinguishable, or the
+    # status code becomes an oracle for which ids exist.
+    _stored_id.refuse_if_unstorable(row_id, "That declaration was not found for this company.")
+    (sb().schema("commcalc").table(mrbs.POLICY_RELATION)
+     .delete().eq("org_id", org_id).eq("id", row_id).execute())
+    return {"status": "ok"}
+
+
+@router.delete("/mr-bracket-grid-row/{row_id}")
+def delete_mr_bracket_grid_row(row_id: str, authorization: str = Header(default=""),
+                               org_id: str = ORG_ID):
+    """Withdraw one band. Org-scoped, so no tenant can reach another's grid."""
+    require_org(org_id)
+    _mrb_require_declare(authorization)
+    # §CORE-71: refuse a row id the `uuid` column could not hold BEFORE the store is asked. Without
+    # this the filter is refused by PostgREST, the client raises, and the hardening middleware masks
+    # it as "a system error occurred" — the caller is still kept out, but the GATE DID NOT ANSWER, and
+    # the answer a probe sees stops matching the one the harnesses prove. Same 404 an id belonging to
+    # another company gets, on purpose: malformed and not-yours must stay indistinguishable, or the
+    # status code becomes an oracle for which ids exist.
+    _stored_id.refuse_if_unstorable(row_id, "That declaration was not found for this company.")
+    (sb().schema("commcalc").table(mrbs.GRID_RELATION)
+     .delete().eq("org_id", org_id).eq("id", row_id).execute())
+    return {"status": "ok"}
 
 @router.delete("/carrier-expected-comp/{row_id}")
 def delete_carrier_expected_comp(row_id: str, authorization: str = Header(default=""),

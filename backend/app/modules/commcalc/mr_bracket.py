@@ -46,6 +46,14 @@ from datetime import date, timedelta
 
 NEW_DEALER = "New Dealer"
 
+#: Whether a bracket is set per door or per the carrier's sub-agent identifier.
+#:
+#: THE ONE HOME FOR THIS VOCABULARY, mirroring migration 1184's own CHECK constraint so the editor
+#: cannot offer a value the database will refuse, and the database cannot hold one the resolver
+#: cannot read. It is two values because the current manual leaves the question open, which is why
+#: it is a row at all rather than an assumption.
+MEASURED_AT = ("location", "subagent_id")
+
 MetricReading = namedtuple(
     "MetricReading",
     "metric_key valid minimum_count numerator denominator rate months why",
@@ -443,3 +451,38 @@ def distance_to(reading, *, grid, store_size_key):
     floor, bracket = bands[here - 1]
     needed = math.ceil(floor * reading.denominator)
     return Distance(bracket, floor, max(0, needed - reading.numerator), "")
+
+
+# ------------------------------------------------------- what an editor of the grid must show
+
+def bracket_columns(*, policies, grid):
+    """The metric columns a grid row has, read off what this ORG declared and nowhere else.
+
+    ★ THE VOCABULARY IS THE TENANT'S, AND IT IS A REQUIRED ARGUMENT (owner directive 2026-10-30).
+    A grid row states a floor per metric, and which metrics exist is the tenant's own contract: one
+    carrier measures a seven-month ratio and a four-month one, the next will measure something else
+    with other names. So there is no house list behind this and no default — a caller that has not
+    asked the org cannot answer, which is the whole point of taking both declarations as keyword
+    arguments with nothing behind them.
+
+    THE POLICIES LEAD, IN THEIR DECLARED ORDER. `sort_order` is already the fallback ORDER the
+    resolver walks, so the editor shows the columns in the same order the measurement tries them;
+    a reader comparing the two screens sees one sequence, not two. A metric that appears only in the
+    grid is appended after them rather than dropped, because a floor already declared for a metric
+    the policy no longer names is still a row an admin has to be able to see and correct.
+
+    NOTHING DECLARED MEANS NO COLUMNS, and the surface says so rather than offering a grid to fill
+    in against metrics nobody named. An editor that invents its own column is an editor that can
+    write a floor against a metric the measurement will never read.
+    """
+    ordered = []
+    for p in sorted(policies or (), key=lambda r: (r.get("sort_order") or 0, r.get("metric_key") or "")):
+        key = p.get("metric_key")
+        if key and key not in ordered:
+            ordered.append(key)
+    extra = []
+    for g in grid or ():
+        for key in sorted((g.get("min_rate") or {}).keys()):
+            if key not in ordered and key not in extra:
+                extra.append(key)
+    return tuple(ordered + extra)

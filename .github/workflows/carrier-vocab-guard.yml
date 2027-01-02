@@ -1164,6 +1164,9 @@ on:
       - "backend/harness_mr_bracket_plan.py"
       - "backend/app/modules/commcalc/mr_contact_list.py"
       - "backend/harness_mr_contact_list.py"
+      - "backend/harness_mr_bracket_setup.py"
+      - "backend/app/modules/commcalc/mr_bracket_store.py"
+      - "backend/app/modules/account/report_gates.py"
       - "backend/app/modules/commcalc/residual_gap.py"
       - "frontend/src/components/commcalc/BracketGrid.tsx"
       - "database/migrations/1187_raw_mr_retention.sql"
@@ -2989,6 +2992,9 @@ jobs:
       - name: Run the contact-list lock (the measured file states SHARES by activation month, so a COUNT at a depth is the carrier's own checkable fact and the identity of the lines behind it is in no feed held for that company — a join invented to produce names would hand a confident, wrong list to somebody about to ring customers, so the list states the GRAIN it can stand behind and says in words what to ask the carrier for; whether a feed can name a line is ONE declaration, read by this screen and by the residual watchdog alike, because two answers to that is a second answer waiting to disagree about whether a whole company can be told anything; and already in the band, out of months, and nothing declared stay three sentences, since all three print zero people to contact and only one is good news — index §COMMCALC-145.5)
         working-directory: backend
         run: python3 harness_mr_contact_list.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Run the bracket-setup lock (a band threshold stored against a metric this org has no window rule for is a number that LOOKS declared and does nothing — the reader believes a band is set, no location is ever judged against it, and every screen downstream answers "no bracket" with no error; the metric vocabulary an editor offers is the TENANT's own, taken as a required argument with no house default behind it, which is the one place in this codebase a house default is banned; the field list, the on-conflict target and the columns a lagging schema may lack have ONE home the writer dereferences, because the rate home gained a rung and then a bracket and both times the only writer had a hand-typed list that did not; and every write is refused by the API itself for a caller without the default-closed grant, so hiding a control is a courtesy and never the gate — index §COMMCALC-147)
+        working-directory: backend
+        run: python3 harness_mr_bracket_setup.py | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Run the master-agent daily-tx account roll-up proof + lock (migration 1177 returns the money the paged read returns, cell for cell — the aggregated fold and the row-by-row fold agree on every per-(month, store) cell including the account nobody declared, the tenant's sign and residual order type are applied identically on both paths and neither is spelled in the SQL, two accounts of one store land in ONE cell, and `read_tx` asks the RPC FIRST while keeping the paged read as a TESTED fallback so an un-applied 1177 breaks nothing; the migration is idempotent, grants what it needs, matches the period variants rather than `= period` and spells the account column the data-lineage registry names — owner directive 2026-12-20, index §COMMCALC-138c)
         working-directory: backend
         run: python3 harness_ma_tx_account_rollup.py | tail -40 | tee -a "$GITHUB_STEP_SUMMARY"
