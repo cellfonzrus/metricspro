@@ -72,16 +72,6 @@ FINANCE_STATEMENTS = "finance_statements"
 # sees.
 SALARY_DRILLDOWN = "salary_drilldown"
 
-#: Who may CHANGE the replenishment-bracket declarations — the window rule and the band grid
-#: (index §COMMCALC-147). Default-closed like every key here, so it is administrators only until an
-#: admin grants it on a role, which is the owner's 2027-01-01 ask ("the grid could be customizable
-#: with admin rights") expressed as a grant rather than as a page the browser happens to hide.
-#:
-#: It gates the WRITES only. Every one of the five bracket screens stays readable to whoever may see
-#: commissions: a band threshold is something a manager has to be able to read to act on, and
-#: gating the read would hide the target from the people chasing it.
-MR_BRACKET_DECLARE = "mr_bracket_declare"
-
 # Human labels used in the 403 message (the message always NAMES the permission the caller needs).
 REPORT_LABELS = {
     RESIDUAL_PER_SUB: "Residual per Subscriber",
@@ -89,7 +79,6 @@ REPORT_LABELS = {
     COMPANY_VALUATION: "Company valuation",
     FINANCE_STATEMENTS: "Finance (P&L, balance sheet, cash flow, journal, royalty)",
     SALARY_DRILLDOWN: "Salary drill-down (who makes up a labour figure)",
-    MR_BRACKET_DECLARE: "Replenishment bracket rule and grid (changing it)",
 }
 
 # ★ A GATE ON A FIGURE IS NOT A GATE ON A PAGE ★ (the §58.9 doctrine, stated for the registry)

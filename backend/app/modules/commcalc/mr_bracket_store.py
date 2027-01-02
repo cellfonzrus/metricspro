@@ -199,3 +199,23 @@ NO_POLICY_FIRST_NOTE = (
     "No window rule is declared for this organization yet, so there is no metric a band floor could "
     "be set against. The rule comes first: it is what says how the ratio is measured, over which "
     "months, and how many activations a location needs before it is measured at all.")
+
+
+#: Who may CHANGE these two declarations (index §COMMCALC-147).
+#:
+#: ★ IT LIVES HERE AND NOT IN `account/report_gates`, AND THAT WAS A CI FINDING. That module's
+#: `REPORT_LABELS` is the FINANCE grant registry: `harness_finance_read_needs_a_grant` §M20c/§M20d
+#: require its keys to partition into the finance PAGE set the /accounts layout opens on and the
+#: FIGURE set that opens no page, and it compares that page set against the browser's own mirror.
+#: A commission key in there is a second meaning for one registry — the class the house rules forbid
+#: — and it went red the moment it was added. The KEY belongs to the declaration it gates; only the
+#: RULE for holding one is shared, and that rule is `app/core/data_grant.holds`.
+#:
+#: Default-closed on that rule: administrators hold it without anything being granted, and an admin
+#: can grant it on a role, which is the owner's 2027-01-01 "with admin rights" stated once and
+#: delegable rather than admin-forever.
+DECLARE_GRANT = "mr_bracket_declare"
+
+#: The human wording, served to the refusal and mirrored in the Roles screen's tickable list, so the
+#: permission an admin is granting is spelled the same in both places.
+DECLARE_GRANT_LABEL = "Replenishment bracket rule and grid (changing it)"

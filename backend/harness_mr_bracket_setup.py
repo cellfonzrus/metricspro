@@ -83,12 +83,20 @@ _GRID_EP = _fn("upsert_mr_bracket_grid_row")
 _DEL_POLICY = _fn("delete_mr_bracket_policy")
 _DEL_GRID = _fn("delete_mr_bracket_grid_row")
 _WRITE = _fn("_mrb_write")
+_WRITE_GATE = _fn("_mrb_may_declare") + _fn("_mrb_require_declare")
 _SCREEN1 = _fn("get_mr_bracket_grid")
 _COLUMNS_FN = inspect.getsource(mrb.bracket_columns)
 
-#: The grant key, read from the gate's own source rather than imported with fastapi behind it.
-_KEY = re.search(r'MR_BRACKET_DECLARE = "([a-z_]+)"', _GATES_SRC).group(1)
+#: The grant key, DEREFERENCED from the declaration it gates rather than spelled here.
+_KEY = mrbs.DECLARE_GRANT
+#: A finance key, read from that module's own source rather than imported with fastapi behind it.
+#: It is the "another key is not this key" control of §C8 — and, in §C3a, the proof that this key is
+#: NOT in the finance registry. That check exists because the first draft of this work PUT it there:
+#: `harness_finance_read_needs_a_grant` §M20c went red in CI, because `REPORT_LABELS` is the FINANCE
+#: grant registry and its keys must partition into the page set the /accounts layout opens on and the
+#: figure set that opens no page. A commission key in there is a second meaning for one registry.
 _FINANCE_KEY = re.search(r'FINANCE_STATEMENTS = "([a-z_]+)"', _GATES_SRC).group(1)
+_RBAC_SRC = (ROOT / "frontend" / "src" / "lib" / "rbac.ts").read_text(encoding="utf-8")
 
 
 def _columns_of(sql, table):
@@ -180,9 +188,20 @@ ck("C1 both writes require the grant",
 ck("C2 both deletes require it too — a withdrawal is a change",
    "_mrb_require_declare(authorization)" in _DEL_POLICY
    and "_mrb_require_declare(authorization)" in _DEL_GRID)
-ck("C3 the key is registered with the platform's own grant labels, so an admin can see what they "
-   "are granting rather than a bare string",
-   ("MR_BRACKET_DECLARE: " in _GATES_SRC) and _GATES_SRC.count('MR_BRACKET_DECLARE = "') == 1)
+ck("C3 the key is TICKABLE in the Roles screen, so an admin can see and grant what they are "
+   "granting rather than a bare string — a key closed with no way to grant it locks everyone out "
+   "for good (§CORE-48)",
+   re.search(r"\{\s*key:\s*'%s'" % re.escape(_KEY), _RBAC_SRC) is not None)
+ck("C3a the key is NOT in the FINANCE registry — that registry's own lock partitions its keys into "
+   "finance pages and finance figures, and a commission key in it is a second meaning for one "
+   "registry (it went red in CI the first time one was put there)",
+   ("MR_BRACKET_DECLARE" not in _GATES_SRC) and (_KEY not in _GATES_SRC))
+ck("C3b the router DEREFERENCES the key from the declaration's own module, never respelling it",
+   "mrbs.DECLARE_GRANT" in _WRITE_GATE and "mrbs.DECLARE_GRANT_LABEL" in _WRITE_GATE
+   and ("'%s'" % _KEY) not in _WRITE_GATE and ('"%s"' % _KEY) not in _WRITE_GATE)
+ck("C3c the browser's wording is the same wording the refusal serves, so the permission an admin "
+   "ticks is spelled the same in both places",
+   mrbs.DECLARE_GRANT_LABEL in _RBAC_SRC)
 ck("C4 the grant is DEFAULT-CLOSED: a signed-in caller holding no grants does not hold it",
    dg.holds({"role": "employee", "perms": {}}, _KEY) is False)
 ck("C5 an unresolved token holds nothing, so the gate degrades CLOSED",
@@ -322,6 +341,9 @@ ck("I7 (control) G1's walk really can find a GET: it finds Screen 1's on the sam
     if isinstance(d, ast.Call) and getattr(d.func, "attr", "") == "get"
     and d.args and isinstance(d.args[0], ast.Constant)
     and str(d.args[0].value) == "/mr-bracket-grid"])
+ck("I9 (control) C3a's sweep really can find a key in the finance registry: the finance key "
+   "itself IS in that module's source, so an absence there is a measurement and not a typo",
+   (_FINANCE_KEY in _GATES_SRC) and (_KEY != _FINANCE_KEY))
 ck("I8 (control) B4's needle is a real line of both endpoints and not a string that happens to be "
    "absent everywhere",
    'row["org_id"] = org_id' in _POLICY_EP + _GRID_EP)

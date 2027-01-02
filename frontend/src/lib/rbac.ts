@@ -337,6 +337,13 @@ export const DATA_GRANTS: { key: string; label: string; help?: string }[] = [
   // affordance at all — no lock note, no refusal message, nothing to click.
   { key: 'salary_drilldown', label: 'Salary drill-down (who makes up a labour figure)',
     help: 'Click a salary / wages figure on the P&L, the Gross Profit report or the finance dashboard and see the people behind it: each person\'s hours, pay rate, what answered for those hours and what they cost that store (backend GET /account/labour-breakdown, account/report_gates.SALARY_DRILLDOWN). DEFAULT-CLOSED — admin-only until granted, and a company-wide reporting scope does NOT grant it. Without it the figure is shown as plain text with nothing to click.' },
+  // THE BRACKET DECLARATIONS (index §COMMCALC-147). Owner directive 2027-01-01: the grid is
+  // customizable WITH ADMIN RIGHTS. Its key is the declaration's own, not a finance key — the finance
+  // registry's lock goes red if a commission key is put in it. Ticking this lets a role change the
+  // rule and the bands; READING them needs only the commissions module, because a band threshold is a
+  // target a manager has to see to chase it.
+  { key: 'mr_bracket_declare', label: 'Replenishment bracket rule and grid (changing it)',
+    help: 'Change the replenishment-bracket window rule and the band grid on /commcalc/mr-bracket-setup (backend POST /commcalc/mr-bracket-policy and /commcalc/mr-bracket-grid-row, commcalc/mr_bracket_store.DECLARE_GRANT). DEFAULT-CLOSED — admin-only until granted, and a company-wide reporting scope does NOT grant it. Without it the five bracket screens still READ every threshold; only the forms to change them are withheld.' },
   { key: 'employee_pay_rates', label: 'Employee pay rates & gross pay',
     help: 'See pay-per-hour, gross pay and salary across payroll & workforce reports. Without it those columns are removed server-side.' },
 ]

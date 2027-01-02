@@ -29388,15 +29388,21 @@ def get_mr_bracket_contacts(year: int = 0, quarter: int = 0, store_size_key: str
 # able to read to chase it; what needs an admin is CHANGING it. The gate is the platform's one
 # default-closed grant rule, so it is administrators until an admin grants the key on a role.
 def _mrb_may_declare(authorization):
-    """May this caller change the bracket declarations? DEGRADES CLOSED (the gate's own contract)."""
+    """May this caller change the bracket declarations? DEGRADES CLOSED (the gate's own contract).
+
+    The KEY is the declaration's own (`mr_bracket_store.DECLARE_GRANT`); only the RULE for holding a
+    default-closed grant is shared, and `require_report_grant` is that rule's one raiser. The finance
+    module's `REPORT_LABELS` is the FINANCE registry and a commission key does not belong in it — its
+    own lock said so, in CI, the first time one was put there.
+    """
     from app.modules.account import report_gates as _mrb_rg
-    return _mrb_rg.can_view_report(authorization, (_mrb_rg.MR_BRACKET_DECLARE,))
+    return _mrb_rg.can_view_report(authorization, (mrbs.DECLARE_GRANT,))
 
 
 def _mrb_require_declare(authorization):
     from app.modules.account import report_gates as _mrb_rg
-    return _mrb_rg.require_report_grant(authorization, _mrb_rg.MR_BRACKET_DECLARE,
-                                        report=_mrb_rg.REPORT_LABELS[_mrb_rg.MR_BRACKET_DECLARE])
+    return _mrb_rg.require_report_grant(authorization, mrbs.DECLARE_GRANT,
+                                        report=mrbs.DECLARE_GRANT_LABEL)
 
 
 def _mrb_write(client, *, relation, row, on_conflict):
