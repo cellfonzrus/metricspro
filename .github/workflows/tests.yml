@@ -183,6 +183,10 @@ jobs:
         working-directory: backend
         if: always()   # a red harness must not hide the 60 after it
         run: python3 harness_entity_tabs_are_rows.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: harness_email_body_is_a_feed
+        working-directory: backend
+        if: always()   # a red harness must not hide the 60 after it
+        run: python3 harness_email_body_is_a_feed.py | tee -a "$GITHUB_STEP_SUMMARY"
       - name: harness_email_feed_flow
         working-directory: backend
         if: always()   # a red harness must not hide the 60 after it

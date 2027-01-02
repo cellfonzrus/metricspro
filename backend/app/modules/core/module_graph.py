@@ -2935,6 +2935,24 @@ FACTS: dict[str, dict] = {
             'app/modules/core/router.py': ('_pa',),
         },
     },
+    'email_body_table': {
+        "question": 'What tabular data is printed in this email body?',
+        "homes": ('app/modules/commcalc/email_body_table.py',),
+        # §COMMCALC-07.13 (2027-01-02, owner: *"the email have data in teh body of the email not the
+        # attachment"*). "What data did this message carry" was answered by `_attachments` alone,
+        # which can only see parts that have bytes of their own — so a report printed in the body
+        # never arrived, and the one report with a paste door walked the document itself and could
+        # read only its HTML copy, never the plain text of the SAME report.
+        "index": ('COMMCALC-07.13',),
+        "locks": ('harness_email_body_is_a_feed.py',),
+        # SNAPSHOT — regenerate with `python3 harness_module_graph_guard.py --bless`.
+        "callers": {
+            # The sweep and the Test-connection preview alike: a body read only by the preview is a
+            # body no feed ever receives.
+            'app/modules/commcalc/email_sweep.py': ('_bodytab',),
+            'app/modules/commcalc/paramount_kpi.py': ('tables_in_body',),
+        },
+    },
     'paramount_kpi': {
         "question": "What is this store's Paramount KPI score?",
         "homes": ('app/modules/commcalc/paramount_kpi.py',),

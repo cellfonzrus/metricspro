@@ -169,3 +169,56 @@ def test_the_withheld_kind_comes_back_with_its_reason_so_the_page_can_say_why(ap
     hidden = {h["key"]: h["why"] for h in r.json()["hidden"]}
     assert "ma_kpi_mtd_email" in hidden, hidden
     assert "total" in hidden["ma_kpi_mtd_email"], hidden
+
+
+# ── §COMMCALC-07.13: the SAME report, as the plain text a mail client hands you ───────────────────
+#
+# OWNER 2027-01-02: *"the email have data in teh body of the email not the attachment"*. The report is
+# printed in the body, so the copy a person actually has to hand is tab-separated TEXT, not HTML — and
+# until the parser dereferenced the one home for "what tables are in a body", pasting it returned a
+# clean `200` with ZERO stores. A successful-looking import of nothing is how this class hides, which
+# is why these run through the real route and assert the figures, not the status code.
+#
+# Shape measured on the master agent's own mail: a heading line, a tab-separated header, tab-separated
+# rows, every address cell wrapped in a link, and one row stopping short of the last column.
+TEXT = (
+    "Section A: Current Sales Performance\n"
+    "Door TSP\tAddress\tCurrent Zulu%\tFinalized 3MR%\tCurrent TWP ALL%\n"
+    "168872\t[7812 Bergenline Ave](https://www.google.com/maps/search/7812?entry=gmail)"
+    "\t50.0%\t71.0%\t67.0%\n"
+    "168873\t[3560 Nostrand Ave](https://www.google.com/maps/search/3560?entry=gmail)\t40.0%\n"
+)
+
+
+def test_the_text_copy_of_the_body_imports_the_same_figures_as_the_html(api_client, wired, monkeypatch):
+    """ONE REPORT, TWO SHAPES, ONE ANSWER — the point of the shared reader."""
+    r = _post(api_client, monkeypatch, ORG_TOTAL, html=TEXT, dry_run=True)
+    assert r.status_code == 200, r.text
+    got = {row["store_code"]: row for row in r.json()["preview"]}
+    assert set(got) == {"168872", "168873"}, got
+    assert got["168872"]["zulu"] == 50.0 and got["168872"]["tmr3"] == 71.0
+    assert got["168872"]["twp"] == 67.0, got["168872"]
+    # The short row reads the values it DID print and invents none of the rest.
+    assert got["168873"]["zulu"] == 40.0 and "twp" not in got["168873"], got["168873"]
+
+
+def test_a_linked_address_cell_never_lands_as_a_figure(api_client, wired, monkeypatch):
+    """Every address in this mail is a maps hyperlink; none of it may reach a metric value."""
+    r = _post(api_client, monkeypatch, ORG_TOTAL, html=TEXT, dry_run=True)
+    assert "http" not in r.text.lower().replace("https://www.google.com", ""), r.text[:400]
+
+
+def test_the_text_body_is_refused_for_another_carrier_too(api_client, wired, monkeypatch):
+    """The new shape may not be a way around the carrier gate (security checklist items 2 and 9)."""
+    r = _post(api_client, monkeypatch, ORG_BOOST, html=TEXT)
+    assert r.status_code == 403, r.text
+    assert _saved(wired) == []
+
+
+def test_prose_with_no_table_imports_nothing_and_says_so(api_client, wired, monkeypatch):
+    """'Zulu data updated through: 2026-12-07' is a sentence, not a one-row feed."""
+    r = _post(api_client, monkeypatch, ORG_TOTAL,
+              html="Hello Team,\n\nZulu data updated through: 2026-12-07\n")
+    assert r.status_code == 200, r.text
+    assert r.json()["stores"] == 0 and r.json()["saved"] == 0, r.json()
+    assert _saved(wired) == []
