@@ -2244,7 +2244,7 @@ jobs:
     name: No cross-side carrier vocabulary in page copy
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Run carrier vocabulary guard (+ the POS vocabulary axis, index §26.10, + the setup-internals axis, §19.36, + the infra-names axis, §19.39)
@@ -3097,7 +3097,7 @@ jobs:
     name: 7 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       # one install for the whole group; deliberately NOT `if: always()` — nothing after
@@ -3427,7 +3427,7 @@ jobs:
     name: 9 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       # one install for the whole group; deliberately NOT `if: always()` — nothing after
@@ -3604,7 +3604,7 @@ jobs:
     name: 10 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       # one install for the whole group; deliberately NOT `if: always()` — nothing after
@@ -3747,7 +3747,7 @@ jobs:
     name: 10 checks, batched (python, ~6 min of work) — every one runs, a red one never hides the rest
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       # This proof drives the REAL `_exec_mtd` over a fake client, so it imports the commcalc router
@@ -3884,7 +3884,7 @@ jobs:
     name: 5 checks, batched (python, ~3 min of work) — every one runs, a red one never hides the rest
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       # one install for the whole group; deliberately NOT `if: always()` — nothing after
@@ -3965,7 +3965,7 @@ jobs:
     name: 15 checks, batched (python, ~3 min of work) — every one runs, a red one never hides the rest
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       # was the job `email-send-record-proof` — Every email is recorded and its delivery is visible (DB-free, the real module)
@@ -4155,7 +4155,7 @@ jobs:
     name: 15 checks, batched (node, ~3 min of work) — every one runs, a red one never hides the rest
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with: { node-version: "22" }
       # was the job `landing-tiles-proof` — landing-tiles-proof
@@ -4328,7 +4328,7 @@ jobs:
     name: 5 checks, batched (node, ~2 min of work) — every one runs, a red one never hides the rest
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with: { node-version: "22", cache: npm, cache-dependency-path: frontend/package-lock.json }
       # one install for the whole group; deliberately NOT `if: always()` — nothing after
@@ -4430,7 +4430,7 @@ jobs:
     name: 2 checks, batched (python-and-node, ~2 min of work) — every one runs, a red one never hides the rest
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - uses: actions/setup-node@v4
@@ -4591,7 +4591,7 @@ jobs:
     name: 1 checks, batched (python, ~1 min of work) — every one runs, a red one never hides the rest
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v5
         with: { python-version: "3.11" }
       # was the job `manager-filter-lock` — manager-filter-lock
@@ -4626,7 +4626,7 @@ jobs:
     name: 1 checks, batched (python-and-node, ~1 min of work) — every one runs, a red one never hides the rest
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       # PRE-EXISTING GAP CLOSED: the job this group holds (`feed-window-tenant-day`) declared

@@ -131,7 +131,7 @@ jobs:
     name: One post-landing hook, one calculation trigger
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - name: Run the auto-calc-on-landing lock
@@ -174,7 +174,7 @@ jobs:
     name: What each tenant is offered
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - name: Run the tenant-gate lock (stdlib only, no deps)
@@ -217,7 +217,7 @@ jobs:
     name: The employee's reach
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       - name: Run the employee-reach lock (stdlib only, no deps)
@@ -289,7 +289,7 @@ jobs:
     name: 10 checks, batched (python, ~4 min of work) — every one runs, a red one never hides the rest
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       # was the job `actor-uid-lock` — actor-uid-lock
@@ -419,7 +419,7 @@ jobs:
     name: 3 checks, batched (python-and-node, ~1 min of work) — every one runs, a red one never hides the rest
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11" }
       - uses: actions/setup-node@v4
@@ -459,7 +459,7 @@ jobs:
     name: 3 checks, batched (python, ~2 min of work) — every one runs, a red one never hides the rest
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v6
         with: { python-version: "3.11", cache: pip, cache-dependency-path: backend/requirements.txt }
       # one install for the whole group; deliberately NOT `if: always()` — nothing after

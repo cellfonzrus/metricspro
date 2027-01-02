@@ -63,7 +63,7 @@ jobs:
     name: Publish website to Bluehost
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       # ── Are we configured to deploy at all? ─────────────────────────────────────────────────
       # This runs FIRST so that an unconfigured repository is simply not deploying, rather than
