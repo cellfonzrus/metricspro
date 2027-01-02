@@ -183,6 +183,143 @@ def rotation_pick(schema, run_index):
     return order[int(run_index) % len(order)]
 
 
+# ── 1a. THE RUN NUMBER — a rotation a YEAR CHANGE cannot reset (index §CORE-124) ──────────────────
+# ★ WHY THIS EXISTS. ★ The scheduled routine chose the run number with `date -u +%j`, the DAY OF THE
+# YEAR. `rotation_pick` is `order[n % 24]`, so on 31 December 2026 (day 365) it picked index 5 and on
+# 1 January 2027 (day 1) it would have picked index 1 — **the cycle resets mid-round**. Measured on
+# the real rotation: the year change REPEATS five modules already probed that round (approvals, asset,
+# billing, chat, closing) and SKIPS the other eighteen, and nothing in the probe could have reported
+# it, because every run is individually valid. A coverage hole opened by a calendar, once a year.
+#
+# THE FIX IS A MONOTONIC DAY COUNT. A calendar date, minus a declared anchor, is a run number that
+# only ever goes up — deterministic and repeatable from the date alone, which is the property the
+# rotation was built on ("the schedule carries no state, and a run can always be repeated"). The
+# anchor names BOTH a date and the module that date probes, so the published schedule is readable
+# from the declaration rather than derived in somebody's head.
+ROTATION_ANCHOR_DATE = "2027-01-02"
+ROTATION_ANCHOR_MODULE = "crm"
+
+
+def run_index_for_date(day, cycle):
+    """The run number for a calendar day (`YYYY-MM-DD`), counted from the declared anchor.
+
+    Never `date.timetuple().tm_yday` and never `%j`: a day-of-year count resets every 1 January and
+    takes the rotation back to the start of the cycle with most of it unprobed."""
+    from datetime import date as _date
+    if not cycle:
+        return None
+    asked = _date.fromisoformat(str(day))
+    anchor = _date.fromisoformat(ROTATION_ANCHOR_DATE)
+    if ROTATION_ANCHOR_MODULE not in cycle:
+        # The anchor module is no longer served. Refuse rather than silently re-anchor the schedule
+        # on whatever is at index 0 — a rotation nobody can predict is not a rotation.
+        return None
+    return cycle.index(ROTATION_ANCHOR_MODULE) + (asked - anchor).days
+
+
+# ── 1b. WHAT EACH MODULE HOLDS — the declared risk tier (index §CORE-124) ─────────────────────────
+# OWNER DIRECTIVE 2027-01-01: *"Can we divide these security checks in critical, non critical and minimum
+# required kind of buckets and run those which are critical sooner than the others to save on the
+# cost to run those"*.
+#
+# ★ READ THIS BEFORE CHANGING A CADENCE. Re-ORDERING saves nothing — the same 24 modules over the
+# same 24 days is the same number of runs. Only running FEWER runs saves anything, and that is a
+# COVERAGE decision, which is the owner's and not this file's. So the tier below changes WHICH
+# module comes round sooner, and `ROTATION_MODE` — one word — decides whether it changes anything at
+# all. The default is today's behaviour exactly. ★
+#
+# The tier is a JUDGEMENT about what a module holds, so it is declared WITH ITS REASON, and a module
+# that nobody has classified is treated as `critical` (never as the cheapest), so the fail-safe is
+# more testing rather than less.
+RISK_TIERS = {
+    "account":     ("critical", "the books — the P&L, the statements, every figure the owner reads"),
+    "commcalc":    ("critical", "commission money, and 671 of the platform's 1,928 operations"),
+    "core":        ("critical", "identity itself: logins, roles, grants, impersonation, exports"),
+    "hr":          ("critical", "the most sensitive personal data here — SSN, bank details, documents"),
+    "payables":    ("critical", "it pays money out — vendor payments and the cash calendar"),
+    "pos":         ("critical", "customers' personal details, the till and the cash drawer"),
+    "storeops":    ("critical", "every employee's hours, pay settings and punches"),
+    "closing":     ("critical", "counted cash and deposits, typed by the people being measured"),
+    "billing":     ("standard", "the platform's own money, reachable by super-admins alone"),
+    "chat":        ("standard", "person-to-person messages and their attachments"),
+    "asset":       ("standard", "inventory and purchase orders — money, but not a person's"),
+    "helpdesk":    ("standard", "tickets carry whatever a person typed into them"),
+    "supply":      ("standard", "it spends a stored vendor credential"),
+    "vendor-api":  ("standard", "an inbound door authenticated by a token and nothing else"),
+    "crm":         ("standard", "leads and a customer-360 view with personal details in it"),
+    "storevisit":  ("standard", "where a person was, and when"),
+    "vision":      ("standard", "photographs taken inside stores"),
+    "notify":      ("standard", "it can reach the books in-process and send what it finds"),
+    "approvals":   ("minimum", "five operations, each a decision recorded against a request"),
+    "marketing":   ("minimum", "campaign and event records, no money and no personal data"),
+    "platform":    ("minimum", "four operations, three of them the published route map"),
+    "recovery":    ("minimum", "claims against a carrier, read by finance only"),
+    "referral":    ("minimum", "a referral code and a redemption"),
+    "remediation":
+        ("minimum", "eight operations that record a fix somebody made"),
+}
+TIER_WEIGHTS = {"critical": 3, "standard": 2, "minimum": 1}
+UNCLASSIFIED_TIER = "critical"
+# "round_robin" is today's schedule, unchanged: every module once per 24 days, in order.
+# "weighted" brings a critical module round about three times as often as a minimum one. Neither
+# mode changes HOW MANY runs happen — that is the cadence question, and it is the owner's to answer.
+ROTATION_MODE = "round_robin"
+
+
+def risk_tier(module):
+    """What this module holds, as a tier. An unclassified module is CRITICAL, so a module that
+    ships tomorrow is probed most often rather than least."""
+    return (RISK_TIERS.get(module) or (UNCLASSIFIED_TIER, ""))[0]
+
+
+def tier_reason(module):
+    """Why it carries that tier, in the words a person reads. Empty when nobody has said."""
+    return (RISK_TIERS.get(module) or (UNCLASSIFIED_TIER, ""))[1]
+
+
+def weighted_cycle(order):
+    """The repeating schedule under `weighted`: each module appears once per unit of its tier's
+    weight, spread through the cycle rather than bunched, so a critical module never waits the whole
+    cycle. Deterministic from the order and the declaration alone."""
+    if not order:
+        return ()
+    rounds = max(TIER_WEIGHTS.values())
+    out = []
+    for r in range(rounds):
+        for m in order:
+            if TIER_WEIGHTS.get(risk_tier(m), 1) > r:
+                out.append(m)
+    return tuple(out)
+
+
+def rotation_cycle(schema):
+    """The repeating schedule this probe is running, whichever mode is declared. ONE home: the
+    date picker and the printed plan both read it, so what a person is shown and what a run does
+    cannot disagree."""
+    order = rotation(schema)
+    return weighted_cycle(order) if ROTATION_MODE == "weighted" else order
+
+
+def rotation_pick_for_date(schema, day):
+    """Which module a calendar day probes. The door the scheduled routine should come through."""
+    cycle = rotation_cycle(schema)
+    n = run_index_for_date(day, cycle)
+    return None if n is None else cycle[n % len(cycle)]
+
+
+def rotation_schedule(schema, day, days=24):
+    """The next `days` calendar days as (date, module, tier) — the plan a person can be shown and
+    the probe will actually follow, because both come from `rotation_cycle`."""
+    from datetime import date as _date, timedelta as _td
+    start = _date.fromisoformat(str(day))
+    out = []
+    for i in range(int(days)):
+        d = start + _td(days=i)
+        m = rotation_pick_for_date(schema, d.isoformat())
+        out.append((d.isoformat(), m, risk_tier(m) if m else None))
+    return tuple(out)
+
+
 # ── 1b. THE ACCOUNTS — the ONE home for "who may this run sign in as" ────────────────────────────
 # The owner's 2026-11-23 directive: two sales reps from three tenants. That shape is DECLARED in the
 # environment, never in code, so a fourth tenant or a third rep needs no edit here (RULE TWO: no
@@ -1282,8 +1419,30 @@ def main(argv):
             base = argv[i + 1]
         elif a == "--out":
             out = argv[i + 1]
+        elif a == "--rotate-date":
+            # The door a SCHEDULED run should come through: a calendar date, not a day-of-year
+            # (§CORE-124). `--rotate-date today` asks for today in UTC.
+            from datetime import datetime as _dt, timezone as _tz
+            day = argv[i + 1]
+            if day == "today":
+                day = _dt.now(_tz.utc).date().isoformat()
+            module = rotation_pick_for_date(fetch_schema(base), day)
+            if module is None:
+                print("no module for that date — the rotation anchor names a module that is no "
+                      "longer served; re-anchor it deliberately, never by default")
+                return 2
+            run_index = None
+        elif a == "--schedule":
+            from datetime import datetime as _dt, timezone as _tz
+            sch = fetch_schema(base)
+            start = argv[i + 1] if i + 1 < len(argv) and not argv[i + 1].startswith("-") \
+                else _dt.now(_tz.utc).date().isoformat()
+            for d, m, t in rotation_schedule(sch, start, 24):
+                print(f"{d}  {m:12s} {t:9s}  {tier_reason(m)}")
+            return 0
         elif a == "--list":
-            print("\n".join(rotation(fetch_schema(base))))
+            for m in rotation(fetch_schema(base)):
+                print(f"{m:12s} {risk_tier(m):9s} {tier_reason(m)}")
             return 0
     report = run(base, module, run_index)
     text = json.dumps(report, indent=2, default=str)

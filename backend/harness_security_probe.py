@@ -124,6 +124,90 @@ ok(sp.rotation_pick({"paths": {}}, 0) == sp.PLATFORM,
    "even with an EMPTY schema the platform surfaces are still probed")
 ok(set(sp.modules_from_schema({"paths": {}})) == {sp.PLATFORM},
    "… and nothing else is invented")
+
+
+# ── §S  a rotation a YEAR CHANGE cannot reset, and a declared risk tier (§CORE-124) ───────────────
+section("§S  the run number is a monotonic day count, never the day of the year")
+# WHAT THIS STOPS COMING BACK. The scheduled routine picked the run number with `date -u +%j`, so on
+# 1 January the index went back to 1 and the rotation restarted mid-round: FIVE modules already
+# probed that round were due again and the other EIGHTEEN were skipped. Every individual run was
+# valid, which is why nothing could report it. Measured on the live rotation, 2027-01-01.
+# A fixture whose rotation CONTAINS the declared anchor module — the schedule is anchored on a real
+# module name, so a fixture without it can only ever answer "no module", which would pass these
+# checks vacuously.
+_S_SCHEMA = {"paths": {f"/api/v1/{m}/x": {"get": {}} for m in
+                       (sp.ROTATION_ANCHOR_MODULE, "core", "hr", "commcalc", "platform-ish")}}
+_ORDER = sp.rotation(_S_SCHEMA)
+_CYCLE = sp.rotation_cycle(_S_SCHEMA)
+ok(sp.ROTATION_ANCHOR_MODULE in _ORDER and len(_ORDER) > 3,
+   "the fixture really exercises the anchor — these checks cannot pass by answering nothing")
+ok(sp.ROTATION_MODE == "round_robin",
+   "the default mode is today's schedule — a cadence change is the owner's, not this file's")
+ok(_CYCLE == _ORDER, "in round_robin the cycle IS the order, so nothing is reordered unasked")
+# ★ THE REGRESSION: the span that broke. Under the day-of-year rule 2026-12-29..2027-01-05 repeats
+# five modules; under a monotonic day count no module repeats until the whole cycle is spent.
+_SPAN = [m for _d, m, _t in sp.rotation_schedule(_S_SCHEMA, "2026-12-29", len(_ORDER))]
+ok(len(set(_SPAN)) == len(_ORDER),
+   f"{len(_ORDER)} consecutive days ACROSS THE NEW YEAR probe {len(_ORDER)} distinct modules "
+   f"(got {len(set(_SPAN))})")
+ok(sorted(set(_SPAN)) == sorted(_ORDER), "…and they are every module, none skipped")
+_ANY = [m for _d, m, _t in sp.rotation_schedule(_S_SCHEMA, "2027-06-14", len(_ORDER))]
+ok(len(set(_ANY)) == len(_ORDER), "the same holds starting from any day, not just the rollover")
+ok(sp.rotation_pick_for_date(_S_SCHEMA, "2027-03-01") == sp.rotation_pick_for_date(_S_SCHEMA, "2027-03-01"),
+   "the same date always names the same module — a run can still be repeated")
+_D1 = sp.rotation_pick_for_date(_S_SCHEMA, "2027-03-01")
+_D2 = sp.rotation_pick_for_date(_S_SCHEMA, "2027-03-02")
+ok(_D1 != _D2, "consecutive days move on")
+ok(sp.run_index_for_date("2027-01-03", _CYCLE) - sp.run_index_for_date("2026-12-28", _CYCLE) == 6,
+   "the run number counts DAYS across the year end, with no reset and no gap")
+# The anchor is a DECLARATION and must be readable from it, and must not go stale into a lie.
+_ANCHORED = sp.rotation_pick_for_date(
+    {"paths": {f"/api/v1/{m}/x": {"get": {}} for m in ("crm", "core", "hr")}},
+    sp.ROTATION_ANCHOR_DATE)
+ok(_ANCHORED == sp.ROTATION_ANCHOR_MODULE,
+   f"the anchor day really probes the module the declaration names (got {_ANCHORED})")
+ok(sp.rotation_pick_for_date({"paths": {"/api/v1/hr/x": {"get": {}}}}, "2027-01-02") is None,
+   "an anchor naming a module that is no longer served REFUSES — it never re-anchors by default")
+# ★ ABSENCE: the spelling that caused it may not come back, in this file or the routine's own door.
+# What EXECUTES, asked of the TOKENS and not of a `split` — every docstring and comment in this
+# module names the incident, and an absence rule must never be satisfied, or broken, by the prose
+# that describes the defect (§CORE-105.6c: an absence claim is asked of the tree, never of a slice).
+def _executing_text(src):
+    import io
+    import tokenize as _tk
+    out = []
+    for tok in _tk.generate_tokens(io.StringIO(src).readline):
+        if tok.type not in (_tk.COMMENT, _tk.STRING):
+            out.append(tok.string)
+    return " ".join(out)
+
+
+_BODY = _executing_text(SRC_FOR_LOCK)
+ok("tm_yday" not in _BODY and "%j" not in _BODY,
+   "the day of the year is computed nowhere in the code")
+ok("%j" in SRC_FOR_LOCK, "CONTROL: the needle IS present in the file, in the prose — so the strip "
+                         "is doing the work and this check is not passing for want of a needle")
+ok("--rotate-date" in SRC_FOR_LOCK and "rotation_pick_for_date(" in SRC_FOR_LOCK,
+   "the scheduled door takes a calendar DATE (a flag is a string literal, so this one asks the "
+   "raw source on purpose)")
+
+section("§S2  the risk tier is declared, with its reason, and fails safe")
+_UNTIERED = sorted(set(sp.rotation(SCHEMA)) - set(sp.RISK_TIERS) - {sp.PLATFORM})
+ok(all(m in sp.RISK_TIERS or m == sp.PLATFORM for m in ("core", "hr", "commcalc", "storeops")),
+   f"the modules this fixture serves are classified (untiered: {_UNTIERED})")
+ok(all(t in sp.TIER_WEIGHTS for t, _r in sp.RISK_TIERS.values()), "every tier is one of the declared ones")
+ok(all(len(_r) > 20 for _t, _r in sp.RISK_TIERS.values()), "every tier carries a REASON, not a label")
+ok(sp.risk_tier("a-module-that-does-not-exist-yet") == "critical",
+   "★ an unclassified module is CRITICAL — the fail-safe is more testing, never less")
+ok(sp.UNCLASSIFIED_TIER == "critical", "…and that default is declared, not incidental")
+ok(sp.TIER_WEIGHTS["critical"] > sp.TIER_WEIGHTS["standard"] > sp.TIER_WEIGHTS["minimum"],
+   "a critical module comes round more often than a minimum one")
+_W = sp.weighted_cycle(_ORDER)
+ok(set(_W) == set(_ORDER), "★ NO MODULE IS DROPPED by weighting — every one is still probed")
+ok(all(_W.count(m) == sp.TIER_WEIGHTS[sp.risk_tier(m)] for m in _ORDER),
+   "each module appears exactly as often as its tier's weight")
+ok(len(set(_W[:len(_ORDER)])) == len(_ORDER),
+   "the first pass of a weighted cycle still covers everything before anything repeats")
 picks = [sp.rotation_pick(SCHEMA, i) for i in range(len(order))]
 ok(sorted(picks) == sorted(order), "every module is reached before any is reached twice")
 ok(sp.rotation_pick(SCHEMA, len(order)) == sp.rotation_pick(SCHEMA, 0), "the rotation wraps")
